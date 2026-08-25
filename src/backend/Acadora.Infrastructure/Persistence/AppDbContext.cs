@@ -50,12 +50,17 @@ public sealed class AppDbContext : DbContext
     public DbSet<PackageAddon> PackageAddons => Set<PackageAddon>();
     public DbSet<TeacherCourseQualification> TeacherCourseQualifications => Set<TeacherCourseQualification>();
 
-    // Class & Schedule (Phase 4 & Attendance)
+    // Class & Schedule (Phase 4)
     public DbSet<ClassGroup> ClassGroups => Set<ClassGroup>();
     public DbSet<ClassSchedulePattern> ClassSchedulePatterns => Set<ClassSchedulePattern>();
     public DbSet<ClassSession> ClassSessions => Set<ClassSession>();
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
     public DbSet<TeacherSessionConfirmation> TeacherSessionConfirmations => Set<TeacherSessionConfirmation>();
+
+    // Enrollment & Placement (Phase 5)
+    public DbSet<PlacementTest> PlacementTests => Set<PlacementTest>();
+    public DbSet<Enrollment> Enrollments => Set<Enrollment>();
+    public DbSet<ClassTransfer> ClassTransfers => Set<ClassTransfer>();
 
     // Finance
     public DbSet<BillingAccount> BillingAccounts => Set<BillingAccount>();
@@ -337,7 +342,38 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
-        // 22. Finance
+        // 22. PlacementTest (Phase 5)
+        modelBuilder.Entity<PlacementTest>(b =>
+        {
+            b.ToTable("placement_test");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Fee).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.StudentPersonId, x.CourseId });
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 23. Enrollment (Phase 5)
+        modelBuilder.Entity<Enrollment>(b =>
+        {
+            b.ToTable("enrollment");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.FinalTuitionAmount).HasConversion(moneyConverter);
+            b.Property(x => x.DiscountApplied).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.ClassGroupId, x.StudentPersonId });
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 24. ClassTransfer (Phase 5)
+        modelBuilder.Entity<ClassTransfer>(b =>
+        {
+            b.ToTable("class_transfer");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.TuitionDifference).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.EnrollmentId });
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 25. Finance
         modelBuilder.Entity<BillingAccount>(b =>
         {
             b.ToTable("billing_account");
@@ -388,7 +424,7 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
-        // 23. Outbox
+        // 26. Outbox
         modelBuilder.Entity<OutboxMessage>(b =>
         {
             b.ToTable("outbox_message");

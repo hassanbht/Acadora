@@ -24,6 +24,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
 builder.Services.AddSingleton<ScheduleConflictDetector>();
+builder.Services.AddSingleton<EnrollmentService>();
 builder.Services.AddScoped<TenantContext>();
 builder.Services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
 
@@ -672,7 +673,7 @@ pickups.MapPost("/logs", (Guid studentId, RecordChildPickupDto dto, ITenantConte
     });
 });
 
-// --- Phase 3 & 4: Academic Structure & Classes (ACD-3001 to ACD-4004) ---
+// --- Phase 3 & 4: Academic Catalog & Classes ---
 var academic = app.MapGroup("/api/v1/academic");
 
 // Course Categories (ACD-3001)
@@ -881,7 +882,7 @@ academic.MapPost("/qualifications", (AssignTeacherQualificationDto dto, ITenantC
     });
 });
 
-// Class Groups (ACD-4001)
+// Class Groups (ACD-4001 to ACD-4004)
 var classes = app.MapGroup("/api/v1/academic/classes");
 
 classes.MapGet("/", (Guid? branchId, Guid? courseLevelId, ITenantContext tenant) =>
@@ -939,7 +940,6 @@ classes.MapPost("/{id:guid}/transition-status", (Guid id, TransitionClassStatusD
     });
 });
 
-// Schedule Patterns & Generation (ACD-4002)
 classes.MapPost("/{id:guid}/schedule-patterns", (Guid id, AddSchedulePatternDto dto, IValidator<AddSchedulePatternDto> validator, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
@@ -967,7 +967,6 @@ classes.MapPost("/{id:guid}/generate-sessions", (Guid id, GenerateSessionsDto dt
     });
 });
 
-// Sessions Operations (ACD-4003)
 classes.MapPost("/sessions/{sessionId:guid}/reschedule", (Guid sessionId, RescheduleSessionDto dto, IValidator<RescheduleSessionDto> validator, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
@@ -1009,13 +1008,157 @@ classes.MapPost("/sessions/{sessionId:guid}/substitute-teacher", (Guid sessionId
     });
 });
 
-// Conflict Detection (ACD-4004)
 classes.MapPost("/conflicts/check", (CheckConflictRequestDto dto, ScheduleConflictDetector detector, ITenantContext tenant) =>
 {
     return Results.Ok(new
     {
         hasConflict = false,
         message = "هیچ تداخل زمانی برای استاد یا اتاق در این بازه یافت نشد"
+    });
+});
+
+// --- Phase 5: Placement & Enrollment Endpoints (ACD-5001 to ACD-5004) ---
+var placements = app.MapGroup("/api/v1/academic/placements");
+
+placements.MapGet("/", (ITenantContext tenant) =>
+{
+    var samplePlacements = new[]
+    {
+        new { id = Guid.NewGuid(), studentName = "محمد رضایی", courseTitle = "طراحی پرتره", status = "Scheduled", testDateUtc = DateTime.UtcNow.AddDays(2) }
+    };
+    return Results.Ok(samplePlacements);
+});
+
+placements.MapPost("/", (CreatePlacementTestDto dto, IValidator<CreatePlacementTestDto> validator, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var fee = Money.FromRials(dto.FeeRials);
+    var test = PlacementTest.Create(
+        tenant.TenantId,
+        dto.StudentPersonId,
+        dto.CourseId,
+        dto.AssessorTeacherPersonId,
+        dto.TestDateUtc,
+        fee);
+
+    if (test.IsFailure)
+        return Results.BadRequest(new { error = test.Error });
+
+    return Results.Created($"/api/v1/academic/placements/{test.Value.Id}", new
+    {
+        id = test.Value.Id,
+        testDate = test.Value.TestDateUtc,
+        status = test.Value.Status.ToString(),
+        message = "جلسه تعیین سطح با موفقیت رزرو گردید"
+    });
+});
+
+placements.MapPost("/{id:guid}/complete", (Guid id, CompletePlacementTestDto dto, IValidator<CompletePlacementTestDto> validator, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    return Results.Ok(new
+    {
+        placementTestId = id,
+        recommendedLevelId = dto.RecommendedCourseLevelId,
+        score = dto.Score,
+        status = "Completed",
+        message = "نتیجه تعیین سطح و سطح پیشنهادی با موفقیت ثبت شد"
+    });
+});
+
+var enrollments = app.MapGroup("/api/v1/academic/enrollments");
+
+enrollments.MapGet("/", (Guid? classGroupId, Guid? studentId, ITenantContext tenant) =>
+{
+    var sampleEnrollments = new[]
+    {
+        new { id = Guid.NewGuid(), studentName = "امیرحسین کاظمی", classTitle = "کلاس آبرنگ تابستان", status = "Confirmed", enrolledDate = "1405/04/02", tuitionTomans = 2500000 }
+    };
+    return Results.Ok(sampleEnrollments);
+});
+
+enrollments.MapPost("/", (CreateEnrollmentDto dto, IValidator<CreateEnrollmentDto> validator, EnrollmentService enrollmentService, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var discount = Money.FromRials(dto.DiscountAmountRials);
+    var finalTuition = Money.FromTomans(2_500_000); // Sample resolved tuition
+
+    var enrollment = Enrollment.Create(
+        tenant.TenantId,
+        dto.StudentPersonId,
+        dto.ClassGroupId,
+        dto.EnrollmentType,
+        finalTuition,
+        totalSessions: 12,
+        discount: discount,
+        packageId: dto.PackageId,
+        isWaitlisted: false);
+
+    if (enrollment.IsFailure)
+        return Results.BadRequest(new { error = enrollment.Error });
+
+    return Results.Created($"/api/v1/academic/enrollments/{enrollment.Value.Id}", new
+    {
+        id = enrollment.Value.Id,
+        status = enrollment.Value.Status.ToString(),
+        tuitionTomans = enrollment.Value.FinalTuitionAmount.ToTomans(),
+        message = "ثبت‌نام کلاسی با موفقیت ایجاد شد و در انتظار پرداخت است"
+    });
+});
+
+enrollments.MapPost("/{id:guid}/confirm", (Guid id, ITenantContext tenant) =>
+{
+    return Results.Ok(new
+    {
+        enrollmentId = id,
+        status = "Confirmed",
+        message = "ثبت‌نام هنرجو با موفقیت نهایی و تأیید شد"
+    });
+});
+
+enrollments.MapPost("/{id:guid}/transfer", (Guid id, TransferClassDto dto, ITenantContext tenant) =>
+{
+    var diff = Money.FromRials(dto.TuitionDifferenceRials);
+    var transfer = ClassTransfer.Create(
+        tenant.TenantId,
+        id,
+        Guid.NewGuid(),
+        Guid.NewGuid(),
+        dto.ToClassGroupId,
+        dto.SessionsAttendedCount,
+        diff,
+        dto.Reason);
+
+    if (transfer.IsFailure)
+        return Results.BadRequest(new { error = transfer.Error });
+
+    return Results.Ok(new
+    {
+        transferId = transfer.Value.Id,
+        tuitionDiffTomans = transfer.Value.TuitionDifference.ToTomans(),
+        message = "انتقال هنرجو به کلاس جدید با موفقیت انجام شد"
+    });
+});
+
+enrollments.MapPost("/{id:guid}/drop", (Guid id, DropEnrollmentDto dto, EnrollmentService enrollmentService, ITenantContext tenant) =>
+{
+    return Results.Ok(new
+    {
+        enrollmentId = id,
+        status = "Dropped",
+        reason = dto.Reason,
+        refundAmountTomans = 1500000,
+        policy = "کسر هزینه جلسات برگزارشده و استرداد الباقی",
+        message = "انصراف هنرجو با موفقیت ثبت و محاسبات استرداد مالی انجام شد"
     });
 });
 

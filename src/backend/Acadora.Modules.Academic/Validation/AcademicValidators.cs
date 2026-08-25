@@ -107,6 +107,39 @@ public sealed record CheckConflictRequestDto(
     DateTime EndUtc,
     Guid? ExcludeSessionId = null);
 
+// --- Phase 5: Enrollment & Placement DTOs ---
+public sealed record CreatePlacementTestDto(
+    Guid StudentPersonId,
+    Guid CourseId,
+    Guid AssessorTeacherPersonId,
+    DateTime TestDateUtc,
+    long FeeRials = 0);
+
+public sealed record CompletePlacementTestDto(
+    Guid RecommendedCourseLevelId,
+    decimal Score,
+    string? Notes = null);
+
+public sealed record CreateEnrollmentDto(
+    Guid StudentPersonId,
+    Guid ClassGroupId,
+    int StudentAgeYears,
+    EnrollmentType EnrollmentType = EnrollmentType.FullCourse,
+    Guid? PackageId = null,
+    long DiscountAmountRials = 0);
+
+public sealed record TransferClassDto(
+    Guid ToClassGroupId,
+    int SessionsAttendedCount,
+    long TuitionDifferenceRials,
+    string? Reason = null);
+
+public sealed record DropEnrollmentDto(
+    string Reason,
+    int TotalSessions,
+    int SessionsAttended,
+    bool IsClassStarted);
+
 // --- Phase 3 Validators ---
 public sealed class CreateCategoryValidator : AbstractValidator<CreateCategoryDto>
 {
@@ -200,5 +233,37 @@ public sealed class CancelSessionValidator : AbstractValidator<CancelSessionDto>
     public CancelSessionValidator()
     {
         RuleFor(x => x.Reason).NotEmpty().WithMessage("ثبت دلیل لغو جلسه الزامی است");
+    }
+}
+
+// --- Phase 5 Validators ---
+public sealed class CreatePlacementTestValidator : AbstractValidator<CreatePlacementTestDto>
+{
+    public CreatePlacementTestValidator()
+    {
+        RuleFor(x => x.StudentPersonId).NotEmpty().WithMessage("شناسه هنرجو الزامی است");
+        RuleFor(x => x.CourseId).NotEmpty().WithMessage("شناسه دوره الزامی است");
+        RuleFor(x => x.AssessorTeacherPersonId).NotEmpty().WithMessage("شناسه استاد ارزیاب الزامی است");
+        RuleFor(x => x.FeeRials).GreaterThanOrEqualTo(0).WithMessage("هزینه تعیین سطح نمی‌تواند منفی باشد");
+    }
+}
+
+public sealed class CompletePlacementTestValidator : AbstractValidator<CompletePlacementTestDto>
+{
+    public CompletePlacementTestValidator()
+    {
+        RuleFor(x => x.RecommendedCourseLevelId).NotEmpty().WithMessage("سطح پیشنهادی الزامی است");
+        RuleFor(x => x.Score).InclusiveBetween(0, 100).WithMessage("نمره ارزیابی باید بین ۰ تا ۱۰۰ باشد");
+    }
+}
+
+public sealed class CreateEnrollmentValidator : AbstractValidator<CreateEnrollmentDto>
+{
+    public CreateEnrollmentValidator()
+    {
+        RuleFor(x => x.StudentPersonId).NotEmpty().WithMessage("شناسه هنرجو الزامی است");
+        RuleFor(x => x.ClassGroupId).NotEmpty().WithMessage("شناسه کلاس الزامی است");
+        RuleFor(x => x.StudentAgeYears).GreaterThan(0).WithMessage("سن هنرجو باید بزرگتر از صفر باشد");
+        RuleFor(x => x.DiscountAmountRials).GreaterThanOrEqualTo(0).WithMessage("تخفیف نمی‌تواند منفی باشد");
     }
 }
