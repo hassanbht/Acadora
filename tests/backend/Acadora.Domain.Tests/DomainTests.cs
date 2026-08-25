@@ -85,7 +85,8 @@ public class DomainTests
             clock.UtcNow,
             clock.UtcNow.AddHours(2),
             teacherId,
-            "Room A");
+            roomId: null,
+            roomName: "Room A");
 
         Assert.True(sessionResult.IsSuccess);
         var session = sessionResult.Value;

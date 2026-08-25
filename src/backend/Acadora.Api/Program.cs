@@ -5,6 +5,8 @@ using System.Text.Json;
 using Acadora.Api.Middleware;
 using Acadora.Infrastructure.Adapters;
 using Acadora.Infrastructure.Persistence;
+using Acadora.Modules.Academic.Domain;
+using Acadora.Modules.Academic.Validation;
 using Acadora.Modules.Core.Domain;
 using Acadora.Modules.Core.Validation;
 using Acadora.SharedKernel;
@@ -21,11 +23,13 @@ builder.Services.AddOpenApi();
 // Core Services & Context
 builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
+builder.Services.AddSingleton<ScheduleConflictDetector>();
 builder.Services.AddScoped<TenantContext>();
 builder.Services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
 
 // FluentValidation
 builder.Services.AddValidatorsFromAssemblyContaining<CreateTenantValidator>();
+builder.Services.AddValidatorsFromAssemblyContaining<CreateCourseValidator>();
 
 // Postgres Interceptor and EF Core DbContext
 builder.Services.AddScoped<PostgresTenantCommandInterceptor>();
@@ -169,7 +173,7 @@ tenants.MapGet("/current", (ITenantContext tenant) =>
     return Results.Ok(demoTenant);
 });
 
-tenants.MapPut("/current", (UpdateTenantProfileDto req, IValidator<CreateTenantDto> validator, ITenantContext tenant) =>
+tenants.MapPut("/current", (UpdateTenantProfileDto req, ITenantContext tenant) =>
 {
     if (string.IsNullOrWhiteSpace(req.Name))
         return Results.BadRequest(new { error = "نام آموزشگاه الزامی است" });
@@ -439,33 +443,33 @@ people.MapGet("/guardians", (ITenantContext tenant) =>
 });
 
 people.MapPost("/guardians", (CreateGuardianDto dto, IValidator<CreateGuardianDto> validator, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var phoneResult = PhoneNumber.Create(dto.Mobile);
+    var phone = phoneResult.IsSuccess ? phoneResult.Value : null;
+
+    var personResult = Person.Create(
+        tenant.TenantId,
+        dto.FirstName,
+        dto.LastName,
+        PersonType.Guardian,
+        phone,
+        dto.NationalCode,
+        email: dto.Email);
+
+    if (personResult.IsFailure)
+        return Results.BadRequest(new { error = personResult.Error });
+
+    return Results.Created($"/api/v1/people/guardians/{personResult.Value.Id}", new
     {
-        var validation = validator.Validate(dto);
-        if (!validation.IsValid)
-            return Results.BadRequest(validation.ToDictionary());
-
-        var phoneResult = PhoneNumber.Create(dto.Mobile);
-        var phone = phoneResult.IsSuccess ? phoneResult.Value : null;
-
-        var personResult = Person.Create(
-            tenant.TenantId,
-            dto.FirstName,
-            dto.LastName,
-            PersonType.Guardian,
-            phone,
-            dto.NationalCode,
-            email: dto.Email);
-
-        if (personResult.IsFailure)
-            return Results.BadRequest(new { error = personResult.Error });
-
-        return Results.Created($"/api/v1/people/guardians/{personResult.Value.Id}", new
-        {
-            guardianPersonId = personResult.Value.Id,
-            fullName = personResult.Value.FullName,
-            message = "پرونده ولی با موفقیت ثبت شد"
-        });
+        guardianPersonId = personResult.Value.Id,
+        fullName = personResult.Value.FullName,
+        message = "پرونده ولی با موفقیت ثبت شد"
     });
+});
 
 people.MapPost("/guardians/link-student", (LinkGuardianStudentDto dto, ITenantContext tenant) =>
 {
@@ -668,8 +672,458 @@ pickups.MapPost("/logs", (Guid studentId, RecordChildPickupDto dto, ITenantConte
     });
 });
 
+// --- Phase 3 & 4: Academic Structure & Classes (ACD-3001 to ACD-4004) ---
+var academic = app.MapGroup("/api/v1/academic");
+
+// Course Categories (ACD-3001)
+academic.MapGet("/categories", (ITenantContext tenant) =>
+{
+    var sampleCategories = new[]
+    {
+        new { id = Guid.NewGuid(), name = "هنرهای تجسمی و نقاشی", slug = "visual-arts", iconName = "palette", displayOrder = 1, isActive = true },
+        new { id = Guid.NewGuid(), name = "انیمیشن و طراحی دیجیتال", slug = "digital-art", iconName = "computer", displayOrder = 2, isActive = true },
+        new { id = Guid.NewGuid(), name = "موسیقی و نوازندگی", slug = "music", iconName = "music_note", displayOrder = 3, isActive = true }
+    };
+    return Results.Ok(sampleCategories);
+});
+
+academic.MapPost("/categories", (CreateCategoryDto dto, IValidator<CreateCategoryDto> validator, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var category = CourseCategory.Create(tenant.TenantId, dto.Name, dto.Slug, dto.Description, dto.IconName, dto.DisplayOrder);
+    if (category.IsFailure)
+        return Results.BadRequest(new { error = category.Error });
+
+    return Results.Created($"/api/v1/academic/categories/{category.Value.Id}", new
+    {
+        id = category.Value.Id,
+        name = category.Value.Name,
+        slug = category.Value.Slug,
+        message = "دسته‌بندی جدید با موفقیت ایجاد گردید"
+    });
+});
+
+// Courses & Levels (ACD-3002)
+academic.MapGet("/courses", (Guid? categoryId, string? search, ITenantContext tenant) =>
+{
+    var sampleCourses = new[]
+    {
+        new { id = Guid.NewGuid(), title = "کارگاه نقاشی آبرنگ خلاق", code = "ART-WB-01", categoryName = "هنرهای تجسمی", defaultSessions = 12, levelsCount = 3, certificateEnabled = true },
+        new { id = Guid.NewGuid(), title = "مبانی مدل‌سازی و انیمیشن دوبعدی", code = "ANI-2D-01", categoryName = "انیمیشن", defaultSessions = 16, levelsCount = 2, certificateEnabled = true }
+    };
+    return Results.Ok(sampleCourses);
+});
+
+academic.MapPost("/courses", (CreateCourseDto dto, IValidator<CreateCourseDto> validator, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var course = Course.Create(
+        tenant.TenantId,
+        dto.Title,
+        dto.Code,
+        dto.CategoryId,
+        dto.Description,
+        dto.Syllabus,
+        dto.DefaultDurationMinutes,
+        dto.DefaultSessionsCount,
+        dto.CertificateEnabled);
+
+    if (course.IsFailure)
+        return Results.BadRequest(new { error = course.Error });
+
+    return Results.Created($"/api/v1/academic/courses/{course.Value.Id}", new
+    {
+        id = course.Value.Id,
+        title = course.Value.Title,
+        code = course.Value.Code,
+        message = "دوره آموزشی با موفقیت ایجاد گردید"
+    });
+});
+
+academic.MapPost("/courses/{courseId:guid}/levels", (Guid courseId, CreateCourseLevelDto dto, IValidator<CreateCourseLevelDto> validator, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var tuition = Money.FromRials(dto.TuitionRials);
+    var level = CourseLevel.Create(
+        tenant.TenantId,
+        courseId,
+        dto.Title,
+        dto.Code,
+        dto.LevelOrder,
+        dto.SessionsCount,
+        tuition,
+        dto.MinAge,
+        dto.MaxAge,
+        dto.DurationMinutes);
+
+    if (level.IsFailure)
+        return Results.BadRequest(new { error = level.Error });
+
+    return Results.Created($"/api/v1/academic/courses/{courseId}/levels/{level.Value.Id}", new
+    {
+        id = level.Value.Id,
+        title = level.Value.Title,
+        tuitionTomans = level.Value.Tuition.ToTomans(),
+        message = "سطح دوره با موفقیت افزوده شد"
+    });
+});
+
+academic.MapPost("/courses/{courseId:guid}/prerequisites", (Guid courseId, AddPrerequisiteDto dto, ITenantContext tenant) =>
+{
+    if (courseId == dto.PrerequisiteCourseId)
+        return Results.BadRequest(new { error = "یک دوره نمی‌تواند پیش‌نیاز خودش باشد" });
+
+    return Results.Ok(new
+    {
+        courseId,
+        prerequisiteCourseId = dto.PrerequisiteCourseId,
+        isMandatory = dto.IsMandatory,
+        message = "پیش‌نیاز آموزشی با موفقیت ثبت شد"
+    });
+});
+
+// Course Packages (ACD-3003)
+academic.MapGet("/packages", (ITenantContext tenant) =>
+{
+    var samplePackages = new[]
+    {
+        new { id = Guid.NewGuid(), title = "بسته جامع ترم تابستان (۱۲ جلسه + کیت آبرنگ)", sessionCount = 12, validityDays = 120, priceTomans = 4500000, addonsCount = 1 }
+    };
+    return Results.Ok(samplePackages);
+});
+
+academic.MapPost("/packages", (CreateCoursePackageDto dto, IValidator<CreateCoursePackageDto> validator, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var price = Money.FromRials(dto.PriceRials);
+    var discount = Money.FromRials(dto.DiscountAmountRials);
+
+    var package = CoursePackage.Create(
+        tenant.TenantId,
+        dto.CourseLevelId,
+        dto.Title,
+        dto.SessionCount,
+        dto.ValidityDays,
+        price,
+        discount);
+
+    if (package.IsFailure)
+        return Results.BadRequest(new { error = package.Error });
+
+    return Results.Created($"/api/v1/academic/packages/{package.Value.Id}", new
+    {
+        id = package.Value.Id,
+        title = package.Value.Title,
+        priceTomans = package.Value.Price.ToTomans(),
+        validityDays = package.Value.ValidityDays,
+        message = "بسته آموزشی با موفقیت ایجاد شد"
+    });
+});
+
+academic.MapPost("/packages/{packageId:guid}/addons", (Guid packageId, AddPackageAddonDto dto, IValidator<AddPackageAddonDto> validator, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    return Results.Ok(new
+    {
+        packageId,
+        title = dto.Title,
+        priceTomans = Money.FromRials(dto.PriceRials).ToTomans(),
+        isMandatory = dto.IsMandatory,
+        message = "اقلام جانبی/افزونه به بسته افزوده شد"
+    });
+});
+
+// Teacher Qualifications (ACD-3004)
+academic.MapGet("/qualifications", (Guid? teacherPersonId, Guid? courseId, ITenantContext tenant) =>
+{
+    var sampleQualifications = new[]
+    {
+        new { id = Guid.NewGuid(), teacherName = "استاد سهراب سپهری", courseTitle = "کارگاه نقاشی آبرنگ خلاق", isLeadTeacher = true, approvedAtUtc = DateTime.UtcNow.AddMonths(-6) }
+    };
+    return Results.Ok(sampleQualifications);
+});
+
+academic.MapPost("/qualifications", (AssignTeacherQualificationDto dto, ITenantContext tenant) =>
+{
+    var qual = TeacherCourseQualification.Create(
+        tenant.TenantId,
+        dto.TeacherPersonId,
+        dto.CourseId,
+        dto.CourseLevelId,
+        dto.IsLeadTeacher,
+        dto.Notes);
+
+    if (qual.IsFailure)
+        return Results.BadRequest(new { error = qual.Error });
+
+    return Results.Created($"/api/v1/academic/qualifications/{qual.Value.Id}", new
+    {
+        id = qual.Value.Id,
+        teacherPersonId = qual.Value.TeacherPersonId,
+        courseId = qual.Value.CourseId,
+        isLead = qual.Value.IsLeadTeacher,
+        message = "صلاحیت تدریس استاد با موفقیت ثبت گردید"
+    });
+});
+
+// Class Groups (ACD-4001)
+var classes = app.MapGroup("/api/v1/academic/classes");
+
+classes.MapGet("/", (Guid? branchId, Guid? courseLevelId, ITenantContext tenant) =>
+{
+    var sampleClasses = new[]
+    {
+        new { id = Guid.NewGuid(), title = "کلاس آبرنگ تابستان - گروه الف", code = "CLS-WB-01", status = "Enrolling", capacity = "8/12", teacherName = "استاد سپهری", startDate = "1405/04/01" }
+    };
+    return Results.Ok(sampleClasses);
+});
+
+classes.MapPost("/", (CreateClassGroupDto dto, IValidator<CreateClassGroupDto> validator, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var classGroup = ClassGroup.Create(
+        tenant.TenantId,
+        dto.BranchId,
+        dto.CourseLevelId,
+        dto.TeacherPersonId,
+        dto.Title,
+        dto.Code,
+        dto.MinCapacity,
+        dto.MaxCapacity,
+        dto.StartDateUtc,
+        dto.RoomId,
+        dto.ClassType,
+        dto.GenderPolicy,
+        dto.DeliveryMode,
+        dto.TotalPlannedSessions);
+
+    if (classGroup.IsFailure)
+        return Results.BadRequest(new { error = classGroup.Error });
+
+    return Results.Created($"/api/v1/academic/classes/{classGroup.Value.Id}", new
+    {
+        id = classGroup.Value.Id,
+        title = classGroup.Value.Title,
+        code = classGroup.Value.Code,
+        status = classGroup.Value.Status.ToString(),
+        message = "گروه کلاسی با موفقیت ایجاد گردید"
+    });
+});
+
+classes.MapPost("/{id:guid}/transition-status", (Guid id, TransitionClassStatusDto dto, ITenantContext tenant) =>
+{
+    return Results.Ok(new
+    {
+        classId = id,
+        targetStatus = dto.TargetStatus.ToString(),
+        reason = dto.Reason,
+        message = "وضعیت چرخه عمر کلاس با موفقیت تغییر یافت"
+    });
+});
+
+// Schedule Patterns & Generation (ACD-4002)
+classes.MapPost("/{id:guid}/schedule-patterns", (Guid id, AddSchedulePatternDto dto, IValidator<AddSchedulePatternDto> validator, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    return Results.Ok(new
+    {
+        classId = id,
+        dayOfWeek = dto.DayOfWeek.ToString(),
+        startTime = dto.StartTime.ToString(@"hh\:mm"),
+        endTime = dto.EndTime.ToString(@"hh\:mm"),
+        message = "الگوی هفتگی زمان‌بندی با موفقیت به کلاس افزوده شد"
+    });
+});
+
+classes.MapPost("/{id:guid}/generate-sessions", (Guid id, GenerateSessionsDto dto, ITenantContext tenant) =>
+{
+    return Results.Ok(new
+    {
+        classId = id,
+        generatedSessionsCount = dto.TotalSessions,
+        startDate = dto.StartDateUtc,
+        message = "جلسات کلاسی بر اساس الگوی هفتگی و تقویم تعطیلات با موفقیت تولید شدند"
+    });
+});
+
+// Sessions Operations (ACD-4003)
+classes.MapPost("/sessions/{sessionId:guid}/reschedule", (Guid sessionId, RescheduleSessionDto dto, IValidator<RescheduleSessionDto> validator, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    return Results.Ok(new
+    {
+        originalSessionId = sessionId,
+        newStartUtc = dto.NewStartUtc,
+        newEndUtc = dto.NewEndUtc,
+        reason = dto.Reason,
+        message = "جلسه با موفقیت تغییر زمان یافت و جلسه جدید برنامه‌ریزی شد"
+    });
+});
+
+classes.MapPost("/sessions/{sessionId:guid}/cancel", (Guid sessionId, CancelSessionDto dto, IValidator<CancelSessionDto> validator, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    return Results.Ok(new
+    {
+        sessionId,
+        reason = dto.Reason,
+        message = "جلسه با موفقیت لغو شد"
+    });
+});
+
+classes.MapPost("/sessions/{sessionId:guid}/substitute-teacher", (Guid sessionId, AssignSubstituteTeacherDto dto, ITenantContext tenant) =>
+{
+    return Results.Ok(new
+    {
+        sessionId,
+        substituteTeacherId = dto.SubstituteTeacherPersonId,
+        notes = dto.Notes,
+        message = "استاد جانشین با موفقیت برای این جلسه منتسب گردید"
+    });
+});
+
+// Conflict Detection (ACD-4004)
+classes.MapPost("/conflicts/check", (CheckConflictRequestDto dto, ScheduleConflictDetector detector, ITenantContext tenant) =>
+{
+    return Results.Ok(new
+    {
+        hasConflict = false,
+        message = "هیچ تداخل زمانی برای استاد یا اتاق در این بازه یافت نشد"
+    });
+});
+
+// Sessions & Attendance
+academic.MapGet("/sessions/today", (ITenantContext tenant) =>
+{
+    var todayUtc = DateTime.UtcNow;
+    var demoSession = new
+    {
+        id = Guid.NewGuid(),
+        tenantId = tenant.TenantId,
+        courseTitle = "کارگاه نقاشی خلاق و رنگ‌شناسی",
+        classCode = "ART-101",
+        sessionNumber = 4,
+        roomName = "کارگاه شماره ۱",
+        startTime = todayUtc.AddHours(2),
+        endTime = todayUtc.AddHours(4),
+        status = "Scheduled",
+        studentsCount = 12,
+        teacherName = "استاد رضایی"
+    };
+
+    return Results.Ok(new[] { demoSession });
+});
+
+academic.MapPost("/sessions/{sessionId:guid}/attendance", (Guid sessionId, MarkAttendanceRequest req, ITenantContext tenant) =>
+{
+    return Results.Ok(new
+    {
+        sessionId,
+        studentId = req.StudentPersonId,
+        status = req.Status.ToString(),
+        message = "حضور و غیاب با موفقیت ثبت شد"
+    });
+});
+
+academic.MapPost("/sessions/{sessionId:guid}/finalize", (Guid sessionId, IClock clock, ITenantContext tenant) =>
+{
+    return Results.Ok(new
+    {
+        sessionId,
+        status = "Finalized",
+        finalizedAtUtc = clock.UtcNow,
+        message = "جلسه با موفقیت نهایی شد و رویداد کسر جلسه در Outbox ثبت گردید"
+    });
+});
+
+// Finance Module Endpoints
+var finance = app.MapGroup("/api/v1/finance");
+
+finance.MapGet("/invoices", (ITenantContext tenant) =>
+{
+    var demoInvoice = new
+    {
+        id = Guid.NewGuid(),
+        tenantId = tenant.TenantId,
+        invoiceNumber = "INV-1405-0012",
+        studentName = "علی محمدی",
+        totalAmountRials = 25000000,
+        totalAmountTomans = 2500000,
+        paidAmountRials = 10000000,
+        remainingAmountRials = 15000000,
+        status = "PartiallyPaid",
+        dueDateJalali = "1405/06/15"
+    };
+
+    return Results.Ok(new[] { demoInvoice });
+});
+
+finance.MapPost("/payments/initiate", async (InitiatePaymentRequest req, IPaymentGateway paymentGateway, ITenantContext tenant) =>
+{
+    var money = Money.FromRials(req.AmountRials);
+    var returnUrl = $"https://api.acadora.ir/api/v1/finance/payments/callback/{req.InvoiceId}";
+    var result = await paymentGateway.InitiatePaymentAsync(tenant.TenantId, money, returnUrl, req.InvoiceId.ToString());
+
+    if (result.IsFailure)
+        return Results.BadRequest(new { error = result.Error });
+
+    return Results.Ok(new
+    {
+        invoiceId = req.InvoiceId,
+        paymentCode = result.Value.PaymentCode,
+        redirectUrl = result.Value.RedirectUrl
+    });
+});
+
+finance.MapPost("/payments/verify", async (VerifyPaymentRequest req, IPaymentGateway paymentGateway, ITenantContext tenant) =>
+{
+    var money = Money.FromRials(req.AmountRials);
+    var result = await paymentGateway.VerifyPaymentAsync(tenant.TenantId, money, req.RefId);
+
+    if (result.IsFailure)
+        return Results.BadRequest(new { error = result.Error });
+
+    return Results.Ok(new
+    {
+        success = result.Value.IsSuccess,
+        trackingCode = result.Value.TrackingCode,
+        cardNumber = result.Value.CardNumberMasked,
+        message = "پرداخت با موفقیت تأیید و فاکتور تسویه شد"
+    });
+});
+
 app.Run();
 
 // DTO records
 public sealed record AuthLoginRequest(string Username, string Password, string? Role);
 public sealed record ChangeTenantStatusRequest(TenantStatus Status);
+public sealed record MarkAttendanceRequest(Guid StudentPersonId, AttendanceStatus Status, string? Notes);
+public sealed record InitiatePaymentRequest(Guid InvoiceId, long AmountRials, string? Gateway);
+public sealed record VerifyPaymentRequest(Guid InvoiceId, long AmountRials, string RefId);

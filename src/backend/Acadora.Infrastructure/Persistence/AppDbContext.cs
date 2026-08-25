@@ -41,10 +41,18 @@ public sealed class AppDbContext : DbContext
     public DbSet<PickupAuthorization> PickupAuthorizations => Set<PickupAuthorization>();
     public DbSet<ChildPickupLog> ChildPickupLogs => Set<ChildPickupLog>();
 
-    // Academic
+    // Academic Catalog (Phase 3)
+    public DbSet<CourseCategory> CourseCategories => Set<CourseCategory>();
     public DbSet<Course> Courses => Set<Course>();
     public DbSet<CourseLevel> CourseLevels => Set<CourseLevel>();
+    public DbSet<CoursePrerequisite> CoursePrerequisites => Set<CoursePrerequisite>();
+    public DbSet<CoursePackage> CoursePackages => Set<CoursePackage>();
+    public DbSet<PackageAddon> PackageAddons => Set<PackageAddon>();
+    public DbSet<TeacherCourseQualification> TeacherCourseQualifications => Set<TeacherCourseQualification>();
+
+    // Class & Schedule (Phase 4 & Attendance)
     public DbSet<ClassGroup> ClassGroups => Set<ClassGroup>();
+    public DbSet<ClassSchedulePattern> ClassSchedulePatterns => Set<ClassSchedulePattern>();
     public DbSet<ClassSession> ClassSessions => Set<ClassSession>();
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
     public DbSet<TeacherSessionConfirmation> TeacherSessionConfirmations => Set<TeacherSessionConfirmation>();
@@ -214,26 +222,95 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
-        // 14. Academic
+        // 14. CourseCategory (Phase 3)
+        modelBuilder.Entity<CourseCategory>(b =>
+        {
+            b.ToTable("course_category");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Name).IsRequired().HasMaxLength(64);
+            b.Property(x => x.Slug).IsRequired().HasMaxLength(64);
+            b.HasIndex(x => new { x.TenantId, x.Slug }).IsUnique();
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 15. Course (Phase 3)
         modelBuilder.Entity<Course>(b =>
         {
             b.ToTable("course");
             b.HasKey(x => x.Id);
+            b.Property(x => x.Title).IsRequired().HasMaxLength(128);
+            b.Property(x => x.Code).IsRequired().HasMaxLength(32);
+            b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
+        // 16. CourseLevel (Phase 3)
         modelBuilder.Entity<CourseLevel>(b =>
         {
             b.ToTable("course_level");
             b.HasKey(x => x.Id);
+            b.Property(x => x.Title).IsRequired().HasMaxLength(64);
+            b.Property(x => x.Code).IsRequired().HasMaxLength(32);
             b.Property(x => x.Tuition).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.CourseId, x.Code }).IsUnique();
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
+        // 17. CoursePrerequisite (Phase 3)
+        modelBuilder.Entity<CoursePrerequisite>(b =>
+        {
+            b.ToTable("course_prerequisite");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.CourseId, x.PrerequisiteCourseId }).IsUnique();
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 18. CoursePackage (Phase 3)
+        modelBuilder.Entity<CoursePackage>(b =>
+        {
+            b.ToTable("course_package");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Title).IsRequired().HasMaxLength(128);
+            b.Property(x => x.Price).HasConversion(moneyConverter);
+            b.Property(x => x.DiscountAmount).HasConversion(moneyConverter);
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 19. PackageAddon (Phase 3)
+        modelBuilder.Entity<PackageAddon>(b =>
+        {
+            b.ToTable("package_addon");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Title).IsRequired().HasMaxLength(128);
+            b.Property(x => x.Price).HasConversion(moneyConverter);
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 20. TeacherCourseQualification (Phase 3)
+        modelBuilder.Entity<TeacherCourseQualification>(b =>
+        {
+            b.ToTable("teacher_course_qualification");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.TeacherPersonId, x.CourseId });
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 21. ClassGroup & ClassSchedulePattern (Phase 4)
         modelBuilder.Entity<ClassGroup>(b =>
         {
             b.ToTable("class_group");
             b.HasKey(x => x.Id);
+            b.Property(x => x.Title).IsRequired().HasMaxLength(128);
+            b.Property(x => x.Code).IsRequired().HasMaxLength(32);
+            b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<ClassSchedulePattern>(b =>
+        {
+            b.ToTable("class_schedule_pattern");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.ClassGroupId, x.DayOfWeek });
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -241,6 +318,8 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("class_session");
             b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.ClassGroupId, x.SessionNumber }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.TeacherPersonId, x.ScheduledStartUtc });
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -258,7 +337,7 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
-        // 15. Finance
+        // 22. Finance
         modelBuilder.Entity<BillingAccount>(b =>
         {
             b.ToTable("billing_account");
@@ -309,7 +388,7 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
-        // 16. Outbox
+        // 23. Outbox
         modelBuilder.Entity<OutboxMessage>(b =>
         {
             b.ToTable("outbox_message");
