@@ -125,7 +125,8 @@ public class DomainTests
         var billingAccountId = Guid.NewGuid();
         var discount = Money.FromRials(500_000);
 
-        var invoiceResult = Invoice.Create(tenantId, billingAccountId, "INV-001", discount);
+        var studentPersonId = Guid.NewGuid();
+        var invoiceResult = Invoice.Create(tenantId, billingAccountId, studentPersonId, "INV-001", discount);
         Assert.True(invoiceResult.IsSuccess);
         var invoice = invoiceResult.Value;
 
@@ -134,12 +135,12 @@ public class DomainTests
         Assert.Equal(3_500_000, invoice.TotalAmount.Rials);
 
         // Record partial payment
-        invoice.RecordPayment(Money.FromRials(1_500_000));
+        invoice.RecordPayment(Money.FromRials(1_500_000), DateTime.UtcNow);
         Assert.Equal(InvoiceStatus.PartiallyPaid, invoice.Status);
         Assert.Equal(1_500_000, invoice.PaidAmount.Rials);
 
         // Complete payment
-        invoice.RecordPayment(Money.FromRials(2_000_000));
+        invoice.RecordPayment(Money.FromRials(2_000_000), DateTime.UtcNow);
         Assert.Equal(InvoiceStatus.Paid, invoice.Status);
         Assert.Equal(3_500_000, invoice.PaidAmount.Rials);
     }

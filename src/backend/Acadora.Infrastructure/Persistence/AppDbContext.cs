@@ -65,12 +65,13 @@ public sealed class AppDbContext : DbContext
     // Makeup Sessions (Phase 6)
     public DbSet<MakeupSessionRequest> MakeupSessionRequests => Set<MakeupSessionRequest>();
 
-    // Finance
+    // Finance & Billing (Phase 7)
     public DbSet<BillingAccount> BillingAccounts => Set<BillingAccount>();
     public DbSet<AccountLedgerEntry> AccountLedgerEntries => Set<AccountLedgerEntry>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
     public DbSet<Installment> Installments => Set<Installment>();
+    public DbSet<Coupon> Coupons => Set<Coupon>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
 
     // Infrastructure Outbox
@@ -91,6 +92,11 @@ public sealed class AppDbContext : DbContext
         var moneyConverter = new ValueConverter<Money, long>(
             v => v.Rials,
             v => Money.FromRials(v)
+        );
+
+        var nullableMoneyConverter = new ValueConverter<Money?, long?>(
+            v => v.HasValue ? v.Value.Rials : null,
+            v => v.HasValue ? Money.FromRials(v.Value) : null
         );
 
         var phoneConverter = new ValueConverter<PhoneNumber?, string?>(
@@ -386,11 +392,13 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
-        // 26. Finance
+        // 26. Finance & Invoicing (Phase 7)
         modelBuilder.Entity<BillingAccount>(b =>
         {
             b.ToTable("billing_account");
             b.HasKey(x => x.Id);
+            b.Property(x => x.Balance).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.OwnerPersonId });
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -399,6 +407,9 @@ public sealed class AppDbContext : DbContext
             b.ToTable("account_ledger");
             b.HasKey(x => x.Id);
             b.Property(x => x.Amount).HasConversion(moneyConverter);
+            b.Property(x => x.BalanceAfter).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.BillingAccountId, x.CreatedAtUtc });
+            b.HasIndex(x => x.CorrelationId);
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -406,9 +417,12 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("invoice");
             b.HasKey(x => x.Id);
+            b.Property(x => x.InvoiceNumber).IsRequired().HasMaxLength(32);
             b.Property(x => x.TotalAmount).HasConversion(moneyConverter);
             b.Property(x => x.DiscountAmount).HasConversion(moneyConverter);
             b.Property(x => x.PaidAmount).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.InvoiceNumber }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.StudentPersonId });
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -417,6 +431,8 @@ public sealed class AppDbContext : DbContext
             b.ToTable("invoice_item");
             b.HasKey(x => x.Id);
             b.Property(x => x.UnitPrice).HasConversion(moneyConverter);
+            b.Property(x => x.DiscountAmount).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.InvoiceId });
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -426,6 +442,20 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.Amount).HasConversion(moneyConverter);
             b.Property(x => x.PaidAmount).HasConversion(moneyConverter);
+            b.Property(x => x.PenaltyAmount).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.InvoiceId, x.InstallmentNumber });
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<Coupon>(b =>
+        {
+            b.ToTable("coupon");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Code).IsRequired().HasMaxLength(32);
+            b.Property(x => x.Title).IsRequired().HasMaxLength(128);
+            b.Property(x => x.MaxDiscountAmount).HasConversion(nullableMoneyConverter);
+            b.Property(x => x.MinInvoiceAmount).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -434,6 +464,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("payment_transaction");
             b.HasKey(x => x.Id);
             b.Property(x => x.Amount).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
