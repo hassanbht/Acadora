@@ -24,12 +24,17 @@ public sealed class AppDbContext : DbContext
     private readonly ITenantContext _tenantContext;
     private readonly IClock _clock;
 
+    // Core / Foundation / Identity
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<Branch> Branches => Set<Branch>();
+    public DbSet<Room> Rooms => Set<Room>();
     public DbSet<Person> Persons => Set<Person>();
     public DbSet<GuardianStudentLink> GuardianStudentLinks => Set<GuardianStudentLink>();
+    public DbSet<AppRole> Roles => Set<AppRole>();
     public DbSet<AppUser> Users => Set<AppUser>();
+    public DbSet<AuditLogEntry> AuditLogs => Set<AuditLogEntry>();
 
+    // Academic
     public DbSet<Course> Courses => Set<Course>();
     public DbSet<CourseLevel> CourseLevels => Set<CourseLevel>();
     public DbSet<ClassGroup> ClassGroups => Set<ClassGroup>();
@@ -37,6 +42,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
     public DbSet<TeacherSessionConfirmation> TeacherSessionConfirmations => Set<TeacherSessionConfirmation>();
 
+    // Finance
     public DbSet<BillingAccount> BillingAccounts => Set<BillingAccount>();
     public DbSet<AccountLedgerEntry> AccountLedgerEntries => Set<AccountLedgerEntry>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
@@ -44,6 +50,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<Installment> Installments => Set<Installment>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
 
+    // Infrastructure Outbox
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     public AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext tenantContext, IClock clock)
@@ -68,30 +75,51 @@ public sealed class AppDbContext : DbContext
             v => v != null ? PhoneNumber.Create(v).Value : null
         );
 
-        // Model Configurations
+        // 1. Tenant
         modelBuilder.Entity<Tenant>(b =>
         {
             b.ToTable("tenant");
             b.HasKey(x => x.Id);
+            b.Property(x => x.Name).IsRequired().HasMaxLength(128);
+            b.Property(x => x.DisplayName).HasMaxLength(128);
             b.Property(x => x.Slug).IsRequired().HasMaxLength(64);
             b.HasIndex(x => x.Slug).IsUnique();
         });
 
+        // 2. Branch
         modelBuilder.Entity<Branch>(b =>
         {
             b.ToTable("branch");
             b.HasKey(x => x.Id);
+            b.Property(x => x.Name).IsRequired().HasMaxLength(128);
+            b.Property(x => x.Code).IsRequired().HasMaxLength(32);
+            b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
+        // 3. Room
+        modelBuilder.Entity<Room>(b =>
+        {
+            b.ToTable("room");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Name).IsRequired().HasMaxLength(128);
+            b.Property(x => x.Code).IsRequired().HasMaxLength(32);
+            b.HasIndex(x => new { x.BranchId, x.Code }).IsUnique();
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 4. Person
         modelBuilder.Entity<Person>(b =>
         {
             b.ToTable("person");
             b.HasKey(x => x.Id);
+            b.Property(x => x.FirstName).IsRequired().HasMaxLength(64);
+            b.Property(x => x.LastName).IsRequired().HasMaxLength(64);
             b.Property(x => x.MobilePhone).HasConversion(phoneConverter);
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
+        // 5. GuardianStudentLink
         modelBuilder.Entity<GuardianStudentLink>(b =>
         {
             b.ToTable("guardian_student_link");
@@ -99,13 +127,39 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
+        // 6. AppRole
+        modelBuilder.Entity<AppRole>(b =>
+        {
+            b.ToTable("app_role");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Name).IsRequired().HasMaxLength(64);
+            b.Property(x => x.DisplayName).IsRequired().HasMaxLength(128);
+            b.HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 7. AppUser
         modelBuilder.Entity<AppUser>(b =>
         {
             b.ToTable("app_user");
             b.HasKey(x => x.Id);
+            b.Property(x => x.Username).IsRequired().HasMaxLength(64);
+            b.HasIndex(x => new { x.TenantId, x.Username }).IsUnique();
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
+        // 8. AuditLogEntry
+        modelBuilder.Entity<AuditLogEntry>(b =>
+        {
+            b.ToTable("audit_log");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Action).IsRequired().HasMaxLength(64);
+            b.Property(x => x.EntityName).IsRequired().HasMaxLength(64);
+            b.HasIndex(x => new { x.TenantId, x.OccurredAtUtc });
+            b.HasQueryFilter(x => _tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId);
+        });
+
+        // 9. Academic
         modelBuilder.Entity<Course>(b =>
         {
             b.ToTable("course");
@@ -149,6 +203,7 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
+        // 10. Finance
         modelBuilder.Entity<BillingAccount>(b =>
         {
             b.ToTable("billing_account");
@@ -199,6 +254,7 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
+        // 11. Outbox
         modelBuilder.Entity<OutboxMessage>(b =>
         {
             b.ToTable("outbox_message");
@@ -208,7 +264,6 @@ public sealed class AppDbContext : DbContext
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        // Intercept domain events and write to outbox in same transaction
         var aggregates = ChangeTracker.Entries<AggregateRoot<Guid>>()
             .Where(e => e.Entity.DomainEvents.Any())
             .Select(e => e.Entity)

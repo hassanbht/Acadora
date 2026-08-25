@@ -20,6 +20,10 @@ public sealed class Person : AggregateRoot<Guid>
     public string? Email { get; private set; }
     public DateTime? BirthDateUtc { get; private set; }
     public PersonType Type { get; private set; }
+    public string? PhotoUrl { get; private set; }
+    public string? Address { get; private set; }
+    public string? EmergencyContact { get; private set; }
+    public string? Notes { get; private set; }
 
     private Person() { }
 
@@ -30,7 +34,11 @@ public sealed class Person : AggregateRoot<Guid>
         PersonType type,
         PhoneNumber? mobilePhone = null,
         string? nationalCode = null,
-        DateTime? birthDateUtc = null)
+        DateTime? birthDateUtc = null,
+        string? email = null,
+        string? address = null,
+        string? emergencyContact = null,
+        string? photoUrl = null)
     {
         if (string.IsNullOrWhiteSpace(firstName))
             return Error.Validation("person.firstname_empty", "نام الزامی است");
@@ -47,10 +55,44 @@ public sealed class Person : AggregateRoot<Guid>
             MobilePhone = mobilePhone,
             NationalCode = nationalCode?.Trim(),
             BirthDateUtc = birthDateUtc,
+            Email = email?.Trim().ToLowerInvariant(),
+            Address = address?.Trim(),
+            EmergencyContact = emergencyContact?.Trim(),
+            PhotoUrl = photoUrl?.Trim(),
             CreatedAtUtc = DateTime.UtcNow
         };
 
         return person;
+    }
+
+    public Result Update(
+        string firstName,
+        string lastName,
+        PhoneNumber? mobilePhone,
+        string? nationalCode,
+        DateTime? birthDateUtc,
+        string? email,
+        string? address,
+        string? emergencyContact,
+        string? photoUrl)
+    {
+        if (string.IsNullOrWhiteSpace(firstName))
+            return Error.Validation("person.firstname_empty", "نام الزامی است");
+        if (string.IsNullOrWhiteSpace(lastName))
+            return Error.Validation("person.lastname_empty", "نام خانوادگی الزامی است");
+
+        FirstName = firstName.Trim();
+        LastName = lastName.Trim();
+        MobilePhone = mobilePhone;
+        NationalCode = nationalCode?.Trim();
+        BirthDateUtc = birthDateUtc;
+        Email = email?.Trim().ToLowerInvariant();
+        Address = address?.Trim();
+        EmergencyContact = emergencyContact?.Trim();
+        PhotoUrl = photoUrl?.Trim();
+        UpdatedAtUtc = DateTime.UtcNow;
+
+        return Result.Success();
     }
 }
 
@@ -93,12 +135,16 @@ public sealed class AppUser : AggregateRoot<Guid>
 {
     public Guid PersonId { get; private set; }
     public string Username { get; private set; } = string.Empty;
+    public string? Email { get; private set; }
     public string PasswordHash { get; private set; } = string.Empty;
     public bool IsActive { get; private set; } = true;
     public DateTime? LastLoginAtUtc { get; private set; }
 
-    private readonly List<string> _capabilities = new();
-    public IReadOnlyCollection<string> Capabilities => _capabilities.AsReadOnly();
+    private readonly List<Guid> _roleIds = new();
+    public IReadOnlyCollection<Guid> RoleIds => _roleIds.AsReadOnly();
+
+    private readonly List<Guid> _assignedBranchIds = new();
+    public IReadOnlyCollection<Guid> AssignedBranchIds => _assignedBranchIds.AsReadOnly();
 
     private AppUser() { }
 
@@ -107,10 +153,14 @@ public sealed class AppUser : AggregateRoot<Guid>
         Guid personId,
         string username,
         string passwordHash,
-        IEnumerable<string>? capabilities = null)
+        string? email = null,
+        IEnumerable<Guid>? roleIds = null,
+        IEnumerable<Guid>? assignedBranchIds = null)
     {
         if (string.IsNullOrWhiteSpace(username))
             return Error.Validation("user.username_empty", "نام کاربری الزامی است");
+        if (string.IsNullOrWhiteSpace(passwordHash))
+            return Error.Validation("user.password_empty", "رمز عبور الزامی است");
 
         var user = new AppUser
         {
@@ -118,22 +168,53 @@ public sealed class AppUser : AggregateRoot<Guid>
             TenantId = tenantId,
             PersonId = personId,
             Username = username.Trim().ToLowerInvariant(),
+            Email = email?.Trim().ToLowerInvariant(),
             PasswordHash = passwordHash,
             IsActive = true,
             CreatedAtUtc = DateTime.UtcNow
         };
 
-        if (capabilities != null)
+        if (roleIds != null)
         {
-            user._capabilities.AddRange(capabilities);
+            user._roleIds.AddRange(roleIds);
+        }
+
+        if (assignedBranchIds != null)
+        {
+            user._assignedBranchIds.AddRange(assignedBranchIds);
         }
 
         return user;
     }
 
-    public void AddCapability(string capability)
+    public void SetPassword(string newPasswordHash)
     {
-        if (!_capabilities.Contains(capability))
-            _capabilities.Add(capability);
+        PasswordHash = newPasswordHash;
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+
+    public void SetStatus(bool isActive)
+    {
+        IsActive = isActive;
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+
+    public void AssignRoles(IEnumerable<Guid> roleIds)
+    {
+        _roleIds.Clear();
+        _roleIds.AddRange(roleIds.Distinct());
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+
+    public void AssignBranches(IEnumerable<Guid> branchIds)
+    {
+        _assignedBranchIds.Clear();
+        _assignedBranchIds.AddRange(branchIds.Distinct());
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+
+    public void RecordLogin(DateTime utcNow)
+    {
+        LastLoginAtUtc = utcNow;
     }
 }
