@@ -1,0 +1,22 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Acadora.SharedKernel\Acadora.SharedKernel.csproj" />
+    <ProjectReference Include="..\Acadora.Modules.Core\Acadora.Modules.Core.csproj" />
+    <ProjectReference Include="..\Acadora.Modules.Academic\Acadora.Modules.Academic.csproj" />
+    <ProjectReference Include="..\Acadora.Modules.Finance\Acadora.Modules.Finance.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.11" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.11" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

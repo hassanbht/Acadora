@@ -1,0 +1,10 @@
+<Solution>
+  <Project Path="../../tests/backend/Acadora.Api.Tests/Acadora.Api.Tests.csproj" />
+  <Project Path="../../tests/backend/Acadora.Domain.Tests/Acadora.Domain.Tests.csproj" />
+  <Project Path="Acadora.Api/Acadora.Api.csproj" />
+  <Project Path="Acadora.Infrastructure/Acadora.Infrastructure.csproj" />
+  <Project Path="Acadora.Modules.Academic/Acadora.Modules.Academic.csproj" />
+  <Project Path="Acadora.Modules.Core/Acadora.Modules.Core.csproj" />
+  <Project Path="Acadora.Modules.Finance/Acadora.Modules.Finance.csproj" />
+  <Project Path="Acadora.SharedKernel/Acadora.SharedKernel.csproj" />
+</Solution>
