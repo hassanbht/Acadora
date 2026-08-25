@@ -24,7 +24,7 @@ public sealed class AppDbContext : DbContext
     private readonly ITenantContext _tenantContext;
     private readonly IClock _clock;
 
-    // Core / Foundation / Identity
+    // Core / Foundation / Identity (Phase 0 & 1)
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<Room> Rooms => Set<Room>();
@@ -33,6 +33,13 @@ public sealed class AppDbContext : DbContext
     public DbSet<AppRole> Roles => Set<AppRole>();
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<AuditLogEntry> AuditLogs => Set<AuditLogEntry>();
+
+    // People (Phase 2)
+    public DbSet<StudentProfile> StudentProfiles => Set<StudentProfile>();
+    public DbSet<TeacherProfile> TeacherProfiles => Set<TeacherProfile>();
+    public DbSet<StaffProfile> StaffProfiles => Set<StaffProfile>();
+    public DbSet<PickupAuthorization> PickupAuthorizations => Set<PickupAuthorization>();
+    public DbSet<ChildPickupLog> ChildPickupLogs => Set<ChildPickupLog>();
 
     // Academic
     public DbSet<Course> Courses => Set<Course>();
@@ -159,7 +166,55 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => _tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId);
         });
 
-        // 9. Academic
+        // 9. StudentProfile (Phase 2)
+        modelBuilder.Entity<StudentProfile>(b =>
+        {
+            b.ToTable("student_profile");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.PersonId }).IsUnique();
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 10. TeacherProfile (Phase 2)
+        modelBuilder.Entity<TeacherProfile>(b =>
+        {
+            b.ToTable("teacher_profile");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.BaseSalary).HasConversion(moneyConverter);
+            b.Property(x => x.PerSessionRate).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.PersonId }).IsUnique();
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 11. StaffProfile (Phase 2)
+        modelBuilder.Entity<StaffProfile>(b =>
+        {
+            b.ToTable("staff_profile");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.PersonId }).IsUnique();
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 12. PickupAuthorization (Phase 2)
+        modelBuilder.Entity<PickupAuthorization>(b =>
+        {
+            b.ToTable("pickup_authorization");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.PhoneNumber).HasConversion(phoneConverter);
+            b.HasIndex(x => new { x.TenantId, x.StudentPersonId });
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 13. ChildPickupLog (Phase 2)
+        modelBuilder.Entity<ChildPickupLog>(b =>
+        {
+            b.ToTable("child_pickup_log");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.StudentPersonId, x.PickedUpAtUtc });
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 14. Academic
         modelBuilder.Entity<Course>(b =>
         {
             b.ToTable("course");
@@ -203,7 +258,7 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
-        // 10. Finance
+        // 15. Finance
         modelBuilder.Entity<BillingAccount>(b =>
         {
             b.ToTable("billing_account");
@@ -254,7 +309,7 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
-        // 11. Outbox
+        // 16. Outbox
         modelBuilder.Entity<OutboxMessage>(b =>
         {
             b.ToTable("outbox_message");
