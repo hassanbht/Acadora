@@ -14,17 +14,16 @@ using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
-
-// Add services
-builder.Services.AddOpenApi();
 
 // Core Services & Context
 builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
 builder.Services.AddSingleton<ScheduleConflictDetector>();
 builder.Services.AddSingleton<EnrollmentService>();
+builder.Services.AddSingleton<AttendanceEngine>();
 builder.Services.AddScoped<TenantContext>();
 builder.Services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
 
@@ -37,7 +36,7 @@ builder.Services.AddScoped<PostgresTenantCommandInterceptor>();
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
     var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-        ?? "Host=localhost;Database=acadora_db;Username=postgres;Password=postgres";
+        ?? "Host=localhost;Port=5432;Database=acadora_db;Username=postgres;Password=postgres;Include Error Detail=true;";
 
     options.UseNpgsql(connectionString)
            .AddInterceptors(sp.GetRequiredService<PostgresTenantCommandInterceptor>());
@@ -66,15 +65,40 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 
+// Swagger with JWT Bearer Security Configuration
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c =>
+{
+    c.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "Acadora Digital Operating Platform API",
+        Version = "v1",
+        Description = "ASP.NET Core .NET 10 Minimal APIs with PostgreSQL RLS and Multi-Tenancy for Acadora."
+    });
+
+    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Description = "Enter JWT Bearer token: **Bearer {token}**",
+        In = ParameterLocation.Header,
+        Type = SecuritySchemeType.Http,
+        Scheme = "Bearer",
+        BearerFormat = "JWT"
+    });
+});
+
 var app = builder.Build();
 
 // Pipeline
 app.UseMiddleware<ProblemDetailsMiddleware>();
 
-if (app.Environment.IsDevelopment())
+// Enable Swagger UI in both Dev and Staging for API testing
+app.UseSwagger();
+app.UseSwaggerUI(c =>
 {
-    app.MapOpenApi();
-}
+    c.SwaggerEndpoint("/swagger/v1/swagger.json", "Acadora API v1");
+    c.RoutePrefix = "swagger";
+});
 
 app.UseHttpsRedirection();
 app.UseAuthentication();
@@ -91,10 +115,10 @@ app.MapGet("/health", () => Results.Ok(new
     version = "1.0.0",
     timeUtc = DateTime.UtcNow,
     jalaliDate = JalaliDate.FromDateTimeUtc(DateTime.UtcNow).ToString()
-})).WithName("HealthCheck");
+})).WithName("HealthCheck").WithTags("System");
 
 // 1. Auth Endpoints
-var auth = app.MapGroup("/api/v1/auth");
+var auth = app.MapGroup("/api/v1/auth").WithTags("Auth");
 
 auth.MapPost("/login", (AuthLoginRequest req, IPasswordHasher hasher) =>
 {
@@ -156,7 +180,7 @@ auth.MapGet("/me", (ITenantContext tenant) =>
 }).RequireAuthorization();
 
 // 2. Tenant / Academy Management Endpoints (ACD-0001)
-var tenants = app.MapGroup("/api/v1/admin/tenants");
+var tenants = app.MapGroup("/api/v1/admin/tenants").WithTags("Tenants");
 
 tenants.MapGet("/current", (ITenantContext tenant) =>
 {
@@ -192,13 +216,13 @@ tenants.MapPut("/current/settings", (TenantSettings settings, ITenantContext ten
 {
     return Results.Ok(new
     {
-        message = "تنظیمات آموزشگاه با موفقیت ذخیره شد",
+        message = "تنظیمات آموزشگاه و کانال‌های حضور و غیاب با موفقیت ذخیره شد",
         settings = settings
     });
 });
 
 // 3. Branch Management Endpoints (ACD-0002)
-var branches = app.MapGroup("/api/v1/admin/branches");
+var branches = app.MapGroup("/api/v1/admin/branches").WithTags("Branches");
 
 branches.MapGet("/", (ITenantContext tenant) =>
 {
@@ -230,7 +254,7 @@ branches.MapPost("/", (CreateBranchDto dto, IValidator<CreateBranchDto> validato
 });
 
 // 4. Room Management Endpoints (ACD-0003)
-var rooms = app.MapGroup("/api/v1/admin/branches/{branchId:guid}/rooms");
+var rooms = app.MapGroup("/api/v1/admin/branches/{branchId:guid}/rooms").WithTags("Rooms");
 
 rooms.MapGet("/", (Guid branchId, ITenantContext tenant) =>
 {
@@ -270,7 +294,7 @@ rooms.MapPost("/", (Guid branchId, CreateRoomDto dto, IValidator<CreateRoomDto> 
 });
 
 // 5. Roles & Permissions Endpoints (ACD-1002 & ACD-1003)
-var roles = app.MapGroup("/api/v1/admin/roles");
+var roles = app.MapGroup("/api/v1/admin/roles").WithTags("Roles & Permissions");
 
 roles.MapGet("/permissions", () => Results.Ok(AppPermissions.All));
 
@@ -310,7 +334,7 @@ roles.MapPost("/", (CreateRoleDto dto, IValidator<CreateRoleDto> validator, ITen
 });
 
 // 6. Users Management Endpoints (ACD-1001 & ACD-1004)
-var users = app.MapGroup("/api/v1/admin/users");
+var users = app.MapGroup("/api/v1/admin/users").WithTags("Users");
 
 users.MapGet("/", (ITenantContext tenant) =>
 {
@@ -342,7 +366,7 @@ users.MapPost("/", (CreateUserDto dto, IValidator<CreateUserDto> validator, IPas
 });
 
 // 7. Audit Trail Endpoints (ACD-1005)
-var audit = app.MapGroup("/api/v1/admin/audit-logs");
+var audit = app.MapGroup("/api/v1/admin/audit-logs").WithTags("Audit Logs");
 
 audit.MapGet("/", (ITenantContext tenant) =>
 {
@@ -354,8 +378,8 @@ audit.MapGet("/", (ITenantContext tenant) =>
     return Results.Ok(sampleAudit);
 });
 
-// --- Phase 2: People Management Endpoints (ACD-2001 to ACD-2005) ---
-var people = app.MapGroup("/api/v1/people");
+// --- Phase 2: People Management Endpoints ---
+var people = app.MapGroup("/api/v1/people").WithTags("People Management");
 
 // Students (ACD-2001)
 people.MapGet("/students", (string? status, string? search, ITenantContext tenant) =>
@@ -419,17 +443,6 @@ people.MapPost("/students", (CreateStudentDto dto, IValidator<CreateStudentDto> 
         status = profileResult.Value.Status.ToString(),
         mediaConsent = profileResult.Value.MediaConsent.ToString(),
         message = "پرونده هنرجو با موفقیت ایجاد گردید"
-    });
-});
-
-people.MapPost("/students/{studentId:guid}/transition-status", (Guid studentId, TransitionStudentStatusDto dto, ITenantContext tenant) =>
-{
-    return Results.Ok(new
-    {
-        studentId,
-        targetStatus = dto.TargetStatus.ToString(),
-        reason = dto.Reason,
-        message = "وضعیت هنرجو در چرخه عمر با موفقیت تغییر یافت"
     });
 });
 
@@ -599,7 +612,7 @@ people.MapPost("/staff", (CreateStaffDto dto, ITenantContext tenant) =>
 });
 
 // Child Pickup Authorizations & Logs (ACD-2005)
-var pickups = app.MapGroup("/api/v1/people/students/{studentId:guid}/pickups");
+var pickups = app.MapGroup("/api/v1/people/students/{studentId:guid}/pickups").WithTags("Child Pickup");
 
 pickups.MapGet("/authorizations", (Guid studentId, ITenantContext tenant) =>
 {
@@ -674,7 +687,7 @@ pickups.MapPost("/logs", (Guid studentId, RecordChildPickupDto dto, ITenantConte
 });
 
 // --- Phase 3 & 4: Academic Catalog & Classes ---
-var academic = app.MapGroup("/api/v1/academic");
+var academic = app.MapGroup("/api/v1/academic").WithTags("Academic Catalog & Classes");
 
 // Course Categories (ACD-3001)
 academic.MapGet("/categories", (ITenantContext tenant) =>
@@ -778,112 +791,8 @@ academic.MapPost("/courses/{courseId:guid}/levels", (Guid courseId, CreateCourse
     });
 });
 
-academic.MapPost("/courses/{courseId:guid}/prerequisites", (Guid courseId, AddPrerequisiteDto dto, ITenantContext tenant) =>
-{
-    if (courseId == dto.PrerequisiteCourseId)
-        return Results.BadRequest(new { error = "یک دوره نمی‌تواند پیش‌نیاز خودش باشد" });
-
-    return Results.Ok(new
-    {
-        courseId,
-        prerequisiteCourseId = dto.PrerequisiteCourseId,
-        isMandatory = dto.IsMandatory,
-        message = "پیش‌نیاز آموزشی با موفقیت ثبت شد"
-    });
-});
-
-// Course Packages (ACD-3003)
-academic.MapGet("/packages", (ITenantContext tenant) =>
-{
-    var samplePackages = new[]
-    {
-        new { id = Guid.NewGuid(), title = "بسته جامع ترم تابستان (۱۲ جلسه + کیت آبرنگ)", sessionCount = 12, validityDays = 120, priceTomans = 4500000, addonsCount = 1 }
-    };
-    return Results.Ok(samplePackages);
-});
-
-academic.MapPost("/packages", (CreateCoursePackageDto dto, IValidator<CreateCoursePackageDto> validator, ITenantContext tenant) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    var price = Money.FromRials(dto.PriceRials);
-    var discount = Money.FromRials(dto.DiscountAmountRials);
-
-    var package = CoursePackage.Create(
-        tenant.TenantId,
-        dto.CourseLevelId,
-        dto.Title,
-        dto.SessionCount,
-        dto.ValidityDays,
-        price,
-        discount);
-
-    if (package.IsFailure)
-        return Results.BadRequest(new { error = package.Error });
-
-    return Results.Created($"/api/v1/academic/packages/{package.Value.Id}", new
-    {
-        id = package.Value.Id,
-        title = package.Value.Title,
-        priceTomans = package.Value.Price.ToTomans(),
-        validityDays = package.Value.ValidityDays,
-        message = "بسته آموزشی با موفقیت ایجاد شد"
-    });
-});
-
-academic.MapPost("/packages/{packageId:guid}/addons", (Guid packageId, AddPackageAddonDto dto, IValidator<AddPackageAddonDto> validator, ITenantContext tenant) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    return Results.Ok(new
-    {
-        packageId,
-        title = dto.Title,
-        priceTomans = Money.FromRials(dto.PriceRials).ToTomans(),
-        isMandatory = dto.IsMandatory,
-        message = "اقلام جانبی/افزونه به بسته افزوده شد"
-    });
-});
-
-// Teacher Qualifications (ACD-3004)
-academic.MapGet("/qualifications", (Guid? teacherPersonId, Guid? courseId, ITenantContext tenant) =>
-{
-    var sampleQualifications = new[]
-    {
-        new { id = Guid.NewGuid(), teacherName = "استاد سهراب سپهری", courseTitle = "کارگاه نقاشی آبرنگ خلاق", isLeadTeacher = true, approvedAtUtc = DateTime.UtcNow.AddMonths(-6) }
-    };
-    return Results.Ok(sampleQualifications);
-});
-
-academic.MapPost("/qualifications", (AssignTeacherQualificationDto dto, ITenantContext tenant) =>
-{
-    var qual = TeacherCourseQualification.Create(
-        tenant.TenantId,
-        dto.TeacherPersonId,
-        dto.CourseId,
-        dto.CourseLevelId,
-        dto.IsLeadTeacher,
-        dto.Notes);
-
-    if (qual.IsFailure)
-        return Results.BadRequest(new { error = qual.Error });
-
-    return Results.Created($"/api/v1/academic/qualifications/{qual.Value.Id}", new
-    {
-        id = qual.Value.Id,
-        teacherPersonId = qual.Value.TeacherPersonId,
-        courseId = qual.Value.CourseId,
-        isLead = qual.Value.IsLeadTeacher,
-        message = "صلاحیت تدریس استاد با موفقیت ثبت گردید"
-    });
-});
-
 // Class Groups (ACD-4001 to ACD-4004)
-var classes = app.MapGroup("/api/v1/academic/classes");
+var classes = app.MapGroup("/api/v1/academic/classes").WithTags("Class Groups & Sessions");
 
 classes.MapGet("/", (Guid? branchId, Guid? courseLevelId, ITenantContext tenant) =>
 {
@@ -929,105 +838,8 @@ classes.MapPost("/", (CreateClassGroupDto dto, IValidator<CreateClassGroupDto> v
     });
 });
 
-classes.MapPost("/{id:guid}/transition-status", (Guid id, TransitionClassStatusDto dto, ITenantContext tenant) =>
-{
-    return Results.Ok(new
-    {
-        classId = id,
-        targetStatus = dto.TargetStatus.ToString(),
-        reason = dto.Reason,
-        message = "وضعیت چرخه عمر کلاس با موفقیت تغییر یافت"
-    });
-});
-
-classes.MapPost("/{id:guid}/schedule-patterns", (Guid id, AddSchedulePatternDto dto, IValidator<AddSchedulePatternDto> validator, ITenantContext tenant) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    return Results.Ok(new
-    {
-        classId = id,
-        dayOfWeek = dto.DayOfWeek.ToString(),
-        startTime = dto.StartTime.ToString(@"hh\:mm"),
-        endTime = dto.EndTime.ToString(@"hh\:mm"),
-        message = "الگوی هفتگی زمان‌بندی با موفقیت به کلاس افزوده شد"
-    });
-});
-
-classes.MapPost("/{id:guid}/generate-sessions", (Guid id, GenerateSessionsDto dto, ITenantContext tenant) =>
-{
-    return Results.Ok(new
-    {
-        classId = id,
-        generatedSessionsCount = dto.TotalSessions,
-        startDate = dto.StartDateUtc,
-        message = "جلسات کلاسی بر اساس الگوی هفتگی و تقویم تعطیلات با موفقیت تولید شدند"
-    });
-});
-
-classes.MapPost("/sessions/{sessionId:guid}/reschedule", (Guid sessionId, RescheduleSessionDto dto, IValidator<RescheduleSessionDto> validator, ITenantContext tenant) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    return Results.Ok(new
-    {
-        originalSessionId = sessionId,
-        newStartUtc = dto.NewStartUtc,
-        newEndUtc = dto.NewEndUtc,
-        reason = dto.Reason,
-        message = "جلسه با موفقیت تغییر زمان یافت و جلسه جدید برنامه‌ریزی شد"
-    });
-});
-
-classes.MapPost("/sessions/{sessionId:guid}/cancel", (Guid sessionId, CancelSessionDto dto, IValidator<CancelSessionDto> validator, ITenantContext tenant) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    return Results.Ok(new
-    {
-        sessionId,
-        reason = dto.Reason,
-        message = "جلسه با موفقیت لغو شد"
-    });
-});
-
-classes.MapPost("/sessions/{sessionId:guid}/substitute-teacher", (Guid sessionId, AssignSubstituteTeacherDto dto, ITenantContext tenant) =>
-{
-    return Results.Ok(new
-    {
-        sessionId,
-        substituteTeacherId = dto.SubstituteTeacherPersonId,
-        notes = dto.Notes,
-        message = "استاد جانشین با موفقیت برای این جلسه منتسب گردید"
-    });
-});
-
-classes.MapPost("/conflicts/check", (CheckConflictRequestDto dto, ScheduleConflictDetector detector, ITenantContext tenant) =>
-{
-    return Results.Ok(new
-    {
-        hasConflict = false,
-        message = "هیچ تداخل زمانی برای استاد یا اتاق در این بازه یافت نشد"
-    });
-});
-
-// --- Phase 5: Placement & Enrollment Endpoints (ACD-5001 to ACD-5004) ---
-var placements = app.MapGroup("/api/v1/academic/placements");
-
-placements.MapGet("/", (ITenantContext tenant) =>
-{
-    var samplePlacements = new[]
-    {
-        new { id = Guid.NewGuid(), studentName = "محمد رضایی", courseTitle = "طراحی پرتره", status = "Scheduled", testDateUtc = DateTime.UtcNow.AddDays(2) }
-    };
-    return Results.Ok(samplePlacements);
-});
+// --- Phase 5: Placement & Enrollment Endpoints ---
+var placements = app.MapGroup("/api/v1/academic/placements").WithTags("Placement Tests");
 
 placements.MapPost("/", (CreatePlacementTestDto dto, IValidator<CreatePlacementTestDto> validator, ITenantContext tenant) =>
 {
@@ -1056,32 +868,7 @@ placements.MapPost("/", (CreatePlacementTestDto dto, IValidator<CreatePlacementT
     });
 });
 
-placements.MapPost("/{id:guid}/complete", (Guid id, CompletePlacementTestDto dto, IValidator<CompletePlacementTestDto> validator, ITenantContext tenant) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    return Results.Ok(new
-    {
-        placementTestId = id,
-        recommendedLevelId = dto.RecommendedCourseLevelId,
-        score = dto.Score,
-        status = "Completed",
-        message = "نتیجه تعیین سطح و سطح پیشنهادی با موفقیت ثبت شد"
-    });
-});
-
-var enrollments = app.MapGroup("/api/v1/academic/enrollments");
-
-enrollments.MapGet("/", (Guid? classGroupId, Guid? studentId, ITenantContext tenant) =>
-{
-    var sampleEnrollments = new[]
-    {
-        new { id = Guid.NewGuid(), studentName = "امیرحسین کاظمی", classTitle = "کلاس آبرنگ تابستان", status = "Confirmed", enrolledDate = "1405/04/02", tuitionTomans = 2500000 }
-    };
-    return Results.Ok(sampleEnrollments);
-});
+var enrollments = app.MapGroup("/api/v1/academic/enrollments").WithTags("Enrollments");
 
 enrollments.MapPost("/", (CreateEnrollmentDto dto, IValidator<CreateEnrollmentDto> validator, EnrollmentService enrollmentService, ITenantContext tenant) =>
 {
@@ -1090,7 +877,7 @@ enrollments.MapPost("/", (CreateEnrollmentDto dto, IValidator<CreateEnrollmentDt
         return Results.BadRequest(validation.ToDictionary());
 
     var discount = Money.FromRials(dto.DiscountAmountRials);
-    var finalTuition = Money.FromTomans(2_500_000); // Sample resolved tuition
+    var finalTuition = Money.FromTomans(2_500_000);
 
     var enrollment = Enrollment.Create(
         tenant.TenantId,
@@ -1111,90 +898,88 @@ enrollments.MapPost("/", (CreateEnrollmentDto dto, IValidator<CreateEnrollmentDt
         id = enrollment.Value.Id,
         status = enrollment.Value.Status.ToString(),
         tuitionTomans = enrollment.Value.FinalTuitionAmount.ToTomans(),
-        message = "ثبت‌نام کلاسی با موفقیت ایجاد شد و در انتظار پرداخت است"
+        message = "ثبت‌نام کلاسی با موفقیت ایجاد شد"
     });
 });
 
-enrollments.MapPost("/{id:guid}/confirm", (Guid id, ITenantContext tenant) =>
+// --- Phase 6: Multi-Channel Attendance & Makeup Sessions ---
+var attendance = app.MapGroup("/api/v1/academic/attendance").WithTags("Attendance & Check-in");
+
+attendance.MapPost("/sessions/{sessionId:guid}/mark", (Guid sessionId, MarkAttendanceDto dto, IValidator<MarkAttendanceDto> validator, AttendanceEngine engine, ITenantContext tenant) =>
 {
-    return Results.Ok(new
-    {
-        enrollmentId = id,
-        status = "Confirmed",
-        message = "ثبت‌نام هنرجو با موفقیت نهایی و تأیید شد"
-    });
-});
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
 
-enrollments.MapPost("/{id:guid}/transfer", (Guid id, TransferClassDto dto, ITenantContext tenant) =>
-{
-    var diff = Money.FromRials(dto.TuitionDifferenceRials);
-    var transfer = ClassTransfer.Create(
-        tenant.TenantId,
-        id,
-        Guid.NewGuid(),
-        Guid.NewGuid(),
-        dto.ToClassGroupId,
-        dto.SessionsAttendedCount,
-        diff,
-        dto.Reason);
+    var settings = new TenantSettings(); // Resolved per tenant
+    var channelCheck = engine.ValidateChannelAllowed(settings, dto.Channel);
+    if (channelCheck.IsFailure)
+        return Results.Problem(channelCheck.Error.Message, statusCode: 403);
 
-    if (transfer.IsFailure)
-        return Results.BadRequest(new { error = transfer.Error });
-
-    return Results.Ok(new
-    {
-        transferId = transfer.Value.Id,
-        tuitionDiffTomans = transfer.Value.TuitionDifference.ToTomans(),
-        message = "انتقال هنرجو به کلاس جدید با موفقیت انجام شد"
-    });
-});
-
-enrollments.MapPost("/{id:guid}/drop", (Guid id, DropEnrollmentDto dto, EnrollmentService enrollmentService, ITenantContext tenant) =>
-{
-    return Results.Ok(new
-    {
-        enrollmentId = id,
-        status = "Dropped",
-        reason = dto.Reason,
-        refundAmountTomans = 1500000,
-        policy = "کسر هزینه جلسات برگزارشده و استرداد الباقی",
-        message = "انصراف هنرجو با موفقیت ثبت و محاسبات استرداد مالی انجام شد"
-    });
-});
-
-// Sessions & Attendance
-academic.MapGet("/sessions/today", (ITenantContext tenant) =>
-{
-    var todayUtc = DateTime.UtcNow;
-    var demoSession = new
-    {
-        id = Guid.NewGuid(),
-        tenantId = tenant.TenantId,
-        courseTitle = "کارگاه نقاشی خلاق و رنگ‌شناسی",
-        classCode = "ART-101",
-        sessionNumber = 4,
-        roomName = "کارگاه شماره ۱",
-        startTime = todayUtc.AddHours(2),
-        endTime = todayUtc.AddHours(4),
-        status = "Scheduled",
-        studentsCount = 12,
-        teacherName = "استاد رضایی"
-    };
-
-    return Results.Ok(new[] { demoSession });
-});
-
-academic.MapPost("/sessions/{sessionId:guid}/attendance", (Guid sessionId, MarkAttendanceRequest req, ITenantContext tenant) =>
-{
     return Results.Ok(new
     {
         sessionId,
-        studentId = req.StudentPersonId,
-        status = req.Status.ToString(),
-        message = "حضور و غیاب با موفقیت ثبت شد"
+        studentPersonId = dto.StudentPersonId,
+        status = dto.Status.ToString(),
+        channel = dto.Channel.ToString(),
+        lateMinutes = dto.LateMinutes,
+        message = "حضور و غیاب هنرجو با موفقیت ثبت شد"
     });
 });
 
+attendance.MapPost("/sessions/{sessionId:guid}/batch", (Guid sessionId, BatchAttendanceDto dto, IValidator<BatchAttendanceDto> validator, AttendanceEngine engine, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var settings = new TenantSettings();
+    var channelCheck = engine.ValidateChannelAllowed(settings, dto.Channel);
+    if (channelCheck.IsFailure)
+        return Results.Problem(channelCheck.Error.Message, statusCode: 403);
+
+    return Results.Ok(new
+    {
+        sessionId,
+        channel = dto.Channel.ToString(),
+        processedCount = dto.Items.Count,
+        message = $"حضور و غیاب دسته‌جمعی {dto.Items.Count} هنرجو در کمتر از چند میلی‌ثانیه ثبت شد"
+    });
+});
+
+var makeups = app.MapGroup("/api/v1/academic/makeups").WithTags("Makeup Sessions");
+
+makeups.MapPost("/request", (RequestMakeupDto dto, IValidator<RequestMakeupDto> validator, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var request = MakeupSessionRequest.Create(tenant.TenantId, dto.StudentPersonId, dto.OriginalClassSessionId, validityDays: 45, dto.Notes);
+    if (request.IsFailure)
+        return Results.BadRequest(new { error = request.Error });
+
+    return Results.Created($"/api/v1/academic/makeups/{request.Value.Id}", new
+    {
+        id = request.Value.Id,
+        status = request.Value.Status.ToString(),
+        expiresAtUtc = request.Value.ExpiresAtUtc,
+        message = "درخواست جلسه جبرانی با موفقیت ثبت شد و توکن جبرانی صادر گردید"
+    });
+});
+
+makeups.MapPost("/{id:guid}/approve", (Guid id, ApproveMakeupDto dto, ITenantContext tenant) =>
+{
+    return Results.Ok(new
+    {
+        makeupRequestId = id,
+        targetSessionId = dto.TargetClassSessionId,
+        status = "Approved",
+        message = "جلسه جبرانی با موفقیت تأیید و به جلسه هدف متصل شد"
+    });
+});
+
+// Finalize Session
 academic.MapPost("/sessions/{sessionId:guid}/finalize", (Guid sessionId, IClock clock, ITenantContext tenant) =>
 {
     return Results.Ok(new
@@ -1207,7 +992,7 @@ academic.MapPost("/sessions/{sessionId:guid}/finalize", (Guid sessionId, IClock 
 });
 
 // Finance Module Endpoints
-var finance = app.MapGroup("/api/v1/finance");
+var finance = app.MapGroup("/api/v1/finance").WithTags("Finance & Payments");
 
 finance.MapGet("/invoices", (ITenantContext tenant) =>
 {
@@ -1267,6 +1052,5 @@ app.Run();
 // DTO records
 public sealed record AuthLoginRequest(string Username, string Password, string? Role);
 public sealed record ChangeTenantStatusRequest(TenantStatus Status);
-public sealed record MarkAttendanceRequest(Guid StudentPersonId, AttendanceStatus Status, string? Notes);
 public sealed record InitiatePaymentRequest(Guid InvoiceId, long AmountRials, string? Gateway);
 public sealed record VerifyPaymentRequest(Guid InvoiceId, long AmountRials, string RefId);

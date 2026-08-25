@@ -62,6 +62,9 @@ public sealed class AppDbContext : DbContext
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
     public DbSet<ClassTransfer> ClassTransfers => Set<ClassTransfer>();
 
+    // Makeup Sessions (Phase 6)
+    public DbSet<MakeupSessionRequest> MakeupSessionRequests => Set<MakeupSessionRequest>();
+
     // Finance
     public DbSet<BillingAccount> BillingAccounts => Set<BillingAccount>();
     public DbSet<AccountLedgerEntry> AccountLedgerEntries => Set<AccountLedgerEntry>();
@@ -332,6 +335,7 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("attendance_record");
             b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.ClassSessionId, x.StudentPersonId });
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -373,7 +377,16 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
-        // 25. Finance
+        // 25. MakeupSessionRequest (Phase 6)
+        modelBuilder.Entity<MakeupSessionRequest>(b =>
+        {
+            b.ToTable("makeup_session_request");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.StudentPersonId });
+            b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 26. Finance
         modelBuilder.Entity<BillingAccount>(b =>
         {
             b.ToTable("billing_account");
@@ -424,7 +437,7 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => !x.IsDeleted && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
-        // 26. Outbox
+        // 27. Outbox
         modelBuilder.Entity<OutboxMessage>(b =>
         {
             b.ToTable("outbox_message");

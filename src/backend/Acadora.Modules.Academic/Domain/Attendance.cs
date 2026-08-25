@@ -1,3 +1,4 @@
+using Acadora.Modules.Core.Domain;
 using Acadora.SharedKernel;
 
 namespace Acadora.Modules.Academic.Domain;
@@ -17,7 +18,8 @@ public enum AttendanceStatus
     Present = 1,
     Absent = 2,
     Late = 3,
-    Excused = 4
+    Excused = 4,
+    MakeupScheduled = 5
 }
 
 public sealed class ClassSession : AggregateRoot<Guid>
@@ -160,7 +162,15 @@ public sealed class ClassSession : AggregateRoot<Guid>
         return Result.Success();
     }
 
-    public Result MarkAttendance(Guid studentPersonId, AttendanceStatus status, string? notes = null)
+    public Result MarkAttendance(
+        Guid studentPersonId,
+        AttendanceStatus status,
+        AttendanceChannelType channel = AttendanceChannelType.TeacherApp,
+        DateTime? checkInAtUtc = null,
+        int lateMinutes = 0,
+        string? excusedReason = null,
+        string? notes = null,
+        Guid? recordedByUserId = null)
     {
         if (Status == SessionStatus.Finalized)
             return Error.Conflict("attendance.session_finalized", "جلسه قبلاً نهایی شده و امکان ویرایش حضور و غیاب وجود ندارد");
@@ -168,11 +178,13 @@ public sealed class ClassSession : AggregateRoot<Guid>
         var existing = _attendanceRecords.FirstOrDefault(a => a.StudentPersonId == studentPersonId);
         if (existing != null)
         {
-            existing.UpdateStatus(status, notes);
+            existing.Update(status, channel, checkInAtUtc, lateMinutes, excusedReason, notes, recordedByUserId);
         }
         else
         {
-            _attendanceRecords.Add(new AttendanceRecord(TenantId, Id, studentPersonId, status, notes));
+            _attendanceRecords.Add(new AttendanceRecord(
+                TenantId, Id, studentPersonId, status, channel,
+                checkInAtUtc, lateMinutes, excusedReason, notes, recordedByUserId));
         }
 
         return Result.Success();
@@ -200,7 +212,7 @@ public sealed class ClassSession : AggregateRoot<Guid>
         FinalizedAtUtc = clock.UtcNow;
 
         var presentStudents = _attendanceRecords
-            .Where(a => a.Status is AttendanceStatus.Present or AttendanceStatus.Late)
+            .Where(a => a.Status is AttendanceStatus.Present or AttendanceStatus.Late or AttendanceStatus.MakeupScheduled)
             .Select(a => a.StudentPersonId)
             .ToList();
 
@@ -217,27 +229,64 @@ public sealed class AttendanceRecord : Entity<Guid>
     public Guid ClassSessionId { get; private set; }
     public Guid StudentPersonId { get; private set; }
     public AttendanceStatus Status { get; private set; }
+    public AttendanceChannelType Channel { get; private set; } = AttendanceChannelType.TeacherApp;
     public DateTime? CheckInAtUtc { get; private set; }
+    public DateTime? CheckOutAtUtc { get; private set; }
+    public int LateMinutes { get; private set; } = 0;
+    public string? ExcusedReason { get; private set; }
     public string? Notes { get; private set; }
+    public Guid? RecordedByUserId { get; private set; }
 
     internal AttendanceRecord() { }
 
-    internal AttendanceRecord(Guid tenantId, Guid classSessionId, Guid studentPersonId, AttendanceStatus status, string? notes)
+    internal AttendanceRecord(
+        Guid tenantId,
+        Guid classSessionId,
+        Guid studentPersonId,
+        AttendanceStatus status,
+        AttendanceChannelType channel,
+        DateTime? checkInAtUtc,
+        int lateMinutes,
+        string? excusedReason,
+        string? notes,
+        Guid? recordedByUserId)
     {
         Id = Guid.NewGuid();
         TenantId = tenantId;
         ClassSessionId = classSessionId;
         StudentPersonId = studentPersonId;
         Status = status;
+        Channel = channel;
+        CheckInAtUtc = checkInAtUtc ?? (status is AttendanceStatus.Present or AttendanceStatus.Late ? DateTime.UtcNow : null);
+        LateMinutes = lateMinutes;
+        ExcusedReason = excusedReason;
         Notes = notes;
-        CheckInAtUtc = status is AttendanceStatus.Present or AttendanceStatus.Late ? DateTime.UtcNow : null;
+        RecordedByUserId = recordedByUserId;
         CreatedAtUtc = DateTime.UtcNow;
     }
 
-    internal void UpdateStatus(AttendanceStatus status, string? notes)
+    internal void Update(
+        AttendanceStatus status,
+        AttendanceChannelType channel,
+        DateTime? checkInAtUtc,
+        int lateMinutes,
+        string? excusedReason,
+        string? notes,
+        Guid? recordedByUserId)
     {
         Status = status;
+        Channel = channel;
+        if (checkInAtUtc.HasValue) CheckInAtUtc = checkInAtUtc.Value;
+        LateMinutes = lateMinutes;
+        ExcusedReason = excusedReason;
         Notes = notes;
+        RecordedByUserId = recordedByUserId;
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+
+    public void RecordCheckOut(DateTime checkOutAtUtc)
+    {
+        CheckOutAtUtc = checkOutAtUtc;
         UpdatedAtUtc = DateTime.UtcNow;
     }
 }

@@ -13,7 +13,7 @@ public class Phase0And1Tests
         {
             AttendanceGraceMinutes = 20,
             GalleryEnabled = true,
-            KioskEnabled = true
+            ChildPickupEnabled = true
         };
 
         var tenantResult = Tenant.Create(

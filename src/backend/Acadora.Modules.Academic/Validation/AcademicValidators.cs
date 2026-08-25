@@ -1,4 +1,5 @@
 using Acadora.Modules.Academic.Domain;
+using Acadora.Modules.Core.Domain;
 using FluentValidation;
 
 namespace Acadora.Modules.Academic.Validation;
@@ -140,6 +141,33 @@ public sealed record DropEnrollmentDto(
     int SessionsAttended,
     bool IsClassStarted);
 
+// --- Phase 6: Attendance & Makeup DTOs ---
+public sealed record MarkAttendanceDto(
+    Guid StudentPersonId,
+    AttendanceStatus Status,
+    AttendanceChannelType Channel = AttendanceChannelType.TeacherApp,
+    DateTime? CheckInAtUtc = null,
+    int LateMinutes = 0,
+    string? ExcusedReason = null,
+    string? Notes = null);
+
+public sealed record BatchAttendanceItemDto(
+    Guid StudentPersonId,
+    AttendanceStatus Status,
+    string? Notes = null);
+
+public sealed record BatchAttendanceDto(
+    AttendanceChannelType Channel,
+    List<BatchAttendanceItemDto> Items);
+
+public sealed record RequestMakeupDto(
+    Guid StudentPersonId,
+    Guid OriginalClassSessionId,
+    string? Notes = null);
+
+public sealed record ApproveMakeupDto(
+    Guid TargetClassSessionId);
+
 // --- Phase 3 Validators ---
 public sealed class CreateCategoryValidator : AbstractValidator<CreateCategoryDto>
 {
@@ -265,5 +293,32 @@ public sealed class CreateEnrollmentValidator : AbstractValidator<CreateEnrollme
         RuleFor(x => x.ClassGroupId).NotEmpty().WithMessage("شناسه کلاس الزامی است");
         RuleFor(x => x.StudentAgeYears).GreaterThan(0).WithMessage("سن هنرجو باید بزرگتر از صفر باشد");
         RuleFor(x => x.DiscountAmountRials).GreaterThanOrEqualTo(0).WithMessage("تخفیف نمی‌تواند منفی باشد");
+    }
+}
+
+// --- Phase 6 Validators ---
+public sealed class MarkAttendanceValidator : AbstractValidator<MarkAttendanceDto>
+{
+    public MarkAttendanceValidator()
+    {
+        RuleFor(x => x.StudentPersonId).NotEmpty().WithMessage("شناسه هنرجو الزامی است");
+        RuleFor(x => x.LateMinutes).GreaterThanOrEqualTo(0).WithMessage("دقایق تأخیر نمی‌تواند منفی باشد");
+    }
+}
+
+public sealed class BatchAttendanceValidator : AbstractValidator<BatchAttendanceDto>
+{
+    public BatchAttendanceValidator()
+    {
+        RuleFor(x => x.Items).NotEmpty().WithMessage("لیست آیتم‌های حضور و غیاب نمی‌تواند خالی باشد");
+    }
+}
+
+public sealed class RequestMakeupValidator : AbstractValidator<RequestMakeupDto>
+{
+    public RequestMakeupValidator()
+    {
+        RuleFor(x => x.StudentPersonId).NotEmpty().WithMessage("شناسه هنرجو الزامی است");
+        RuleFor(x => x.OriginalClassSessionId).NotEmpty().WithMessage("شناسه جلسه غایب الزامی است");
     }
 }
