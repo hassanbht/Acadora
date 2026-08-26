@@ -1,0 +1,69 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:acadora_mobile/features/events/presentation/events_catalog_screen.dart';
+import 'package:acadora_mobile/features/events/presentation/event_ticket_wallet_screen.dart';
+import 'package:acadora_mobile/features/events/application/events_controller.dart';
+import 'package:acadora_mobile/features/events/data/events_repository.dart';
+import 'package:acadora_mobile/core/network/api_client.dart';
+
+void main() {
+  group('App Phase 12 — Workshops & Masterclass Events Hub Tests', () {
+    testWidgets('EventsCatalogScreen renders masterclasses and remaining capacity', (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: EventsCatalogScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('رویدادها و کارگاه‌های ویژه'), findsOneWidget);
+      expect(find.text('مسترکلاس بین‌المللی کانسپت آرت و طراحی فضا'), findsOneWidget);
+      expect(find.textContaining('صندلی باقیمانده'), findsWidgets);
+      expect(find.text('رزرو و صدور بلیت'), findsWidgets);
+    });
+
+    testWidgets('EventTicketWalletScreen renders QR boarding pass and venue details', (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: EventTicketWalletScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('کیف بلیت‌های دیجیتال من'), findsOneWidget);
+      expect(find.text('بلیت الکترونیک معتبر'), findsOneWidget);
+      expect(find.text('مسترکلاس بین‌المللی کانسپت آرت و طراحی فضا'), findsOneWidget);
+      expect(find.text('افزودن به تقویم'), findsOneWidget);
+    });
+
+    test('EventsController books workshop ticket and stores in digital wallet', () async {
+      final client = ApiClient();
+      final repository = EventsRepository(client);
+      final controller = EventsController(repository);
+
+      await controller.loadEvents();
+      await controller.loadMyTickets();
+
+      final initialTicketsCount = controller.state.myTickets.length;
+
+      final bookResult = await controller.bookTicket(
+        eventId: 'evt-02',
+        attendeeName: 'امیرعلی کاظمی',
+        seatsCount: 1,
+      );
+
+      expect(bookResult.isSuccess, true);
+      expect(controller.state.isBookingSuccess, true);
+      expect(controller.state.lastBookedTicket, isNotNull);
+      expect(controller.state.lastBookedTicket!.attendeeName, 'امیرعلی کاظمی');
+      expect(controller.state.myTickets.length, initialTicketsCount + 1);
+    });
+  });
+}

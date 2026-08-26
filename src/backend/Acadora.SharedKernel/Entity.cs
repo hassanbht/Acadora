@@ -19,7 +19,11 @@ public abstract class Entity<TId> where TId : notnull
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAtUtc { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
-    public bool IsDeleted => DeletedAtUtc.HasValue;
+    public bool IsDeleted
+    {
+        get => DeletedAtUtc.HasValue;
+        set { if (value && !DeletedAtUtc.HasValue) DeletedAtUtc = DateTime.UtcNow; }
+    }
 
     public void SoftDelete(DateTime utcNow)
     {

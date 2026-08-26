@@ -16,6 +16,8 @@ dependencies:
   dio: ^5.8.0+1
   intl: ^0.20.2
   shamsi_date: ^1.1.0
+  # M3: ذخیره‌سازی امن توکن (حل مشکل token پاک شدن با restart)
+  flutter_secure_storage: ^9.2.4
 
 dev_dependencies:
   flutter_test:
@@ -24,4 +26,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  generate: false
+  # M5: فعال‌سازی l10n برای پشتیبانی از ترجمه‌های fa/en
+  generate: true

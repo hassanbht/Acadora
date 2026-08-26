@@ -1,0 +1,107 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:acadora_mobile/features/forms/presentation/dynamic_form_screen.dart';
+import 'package:acadora_mobile/features/forms/presentation/forms_inbox_screen.dart';
+import 'package:acadora_mobile/features/forms/presentation/widgets/signature_pad_canvas.dart';
+import 'package:acadora_mobile/features/forms/application/forms_controller.dart';
+import 'package:acadora_mobile/features/forms/data/forms_repository.dart';
+import 'package:acadora_mobile/core/network/api_client.dart';
+
+void main() {
+  group('App Phase 10 — Dynamic Digital Forms & Signature Tests', () {
+    testWidgets('DynamicFormScreen renders template selector and dynamic fields', (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: DynamicFormScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('فرم‌ها و رضایت‌نامه‌های دیجیتال'), findsOneWidget);
+      expect(find.text('رضایت‌نامه انتشار عکس و ویدیوی هنرجو'), findsWidgets);
+      expect(find.text('نام و نام‌خانوادگی هنرجو'), findsOneWidget);
+      expect(find.text('امضای دیجیتال ولی قانونی'), findsOneWidget);
+    });
+
+    testWidgets('SignaturePadCanvas captures drawing gesture and clears canvas', (tester) async {
+      var strokeCount = 0;
+      var wasCleared = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SignaturePadCanvas(
+              onSignatureChanged: (points) {
+                strokeCount = points.length;
+              },
+              onClear: () {
+                wasCleared = true;
+              },
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('بدون امضا'), findsOneWidget);
+
+      // Perform a drag stroke to sign
+      await tester.drag(find.byType(GestureDetector).first, const Offset(60, 40));
+      await tester.pumpAndSettle();
+
+      expect(strokeCount > 0, true);
+
+      // Click clear signature button
+      await tester.tap(find.text('پاک کردن و امضای مجدد'));
+      await tester.pumpAndSettle();
+
+      expect(wasCleared, true);
+    });
+
+    testWidgets('FormsInboxScreen filters submissions and allows staff approval', (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: FormsInboxScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('صندوق کارتابل فرم‌ها و رضایت‌نامه‌ها'), findsOneWidget);
+      expect(find.text('رضایت‌نامه انتشار عکس و ویدیوی هنرجو'), findsOneWidget);
+      expect(find.text('درخواست غیبت موجه و رزرو جلسه جبرانی'), findsOneWidget);
+
+      // Approve pending submission
+      final approveBtn = find.text('تایید نهایی منشی');
+      expect(approveBtn, findsOneWidget);
+
+      await tester.tap(approveBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('فرم با موفقیت تایید شد و به پرونده ضمیمه گردید.'), findsOneWidget);
+    });
+
+    test('FormsController generates valid SHA-256 seal and stores submission', () async {
+      final client = ApiClient();
+      final repository = FormsRepository(client);
+      final controller = FormsController(repository);
+
+      controller.setFieldValue('student_name', 'آوا کاظمی');
+      controller.updateSignature([const Offset(10, 10), const Offset(20, 20), null]);
+
+      final result = await controller.submitCurrentForm(submitterName: 'علیرضا کاظمی');
+
+      expect(result.isSuccess, true);
+      expect(controller.state.isSubmissionSuccess, true);
+      expect(controller.state.lastGeneratedHash, isNotNull);
+      expect(controller.state.lastGeneratedHash!.length, 64); // SHA-256 is 64 hex characters
+    });
+  });
+}

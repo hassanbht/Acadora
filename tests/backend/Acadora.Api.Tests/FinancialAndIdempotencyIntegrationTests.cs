@@ -1,0 +1,113 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Acadora.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Acadora.Api.Tests;
+
+public class FinancialAndIdempotencyIntegrationTests : IClassFixture<AcadoraApiTestFactory>
+{
+    private readonly AcadoraApiTestFactory _factory;
+    private readonly HttpClient _client;
+
+    public FinancialAndIdempotencyIntegrationTests(AcadoraApiTestFactory factory)
+    {
+        _factory = factory;
+        _client = factory.CreateClient();
+    }
+
+    private async Task<string> GetAdminTokenAsync()
+    {
+        var loginPayload = new { username = "admin", password = "Admin@123456", role = "AcademyOwner" };
+        var loginRes = await _client.PostAsJsonAsync("/api/v1/auth/login", loginPayload);
+        var loginData = await loginRes.Content.ReadFromJsonAsync<JsonElement>();
+        return loginData.GetProperty("accessToken").GetString()!;
+    }
+
+    [Fact]
+    public async Task CreateInvoice_GeneratesSequentialInvoiceAndPersists()
+    {
+        var token = await GetAdminTokenAsync();
+
+        var invoicePayload = new
+        {
+            billingAccountId = Guid.NewGuid(),
+            studentPersonId = Guid.NewGuid(),
+            invoiceNumber = "INV-REQ-001",
+            initialDiscountRials = 0
+        };
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/finance/invoices")
+        {
+            Content = JsonContent.Create(invoicePayload)
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var createdData = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(createdData.TryGetProperty("invoiceNumber", out var numProp));
+        Assert.StartsWith("INV-", numProp.GetString());
+    }
+
+    [Fact]
+    public async Task RecordPayment_WithSameIdempotencyKey_ReplaysExactSameResponseWithoutDuplicate()
+    {
+        var token = await GetAdminTokenAsync();
+        var invoiceId = Guid.NewGuid();
+        var idempotencyKey = "PAY-IDEMP-" + Guid.NewGuid();
+
+        var paymentPayload = new
+        {
+            amountRials = 15000000,
+            paidAtUtc = DateTime.UtcNow,
+            gateway = "PayPing",
+            idempotencyKey = idempotencyKey
+        };
+
+        // First Request
+        using var req1 = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/finance/invoices/{invoiceId}/payments")
+        {
+            Content = JsonContent.Create(paymentPayload)
+        };
+        req1.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var res1 = await _client.SendAsync(req1);
+        Assert.Equal(HttpStatusCode.OK, res1.StatusCode);
+        var json1 = await res1.Content.ReadFromJsonAsync<JsonElement>();
+
+        // Second Request (Duplicate replay with exact same Idempotency-Key)
+        using var req2 = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/finance/invoices/{invoiceId}/payments")
+        {
+            Content = JsonContent.Create(paymentPayload)
+        };
+        req2.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var res2 = await _client.SendAsync(req2);
+        Assert.Equal(HttpStatusCode.OK, res2.StatusCode);
+        var json2 = await res2.Content.ReadFromJsonAsync<JsonElement>();
+
+        // Both responses MUST be identical (idempotency replay)
+        Assert.Equal(json1.GetProperty("amountTomans").GetInt64(), json2.GetProperty("amountTomans").GetInt64());
+        Assert.Equal(json1.GetProperty("idempotencyKey").GetString(), json2.GetProperty("idempotencyKey").GetString());
+        Assert.Equal(json1.GetProperty("invoiceId").GetString(), json2.GetProperty("invoiceId").GetString());
+
+        // Invariant Rule #8: Only 1 transaction record exists in DB despite 2 HTTP POST calls
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var paymentTxCount = await db.PaymentTransactions
+            .CountAsync(p => p.IdempotencyKey == idempotencyKey);
+        Assert.Equal(1, paymentTxCount);
+
+        var idempotencyRecord = await db.IdempotencyRecords
+            .FirstOrDefaultAsync(i => i.IdempotencyKey == idempotencyKey);
+        Assert.NotNull(idempotencyRecord);
+        Assert.Equal(200, idempotencyRecord.StatusCode);
+    }
+}

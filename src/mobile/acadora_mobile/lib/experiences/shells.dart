@@ -1,43 +1,124 @@
 import 'package:flutter/material.dart';
 import '../core/theme.dart';
+import '../features/kiosk/presentation/kiosk_scanner_screen.dart';
 
-class StudentShell extends StatelessWidget {
+import '../features/online/presentation/online_classroom_screen.dart';
+import '../features/online/presentation/assignment_submission_screen.dart';
+import '../features/gamification/presentation/gamification_badges_screen.dart';
+import '../features/portfolio/presentation/art_portfolio_screen.dart';
+import '../features/auth/presentation/widgets/profile_switcher_widget.dart';
+import '../features/staff/presentation/widgets/omnisearch_dialog.dart';
+import '../features/staff/presentation/widgets/quick_enrollment_wizard_dialog.dart';
+import '../features/crm/presentation/crm_kanban_board_screen.dart';
+import '../features/events/presentation/events_catalog_screen.dart';
+import '../features/manager/presentation/manager_dashboard_screen.dart';
+import '../features/equipment/presentation/equipment_inventory_screen.dart';
+import '../features/branches/presentation/branch_management_screen.dart';
+import '../features/branches/presentation/widgets/branch_switcher_dropdown.dart';
+import '../features/branding/presentation/academy_branding_screen.dart';
+
+class StudentShell extends StatefulWidget {
   const StudentShell({super.key});
+
+  @override
+  State<StudentShell> createState() => _StudentShellState();
+}
+
+class _StudentShellState extends State<StudentShell> {
+  int _selectedIndex = 0;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('پرتال هنرجو — آکادورا')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            color: AcadoraTheme.primary,
-            child: const Padding(
-              padding: EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('خوش آمدید، امیرحسین', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-                  SizedBox(height: 8),
-                  Text('جلسه بعدی شما: فردا ساعت ۱۶:۰۰ (کارگاه رنگ و نور)', style: TextStyle(color: Colors.white70)),
-                ],
-              ),
-            ),
+      appBar: AppBar(
+        title: const Text('پرتال هنرجو — آکادورا'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.event_seat_outlined),
+            tooltip: 'کارگاه‌ها و بلیت‌ها',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const EventsCatalogScreen()),
+              );
+            },
           ),
-          const SizedBox(height: 16),
-          const Text('دوره‌های فعال من', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.palette_outlined, color: AcadoraTheme.primary),
-              title: const Text('دوره جامع طراحی و نقاشی'),
-              subtitle: const Text('استاد: سهراب سپهری • پیشرفت: ۵ از ۱۲ جلسه'),
-              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-            ),
+          const ProfileSwitcherWidget(),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: switch (_selectedIndex) {
+        0 => _buildHomeTab(context),
+        1 => const OnlineClassroomScreen(),
+        2 => const AssignmentSubmissionScreen(),
+        3 => const GamificationBadgesScreen(),
+        _ => const ArtPortfolioScreen(),
+      },
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'دوره‌های من',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.videocam_outlined),
+            selectedIcon: Icon(Icons.videocam),
+            label: 'کلاس آنلاین',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.assignment_outlined),
+            selectedIcon: Icon(Icons.assignment),
+            label: 'تکالیف',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.stars_outlined),
+            selectedIcon: Icon(Icons.stars),
+            label: 'باشگاه مهارت',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.palette_outlined),
+            selectedIcon: Icon(Icons.palette),
+            label: 'پورتفولیو',
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildHomeTab(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          color: AcadoraTheme.primary,
+          child: const Padding(
+            padding: EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('خوش آمدید، آوا کاظمی', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                SizedBox(height: 8),
+                Text('جلسه بعدی شما: کارگاه آنلاین تصویرسازی کاراکتر (ساعت ۱۶:۰۰)', style: TextStyle(color: Colors.white70)),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Text('دوره‌های فعال من', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: ListTile(
+            leading: const Icon(Icons.palette_outlined, color: AcadoraTheme.primary),
+            title: const Text('دوره جامع طراحی کاراکتر و انیمیشن'),
+            subtitle: const Text('استاد: علیرضا کاظمی • پیشرفت: ۵ از ۱۲ جلسه'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -48,12 +129,111 @@ class StaffShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('کنسول منشی و مدیریت — آکادورا')),
+      appBar: AppBar(
+        title: const Text('کنسول منشی و پذیرش — آکادورا'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.domain_outlined),
+            tooltip: 'مدیریت شعب و آتلیه‌ها',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const BranchManagementScreen()),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.inventory_2_outlined),
+            tooltip: 'انبار اموال و تجهیزات',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const EquipmentInventoryScreen()),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.analytics_outlined),
+            tooltip: 'داشبورد مدیریتی و مالی',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const ManagerDashboardScreen()),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.palette_outlined),
+            tooltip: 'هویت بصری و وایت‌لیبل',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const AcademyBrandingScreen()),
+              );
+            },
+          ),
+          const ProfileSwitcherWidget(),
+          const SizedBox(width: 8),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('عملیات سریع (Quick Actions)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          // Omnisearch Trigger Bar (Ctrl+K)
+          InkWell(
+            onTap: () {
+              showDialog(
+                context: context,
+                builder: (context) => const OmnisearchDialog(),
+              );
+            },
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFF0D9488), width: 1.5),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0D9488).withOpacity(0.08),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.search, color: Color(0xFF0D9488)),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text(
+                      'جستجوی سریع پرونده ۳۶۰ هنرجو، ولی، استاد... (Ctrl+K)',
+                      style: TextStyle(color: Colors.grey, fontSize: 13),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: const Text(
+                      'Ctrl + K',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          const Text('عملیات سریع پذیرش (Quick Actions)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
+
           GridView.count(
             crossAxisCount: 2,
             shrinkWrap: true,
@@ -62,25 +242,71 @@ class StaffShell extends StatelessWidget {
             mainAxisSpacing: 12,
             childAspectRatio: 1.6,
             children: [
-              _buildActionCard(context, Icons.person_add, 'ثبت‌نام هنرجو جدید', AcadoraTheme.primary),
-              _buildActionCard(context, Icons.receipt_long, 'صدور فاکتور و پرداخت', AcadoraTheme.secondary),
-              _buildActionCard(context, Icons.how_to_reg, 'ثبت حضور و غیاب دستی', AcadoraTheme.accent),
-              _buildActionCard(context, Icons.add_alarm, 'کلاس جبرانی / Make-up', Colors.teal),
+              _buildActionCard(
+                context,
+                Icons.person_add,
+                'ثبت‌نام سریع هنرجو',
+                const Color(0xFF0D9488),
+                onTap: () {
+                  showDialog(
+                    context: context,
+                    builder: (context) => const QuickEnrollmentWizardDialog(studentName: 'هنرجوی جدید'),
+                  );
+                },
+              ),
+              _buildActionCard(
+                context,
+                Icons.search,
+                'پرونده ۳۶۰ درجه',
+                Colors.indigo,
+                onTap: () {
+                  showDialog(
+                    context: context,
+                    builder: (context) => const OmnisearchDialog(),
+                  );
+                },
+              ),
+              _buildActionCard(
+                context,
+                Icons.receipt_long,
+                'صدور فاکتور و POS',
+                Colors.amber.shade800,
+                onTap: () {
+                  showDialog(
+                    context: context,
+                    builder: (context) => const QuickEnrollmentWizardDialog(studentName: 'آوا کاظمی'),
+                  );
+                },
+              ),
+              _buildActionCard(
+                context,
+                Icons.view_kanban_outlined,
+                'کانبان فروش CRM',
+                Colors.teal,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const CrmKanbanBoardScreen()),
+                  );
+                },
+              ),
             ],
           ),
-          const SizedBox(height: 20),
-          const Text('داشبورد عملیاتی امروز', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+
+          const SizedBox(height: 24),
+          const Text('داشبورد عملیاتی امروز', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
-                  _buildDashboardRow('کلاس‌های امروز', '۱۲ کلاس'),
+                  _buildDashboardRow('کلاس‌های در حال برگزاری امروز', '۱۲ کلاس'),
                   const Divider(),
-                  _buildDashboardRow('غیبت‌های نیازمند پیگیری', '۴ هنرجو', isWarning: true),
+                  _buildDashboardRow('غیبت‌های نیازمند پیگیری تلفنی', '۴ هنرجو', isWarning: true),
                   const Divider(),
-                  _buildDashboardRow('اقساط معوقه امروز', '۲ مورد', isWarning: true),
+                  _buildDashboardRow('اقساط سررسید شده امروز', '۲ مورد', isWarning: true),
                 ],
               ),
             ),
@@ -90,24 +316,22 @@ class StaffShell extends StatelessWidget {
     );
   }
 
-  Widget _buildActionCard(BuildContext context, IconData icon, String title, Color color) {
+  Widget _buildActionCard(BuildContext context, IconData icon, String title, Color color, {required VoidCallback onTap}) {
     return Card(
-      elevation: 2,
+      elevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: InkWell(
-        onTap: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('انتخاب عملیات: $title')),
-          );
-        },
+        onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(14),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 30, color: color),
+              Icon(icon, color: color, size: 26),
               const SizedBox(height: 8),
-              Text(title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+              Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
             ],
           ),
         ),
@@ -116,18 +340,29 @@ class StaffShell extends StatelessWidget {
   }
 
   Widget _buildDashboardRow(String title, String value, {bool isWarning = false}) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(title),
-        Text(
-          value,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: isWarning ? AcadoraTheme.errorColor : AcadoraTheme.primary,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(title, style: const TextStyle(fontSize: 13)),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: isWarning ? Colors.red.shade50 : Colors.grey.shade100,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              value,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                color: isWarning ? Colors.red.shade800 : Colors.black87,
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -137,38 +372,6 @@ class KioskShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AcadoraTheme.backgroundDark,
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.qr_code_scanner, size: 100, color: AcadoraTheme.primary),
-              const SizedBox(height: 24),
-              const Text(
-                'کیوسک ثبت ورود و خروج هنرجویان',
-                style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'کارت یا QR کد خود را مقابل دوربین قرار دهید',
-                style: TextStyle(color: Colors.white70, fontSize: 16),
-              ),
-              const SizedBox(height: 40),
-              ElevatedButton(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('کد اسکن شد: ورود با موفقیت ثبت گردید.')),
-                  );
-                },
-                child: const Text('شبیه‌سازی اسکن QR کد ورود'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    return const KioskScannerScreen();
   }
 }

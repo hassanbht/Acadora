@@ -1,0 +1,46 @@
+{
+  "@@locale": "en",
+  "@@last_modified": "2026-08-26",
+
+  "appName": "Acadora",
+  "loading": "Loading...",
+  "error_network_timeout": "Connection lost. Please check your internet.",
+  "error_server": "Server error",
+  "error_unknown": "An unknown error occurred",
+  "retry": "Retry",
+  "cancel": "Cancel",
+  "confirm": "Confirm",
+  "save": "Save",
+  "logout": "Sign Out",
+  "attendance_title": "Attendance",
+  "attendance_no_session": "No session scheduled for today",
+  "attendance_mark_present": "Present",
+  "attendance_mark_absent": "Absent",
+  "attendance_mark_late": "Late",
+  "attendance_mark_all_present": "Mark All Present",
+  "attendance_submit": "Submit & Confirm Session",
+  "attendance_submit_success": "Session submitted and confirmed successfully",
+  "attendance_error_submit": "Error submitting attendance",
+  "teacher_shell_title": "Teacher",
+  "parent_shell_title": "Parent",
+  "student_shell_title": "Student",
+  "kiosk_shell_title": "Kiosk",
+  "switch_experience": "Switch Role",
+  "login_title": "Sign in to Acadora",
+  "login_phone_hint": "Enter your mobile number",
+  "login_otp_hint": "Enter the 6-digit code",
+  "login_send_otp": "Send Code",
+  "login_verify": "Sign In",
+  "finance_balance": "Balance",
+  "finance_debt": "Debt",
+  "finance_pay": "Pay",
+  "session_number": "Session {number} of {total}",
+  "@session_number": {
+    "placeholders": {
+      "number": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "topics_covered_hint": "Enter topics covered in this session",
+  "homework_hint": "Enter homework (optional)"
+}

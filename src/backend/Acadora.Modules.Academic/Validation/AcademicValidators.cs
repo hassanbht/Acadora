@@ -108,6 +108,19 @@ public sealed record CheckConflictRequestDto(
     DateTime EndUtc,
     Guid? ExcludeSessionId = null);
 
+public sealed record TeacherConfirmSessionDto(
+    Guid TeacherPersonId,
+    string? TopicsCovered = null,
+    string? Notes = null);
+
+public sealed class TeacherConfirmSessionDtoValidator : AbstractValidator<TeacherConfirmSessionDto>
+{
+    public TeacherConfirmSessionDtoValidator()
+    {
+        RuleFor(x => x.TeacherPersonId).NotEmpty().WithMessage("شناسه مربی الزامی است");
+    }
+}
+
 // --- Phase 5: Enrollment & Placement DTOs ---
 public sealed record CreatePlacementTestDto(
     Guid StudentPersonId,

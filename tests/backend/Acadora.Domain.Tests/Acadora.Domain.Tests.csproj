@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\..\src\backend\Acadora.Modules.Core\Acadora.Modules.Core.csproj" />
     <ProjectReference Include="..\..\..\src\backend\Acadora.Modules.Academic\Acadora.Modules.Academic.csproj" />
     <ProjectReference Include="..\..\..\src\backend\Acadora.Modules.Finance\Acadora.Modules.Finance.csproj" />
+    <ProjectReference Include="..\..\..\src\backend\Acadora.Infrastructure\Acadora.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

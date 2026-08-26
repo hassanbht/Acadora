@@ -47,6 +47,72 @@ public sealed record ApplyCouponDto(
 public sealed record ApplySiblingDiscountDto(
     int ActiveSiblingCount);
 
+// Phase 8 DTOs
+public sealed record ConfigurePaymentGatewayDto(
+    PaymentGatewayProvider Provider,
+    string ApiKey,
+    string MerchantDisplayName,
+    bool IsSandbox = false);
+
+public sealed record SubmitManualReceiptDto(
+    Guid InvoiceId,
+    Guid BillingAccountId,
+    Guid StudentPersonId,
+    long AmountRials,
+    ManualPaymentMethod Method,
+    string TrackingNumber,
+    DateTime PaidAtUtc,
+    string? CardLast4Digits = null,
+    string? ReceiptAttachmentPath = null,
+    string? Notes = null);
+
+public sealed record ReviewManualReceiptDto(
+    bool IsApproved,
+    Guid StaffPersonId,
+    string? RejectionReason = null);
+
+public sealed record CreateExpenseDto(
+    string Title,
+    ExpenseCategory Category,
+    long AmountRials,
+    DateTime ExpenseDateUtc,
+    Guid CreatedByPersonId,
+    Guid? BranchId = null,
+    string? Description = null,
+    string? ReceiptAttachmentPath = null);
+
+public sealed record CreateRefundDto(
+    Guid InvoiceId,
+    Guid BillingAccountId,
+    Guid StudentPersonId,
+    long AmountRials,
+    string Reason,
+    Guid ApprovedByStaffPersonId);
+
+public sealed record CreateTeacherContractDto(
+    Guid TeacherPersonId,
+    TeacherPayrollModel Model,
+    long BaseSalaryRials = 0,
+    long PerSessionRateRials = 0,
+    long PerHourRateRials = 0,
+    long PerStudentRateRials = 0,
+    decimal RevenueSharePercentage = 0,
+    string? Iban = null);
+
+public sealed record CreatePayrollPeriodDto(
+    int JalaliYear,
+    int JalaliMonth,
+    string Title,
+    DateTime StartDateUtc,
+    DateTime EndDateUtc);
+
+public sealed record AdjustPayslipDto(
+    long BonusRials = 0,
+    long DeductionRials = 0,
+    long TaxRials = 0,
+    long InsuranceRials = 0);
+
+// Existing Phase 7 Validators
 public sealed class CreateInvoiceValidator : AbstractValidator<CreateInvoiceDto>
 {
     public CreateInvoiceValidator()
@@ -96,5 +162,65 @@ public sealed class CreateCouponValidator : AbstractValidator<CreateCouponDto>
         RuleFor(x => x.Value).GreaterThan(0).WithMessage("مقدار تخفیف باید بیشتر از صفر باشد");
         RuleFor(x => x.ValidUntilUtc).GreaterThan(x => x.ValidFromUtc).WithMessage("تاریخ انقضا باید بعد از تاریخ شروع باشد");
         RuleFor(x => x.MaxUsages).GreaterThan(0).WithMessage("سقف استفاده باید بیشتر از صفر باشد");
+    }
+}
+
+// Phase 8 Validators
+public sealed class ConfigurePaymentGatewayValidator : AbstractValidator<ConfigurePaymentGatewayDto>
+{
+    public ConfigurePaymentGatewayValidator()
+    {
+        RuleFor(x => x.ApiKey).NotEmpty().WithMessage("کلید درگاه پرداخت الزامی است");
+        RuleFor(x => x.MerchantDisplayName).NotEmpty().WithMessage("عنوان پذیرنده الزامی است").MaximumLength(128);
+    }
+}
+
+public sealed class SubmitManualReceiptValidator : AbstractValidator<SubmitManualReceiptDto>
+{
+    public SubmitManualReceiptValidator()
+    {
+        RuleFor(x => x.InvoiceId).NotEmpty().WithMessage("شناسه فاکتور الزامی است");
+        RuleFor(x => x.AmountRials).GreaterThan(0).WithMessage("مبلغ رسید باید بیشتر از صفر باشد");
+        RuleFor(x => x.TrackingNumber).NotEmpty().WithMessage("شماره پیگیری واریز الزامی است").MaximumLength(64);
+    }
+}
+
+public sealed class CreateExpenseValidator : AbstractValidator<CreateExpenseDto>
+{
+    public CreateExpenseValidator()
+    {
+        RuleFor(x => x.Title).NotEmpty().WithMessage("عنوان هزینه الزامی است").MaximumLength(128);
+        RuleFor(x => x.AmountRials).GreaterThan(0).WithMessage("مبلغ هزینه باید بیشتر از صفر باشد");
+        RuleFor(x => x.CreatedByPersonId).NotEmpty().WithMessage("شناسه ثبت‌کننده هزینه الزامی است");
+    }
+}
+
+public sealed class CreateRefundValidator : AbstractValidator<CreateRefundDto>
+{
+    public CreateRefundValidator()
+    {
+        RuleFor(x => x.InvoiceId).NotEmpty().WithMessage("شناسه فاکتور الزامی است");
+        RuleFor(x => x.AmountRials).GreaterThan(0).WithMessage("مبلغ استرداد باید بیشتر از صفر باشد");
+        RuleFor(x => x.Reason).NotEmpty().WithMessage("علت استرداد وجه الزامی است").MaximumLength(256);
+        RuleFor(x => x.ApprovedByStaffPersonId).NotEmpty().WithMessage("شناسه پرسنل تأییدکننده الزامی است");
+    }
+}
+
+public sealed class CreateTeacherContractValidator : AbstractValidator<CreateTeacherContractDto>
+{
+    public CreateTeacherContractValidator()
+    {
+        RuleFor(x => x.TeacherPersonId).NotEmpty().WithMessage("شناسه استاد الزامی است");
+        RuleFor(x => x.RevenueSharePercentage).InclusiveBetween(0, 100).WithMessage("درصد سهم از درآمد باید بین ۰ تا ۱۰۰ باشد");
+    }
+}
+
+public sealed class CreatePayrollPeriodValidator : AbstractValidator<CreatePayrollPeriodDto>
+{
+    public CreatePayrollPeriodValidator()
+    {
+        RuleFor(x => x.JalaliYear).InclusiveBetween(1300, 1500).WithMessage("سال جلالی نامعتبر است");
+        RuleFor(x => x.JalaliMonth).InclusiveBetween(1, 12).WithMessage("ماه جلالی باید بین ۱ تا ۱۲ باشد");
+        RuleFor(x => x.EndDateUtc).GreaterThan(x => x.StartDateUtc).WithMessage("تاریخ پایان باید بعد از تاریخ شروع باشد");
     }
 }

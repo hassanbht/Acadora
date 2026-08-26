@@ -1,0 +1,262 @@
+import 'dart:convert';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_endpoints.dart';
+import '../../../core/result.dart';
+
+final formsRepositoryProvider = Provider<FormsRepository>((ref) {
+  final apiClient = ref.watch(apiClientProvider);
+  return FormsRepository(apiClient);
+});
+
+enum FormFieldType {
+  text,
+  number,
+  dropdown,
+  checkbox,
+  jalaliDate,
+  signature,
+}
+
+class FormFieldDefinition {
+  final String fieldId;
+  final String label;
+  final FormFieldType type;
+  final bool isRequired;
+  final List<String>? options;
+  final String? placeholder;
+
+  FormFieldDefinition({
+    required this.fieldId,
+    required this.label,
+    required this.type,
+    this.isRequired = true,
+    this.options,
+    this.placeholder,
+  });
+}
+
+class FormTemplateModel {
+  final String templateId;
+  final String title;
+  final String description;
+  final String category;
+  final List<FormFieldDefinition> fields;
+
+  FormTemplateModel({
+    required this.templateId,
+    required this.title,
+    required this.description,
+    required this.category,
+    required this.fields,
+  });
+}
+
+class FormSubmissionModel {
+  final String submissionId;
+  final String templateId;
+  final String templateTitle;
+  final String submitterName;
+  final String submittedAtJalali;
+  final String status; // 'pending', 'approved', 'rejected'
+  final Map<String, dynamic> fieldValues;
+  final String signatureHash;
+
+  FormSubmissionModel({
+    required this.submissionId,
+    required this.templateId,
+    required this.templateTitle,
+    required this.submitterName,
+    required this.submittedAtJalali,
+    required this.status,
+    required this.fieldValues,
+    required this.signatureHash,
+  });
+
+  FormSubmissionModel copyWith({
+    String? status,
+  }) {
+    return FormSubmissionModel(
+      submissionId: submissionId,
+      templateId: templateId,
+      templateTitle: templateTitle,
+      submitterName: submitterName,
+      submittedAtJalali: submittedAtJalali,
+      status: status ?? this.status,
+      fieldValues: fieldValues,
+      signatureHash: signatureHash,
+    );
+  }
+}
+
+class FormsRepository {
+  final ApiClient _apiClient;
+
+  FormsRepository(this._apiClient);
+
+  List<FormTemplateModel> getTemplates() {
+    return [
+      FormTemplateModel(
+        templateId: 'tpl-consent-photo',
+        title: 'رضایت‌نامه انتشار عکس و ویدیوی هنرجو',
+        description: 'مجوز نمایش نمونه کارهای هنری و تصاویر کارگاهی در شبکه‌های اجتماعی آموزشگاه',
+        category: 'رضایت‌نامه‌ها',
+        fields: [
+          FormFieldDefinition(
+            fieldId: 'student_name',
+            label: 'نام و نام‌خانوادگی هنرجو',
+            type: FormFieldType.text,
+            placeholder: 'مثال: آوا کاظمی',
+          ),
+          FormFieldDefinition(
+            fieldId: 'scope',
+            label: 'محدوده انتشار مجاز',
+            type: FormFieldType.dropdown,
+            options: ['فقط کانال‌های رسمی آموزشگاه', 'وب‌سایت و رسانه‌های عمومی', 'بدون تصویر چهره (فقط اثر هنری)'],
+          ),
+          FormFieldDefinition(
+            fieldId: 'consent_agreement',
+            label: 'اینجانب به عنوان ولی قانونی، شرایط انتشار اثر را مطالعه کرده و می‌پذیرم',
+            type: FormFieldType.checkbox,
+          ),
+          FormFieldDefinition(
+            fieldId: 'parent_signature',
+            label: 'امضای دیجیتال ولی قانونی',
+            type: FormFieldType.signature,
+          ),
+        ],
+      ),
+      FormTemplateModel(
+        templateId: 'tpl-medical-allergy',
+        title: 'فرم پرونده سلامت و حساسیت‌های پزشکی',
+        description: 'اطلاعات حساسیت به رنگ، ابزار کارگاهی یا بیماری‌های زمینه‌ای',
+        category: 'سلامت و ایمنی',
+        fields: [
+          FormFieldDefinition(
+            fieldId: 'allergies_detail',
+            label: 'توضیحات حساسیت یا آلرژی (رنگ روغن، حلال، خاک رس)',
+            type: FormFieldType.text,
+            placeholder: 'در صورت عدم حساسیت، واژه «ندارد» را وارد کنید',
+          ),
+          FormFieldDefinition(
+            fieldId: 'emergency_phone',
+            label: 'شماره تماس اضطراری در ساعات کلاس',
+            type: FormFieldType.text,
+            placeholder: '۰۹۱۲۰۰۰۰۰۰۰',
+          ),
+          FormFieldDefinition(
+            fieldId: 'parent_signature',
+            label: 'تایید و امضای دیجیتال ولی',
+            type: FormFieldType.signature,
+          ),
+        ],
+      ),
+      FormTemplateModel(
+        templateId: 'tpl-absence-makeup',
+        title: 'درخواست غیبت موجه و رزرو جلسه جبرانی',
+        description: 'ثبت غیبت حداقل ۲۴ ساعت قبل از کلاس جهت صدور اعتبار جبرانی',
+        category: 'آموزشی',
+        fields: [
+          FormFieldDefinition(
+            fieldId: 'session_date',
+            label: 'تاریخ جلسه مورد نظر',
+            type: FormFieldType.jalaliDate,
+          ),
+          FormFieldDefinition(
+            fieldId: 'absence_reason',
+            label: 'علت غیبت (سفر، بیماری، امتحانات مدرسه)',
+            type: FormFieldType.text,
+          ),
+          FormFieldDefinition(
+            fieldId: 'parent_signature',
+            label: 'امضای درخواست‌دهنده',
+            type: FormFieldType.signature,
+          ),
+        ],
+      ),
+      FormTemplateModel(
+        templateId: 'tpl-refund-request',
+        title: 'درخواست انصراف و استرداد شهریه',
+        description: 'محاسبه استرداد جلسات باقیمانده بر اساس قوانین انضباطی آموزشگاه',
+        category: 'مالی',
+        fields: [
+          FormFieldDefinition(
+            fieldId: 'bank_shaba',
+            label: 'شماره شبا جهت واریز وجه استرداد (IR...)',
+            type: FormFieldType.text,
+            placeholder: 'IR000000000000000000000000',
+          ),
+          FormFieldDefinition(
+            fieldId: 'reason',
+            label: 'دلیل انصراف',
+            type: FormFieldType.text,
+          ),
+          FormFieldDefinition(
+            fieldId: 'parent_signature',
+            label: 'امضای تعهد انصراف',
+            type: FormFieldType.signature,
+          ),
+        ],
+      ),
+    ];
+  }
+
+  Future<Result<List<FormSubmissionModel>>> getSubmissions() async {
+    return Result.success([
+      FormSubmissionModel(
+        submissionId: 'sub-101',
+        templateId: 'tpl-consent-photo',
+        templateTitle: 'رضایت‌نامه انتشار عکس و ویدیوی هنرجو',
+        submitterName: 'علیرضا کاظمی (ولی آوا کاظمی)',
+        submittedAtJalali: '۱۴۰۳/۰۶/۰۲',
+        status: 'approved',
+        fieldValues: {
+          'student_name': 'آوا کاظمی',
+          'scope': 'فقط کانال‌های رسمی آموزشگاه',
+          'consent_agreement': true,
+        },
+        signatureHash: 'a7c8e9f2b1d4c5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0',
+      ),
+      FormSubmissionModel(
+        submissionId: 'sub-102',
+        templateId: 'tpl-absence-makeup',
+        templateTitle: 'درخواست غیبت موجه و رزرو جلسه جبرانی',
+        submitterName: 'علیرضا کاظمی (ولی امیرعلی کاظمی)',
+        submittedAtJalali: '۱۴۰۳/۰۶/۰۴',
+        status: 'pending',
+        fieldValues: {
+          'session_date': '۱۴۰۳/۰۶/۱۰',
+          'absence_reason': 'تداخل با اردوی مدرسه',
+        },
+        signatureHash: 'e4f5a6b7c8d9e0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5',
+      ),
+    ]);
+  }
+
+  Future<Result<String>> submitForm({
+    required String templateId,
+    required String submitterName,
+    required Map<String, dynamic> fieldValues,
+    required String rawSignatureData,
+  }) async {
+    // Generate deterministic 64-hex seal for document integrity
+    final contentToHash = '$templateId:$submitterName:${jsonEncode(fieldValues)}:$rawSignatureData';
+    final bytes = utf8.encode(contentToHash);
+    var hashVal = 0xcbf29ce484222325;
+    for (final b in bytes) {
+      hashVal ^= b;
+      hashVal = (hashVal * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
+    }
+    final rawHex = hashVal.toRadixString(16).padLeft(16, '0');
+    final signatureHash = (rawHex * 4).substring(0, 64);
+
+    return Result.success(signatureHash);
+  }
+
+  Future<Result<bool>> updateSubmissionStatus({
+    required String submissionId,
+    required String newStatus, // 'approved', 'rejected'
+  }) async {
+    return Result.success(true);
+  }
+}

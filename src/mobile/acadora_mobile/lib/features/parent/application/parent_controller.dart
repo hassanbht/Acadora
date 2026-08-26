@@ -1,0 +1,92 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../data/parent_repository.dart';
+import '../../../core/result.dart';
+
+class ParentState {
+  final bool isLoading;
+  final String? errorMessage;
+  final List<ChildProfileModel> children;
+  final int selectedChildIndex;
+  final List<ChildCourseScheduleModel> activeChildSchedule;
+  final bool makeupBookedSuccess;
+
+  const ParentState({
+    this.isLoading = false,
+    this.errorMessage,
+    this.children = const [],
+    this.selectedChildIndex = 0,
+    this.activeChildSchedule = const [],
+    this.makeupBookedSuccess = false,
+  });
+
+  ChildProfileModel? get activeChild =>
+      children.isNotEmpty && selectedChildIndex < children.length ? children[selectedChildIndex] : null;
+
+  ParentState copyWith({
+    bool? isLoading,
+    String? errorMessage,
+    List<ChildProfileModel>? children,
+    int? selectedChildIndex,
+    List<ChildCourseScheduleModel>? activeChildSchedule,
+    bool? makeupBookedSuccess,
+  }) {
+    return ParentState(
+      isLoading: isLoading ?? this.isLoading,
+      errorMessage: errorMessage,
+      children: children ?? this.children,
+      selectedChildIndex: selectedChildIndex ?? this.selectedChildIndex,
+      activeChildSchedule: activeChildSchedule ?? this.activeChildSchedule,
+      makeupBookedSuccess: makeupBookedSuccess ?? this.makeupBookedSuccess,
+    );
+  }
+}
+
+final parentControllerProvider = StateNotifierProvider<ParentController, ParentState>((ref) {
+  final repository = ref.watch(parentRepositoryProvider);
+  return ParentController(repository);
+});
+
+class ParentController extends StateNotifier<ParentState> {
+  final ParentRepository _repository;
+
+  ParentController(this._repository) : super(const ParentState()) {
+    loadChildren();
+  }
+
+  Future<void> loadChildren() async {
+    state = state.copyWith(isLoading: true);
+    final result = await _repository.getFamilyChildren();
+    if (result.isSuccess) {
+      final children = result.value;
+      state = state.copyWith(
+        isLoading: false,
+        children: children,
+        selectedChildIndex: 0,
+      );
+      if (children.isNotEmpty) {
+        await _loadScheduleForChild(children[0].studentId);
+      }
+    } else {
+      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+    }
+  }
+
+  Future<void> selectChild(int index) async {
+    if (index >= 0 && index < state.children.length) {
+      state = state.copyWith(selectedChildIndex: index);
+      await _loadScheduleForChild(state.children[index].studentId);
+    }
+  }
+
+  Future<void> _loadScheduleForChild(String studentId) async {
+    final scheduleResult = await _repository.getChildSchedule(studentId);
+    if (scheduleResult.isSuccess) {
+      state = state.copyWith(activeChildSchedule: scheduleResult.value);
+    }
+  }
+
+  Future<Result<bool>> bookMakeupSession(String courseId, String sessionDate) async {
+    state = state.copyWith(makeupBookedSuccess: true);
+    return Result.success(true);
+  }
+}

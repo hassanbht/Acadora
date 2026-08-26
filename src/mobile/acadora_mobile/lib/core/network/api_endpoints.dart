@@ -1,0 +1,34 @@
+class ApiEndpoints {
+  static const String baseUrl = 'http://localhost:5000';
+
+  // Auth & OTP
+  static const String sendOtp = '/api/v1/auth/send-otp';
+  static const String verifyOtp = '/api/v1/auth/verify-otp';
+  static const String refreshToken = '/api/v1/auth/refresh-token';
+  static const String webAuthnChallenge = '/api/v1/auth/webauthn/challenge';
+  static const String webAuthnRegister = '/api/v1/auth/webauthn/register-credential';
+
+  // Academic & Attendance
+  static const String todaySessions = '/api/v1/academic/sessions/today';
+  static String sessionAttendance(String sessionId) => '/api/v1/academic/sessions/$sessionId/attendance';
+  static String finalizeSession(String sessionId) => '/api/v1/academic/sessions/$sessionId/finalize';
+  static String confirmSession(String sessionId) => '/api/v1/academic/sessions/$sessionId/confirm';
+  static const String courses = '/api/v1/academic/courses';
+
+  // Finance & Invoices
+  static const String invoices = '/api/v1/finance/invoices';
+  static const String initiatePayment = '/api/v1/finance/payments/initiate';
+  static const String wallet = '/api/v1/finance/wallet';
+
+  // Messaging & Safety
+  static const String sendMessage = '/api/v1/messaging/send';
+
+  // Online Classrooms
+  static const String onlineSessions = '/api/v1/online-classrooms/sessions';
+  static const String onlineRecordings = '/api/v1/online-classrooms/recordings';
+
+  // Gamification & Certificates
+  static const String gamificationProfile = '/api/v1/gamification/profile';
+  static const String redeemReward = '/api/v1/gamification/redeem-reward';
+  static String verifyCertificate(String code) => '/api/v1/certificates/verify/$code';
+}

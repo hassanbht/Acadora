@@ -237,9 +237,9 @@ public sealed class AttendanceRecord : Entity<Guid>
     public string? Notes { get; private set; }
     public Guid? RecordedByUserId { get; private set; }
 
-    internal AttendanceRecord() { }
+    public AttendanceRecord() { }
 
-    internal AttendanceRecord(
+    public AttendanceRecord(
         Guid tenantId,
         Guid classSessionId,
         Guid studentPersonId,
@@ -265,7 +265,7 @@ public sealed class AttendanceRecord : Entity<Guid>
         CreatedAtUtc = DateTime.UtcNow;
     }
 
-    internal void Update(
+    public void Update(
         AttendanceStatus status,
         AttendanceChannelType channel,
         DateTime? checkInAtUtc,
@@ -299,9 +299,9 @@ public sealed class TeacherSessionConfirmation : Entity<Guid>
     public string? Notes { get; private set; }
     public DateTime ConfirmedAtUtc { get; private set; }
 
-    internal TeacherSessionConfirmation() { }
+    public TeacherSessionConfirmation() { }
 
-    internal TeacherSessionConfirmation(Guid tenantId, Guid classSessionId, Guid teacherPersonId, string? topicCovered, string? notes)
+    public TeacherSessionConfirmation(Guid tenantId, Guid classSessionId, Guid teacherPersonId, string? topicCovered, string? notes)
     {
         Id = Guid.NewGuid();
         TenantId = tenantId;

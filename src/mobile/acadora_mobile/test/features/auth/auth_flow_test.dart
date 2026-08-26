@@ -1,0 +1,64 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:acadora_mobile/features/auth/presentation/otp_login_screen.dart';
+import 'package:acadora_mobile/features/auth/application/auth_controller.dart';
+import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
+import 'package:acadora_mobile/data/models/api_response.dart';
+import 'package:acadora_mobile/core/network/api_client.dart';
+
+void main() {
+  group('App Phase 2 — Auth Flow & Profile Switcher Tests', () {
+    testWidgets('OtpLoginScreen renders phone input and biometric button', (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: OtpLoginScreen(),
+          ),
+        ),
+      );
+
+      expect(find.text('سامانه یکپارچه آکادورا'), findsOneWidget);
+      expect(find.text('شماره موبایل'), findsOneWidget);
+      expect(find.text('دریافت کد تایید'), findsOneWidget);
+      expect(find.text('ورود سریع با بیومتریک / اثر انگشت'), findsOneWidget);
+    });
+
+    test('AuthController updates active experience upon role switch', () {
+      final client = ApiClient();
+      final repository = AuthRepository(client);
+      final controller = AuthController(repository);
+
+      expect(controller.state.activeExperience, 'parent');
+
+      controller.switchExperience('teacher');
+      expect(controller.state.activeExperience, 'teacher');
+
+      controller.switchExperience('student');
+      expect(controller.state.activeExperience, 'student');
+
+      controller.logout();
+      expect(controller.state.isAuthenticated, false);
+    });
+
+    test('AuthSessionResult parses user capabilities correctly', () {
+      final session = AuthSessionResult(
+        accessToken: 'access-123',
+        refreshToken: 'refresh-456',
+        user: SessionUserModel(
+          userId: 'user-789',
+          fullName: 'استاد احمدی',
+          phoneNumber: '09121112233',
+          capabilities: ['attendance.finalize', 'session.read'],
+        ),
+        tenant: TenantContextModel(
+          tenantId: 'tenant-001',
+          brandName: 'آکادمی هنر پویا',
+        ),
+      );
+
+      expect(session.user.capabilities, contains('attendance.finalize'));
+      expect(session.tenant.brandName, 'آکادمی هنر پویا');
+    });
+  });
+}
