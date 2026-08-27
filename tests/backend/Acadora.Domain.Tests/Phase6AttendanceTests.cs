@@ -151,4 +151,88 @@ public class Phase6AttendanceTests
         Assert.True(completeResult.IsSuccess);
         Assert.Equal(MakeupSessionStatus.Completed, request.Status);
     }
+
+    [Fact]
+    public void AttendanceCorrection_WhenPresentChangedToAbsent_EmitsCompensatingCreditRefund()
+    {
+        var tenantId = Guid.NewGuid();
+        var studentId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        var recordId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var clock = new SystemClock();
+
+        var correctionResult = AttendanceCorrection.Create(
+            tenantId,
+            recordId,
+            sessionId,
+            studentId,
+            AttendanceStatus.Present,
+            AttendanceStatus.Absent,
+            "ثبت اشتباه حضور توسط استاد (هنرجو غایب بوده است)",
+            userId,
+            clock);
+
+        Assert.True(correctionResult.IsSuccess);
+        var correction = correctionResult.Value;
+
+        Assert.Equal(AttendanceStatus.Present, correction.OldStatus);
+        Assert.Equal(AttendanceStatus.Absent, correction.NewStatus);
+        Assert.True(correction.FinancialReversalApplied);
+
+        // Assert domain event was emitted with +1 CreditAdjustment (Refund)
+        var events = correction.DomainEvents;
+        Assert.Single(events);
+        var domainEvent = Assert.IsType<AttendanceCorrectedDomainEvent>(events.First());
+        Assert.Equal(1, domainEvent.CreditAdjustment);
+        Assert.Equal(studentId, domainEvent.StudentPersonId);
+    }
+
+    [Fact]
+    public void AttendanceCorrection_WhenAbsentChangedToPresent_EmitsCompensatingCreditDebit()
+    {
+        var tenantId = Guid.NewGuid();
+        var studentId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        var recordId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var clock = new SystemClock();
+
+        var correctionResult = AttendanceCorrection.Create(
+            tenantId,
+            recordId,
+            sessionId,
+            studentId,
+            AttendanceStatus.Absent,
+            AttendanceStatus.Present,
+            "اصلاح وضعیت: هنرجو با تأخیر وارد کلاس شده بود",
+            userId,
+            clock);
+
+        Assert.True(correctionResult.IsSuccess);
+        var correction = correctionResult.Value;
+
+        Assert.True(correction.FinancialReversalApplied);
+        var domainEvent = Assert.IsType<AttendanceCorrectedDomainEvent>(correction.DomainEvents.First());
+        Assert.Equal(-1, domainEvent.CreditAdjustment);
+    }
+
+    [Fact]
+    public void AttendanceCorrection_SameStatus_ReturnsValidationError()
+    {
+        var clock = new SystemClock();
+        var result = AttendanceCorrection.Create(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            AttendanceStatus.Present,
+            AttendanceStatus.Present,
+            "دلیل نامعتبر",
+            Guid.NewGuid(),
+            clock);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("attendance.correction_same_status", result.Error.Code);
+    }
 }

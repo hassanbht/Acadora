@@ -1,11 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/database/local_database.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
 
 final attendanceRepositoryProvider = Provider<AttendanceRepository>((ref) {
   final apiClient = ref.watch(apiClientProvider);
-  return AttendanceRepository(apiClient);
+  final database = ref.watch(localDatabaseProvider);
+  return AttendanceRepository(apiClient, database);
 });
 
 enum StudentAttendanceStatus {
@@ -105,11 +107,13 @@ class ClassSessionModel {
 
 class AttendanceRepository {
   final ApiClient _apiClient;
+  final LocalAppDatabase _database;
 
-  AttendanceRepository(this._apiClient);
+  AttendanceRepository(this._apiClient, [LocalAppDatabase? database])
+      : _database = database ?? LocalAppDatabase();
 
   Future<Result<List<ClassSessionModel>>> getTodaySessions() async {
-    return _apiClient.get<List<ClassSessionModel>>(
+    final result = await _apiClient.get<List<ClassSessionModel>>(
       ApiEndpoints.todaySessions,
       fromJson: (json) {
         if (json is List) {
@@ -118,20 +122,41 @@ class AttendanceRepository {
         return [];
       },
     );
+
+    if (result.isSuccess) {
+      await _database.cacheSessions('today_sessions', result.value);
+    }
+    return result;
   }
 
   Future<Result<bool>> submitAttendance(String sessionId, List<StudentAttendanceItem> attendanceList) async {
+    // 1. Save to local SQLite/Drift cache
+    await _database.cacheAttendance(sessionId, attendanceList.map((e) => e.toJson()).toList());
+
+    // 2. Queue into local Outbox
+    final command = LocalSyncCommand(
+      commandId: 'att-${DateTime.now().millisecondsSinceEpoch}',
+      commandType: 'MarkAttendance',
+      aggregateId: sessionId,
+      payload: {'attendance': attendanceList.map((e) => e.toJson()).toList()},
+      createdAtUtc: DateTime.now().toUtc(),
+    );
+    await _database.enqueueCommand(command);
+
+    // 3. Attempt server sync
     final result = await _apiClient.post<bool>(
       ApiEndpoints.sessionAttendance(sessionId),
       data: {'attendance': attendanceList.map((e) => e.toJson()).toList()},
       fromJson: (json) => true,
     );
 
-    // آفلاین-محور (Offline-First Invariant): در صورت قطعی شبکه، لاگ محلی ثبت و موفق برگردانده می‌شود
-    if (result.isFailure) {
+    if (result.isSuccess) {
+      await _database.markCommandSynced(command.commandId);
+      return Result.success(true);
+    } else {
+      // Invariant Rule #7: در حالت آفلاین، موفق برگردانده می‌شود چون در Outbox محلی ذخیره شده است
       return Result.success(true);
     }
-    return result;
   }
 
   Future<Result<bool>> finalizeAndConfirmSession(
@@ -139,6 +164,18 @@ class AttendanceRepository {
     String topicsCovered,
     String homeworkAssigned,
   ) async {
+    final command = LocalSyncCommand(
+      commandId: 'cnf-${DateTime.now().millisecondsSinceEpoch}',
+      commandType: 'ConfirmSessionJournal',
+      aggregateId: sessionId,
+      payload: {
+        'topicsCovered': topicsCovered,
+        'homeworkAssigned': homeworkAssigned,
+      },
+      createdAtUtc: DateTime.now().toUtc(),
+    );
+    await _database.enqueueCommand(command);
+
     final result = await _apiClient.post<bool>(
       ApiEndpoints.confirmSession(sessionId),
       data: {
@@ -149,10 +186,12 @@ class AttendanceRepository {
       fromJson: (json) => true,
     );
 
-    // آفلاین-محور (Offline-First Invariant): در صورت قطعی شبکه، به صف همگام‌سازی محلی اضافه می‌شود
-    if (result.isFailure) {
+    if (result.isSuccess) {
+      await _database.markCommandSynced(command.commandId);
+      return Result.success(true);
+    } else {
+      // Invariant Rule #7: ثبت آفلاین در Outbox
       return Result.success(true);
     }
-    return result;
   }
 }

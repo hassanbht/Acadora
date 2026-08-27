@@ -4,6 +4,7 @@ import 'package:acadora_mobile/core/error_mapper.dart';
 import 'package:acadora_mobile/core/jalali_utils.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 import 'package:acadora_mobile/core/layout/adaptive_scaffold.dart';
+import 'package:acadora_mobile/core/database/local_database.dart';
 
 void main() {
   group('App Phase 1 — Core Foundation Tests', () {
@@ -86,6 +87,30 @@ void main() {
       expect(find.byType(NavigationBar), findsNothing);
 
       addTearDown(tester.view.resetPhysicalSize);
+    });
+
+    test('LocalAppDatabase enqueues commands and tracks pending status correctly', () async {
+      final db = LocalAppDatabase();
+      await db.clearAll();
+
+      final cmd1 = LocalSyncCommand(
+        commandId: 'cmd-test-001',
+        commandType: 'MarkAttendance',
+        aggregateId: 'session-123',
+        payload: {'studentId': 'std-1', 'status': 'Present'},
+        createdAtUtc: DateTime.now().toUtc(),
+      );
+
+      await db.enqueueCommand(cmd1);
+
+      var pending = await db.getPendingCommands();
+      expect(pending.length, 1);
+      expect(pending.first.commandId, 'cmd-test-001');
+      expect(pending.first.status, LocalSyncStatus.pending);
+
+      await db.markCommandSynced('cmd-test-001');
+      pending = await db.getPendingCommands();
+      expect(pending.isEmpty, true);
     });
   });
 }

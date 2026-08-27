@@ -1042,6 +1042,91 @@ attendance.MapPost("/sessions/{sessionId:guid}/finalize", async (Guid sessionId,
     });
 });
 
+// P1-024: AttendanceCorrection + Compensating Ledger Reversal
+attendance.MapPost("/records/{recordId:guid}/correct", async (Guid recordId, CorrectAttendanceDto dto, IValidator<CorrectAttendanceDto> validator, AppDbContext db, IClock clock, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var record = await db.AttendanceRecords.FirstOrDefaultAsync(r => r.Id == recordId);
+    if (record == null)
+        return Results.NotFound(new { message = "رکورد حضور و غیاب یافت نشد" });
+
+    var session = await db.ClassSessions.FirstOrDefaultAsync(s => s.Id == record.ClassSessionId);
+    if (session == null)
+        return Results.NotFound(new { message = "جلسه مرتبط با رکورد یافت نشد" });
+
+    var oldStatus = record.Status;
+    var correctionResult = AttendanceCorrection.Create(
+        tenant.TenantId,
+        recordId,
+        record.ClassSessionId,
+        record.StudentPersonId,
+        oldStatus,
+        dto.NewStatus,
+        dto.Reason,
+        tenant.UserId ?? Guid.Empty,
+        clock);
+
+    if (correctionResult.IsFailure)
+        return Results.BadRequest(new { error = correctionResult.Error });
+
+    var correction = correctionResult.Value;
+    db.AttendanceCorrections.Add(correction);
+
+    // به‌روزرسانی رکورد حضور با حفظ سابقه در سند اصلاحیه
+    record.Update(dto.NewStatus, record.Channel, record.CheckInAtUtc, dto.LateMinutes, record.ExcusedReason, $"اصلاحیه: {dto.Reason}", tenant.UserId);
+
+    // ثبت ورودی جبرانی در لجر اعتبار جلسه در صورت نهایی بودن قبلی جلسه (Invariant Rule #5 & #6)
+    bool wasAttended = oldStatus is AttendanceStatus.Present or AttendanceStatus.Late or AttendanceStatus.MakeupScheduled;
+    bool isNowAttended = dto.NewStatus is AttendanceStatus.Present or AttendanceStatus.Late or AttendanceStatus.MakeupScheduled;
+
+    if (session.Status == SessionStatus.Finalized)
+    {
+        if (wasAttended && !isNowAttended)
+        {
+            // بازگشت اعتبار جلسه (+1)
+            db.SessionCreditLedgers.Add(new SessionCreditLedgerEntry
+            {
+                TenantId = tenant.TenantId,
+                StudentId = record.StudentPersonId,
+                ClassGroupId = session.ClassGroupId,
+                SessionId = session.Id,
+                CreditDelta = 1,
+                Reason = $"برگشت اعتبار جلسه نهایی شده (اصلاح وضعیت از {oldStatus} به {dto.NewStatus} — {dto.Reason})",
+                CreatedAtUtc = clock.UtcNow
+            });
+        }
+        else if (!wasAttended && isNowAttended)
+        {
+            // کسر مجدد اعتبار جلسه (-1)
+            db.SessionCreditLedgers.Add(new SessionCreditLedgerEntry
+            {
+                TenantId = tenant.TenantId,
+                StudentId = record.StudentPersonId,
+                ClassGroupId = session.ClassGroupId,
+                SessionId = session.Id,
+                CreditDelta = -1,
+                Reason = $"کسر اعتبار جلسه نهایی شده (اصلاح وضعیت از {oldStatus} به {dto.NewStatus} — {dto.Reason})",
+                CreatedAtUtc = clock.UtcNow
+            });
+        }
+    }
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        correctionId = correction.Id,
+        recordId = record.Id,
+        oldStatus = oldStatus.ToString(),
+        newStatus = dto.NewStatus.ToString(),
+        financialReversalApplied = correction.FinancialReversalApplied && session.Status == SessionStatus.Finalized,
+        message = "اصلاحیه حضور و غیاب با موفقیت ثبت و لجر مالی به‌روزرسانی شد"
+    });
+});
+
 // --- Phase 7: Billing, Invoicing, Installments & Coupons ---
 var finance = app.MapGroup("/api/v1/finance").WithTags("Finance & Billing");
 

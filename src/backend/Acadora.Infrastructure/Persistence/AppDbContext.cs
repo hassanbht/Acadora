@@ -99,6 +99,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<ClassSchedulePattern> ClassSchedulePatterns => Set<ClassSchedulePattern>();
     public DbSet<ClassSession> ClassSessions => Set<ClassSession>();
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+    public DbSet<AttendanceCorrection> AttendanceCorrections => Set<AttendanceCorrection>();
     public DbSet<TeacherSessionConfirmation> TeacherSessionConfirmations => Set<TeacherSessionConfirmation>();
 
     // Enrollment & Placement (Phase 5)
@@ -447,6 +448,15 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("teacher_session_confirmation");
             b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<AttendanceCorrection>(b =>
+        {
+            b.ToTable("attendance_correction");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.AttendanceRecordId });
+            b.HasIndex(x => new { x.TenantId, x.ClassSessionId, x.StudentPersonId });
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 

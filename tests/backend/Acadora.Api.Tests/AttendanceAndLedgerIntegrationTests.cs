@@ -42,8 +42,18 @@ public class AttendanceAndLedgerIntegrationTests : IClassFixture<AcadoraApiTestF
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var session = await db.ClassSessions.FirstOrDefaultAsync();
-        Assert.NotNull(session);
+        var classGroup = await db.ClassGroups.FirstOrDefaultAsync();
+        Assert.NotNull(classGroup);
+
+        var session = ClassSession.Create(
+            classGroup.TenantId,
+            classGroup.Id,
+            new Random().Next(1000, 9999),
+            DateTime.UtcNow,
+            DateTime.UtcNow.AddHours(2),
+            classGroup.TeacherPersonId).Value;
+        db.ClassSessions.Add(session);
+        await db.SaveChangesAsync();
 
         var student = await db.Persons.FirstOrDefaultAsync(p => p.Type == PersonType.Student);
         Assert.NotNull(student);
@@ -95,5 +105,84 @@ public class AttendanceAndLedgerIntegrationTests : IClassFixture<AcadoraApiTestF
 
         Assert.NotNull(confirmation);
         Assert.Equal("تأییدیه استاد سپهری", confirmation.Notes);
+    }
+
+    [Fact]
+    public async Task AttendanceCorrection_OnFinalizedSession_InsertsCompensatingCreditEntry()
+    {
+        await AuthenticateAsync();
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var classGroup = await db.ClassGroups.FirstOrDefaultAsync();
+        Assert.NotNull(classGroup);
+
+        var session = ClassSession.Create(
+            classGroup.TenantId,
+            classGroup.Id,
+            new Random().Next(1000, 9999),
+            DateTime.UtcNow,
+            DateTime.UtcNow.AddHours(2),
+            classGroup.TeacherPersonId).Value;
+        db.ClassSessions.Add(session);
+        await db.SaveChangesAsync();
+
+        var student = await db.Persons.FirstOrDefaultAsync(p => p.Type == PersonType.Student);
+        Assert.NotNull(student);
+
+        // Ensure session is marked and confirmed
+        var markPayload = new
+        {
+            StudentPersonId = student.Id,
+            Status = AttendanceStatus.Present,
+            Channel = AttendanceChannelType.TeacherApp,
+            LateMinutes = 0,
+            Notes = "حاضر اولیه"
+        };
+        await _client.PostAsJsonAsync($"/api/v1/academic/attendance/sessions/{session.Id}/mark", markPayload);
+
+        var confirmPayload = new
+        {
+            TeacherPersonId = session.TeacherPersonId,
+            TopicsCovered = "مباحث روز",
+            Notes = "تأییدیه"
+        };
+        await _client.PostAsJsonAsync($"/api/v1/academic/attendance/sessions/{session.Id}/confirm", confirmPayload);
+        await _client.PostAsync($"/api/v1/academic/attendance/sessions/{session.Id}/finalize", null);
+
+        // Get the attendance record
+        using var readScope = _factory.Services.CreateScope();
+        var readDb = readScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var record = await readDb.AttendanceRecords.FirstOrDefaultAsync(r => r.ClassSessionId == session.Id && r.StudentPersonId == student.Id);
+        Assert.NotNull(record);
+
+        // Act: Correct attendance from Present to Absent (P1-024)
+        var correctPayload = new
+        {
+            NewStatus = AttendanceStatus.Absent,
+            Reason = "غیبت موجه با گواهی پزشکی — بازگشت اعتبار جلسه",
+            LateMinutes = 0
+        };
+
+        var correctResp = await _client.PostAsJsonAsync($"/api/v1/academic/attendance/records/{record.Id}/correct", correctPayload);
+        Assert.Equal(HttpStatusCode.OK, correctResp.StatusCode);
+
+        // Assert: Database has Compensating Ledger Entry (+1 Credit Delta)
+        using var verifyScope = _factory.Services.CreateScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var correctionRecord = await verifyDb.AttendanceCorrections
+            .FirstOrDefaultAsync(c => c.AttendanceRecordId == record.Id);
+        Assert.NotNull(correctionRecord);
+        Assert.Equal(AttendanceStatus.Present, correctionRecord.OldStatus);
+        Assert.Equal(AttendanceStatus.Absent, correctionRecord.NewStatus);
+
+        var refundLedgerEntry = await verifyDb.SessionCreditLedgers
+            .Where(l => l.SessionId == session.Id && l.StudentId == student.Id && l.CreditDelta == 1)
+            .FirstOrDefaultAsync();
+
+        Assert.NotNull(refundLedgerEntry);
+        Assert.Equal(1, refundLedgerEntry.CreditDelta);
     }
 }

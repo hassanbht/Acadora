@@ -173,6 +173,11 @@ public sealed record BatchAttendanceDto(
     AttendanceChannelType Channel,
     List<BatchAttendanceItemDto> Items);
 
+public sealed record CorrectAttendanceDto(
+    AttendanceStatus NewStatus,
+    string Reason,
+    int LateMinutes = 0);
+
 public sealed record RequestMakeupDto(
     Guid StudentPersonId,
     Guid OriginalClassSessionId,
@@ -333,5 +338,14 @@ public sealed class RequestMakeupValidator : AbstractValidator<RequestMakeupDto>
     {
         RuleFor(x => x.StudentPersonId).NotEmpty().WithMessage("شناسه هنرجو الزامی است");
         RuleFor(x => x.OriginalClassSessionId).NotEmpty().WithMessage("شناسه جلسه غایب الزامی است");
+    }
+}
+
+public sealed class CorrectAttendanceValidator : AbstractValidator<CorrectAttendanceDto>
+{
+    public CorrectAttendanceValidator()
+    {
+        RuleFor(x => x.Reason).NotEmpty().WithMessage("دلیل اصلاح حضور و غیاب الزامی است");
+        RuleFor(x => x.LateMinutes).GreaterThanOrEqualTo(0).WithMessage("دقایق تأخیر نمی‌تواند منفی باشد");
     }
 }
