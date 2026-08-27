@@ -30,13 +30,21 @@ public sealed class AttendanceCorrection : AggregateRoot<Guid>
         AttendanceStatus newStatus,
         string reason,
         Guid correctedByUserId,
+        bool isSessionFinalized,
         IClock clock)
     {
+        if (!isSessionFinalized)
+            return Error.Validation("attendance.session_not_finalized", "برای جلسه نهایی‌نشده از مسیر عادی ثبت حضور استفاده کنید.");
+
         if (oldStatus == newStatus)
             return Error.Validation("attendance.correction_same_status", "وضعیت جدید با وضعیت فعلی یکسان است");
 
         if (string.IsNullOrWhiteSpace(reason))
             return Error.Validation("attendance.correction_reason_required", "ثبت دلیل برای اصلاح حضور و غیاب الزامی است");
+
+        bool wasAttended = oldStatus is AttendanceStatus.Present or AttendanceStatus.Late or AttendanceStatus.MakeupScheduled;
+        bool isNowAttended = newStatus is AttendanceStatus.Present or AttendanceStatus.Late or AttendanceStatus.MakeupScheduled;
+        bool requiresReversal = (wasAttended && !isNowAttended) || (!wasAttended && isNowAttended);
 
         var correction = new AttendanceCorrection
         {
@@ -50,73 +58,10 @@ public sealed class AttendanceCorrection : AggregateRoot<Guid>
             Reason = reason.Trim(),
             CorrectedByUserId = correctedByUserId,
             CorrectedAtUtc = clock.UtcNow,
-            CreatedAtUtc = clock.UtcNow
+            CreatedAtUtc = clock.UtcNow,
+            FinancialReversalApplied = requiresReversal
         };
 
-        bool wasAttended = oldStatus is AttendanceStatus.Present or AttendanceStatus.Late or AttendanceStatus.MakeupScheduled;
-        bool isNowAttended = newStatus is AttendanceStatus.Present or AttendanceStatus.Late or AttendanceStatus.MakeupScheduled;
-
-        if (wasAttended && !isNowAttended)
-        {
-            // بازگشت اعتبار جلسه به هنرجو (+1 در لجر جلسه)
-            correction.FinancialReversalApplied = true;
-            correction.AddDomainEvent(new AttendanceCorrectedDomainEvent(
-                correction.Id,
-                tenantId,
-                classSessionId,
-                studentPersonId,
-                oldStatus,
-                newStatus,
-                creditAdjustment: 1,
-                reason));
-        }
-        else if (!wasAttended && isNowAttended)
-        {
-            // کسر مجدد اعتبار جلسه (-1 در لجر جلسه)
-            correction.FinancialReversalApplied = true;
-            correction.AddDomainEvent(new AttendanceCorrectedDomainEvent(
-                correction.Id,
-                tenantId,
-                classSessionId,
-                studentPersonId,
-                oldStatus,
-                newStatus,
-                creditAdjustment: -1,
-                reason));
-        }
-
         return correction;
-    }
-}
-
-public sealed class AttendanceCorrectedDomainEvent : DomainEventBase
-{
-    public Guid CorrectionId { get; }
-    public Guid TenantId { get; }
-    public Guid ClassSessionId { get; }
-    public Guid StudentPersonId { get; }
-    public AttendanceStatus OldStatus { get; }
-    public AttendanceStatus NewStatus { get; }
-    public int CreditAdjustment { get; }
-    public string Reason { get; }
-
-    public AttendanceCorrectedDomainEvent(
-        Guid correctionId,
-        Guid tenantId,
-        Guid classSessionId,
-        Guid studentPersonId,
-        AttendanceStatus oldStatus,
-        AttendanceStatus newStatus,
-        int creditAdjustment,
-        string reason)
-    {
-        CorrectionId = correctionId;
-        TenantId = tenantId;
-        ClassSessionId = classSessionId;
-        StudentPersonId = studentPersonId;
-        OldStatus = oldStatus;
-        NewStatus = newStatus;
-        CreditAdjustment = creditAdjustment;
-        Reason = reason;
     }
 }

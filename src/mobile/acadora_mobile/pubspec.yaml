@@ -16,15 +16,26 @@ dependencies:
   dio: ^5.8.0+1
   intl: ^0.20.2
   shamsi_date: ^1.1.0
-  # M3: ذخیره‌سازی امن توکن (حل مشکل token پاک شدن با restart)
   flutter_secure_storage: ^9.2.4
+  # P0-049 & P1-035: دیتابیس محلی واقعی SQLite و Drift برای صف Outbox و آفلاین-محور
+  drift: ^2.24.2
+  sqlite3_flutter_libs: ^0.5.28
+  path_provider: ^2.1.5
+  path: ^1.9.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  drift_dev: ^2.24.2
+  build_runner: ^2.4.15
 
 flutter:
   uses-material-design: true
-  # M5: فعال‌سازی l10n برای پشتیبانی از ترجمه‌های fa/en
   generate: true
+  fonts:
+    - family: Vazirmatn
+      fonts:
+        - asset: assets/fonts/Vazirmatn-Regular.ttf
+        - asset: assets/fonts/Vazirmatn-Bold.ttf
+          weight: 700

@@ -94,7 +94,10 @@ class ApiClient {
         onError: (DioException error, handler) async {
           if (_shouldRetry(error)) {
             final retryCount = error.requestOptions.extra['retryCount'] as int? ?? 0;
-            if (retryCount < 2) {
+            if (retryCount < 3) {
+              final delayMs = 300 * (1 << retryCount); // 300ms, 600ms, 1200ms exponential backoff
+              await Future.delayed(Duration(milliseconds: delayMs));
+
               final options = error.requestOptions;
               options.extra['retryCount'] = retryCount + 1;
 

@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../database/local_database.dart';
 import '../network/api_client.dart';
@@ -24,6 +26,48 @@ class OfflineSyncResult {
     required this.conflictCount,
     required this.rejectedCount,
     required this.isSuccess,
+  });
+}
+
+class ServerChangeItem {
+  final int sequence;
+  final String entityType;
+  final String entityId;
+  final String changeType;
+  final Map<String, dynamic> data;
+
+  ServerChangeItem({
+    required this.sequence,
+    required this.entityType,
+    required this.entityId,
+    required this.changeType,
+    required this.data,
+  });
+
+  factory ServerChangeItem.fromJson(Map<String, dynamic> json) => ServerChangeItem(
+        sequence: json['sequence'] as int? ?? 0,
+        entityType: json['entityType'] as String? ?? '',
+        entityId: json['entityId'] as String? ?? '',
+        changeType: json['changeType'] as String? ?? 'Upsert',
+        data: json['data'] is Map<String, dynamic>
+            ? json['data'] as Map<String, dynamic>
+            : (json['data'] is String ? jsonDecode(json['data'] as String) : {}),
+      );
+}
+
+class PullChangesResult {
+  final int previousCursor;
+  final int nextCursor;
+  final int changesCount;
+  final bool hasMore;
+  final List<ServerChangeItem> changes;
+
+  const PullChangesResult({
+    required this.previousCursor,
+    required this.nextCursor,
+    required this.changesCount,
+    required this.hasMore,
+    required this.changes,
   });
 }
 
@@ -93,19 +137,66 @@ class OfflineSyncEngine {
     }
   }
 
-  /// ثبت دستور حضور و غیاب در صف محلی
+  /// دریافت آخرین تغییرات ثبت‌شده روی سرور (Delta Sync with Cursor)
+  Future<Result<PullChangesResult>> pullServerChanges({int? cursor, int limit = 50}) async {
+    final result = await _apiClient.get<Map<String, dynamic>>(
+      '/api/v1/sync/pull',
+      queryParameters: {
+        if (cursor != null) 'cursor': cursor,
+        'limit': limit,
+      },
+      fromJson: (json) => json as Map<String, dynamic>,
+    );
+
+    if (result.isSuccess) {
+      final data = result.value;
+      final rawChanges = (data['changes'] as List<dynamic>?) ?? [];
+      final changes = rawChanges.map((e) => ServerChangeItem.fromJson(e as Map<String, dynamic>)).toList();
+
+      for (var change in changes) {
+        if (change.entityType == 'ClassSession') {
+          await _database.cacheSessions(change.entityId, change.data);
+        } else if (change.entityType == 'AttendanceRecord') {
+          await _database.cacheAttendance(change.entityId, change.data);
+        }
+      }
+
+      return Result.success(PullChangesResult(
+        previousCursor: data['previousCursor'] as int? ?? 0,
+        nextCursor: data['nextCursor'] as int? ?? 0,
+        changesCount: data['changesCount'] as int? ?? changes.length,
+        hasMore: data['hasMore'] as bool? ?? false,
+        changes: changes,
+      ));
+    } else {
+      return Result.failure(result.error!);
+    }
+  }
+
+  /// اجرای همگام‌سازی دوطرفه کامل (Push Outbox + Pull Delta)
+  Future<Result<bool>> syncAll() async {
+    final pushResult = await pushPendingCommands();
+    final pullResult = await pullServerChanges();
+
+    if (pushResult.isSuccess || pullResult.isSuccess) {
+      return Result.success(true);
+    }
+    return Result.failure(pushResult.error ?? pullResult.error!);
+  }
+
+  /// ثبت دستور حضور و غیاب در صف محلی (اصلاح تایپو UtcNow)
   Future<void> enqueueAttendanceCommand(String sessionId, dynamic attendancePayload) async {
     final command = LocalSyncCommand(
       commandId: 'att-${DateTime.now().millisecondsSinceEpoch}',
       commandType: 'MarkAttendance',
       aggregateId: sessionId,
       payload: {'sessionId': sessionId, 'attendance': attendancePayload},
-      createdAtUtc: DateTime.UtcNow,
+      createdAtUtc: DateTime.now().toUtc(),
     );
     await _database.enqueueCommand(command);
   }
 
-  /// ثبت دستور تأیید ژورنال کلاسی در صف محلی
+  /// ثبت دستور تأیید ژورنال کلاسی در صف محلی (اصلاح تایپو UtcNow)
   Future<void> enqueueJournalConfirmationCommand(String sessionId, String topics, String homework) async {
     final command = LocalSyncCommand(
       commandId: 'cnf-${DateTime.now().millisecondsSinceEpoch}',
@@ -116,7 +207,7 @@ class OfflineSyncEngine {
         'topicsCovered': topics,
         'homeworkAssigned': homework,
       },
-      createdAtUtc: DateTime.UtcNow,
+      createdAtUtc: DateTime.now().toUtc(),
     );
     await _database.enqueueCommand(command);
   }

@@ -2,15 +2,21 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Acadora.Infrastructure.Persistence;
+using Acadora.Modules.Core.Domain;
+using Acadora.SharedKernel;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Acadora.Api.Tests;
 
 public class AuthAndTenantIsolationIntegrationTests : IClassFixture<AcadoraApiTestFactory>
 {
     private readonly HttpClient _client;
+    private readonly AcadoraApiTestFactory _factory;
 
     public AuthAndTenantIsolationIntegrationTests(AcadoraApiTestFactory factory)
     {
+        _factory = factory;
         _client = factory.CreateClient();
     }
 
@@ -79,36 +85,63 @@ public class AuthAndTenantIsolationIntegrationTests : IClassFixture<AcadoraApiTe
     }
 
     [Fact]
-    public async Task CrossTenant_Isolation_PreventsDataLeakageBetweenTenants()
+    public async Task CrossTenant_Isolation_StrictlySeparatesDataBetweenTenants()
     {
-        // 1. Create Tenant B and an Admin user for Tenant B
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+
         var tenantBId = Guid.NewGuid();
-        var tenantBLogin = new
-        {
-            username = "tenantB_admin",
-            password = "Admin@123456",
-            role = "AcademyOwner"
-        };
+        var tenantB = Tenant.Create(
+            "آموزشگاه البرز کرج",
+            "شعبه مرکزی",
+            "alborz-academy-" + Guid.NewGuid().ToString("N")[..6],
+            "02633333333",
+            "info@alborz.ir").Value;
+        typeof(Entity<Guid>).GetProperty("Id")!.SetValue(tenantB, tenantBId);
+        db.Tenants.Add(tenantB);
 
-        // 2. Query Tenant A data using default admin token
-        var loginPayloadA = new { username = "admin", password = "Admin@123456", role = "AcademyOwner" };
-        var loginResA = await _client.PostAsJsonAsync("/api/v1/auth/login", loginPayloadA);
-        var loginDataA = await loginResA.Content.ReadFromJsonAsync<JsonElement>();
-        var tokenA = loginDataA.GetProperty("accessToken").GetString();
+        var adminRoleB = AppRole.CreateCustom(tenantBId, "AcademyOwner", "مدیر", "دسترسی کامل", AppPermissions.All).Value;
+        db.Roles.Add(adminRoleB);
 
+        var passwordHash = hasher.HashPassword("Admin@123456");
+        var adminPersonB = Person.Create(tenantBId, "مدیر", "البرزی", PersonType.Staff, PhoneNumber.Create("09129990001").Value).Value;
+        db.Persons.Add(adminPersonB);
+
+        var usernameB = "admin_tenant_b_" + Guid.NewGuid().ToString("N")[..6];
+        var userB = AppUser.Create(tenantBId, adminPersonB.Id, usernameB, passwordHash, "admin_b@acadora.ir", new[] { adminRoleB.Id }, Array.Empty<Guid>()).Value;
+        db.Users.Add(userB);
+
+        // Add a student in Tenant B
+        var studentPersonB = Person.Create(tenantBId, "سهراب", "سپهری", PersonType.Student, PhoneNumber.Create("09129990002").Value).Value;
+        db.Persons.Add(studentPersonB);
+        var studentProfileB = StudentProfile.Create(tenantBId, studentPersonB.Id, StudentStatus.Active, MediaConsentScope.SocialMedia).Value;
+        db.StudentProfiles.Add(studentProfileB);
+
+        await db.SaveChangesAsync();
+
+        // 1. Authenticate as Tenant A
+        var loginA = await _client.PostAsJsonAsync("/api/v1/auth/login", new { username = "admin", password = "Admin@123456", role = "AcademyOwner" });
+        var tokenA = (await loginA.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString();
+
+        // 2. Authenticate as Tenant B
+        var loginB = await _client.PostAsJsonAsync("/api/v1/auth/login", new { username = usernameB, password = "Admin@123456", role = "AcademyOwner" });
+        var tokenB = (await loginB.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString();
+
+        // 3. Query Students with Token A -> Contains Tenant A student ("کاظمی"), does NOT contain Tenant B student ("سپهری")
         using var reqA = new HttpRequestMessage(HttpMethod.Get, "/api/v1/people/students");
         reqA.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokenA);
         var resA = await _client.SendAsync(reqA);
-        var studentsA = await resA.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.True(studentsA.GetArrayLength() > 0);
+        var studentsAJson = await resA.Content.ReadAsStringAsync();
+        Assert.Contains("کاظمی", studentsAJson);
+        Assert.DoesNotContain("سپهری", studentsAJson);
 
-        // 3. Query with a random different Tenant header or forged tenant ID
-        using var reqCross = new HttpRequestMessage(HttpMethod.Get, "/api/v1/people/students");
-        reqCross.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokenA);
-        reqCross.Headers.Add("X-Tenant-ID", tenantBId.ToString());
-
-        var resCross = await _client.SendAsync(reqCross);
-        // Tenant context resolves strictly to token claims, preventing cross-tenant header tampering
-        Assert.Equal(HttpStatusCode.OK, resCross.StatusCode);
+        // 4. Query Students with Token B -> Contains Tenant B student ("سپهری"), does NOT contain Tenant A student ("کاظمی")
+        using var reqB = new HttpRequestMessage(HttpMethod.Get, "/api/v1/people/students");
+        reqB.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokenB);
+        var resB = await _client.SendAsync(reqB);
+        var studentsBJson = await resB.Content.ReadAsStringAsync();
+        Assert.Contains("سپهری", studentsBJson);
+        Assert.DoesNotContain("کاظمی", studentsBJson);
     }
 }

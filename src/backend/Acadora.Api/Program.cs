@@ -110,6 +110,7 @@ var keyBytes = Encoding.UTF8.GetBytes(jwtKey);
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        options.MapInboundClaims = false;
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuerSigningKey = true,
@@ -1057,6 +1058,9 @@ attendance.MapPost("/records/{recordId:guid}/correct", async (Guid recordId, Cor
     if (session == null)
         return Results.NotFound(new { message = "جلسه مرتبط با رکورد یافت نشد" });
 
+    if (session.Status != SessionStatus.Finalized)
+        return Results.BadRequest(new { error = "برای جلسه نهایی‌نشده از مسیر عادی ثبت حضور استفاده کنید." });
+
     var oldStatus = record.Status;
     var correctionResult = AttendanceCorrection.Create(
         tenant.TenantId,
@@ -1067,10 +1071,11 @@ attendance.MapPost("/records/{recordId:guid}/correct", async (Guid recordId, Cor
         dto.NewStatus,
         dto.Reason,
         tenant.UserId ?? Guid.Empty,
+        session.Status == SessionStatus.Finalized,
         clock);
 
     if (correctionResult.IsFailure)
-        return Results.BadRequest(new { error = correctionResult.Error });
+        return Results.BadRequest(new { error = correctionResult.Error.Message });
 
     var correction = correctionResult.Value;
     db.AttendanceCorrections.Add(correction);
@@ -1353,7 +1358,23 @@ finance.MapPost("/invoices/{id:guid}/payments", async (Guid id, RecordPaymentDto
         });
     }
 
-    await db.SaveChangesAsync();
+    try
+    {
+        await db.SaveChangesAsync();
+    }
+    catch (DbUpdateException) when (!string.IsNullOrWhiteSpace(dto.IdempotencyKey))
+    {
+        // مدیریت رقابت همروند (Concurrency Race): بازخوانی پاسخ ثبت‌شده توسط درخواست برنده
+        var winnerRecord = await db.IdempotencyRecords
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.TenantId == tenant.TenantId && r.IdempotencyKey == dto.IdempotencyKey);
+
+        if (winnerRecord != null)
+        {
+            return Results.Content(winnerRecord.ResponseBody, "application/json", statusCode: winnerRecord.StatusCode);
+        }
+        throw;
+    }
 
     return Results.Ok(responseObj);
 });

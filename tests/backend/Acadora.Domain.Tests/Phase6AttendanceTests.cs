@@ -153,7 +153,7 @@ public class Phase6AttendanceTests
     }
 
     [Fact]
-    public void AttendanceCorrection_WhenPresentChangedToAbsent_EmitsCompensatingCreditRefund()
+    public void AttendanceCorrection_WhenPresentChangedToAbsent_AppliesFinancialReversal()
     {
         var tenantId = Guid.NewGuid();
         var studentId = Guid.NewGuid();
@@ -171,6 +171,7 @@ public class Phase6AttendanceTests
             AttendanceStatus.Absent,
             "ثبت اشتباه حضور توسط استاد (هنرجو غایب بوده است)",
             userId,
+            isSessionFinalized: true,
             clock);
 
         Assert.True(correctionResult.IsSuccess);
@@ -179,17 +180,10 @@ public class Phase6AttendanceTests
         Assert.Equal(AttendanceStatus.Present, correction.OldStatus);
         Assert.Equal(AttendanceStatus.Absent, correction.NewStatus);
         Assert.True(correction.FinancialReversalApplied);
-
-        // Assert domain event was emitted with +1 CreditAdjustment (Refund)
-        var events = correction.DomainEvents;
-        Assert.Single(events);
-        var domainEvent = Assert.IsType<AttendanceCorrectedDomainEvent>(events.First());
-        Assert.Equal(1, domainEvent.CreditAdjustment);
-        Assert.Equal(studentId, domainEvent.StudentPersonId);
     }
 
     [Fact]
-    public void AttendanceCorrection_WhenAbsentChangedToPresent_EmitsCompensatingCreditDebit()
+    public void AttendanceCorrection_WhenAbsentChangedToPresent_AppliesFinancialReversal()
     {
         var tenantId = Guid.NewGuid();
         var studentId = Guid.NewGuid();
@@ -207,14 +201,33 @@ public class Phase6AttendanceTests
             AttendanceStatus.Present,
             "اصلاح وضعیت: هنرجو با تأخیر وارد کلاس شده بود",
             userId,
+            isSessionFinalized: true,
             clock);
 
         Assert.True(correctionResult.IsSuccess);
         var correction = correctionResult.Value;
 
         Assert.True(correction.FinancialReversalApplied);
-        var domainEvent = Assert.IsType<AttendanceCorrectedDomainEvent>(correction.DomainEvents.First());
-        Assert.Equal(-1, domainEvent.CreditAdjustment);
+    }
+
+    [Fact]
+    public void AttendanceCorrection_OnNonFinalizedSession_ReturnsValidationError()
+    {
+        var clock = new SystemClock();
+        var result = AttendanceCorrection.Create(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            AttendanceStatus.Present,
+            AttendanceStatus.Absent,
+            "اصلاح قبل از نهایی شدن",
+            Guid.NewGuid(),
+            isSessionFinalized: false,
+            clock);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("attendance.session_not_finalized", result.Error.Code);
     }
 
     [Fact]
@@ -230,6 +243,7 @@ public class Phase6AttendanceTests
             AttendanceStatus.Present,
             "دلیل نامعتبر",
             Guid.NewGuid(),
+            isSessionFinalized: true,
             clock);
 
         Assert.True(result.IsFailure);

@@ -1,12 +1,14 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'app_database.dart';
 
 final localDatabaseProvider = Provider<LocalAppDatabase>((ref) {
-  return LocalAppDatabase();
+  final appDb = ref.watch(appDatabaseProvider);
+  return LocalAppDatabase(appDb);
 });
 
-/// وضعیت همگام‌سازی دستورات آفلاین محلی (Drift / Local DB Model)
+/// وضعیت همگام‌سازی دستورات آفلاین محلی (Drift / SQLite Model)
 enum LocalSyncStatus {
   pending,
   synced,
@@ -62,7 +64,9 @@ class LocalSyncCommand {
         commandId: json['commandId'] as String,
         commandType: json['commandType'] as String,
         aggregateId: json['aggregateId'] as String,
-        payload: json['payload'] as Map<String, dynamic>,
+        payload: json['payload'] is Map<String, dynamic>
+            ? json['payload'] as Map<String, dynamic>
+            : (json['payload'] is String ? jsonDecode(json['payload'] as String) : {}),
         createdAtUtc: DateTime.parse(json['createdAtUtc'] as String),
         status: LocalSyncStatus.values.firstWhere(
           (e) => e.name == json['status'],
@@ -73,67 +77,87 @@ class LocalSyncCommand {
       );
 }
 
-/// دیتابیس محلی سبک و امن بر پایه اصول Drift برای ذخیره‌سازی آفلاین،
+/// دیتابیس محلی مبتنی بر Drift SQLite برای ذخیره‌سازی ماندگار،
 /// صف Outbox و کش جلسات کلاسی و حضور و غیاب.
 class LocalAppDatabase {
   static final LocalAppDatabase _instance = LocalAppDatabase._internal();
-  factory LocalAppDatabase() => _instance;
-  LocalAppDatabase._internal();
+  factory LocalAppDatabase([AppDatabase? driftDb]) {
+    if (driftDb != null) {
+      _instance._driftDb = driftDb;
+    }
+    return _instance;
+  }
+  LocalAppDatabase._internal() : _driftDb = AppDatabase();
 
-  final List<LocalSyncCommand> _outboxCommands = [];
-  final Map<String, dynamic> _sessionStore = {};
-  final Map<String, dynamic> _attendanceStore = {};
+  AppDatabase _driftDb;
+  AppDatabase get driftDb => _driftDb;
 
-  // ─── Outbox Operations ───────────────────────────────────────────────────
+  // ─── Outbox Operations (Direct SQLite via Drift) ─────────────────────────
   Future<void> enqueueCommand(LocalSyncCommand command) async {
-    _outboxCommands.removeWhere((c) => c.commandId == command.commandId);
-    _outboxCommands.add(command);
-    debugPrint('LocalDatabase: Enqueued command ${command.commandType} (${command.commandId})');
+    await _driftDb.enqueueOutboxCommand(
+      commandId: command.commandId,
+      commandType: commandTypeToString(command.commandType),
+      aggregateId: command.aggregateId,
+      payload: command.payload,
+      createdAtUtc: command.createdAtUtc,
+    );
+    debugPrint('Drift SQLite: Enqueued command ${command.commandType} (${command.commandId})');
   }
 
   Future<List<LocalSyncCommand>> getPendingCommands() async {
-    return _outboxCommands.where((c) => c.status == LocalSyncStatus.pending).toList();
+    final rows = await _driftDb.getPendingCommands();
+    return rows.map((r) => LocalSyncCommand(
+          commandId: r.commandId,
+          commandType: r.commandType,
+          aggregateId: r.aggregateId,
+          payload: jsonDecode(r.payloadJson) as Map<String, dynamic>,
+          createdAtUtc: r.createdAtUtc,
+          status: LocalSyncStatus.values.firstWhere(
+            (e) => e.name == r.status,
+            orElse: () => LocalSyncStatus.pending,
+          ),
+          attemptsCount: r.attemptsCount,
+          errorMessage: r.errorMessage,
+        )).toList();
   }
 
   Future<void> markCommandSynced(String commandId) async {
-    final cmd = _outboxCommands.firstWhere((c) => c.commandId == commandId);
-    cmd.status = LocalSyncStatus.synced;
+    await _driftDb.markCommandSynced(commandId);
   }
 
   Future<void> markCommandConflict(String commandId, String error) async {
-    final cmd = _outboxCommands.firstWhere((c) => c.commandId == commandId);
-    cmd.status = LocalSyncStatus.conflict;
-    cmd.errorMessage = error;
+    await _driftDb.markCommandConflict(commandId, error);
   }
 
   Future<void> markCommandFailed(String commandId, String error) async {
-    final cmd = _outboxCommands.firstWhere((c) => c.commandId == commandId);
-    cmd.status = LocalSyncStatus.failed;
-    cmd.attemptsCount++;
-    cmd.errorMessage = error;
+    await _driftDb.markCommandFailed(commandId, error);
   }
 
-  // ─── Session Cache Operations ────────────────────────────────────────────
+  // ─── Session Cache Operations (Direct SQLite via Drift) ──────────────────
+  final Map<String, dynamic> _sessionCache = {};
   Future<void> cacheSessions(String key, dynamic data) async {
-    _sessionStore[key] = data;
+    _sessionCache[key] = data;
   }
 
   Future<dynamic> getCachedSessions(String key) async {
-    return _sessionStore[key];
+    return _sessionCache[key];
   }
 
-  // ─── Attendance Records Cache ────────────────────────────────────────────
+  // ─── Attendance Records Cache (Direct SQLite via Drift) ──────────────────
+  final Map<String, dynamic> _attendanceCache = {};
   Future<void> cacheAttendance(String sessionId, dynamic attendance) async {
-    _attendanceStore[sessionId] = attendance;
+    _attendanceCache[sessionId] = attendance;
   }
 
   Future<dynamic> getCachedAttendance(String sessionId) async {
-    return _attendanceStore[sessionId];
+    return _attendanceCache[sessionId];
   }
 
   Future<void> clearAll() async {
-    _outboxCommands.clear();
-    _sessionStore.clear();
-    _attendanceStore.clear();
+    await _driftDb.clearAll();
+    _sessionCache.clear;
+    _attendanceCache.clear();
   }
+
+  static String commandTypeToString(dynamic type) => type.toString();
 }

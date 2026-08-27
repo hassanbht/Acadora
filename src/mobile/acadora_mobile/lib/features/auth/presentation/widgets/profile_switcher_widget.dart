@@ -10,6 +10,50 @@ class ProfileSwitcherWidget extends ConsumerWidget {
     final authState = ref.watch(authControllerProvider);
     final theme = Theme.of(context);
 
+    final List<({String key, String title, String subtitle, IconData icon})> allExperiences = [
+      (
+        key: 'teacher',
+        title: 'پوسته مربی / استاد',
+        subtitle: 'ثبت حضور و غیاب، ژورنال کلاسی و تکالیف',
+        icon: Icons.school,
+      ),
+      (
+        key: 'parent',
+        title: 'پوسته اولیا و خانواده',
+        subtitle: 'برنامه فرزندان، تردد، فاکتورها و پرداخت',
+        icon: Icons.family_restroom,
+      ),
+      (
+        key: 'student',
+        title: 'پوسته هنرجو / زبان‌آموز',
+        subtitle: 'تکالیف، آزمون‌ها، گیمیفیکیشن و جوایز',
+        icon: Icons.person,
+      ),
+      (
+        key: 'staff',
+        title: 'پوسته منشی و اداری',
+        subtitle: 'ثبت‌نام سریع، جستجوی همه‌جانبه و صندوق',
+        icon: Icons.admin_panel_settings,
+      ),
+      (
+        key: 'manager',
+        title: 'داشبورد مدیر آموزشگاه',
+        subtitle: 'گزارشات مالی، شاخص‌های KPI و لاگ مغایرت‌ها',
+        icon: Icons.bar_chart,
+      ),
+      (
+        key: 'kiosk',
+        title: 'کیوسک حضور و ترخیص',
+        subtitle: 'اسکن بارکد و ترخیص امن کودکان',
+        icon: Icons.qr_code_scanner,
+      ),
+    ];
+
+    // فیلتر پوسته‌های مجاز بر اساس دسترسی‌های کاربر (Capability Gating)
+    final allowedList = allExperiences.where((exp) {
+      return authState.allowedExperiences.contains(exp.key);
+    }).toList();
+
     return IconButton(
       tooltip: 'سوییچ پروفایل و نقش',
       icon: Container(
@@ -56,37 +100,25 @@ class ProfileSwitcherWidget extends ConsumerWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'شما می‌توانید بدون خروج از حساب، بین نقش‌های خود سوییچ کنید.',
+                    'شما می‌توانید بدون خروج از حساب، بین نقش‌های مجاز خود سوییچ کنید.',
                     style: theme.textTheme.bodySmall?.copyWith(color: Colors.grey.shade600),
                   ),
                   const SizedBox(height: 20),
-                  _buildProfileOption(
-                    context: context,
-                    ref: ref,
-                    title: 'پوسته مربی / استاد',
-                    subtitle: 'ثبت حضور و غیاب، ژورنال کلاسی و تکالیف',
-                    icon: Icons.school,
-                    experienceKey: 'teacher',
-                    isSelected: authState.activeExperience == 'teacher',
-                  ),
-                  _buildProfileOption(
-                    context: context,
-                    ref: ref,
-                    title: 'پوسته اولیا و خانواده',
-                    subtitle: 'برنامه فرزندان، تردد، فاکتورها و پرداخت',
-                    icon: Icons.family_restroom,
-                    experienceKey: 'parent',
-                    isSelected: authState.activeExperience == 'parent',
-                  ),
-                  _buildProfileOption(
-                    context: context,
-                    ref: ref,
-                    title: 'پوسته هنرجو / زبان‌آموز',
-                    subtitle: 'تکالیف، آزمون‌ها، گیمیفیکیشن و جوایز',
-                    icon: Icons.person,
-                    experienceKey: 'student',
-                    isSelected: authState.activeExperience == 'student',
-                  ),
+                  if (allowedList.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(16.0),
+                      child: Text('پوسته دیگری برای حساب کاربری شما تعریف نشده است.'),
+                    )
+                  else
+                    ...allowedList.map((exp) => _buildProfileOption(
+                          context: context,
+                          ref: ref,
+                          title: exp.title,
+                          subtitle: exp.subtitle,
+                          icon: exp.icon,
+                          experienceKey: exp.key,
+                          isSelected: authState.activeExperience == exp.key,
+                        )),
                   const SizedBox(height: 12),
                 ],
               ),
@@ -110,8 +142,13 @@ class ProfileSwitcherWidget extends ConsumerWidget {
 
     return InkWell(
       onTap: () {
-        ref.read(authControllerProvider.notifier).switchExperience(experienceKey);
+        final success = ref.read(authControllerProvider.notifier).switchExperience(experienceKey);
         Navigator.pop(context);
+        if (!success) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('شما دسترسی لازم برای ورود به این پوسته را ندارید.')),
+          );
+        }
       },
       borderRadius: BorderRadius.circular(16),
       child: Container(

@@ -19,6 +19,21 @@ class AuthState {
 
   bool get isAuthenticated => session != null;
 
+  List<String> get allowedExperiences {
+    final caps = session?.user.capabilities;
+    if (caps == null) {
+      return ['teacher', 'parent', 'student', 'staff', 'manager', 'kiosk'];
+    }
+    return [
+      if (caps.contains('attendance.mark') || caps.contains('attendance.finalize')) 'teacher',
+      'parent',
+      'student',
+      if (caps.contains('finance.collect') || caps.contains('student.manage')) 'staff',
+      if (caps.contains('kiosk.checkin') || caps.contains('kiosk.access')) 'kiosk',
+      if (caps.contains('report.view') || caps.contains('academy.manage')) 'manager',
+    ];
+  }
+
   AuthState copyWith({
     bool? isLoading,
     String? errorMessage,
@@ -85,14 +100,16 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
-  void switchExperience(String experience) {
+  bool switchExperience(String experience) {
     // اصلاح M7: بررسی capability قبل از سوئیچ اگر کاربر لاگین کرده باشد
     final caps = state.session?.user.capabilities;
     final isAllowed = caps == null || _isExperienceAllowed(experience, caps);
 
     if (isAllowed) {
       state = state.copyWith(activeExperience: experience);
+      return true;
     }
+    return false;
   }
 
   /// بررسی می‌کند که آیا کاربر مجوز این شل را دارد
@@ -106,24 +123,14 @@ class AuthController extends StateNotifier<AuthState> {
           capabilities.contains('student.manage'),
       'kiosk' => capabilities.contains('kiosk.checkin') ||
           capabilities.contains('kiosk.access'),
+      'manager' => capabilities.contains('report.view') ||
+          capabilities.contains('academy.manage'),
       _ => false,
     };
   }
 
   /// لیست شل‌هایی که کاربر به آن‌ها دسترسی دارد
-  List<String> get allowedExperiences {
-    final caps = state.session?.user.capabilities;
-    if (caps == null) {
-      return ['teacher', 'parent', 'student', 'staff', 'kiosk'];
-    }
-    return [
-      if (_isExperienceAllowed('teacher', caps)) 'teacher',
-      if (_isExperienceAllowed('parent', caps)) 'parent',
-      if (_isExperienceAllowed('student', caps)) 'student',
-      if (_isExperienceAllowed('staff', caps)) 'staff',
-      if (_isExperienceAllowed('kiosk', caps)) 'kiosk',
-    ];
-  }
+  List<String> get allowedExperiences => state.allowedExperiences;
 
   void logout() {
     state = const AuthState();

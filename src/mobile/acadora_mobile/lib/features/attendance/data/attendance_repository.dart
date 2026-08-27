@@ -130,10 +130,10 @@ class AttendanceRepository {
   }
 
   Future<Result<bool>> submitAttendance(String sessionId, List<StudentAttendanceItem> attendanceList) async {
-    // 1. Save to local SQLite/Drift cache
+    // 1. ذخیره محلی در کش
     await _database.cacheAttendance(sessionId, attendanceList.map((e) => e.toJson()).toList());
 
-    // 2. Queue into local Outbox
+    // 2. درج در صف Outbox محلی
     final command = LocalSyncCommand(
       commandId: 'att-${DateTime.now().millisecondsSinceEpoch}',
       commandType: 'MarkAttendance',
@@ -143,7 +143,7 @@ class AttendanceRepository {
     );
     await _database.enqueueCommand(command);
 
-    // 3. Attempt server sync
+    // 3. ارسال به سرور
     final result = await _apiClient.post<bool>(
       ApiEndpoints.sessionAttendance(sessionId),
       data: {'attendance': attendanceList.map((e) => e.toJson()).toList()},
@@ -154,7 +154,15 @@ class AttendanceRepository {
       await _database.markCommandSynced(command.commandId);
       return Result.success(true);
     } else {
-      // Invariant Rule #7: در حالت آفلاین، موفق برگردانده می‌شود چون در Outbox محلی ذخیره شده است
+      // فقط در صورتی که خطای بیزینس (مانند session.already_finalized) باشد، خطا را به کاربر نشان می‌دهیم
+      if (result.error != null &&
+          (result.error!.code.startsWith('session.') ||
+              result.error!.code.startsWith('student.') ||
+              result.error!.code.startsWith('validation.'))) {
+        await _database.markCommandFailed(command.commandId, result.error!.message);
+        return Result.failure(result.error!);
+      }
+      // در غیر این صورت (خطای شبکه، آفلاین، تایم‌اوت)، موفقیت محلی برگردانده شده و در Outbox می‌ماند
       return Result.success(true);
     }
   }
@@ -190,7 +198,13 @@ class AttendanceRepository {
       await _database.markCommandSynced(command.commandId);
       return Result.success(true);
     } else {
-      // Invariant Rule #7: ثبت آفلاین در Outbox
+      if (result.error != null &&
+          (result.error!.code.startsWith('session.') ||
+              result.error!.code.startsWith('teacher.') ||
+              result.error!.code.startsWith('validation.'))) {
+        await _database.markCommandFailed(command.commandId, result.error!.message);
+        return Result.failure(result.error!);
+      }
       return Result.success(true);
     }
   }

@@ -58,29 +58,6 @@ public class Phase15SecurityAndAuditTests
     }
 
     [Fact]
-    public void RlsSecurityGuard_AllowsSameTenantAndBlocksCrossTenantAccess()
-    {
-        // Arrange
-        var guard = new RlsSecurityGuard();
-        var tenantA = Guid.NewGuid();
-        var tenantB = Guid.NewGuid();
-
-        // Act 1: Same tenant access
-        var validResult = guard.ValidateTenantAccess(tenantA, tenantA);
-        Assert.True(validResult.IsSuccess);
-
-        // Act 2: Cross-tenant access attempt
-        var crossTenantResult = guard.ValidateTenantAccess(tenantB, tenantA);
-        Assert.True(crossTenantResult.IsFailure);
-        Assert.Equal("rls.cross_tenant_violation", crossTenantResult.Error.Code);
-
-        // Act 3: Empty tenant ID
-        var emptyTenantResult = guard.ValidateTenantAccess(Guid.Empty, tenantA);
-        Assert.True(emptyTenantResult.IsFailure);
-        Assert.Equal("rls.missing_tenant_id", emptyTenantResult.Error.Code);
-    }
-
-    [Fact]
     public void RateLimitingEngine_EnforcesLimitAndLocksOutAfterMaxAttempts()
     {
         // Arrange

@@ -17,7 +17,7 @@ public sealed class TenantMiddleware
         var user = context.User;
 
         // 1. TenantId
-        var tidClaim = user.FindFirst("tid")?.Value;
+        var tidClaim = user.FindFirst("tid")?.Value ?? user.FindFirst("tenantId")?.Value ?? user.FindFirst("tenant_id")?.Value;
         if (!string.IsNullOrEmpty(tidClaim) && Guid.TryParse(tidClaim, out var tenantId))
         {
             tenantContext.TenantId = tenantId;
