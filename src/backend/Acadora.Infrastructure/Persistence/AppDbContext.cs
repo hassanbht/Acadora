@@ -165,6 +165,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<NotificationMessage> NotificationMessages => Set<NotificationMessage>();
     public DbSet<NotificationTemplate> NotificationTemplates => Set<NotificationTemplate>();
     public DbSet<StudentSelfServiceRequest> StudentSelfServiceRequests => Set<StudentSelfServiceRequest>();
+    public DbSet<CorporateOrganization> CorporateOrganizations => Set<CorporateOrganization>();
 
     // Advanced Core & Security
     public DbSet<WebAuthnCredential> WebAuthnCredentials => Set<WebAuthnCredential>();
@@ -1025,6 +1026,20 @@ public sealed class AppDbContext : DbContext
         modelBuilder.Entity<StudentSelfServiceRequest>(b =>
         {
             b.ToTable("student_self_service_request");
+            b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<CorporateOrganization>(b =>
+        {
+            b.ToTable("corporate_organization");
+            b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<CorporateContract>(b =>
+        {
+            b.ToTable("corporate_contract");
             b.HasKey(x => x.Id);
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });

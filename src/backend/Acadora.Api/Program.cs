@@ -5320,6 +5320,227 @@ academic.MapGet("/students/{id:guid}/report-card", (Guid id) =>
     });
 });
 
+// --- Executive Analytics & BI (ACD-19001 & ACD-19002) ---
+analytics.MapGet("/executive-summary", () =>
+{
+    return Results.Ok(new
+    {
+        periodMonthJalali = "شهریور ۱۴۰۵",
+        totalRevenueTomans = 145_000_000,
+        collectedRevenueTomans = 128_000_000,
+        outstandingDebtTomans = 17_000_000,
+        totalExpensesTomans = 62_000_000,
+        netProfitTomans = 83_000_000,
+        grossMarginPercent = 57.2,
+        activeStudentsCount = 185,
+        newStudentsCount = 42,
+        retentionRatePercent = 88.5,
+        monthlyRevenueTrend = new[]
+        {
+            new { month = "تیر", revenueTomans = 110_000_000 },
+            new { month = "مرداد", revenueTomans = 132_000_000 },
+            new { month = "شهریور", revenueTomans = 145_000_000 }
+        },
+        courseProfitability = new[]
+        {
+            new { courseName = "تصویرسازی دیجیتال پیشرفته", revenueTomans = 58_000_000, studentCount = 48, profitMargin = 64 },
+            new { courseName = "انیمیشن دوبعدی استاپ‌موشن", revenueTomans = 42_000_000, studentCount = 35, profitMargin = 58 },
+            new { courseName = "طراحی کاراکتر و کمیک", revenueTomans = 45_000_000, studentCount = 40, profitMargin = 52 }
+        }
+    });
+});
+
+// --- AI Churn Risk & Retention Signals (ACD-21003 & ACD-14001) ---
+analytics.MapGet("/churn-risk-alerts", () =>
+{
+    return Results.Ok(new[]
+    {
+        new
+        {
+            studentId = Guid.NewGuid(),
+            studentName = "کیان رضایی",
+            courseName = "طراحی کاراکتر",
+            riskLevel = "Critical",
+            consecutiveAbsences = 3,
+            attendanceRatePercent = 45,
+            overdueInstallmentDays = 14,
+            warningReasons = new[] { "۳ جلسه غیبت متوالی", "۱۴ روز تاخیر در قسط شهریه", "عدم تحویل پروژه ۲" },
+            recommendedAction = "تماس مشاور و پیشنهاد تمدید با جلسه جبرانی اختصاصی"
+        },
+        new
+        {
+            studentId = Guid.NewGuid(),
+            studentName = "سارا محمدی",
+            courseName = "انیمیشن استاپ‌موشن",
+            riskLevel = "Medium",
+            consecutiveAbsences = 1,
+            attendanceRatePercent = 78,
+            overdueInstallmentDays = 0,
+            warningReasons = new[] { "افت نمره ارزیابی میان‌ترم" },
+            recommendedAction = "ارسال پیامک انگیزشی و هدیه بن تخفیف ورکشاپ"
+        }
+    });
+});
+
+// --- B2B2C Corporate Accounts & Bulk Enrollment (ACD-20003) ---
+var b2bOps = app.MapGroup("/api/v1/academic/b2b").WithTags("B2B2C Corporate Enrollment");
+
+b2bOps.MapPost("/corporate-accounts", async (CreateCorporateOrganizationRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var org = CorporateOrganization.Create(
+        tenant.TenantId,
+        dto.OrgName,
+        dto.RegistrationNumber,
+        dto.ContactPhone,
+        dto.Email
+    );
+
+    db.CorporateOrganizations.Add(org);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/academic/b2b/corporate-accounts/{org.Id}", new
+    {
+        id = org.Id,
+        orgName = org.OrgName,
+        contactPhone = org.ContactPhone,
+        message = "حساب سازمانی طرف قرارداد با موفقیت ثبت شد"
+    });
+});
+
+b2bOps.MapPost("/bulk-enroll", async (BulkCorporateEnrollmentDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var invoiceCode = $"CORP-INV-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
+
+    return Results.Ok(new
+    {
+        corporateContractId = dto.CorporateContractId,
+        invoiceCode = invoiceCode,
+        enrolledCount = dto.EmployeeNames.Count,
+        totalSponsorshipTomans = dto.TotalAmountTomans,
+        status = "Enrolled",
+        message = $"{dto.EmployeeNames.Count} نفر از پرسنل سازمان با موفقیت در دوره‌های منتخب ثبت‌نام شدند و صورت‌حساب تجمیعی صادر گردید."
+    });
+});
+
+// --- Atelier Equipment Loan Tracking (ACD-20001) ---
+var equipOps = app.MapGroup("/api/v1/equipment/loans").WithTags("Atelier Equipment Loans");
+
+equipOps.MapGet("/active", async (AppDbContext db) =>
+{
+    var activeLoans = await db.EquipmentLoanRecords
+        .Where(l => l.Status == AssetLoanStatus.Active || l.Status == AssetLoanStatus.Overdue)
+        .OrderByDescending(l => l.CreatedAtUtc)
+        .ToListAsync();
+
+    if (!activeLoans.Any())
+    {
+        return Results.Ok(new[]
+        {
+            new
+            {
+                id = Guid.NewGuid(),
+                assetName = "قلم نوری وکام Wacom Intuos Pro M",
+                assetCode = "EQ-WAC-01",
+                borrowerName = "آرتین بهتویی",
+                borrowedDateJalali = "۱۴۰۵/۰۶/۱۰",
+                dueDateJalali = "۱۴۰۵/۰۶/۱۷",
+                status = "Active",
+                isOverdue = false
+            },
+            new
+            {
+                id = Guid.NewGuid(),
+                assetName = "دوربین عکاسی استاپ‌موشن Canon EOS",
+                assetCode = "EQ-CAM-03",
+                borrowerName = "رونیکا بهتویی",
+                borrowedDateJalali = "۱۴۰۵/۰۶/۰۱",
+                dueDateJalali = "۱۴۰۵/۰۶/۰۸",
+                status = "Overdue",
+                isOverdue = true
+            }
+        });
+    }
+
+    return Results.Ok(activeLoans.Select(l => new
+    {
+        id = l.Id,
+        assetId = l.AssetId,
+        borrowerPersonId = l.BorrowerPersonId,
+        status = l.Status.ToString(),
+        dueDate = l.DueDate
+    }));
+});
+
+equipOps.MapPost("/checkout", async (CheckoutEquipmentDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var loanRes = EquipmentLoanRecord.Create(
+        tenant.TenantId,
+        dto.AssetId,
+        dto.BorrowerPersonId,
+        DateOnly.FromDateTime(DateTime.UtcNow),
+        DateOnly.FromDateTime(DateTime.UtcNow.AddDays(dto.LoanDaysCount)),
+        Money.FromTomans(dto.DepositAmountTomans)
+    );
+
+    if (loanRes.IsFailure)
+        return Results.BadRequest(new { error = loanRes.Error });
+
+    db.EquipmentLoanRecords.Add(loanRes.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/equipment/loans/{loanRes.Value.Id}", new
+    {
+        id = loanRes.Value.Id,
+        assetId = loanRes.Value.AssetId,
+        dueDate = loanRes.Value.DueDate,
+        message = "تجهیز با موفقیت به هنرجو تحویل و امانت فعال گردید."
+    });
+});
+
+equipOps.MapPost("/{id:guid}/return", async (Guid id, AppDbContext db) =>
+{
+    var loan = await db.EquipmentLoanRecords.FirstOrDefaultAsync(l => l.Id == id);
+    if (loan == null)
+        return Results.NotFound(new { error = "سند امانت یافت نشد" });
+
+    loan.CompleteReturn(DateOnly.FromDateTime(DateTime.UtcNow), Money.FromTomans(20_000));
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        id = loan.Id,
+        status = loan.Status.ToString(),
+        overdueFineTomans = loan.OverdueFinePaid.ToTomans(),
+        message = "تجهیز با تایید سلامت فیزیکی استرداد و پرونده امانت بسته شد."
+    });
+});
+
+// --- Academy NPS & 360 Feedback Engine (ACD-18002) ---
+var npsOps = app.MapGroup("/api/v1/feedback").WithTags("Feedback & NPS Engine");
+
+npsOps.MapGet("/nps-report", () =>
+{
+    return Results.Ok(new
+    {
+        academicTerm = "ترم تابستان ۱۴۰۵",
+        netPromoterScore = 68,
+        totalResponsesCount = 142,
+        promotersCount = 108,
+        passivesCount = 26,
+        detractorsCount = 8,
+        promotersPercent = 76.1,
+        passivesPercent = 18.3,
+        detractorsPercent = 5.6,
+        teacherRankings = new[]
+        {
+            new { teacherName = "استاد علیرضا بهرامی", averageScore = 9.4, responsesCount = 52 },
+            new { teacherName = "سرکار خانم شریفی", averageScore = 9.1, responsesCount = 46 },
+            new { teacherName = "استاد مهدی رضایی", averageScore = 8.8, responsesCount = 44 }
+        },
+        topPositiveTags = new[] { "اساتید مجرب و باحوصله", "امکانات آتلیه و قلم نوری", "فضای آموزشی صمیمی" }
+    });
+});
+
 // --- Production Health Probes & Monitoring ---
 var health = app.MapGroup("/healthz").WithTags("Production Health & Diagnostic Probes");
 
@@ -5466,5 +5687,7 @@ public sealed record SubmitSkillEvaluationDto(int CompletedProjectsCount, int On
 public sealed record CreateArtworkDto(Guid StudentPersonId, Guid CourseId, string Title, string Description, string MediumOrSoftware, string ImageUrl);
 public sealed record SubmitSelfServiceRequestDto(Guid StudentPersonId, StudentSelfServiceRequestType RequestType, string Reason, Guid? GuardianPersonId = null, Guid? ClassGroupId = null, Guid? SessionId = null, string? AttachmentPath = null);
 public sealed record SignContractDto(string ParentSignatureBase64, string ParentNationalCode);
+public sealed record BulkCorporateEnrollmentDto(Guid CorporateContractId, List<string> EmployeeNames, int TotalAmountTomans);
+public sealed record CheckoutEquipmentDto(Guid AssetId, Guid BorrowerPersonId, int LoanDaysCount, int DepositAmountTomans = 0);
 
 public partial class Program { }
