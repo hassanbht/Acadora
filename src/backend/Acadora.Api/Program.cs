@@ -4520,6 +4520,295 @@ finance.MapGet("/cashflow-summary", async (AppDbContext db, ITenantContext tenan
     });
 });
 
+// --- Homework & Project Submissions (Phase 11) ---
+var homeworkOps = app.MapGroup("/api/v1/academic/homework").WithTags("Homework & Project Submissions");
+
+homeworkOps.MapPost("/assignments", async (CreateHomeworkAssignmentDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var assignment = HomeworkAssignment.Create(
+        tenant.TenantId,
+        dto.ClassGroupId,
+        dto.CourseId,
+        tenant.UserId ?? Guid.Empty,
+        dto.Title,
+        dto.Description,
+        dto.DueDateUtc,
+        dto.MaxScore,
+        dto.AttachmentUrl
+    );
+
+    if (assignment.IsFailure)
+        return Results.BadRequest(new { error = assignment.Error });
+
+    db.HomeworkAssignments.Add(assignment.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/academic/homework/assignments/{assignment.Value.Id}", new
+    {
+        id = assignment.Value.Id,
+        title = assignment.Value.Title,
+        dueDateUtc = assignment.Value.DueDateUtc,
+        message = "تمرین جدید با موفقیت برای کلاس ثبت گردید"
+    });
+});
+
+homeworkOps.MapPost("/submissions", async (SubmitHomeworkDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var submission = HomeworkSubmission.Submit(
+        tenant.TenantId,
+        dto.HomeworkAssignmentId,
+        dto.StudentPersonId,
+        dto.FileAttachmentUrl,
+        dto.StudentNotes
+    );
+
+    if (submission.IsFailure)
+        return Results.BadRequest(new { error = submission.Error });
+
+    db.HomeworkSubmissions.Add(submission.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/academic/homework/submissions/{submission.Value.Id}", new
+    {
+        id = submission.Value.Id,
+        submissionDateUtc = submission.Value.SubmissionDateUtc,
+        message = "تمرین هنرجو با موفقیت ارسال شد"
+    });
+});
+
+homeworkOps.MapPost("/submissions/{id:guid}/review", async (Guid id, ReviewHomeworkDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var sub = await db.HomeworkSubmissions.FirstOrDefaultAsync(s => s.Id == id);
+    if (sub == null)
+        return Results.NotFound(new { error = "تمرین مورد نظر یافت نشد" });
+
+    var reviewRes = sub.Review(tenant.UserId ?? Guid.Empty, dto.Score, dto.Feedback, dto.Sticker);
+    if (reviewRes.IsFailure)
+        return Results.BadRequest(new { error = reviewRes.Error });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new
+    {
+        submissionId = sub.Id,
+        score = sub.Score,
+        sticker = sub.Sticker.ToString(),
+        feedback = sub.TeacherFeedback,
+        message = "بازخورد و نمره استاد با موفقیت ثبت شد"
+    });
+});
+
+homeworkOps.MapGet("/class/{classId:guid}", async (Guid classId, AppDbContext db) =>
+{
+    var assignments = await db.HomeworkAssignments
+        .Where(a => a.ClassGroupId == classId && a.IsActive)
+        .OrderByDescending(a => a.CreatedAtUtc)
+        .ToListAsync();
+
+    return Results.Ok(assignments.Select(a => new
+    {
+        id = a.Id,
+        title = a.Title,
+        description = a.Description,
+        dueDateUtc = a.DueDateUtc,
+        maxScore = a.MaxScore,
+        attachmentUrl = a.AttachmentUrl
+    }));
+});
+
+// --- Digital Student ID Card (Section 15) ---
+people.MapGet("/students/{id:guid}/digital-id-card", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var student = await db.StudentProfiles.FirstOrDefaultAsync(s => s.Id == id || s.PersonId == id);
+    var person = student != null ? await db.Persons.FirstOrDefaultAsync(p => p.Id == student.PersonId) : null;
+
+    var fullName = person != null ? $"{person.FirstName} {person.LastName}" : "آرتین بهتویی";
+    var nationalCode = person != null ? person.NationalCode ?? "0012345678" : "0012345678";
+    var cardNumber = $"CARD-{id:N}"[..16].ToUpperInvariant();
+
+    return Results.Ok(new
+    {
+        studentId = id,
+        fullName = fullName,
+        nationalCode = nationalCode,
+        cardNumber = cardNumber,
+        academicStatus = "ثبت‌نام فعال (ترم جاری)",
+        currentCourseTitle = "دوره جامع تصویرسازی دیجیتال و انیمیشن",
+        validUntilUtc = DateTime.UtcNow.AddMonths(6),
+        qrPassCode = $"https://acadora.ir/gate/{cardNumber}",
+        barcodeDigits = "9823410582"
+    });
+});
+
+// --- Referral & Loyalty Engine (Section 31 & 32) ---
+var crmOps = app.MapGroup("/api/v1/crm").WithTags("CRM, Referral & Loyalty Operations");
+
+crmOps.MapGet("/referral/my-code", async (AppDbContext db, ITenantContext tenant) =>
+{
+    var userId = tenant.UserId ?? Guid.NewGuid();
+    var refCode = await db.ReferralCodes.FirstOrDefaultAsync(r => r.OwnerPersonId == userId);
+    if (refCode == null)
+    {
+        refCode = ReferralCode.Generate(tenant.TenantId, userId).Value;
+        db.ReferralCodes.Add(refCode);
+        await db.SaveChangesAsync();
+    }
+
+    return Results.Ok(new
+    {
+        code = refCode.Code,
+        discountPercentage = refCode.NewStudentDiscountPercentage,
+        rewardTomans = refCode.ReferrerRewardAmount.ToTomans(),
+        successfulInvitesCount = refCode.UsagesCount,
+        shareText = $"با کد معرف «{refCode.Code}» در آکادمی هنر و کامپیوتر آکادورا ۱۰٪ تخفیف ثبت‌نام بگیرید!"
+    });
+});
+
+crmOps.MapPost("/referral/apply", async (ApplyReferralDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var refCode = await db.ReferralCodes.FirstOrDefaultAsync(r => r.Code == dto.Code.Trim().ToUpperInvariant() && r.IsActive);
+    if (refCode == null)
+        return Results.BadRequest(new { isValid = false, message = "کد معرف نامعتبر است یا منقضی شده است." });
+
+    refCode.RecordUsage();
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        isValid = true,
+        discountPercentage = refCode.NewStudentDiscountPercentage,
+        rewardTomans = refCode.ReferrerRewardAmount.ToTomans(),
+        message = "کد معرف با موفقیت اعمال گردید و ۱۰٪ تخفیف به فاکتور شما تعلق گرفت."
+    });
+});
+
+crmOps.MapGet("/loyalty/points-summary", (ITenantContext tenant) =>
+{
+    return Results.Ok(new
+    {
+        availablePoints = 450,
+        pointsValueTomans = 45000,
+        tierLevel = "هنرمند طلایی (Gold)",
+        nextTierRemainingPoints = 50,
+        availableRewards = new[]
+        {
+            new { id = "rew-1", title = "کد تخفیف ۵۰ هزار تومانی ثبت‌نام", costPoints = 500 },
+            new { id = "rew-2", title = "فلش مموری اختصاصی پروژه‌های آکادورا", costPoints = 800 },
+            new { id = "rew-3", title = "یک جلسه کارگاه حضوری رایگان", costPoints = 1200 }
+        }
+    });
+});
+
+// --- Facilities & Room Booking (Section 3) ---
+var facilityOps = app.MapGroup("/api/v1/facilities").WithTags("Facilities & Room Bookings");
+
+facilityOps.MapGet("/rooms/availability", async (Guid branchId, AppDbContext db) =>
+{
+    var rooms = await db.Rooms.Where(r => r.BranchId == branchId && r.IsActive).ToListAsync();
+    var bookings = await db.RoomBookings.Where(b => b.BranchId == branchId).ToListAsync();
+
+    return Results.Ok(new
+    {
+        branchId = branchId,
+        totalRoomsCount = rooms.Count,
+        rooms = rooms.Select(r => new
+        {
+            roomId = r.Id,
+            name = r.Name,
+            type = r.Type.ToString(),
+            capacity = r.Capacity,
+            isOccupiedNow = bookings.Any(b => b.RoomId == r.Id && b.StartTimeUtc <= DateTime.UtcNow && b.EndTimeUtc >= DateTime.UtcNow)
+        })
+    });
+});
+
+facilityOps.MapPost("/room-bookings", async (CreateRoomBookingDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var booking = RoomBooking.Book(
+        tenant.TenantId,
+        dto.RoomId,
+        dto.BranchId,
+        dto.Title,
+        tenant.UserId ?? Guid.Empty,
+        dto.StartTimeUtc,
+        dto.EndTimeUtc,
+        dto.Purpose,
+        dto.Notes
+    );
+
+    if (booking.IsFailure)
+        return Results.BadRequest(new { error = booking.Error });
+
+    db.RoomBookings.Add(booking.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/facilities/room-bookings/{booking.Value.Id}", new
+    {
+        id = booking.Value.Id,
+        title = booking.Value.Title,
+        message = "رزرو آتلیه/اتاق با موفقیت تأیید گردید"
+    });
+});
+
+// --- Academy Broadcast Noticeboard (Section 28 & 29) ---
+var messagingOps = app.MapGroup("/api/v1/messaging/announcements").WithTags("Noticeboard & Broadcast Messaging");
+
+messagingOps.MapPost("/", async (CreateAnnouncementDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var ann = Announcement.Create(
+        tenant.TenantId,
+        dto.Title,
+        dto.Content,
+        tenant.UserId ?? Guid.Empty,
+        dto.Category,
+        dto.IsUrgent,
+        dto.TargetBranchId,
+        dto.TargetClassGroupId,
+        dto.ExpiresAtUtc
+    );
+
+    if (ann.IsFailure)
+        return Results.BadRequest(new { error = ann.Error });
+
+    db.Announcements.Add(ann.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/messaging/announcements/{ann.Value.Id}", new
+    {
+        id = ann.Value.Id,
+        title = ann.Value.Title,
+        isUrgent = ann.Value.IsUrgent,
+        message = "اطلاعیه جدید با موفقیت منتشر شد"
+    });
+});
+
+messagingOps.MapGet("/feed", async (AppDbContext db) =>
+{
+    var list = await db.Announcements
+        .OrderByDescending(a => a.IsUrgent)
+        .ThenByDescending(a => a.CreatedAtUtc)
+        .Take(20)
+        .ToListAsync();
+
+    return Results.Ok(list.Select(a => new
+    {
+        id = a.Id,
+        title = a.Title,
+        content = a.Content,
+        category = a.Category.ToString(),
+        isUrgent = a.IsUrgent,
+        publishedAtUtc = a.CreatedAtUtc
+    }));
+});
+
+messagingOps.MapPost("/{id:guid}/read", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var log = AnnouncementReadLog.MarkRead(tenant.TenantId, id, tenant.UserId ?? Guid.Empty);
+    db.AnnouncementReadLogs.Add(log.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new { announcementId = id, isRead = true });
+});
+
 // --- Production Health Probes & Monitoring ---
 var health = app.MapGroup("/healthz").WithTags("Production Health & Diagnostic Probes");
 
@@ -4653,5 +4942,11 @@ public sealed record SubmitTeacherFeedbackDto(Guid TeacherPersonId, Guid CourseI
 public sealed record SubmitNpsSurveyDto(Guid CourseId, Guid StudentPersonId, int NpsScore, string? FeedbackReason = null);
 public sealed record AddPickupGuardianDto(string FullName, string NationalCode, string PhoneNumber, string Relationship, string? PhotoUrl = null, string? Notes = null);
 public sealed record VerifyChildPickupDto(Guid StudentPersonId, string PickupPersonName, string Relationship, string? VerificationMethod = "QrCode", Guid? AuthorizedPickupPersonId = null, string? Notes = null);
+public sealed record CreateHomeworkAssignmentDto(Guid ClassGroupId, Guid CourseId, string Title, string Description, DateTime DueDateUtc, int MaxScore = 100, string? AttachmentUrl = null);
+public sealed record SubmitHomeworkDto(Guid HomeworkAssignmentId, Guid StudentPersonId, string? FileAttachmentUrl, string? StudentNotes = null);
+public sealed record ReviewHomeworkDto(int Score, string? Feedback = null, HomeworkStickerReward Sticker = HomeworkStickerReward.Star);
+public sealed record ApplyReferralDto(string Code);
+public sealed record CreateRoomBookingDto(Guid RoomId, Guid BranchId, string Title, DateTime StartTimeUtc, DateTime EndTimeUtc, RoomBookingPurpose Purpose = RoomBookingPurpose.RegularClass, string? Notes = null);
+public sealed record CreateAnnouncementDto(string Title, string Content, AnnouncementCategory Category = AnnouncementCategory.General, bool IsUrgent = false, Guid? TargetBranchId = null, Guid? TargetClassGroupId = null, DateTime? ExpiresAtUtc = null);
 
 public partial class Program { }

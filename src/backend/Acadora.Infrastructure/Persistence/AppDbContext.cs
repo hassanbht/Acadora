@@ -155,6 +155,11 @@ public sealed class AppDbContext : DbContext
     public DbSet<TeacherPrivateFeedback> TeacherPrivateFeedbacks => Set<TeacherPrivateFeedback>();
     public DbSet<CourseNpsSurvey> CourseNpsSurveys => Set<CourseNpsSurvey>();
     public DbSet<RenewalOffer> RenewalOffers => Set<RenewalOffer>();
+    public DbSet<HomeworkAssignment> HomeworkAssignments => Set<HomeworkAssignment>();
+    public DbSet<HomeworkSubmission> HomeworkSubmissions => Set<HomeworkSubmission>();
+    public DbSet<Announcement> Announcements => Set<Announcement>();
+    public DbSet<AnnouncementReadLog> AnnouncementReadLogs => Set<AnnouncementReadLog>();
+    public DbSet<RoomBooking> RoomBookings => Set<RoomBooking>();
 
     // Advanced Core & Security
     public DbSet<WebAuthnCredential> WebAuthnCredentials => Set<WebAuthnCredential>();
@@ -931,6 +936,41 @@ public sealed class AppDbContext : DbContext
         modelBuilder.Entity<Certificate>(b =>
         {
             b.ToTable("certificate");
+            b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<HomeworkAssignment>(b =>
+        {
+            b.ToTable("homework_assignment");
+            b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<HomeworkSubmission>(b =>
+        {
+            b.ToTable("homework_submission");
+            b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<Announcement>(b =>
+        {
+            b.ToTable("announcement");
+            b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<AnnouncementReadLog>(b =>
+        {
+            b.ToTable("announcement_read_log");
+            b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<RoomBooking>(b =>
+        {
+            b.ToTable("room_booking");
             b.HasKey(x => x.Id);
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
