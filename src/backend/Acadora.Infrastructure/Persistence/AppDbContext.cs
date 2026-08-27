@@ -160,6 +160,8 @@ public sealed class AppDbContext : DbContext
     public DbSet<Announcement> Announcements => Set<Announcement>();
     public DbSet<AnnouncementReadLog> AnnouncementReadLogs => Set<AnnouncementReadLog>();
     public DbSet<RoomBooking> RoomBookings => Set<RoomBooking>();
+    public DbSet<ExhibitionArtwork> ExhibitionArtworks => Set<ExhibitionArtwork>();
+    public DbSet<SmsCampaign> SmsCampaigns => Set<SmsCampaign>();
 
     // Advanced Core & Security
     public DbSet<WebAuthnCredential> WebAuthnCredentials => Set<WebAuthnCredential>();
@@ -972,6 +974,33 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("room_booking");
             b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<ExhibitionArtwork>(b =>
+        {
+            b.ToTable("exhibition_artwork");
+            b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<SmsCampaign>(b =>
+        {
+            b.ToTable("sms_campaign");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.TotalCost).HasConversion(moneyConverter);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<TeacherPayslip>(b =>
+        {
+            b.ToTable("teacher_payslip");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.GrossAmount).HasConversion(moneyConverter);
+            b.Property(x => x.BonusAmount).HasConversion(moneyConverter);
+            b.Property(x => x.DeductionAmount).HasConversion(moneyConverter);
+            b.Property(x => x.TaxAmount).HasConversion(moneyConverter);
+            b.Property(x => x.InsuranceAmount).HasConversion(moneyConverter);
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
     }
