@@ -162,6 +162,9 @@ public sealed class AppDbContext : DbContext
     public DbSet<RoomBooking> RoomBookings => Set<RoomBooking>();
     public DbSet<ExhibitionArtwork> ExhibitionArtworks => Set<ExhibitionArtwork>();
     public DbSet<SmsCampaign> SmsCampaigns => Set<SmsCampaign>();
+    public DbSet<NotificationMessage> NotificationMessages => Set<NotificationMessage>();
+    public DbSet<NotificationTemplate> NotificationTemplates => Set<NotificationTemplate>();
+    public DbSet<StudentSelfServiceRequest> StudentSelfServiceRequests => Set<StudentSelfServiceRequest>();
 
     // Advanced Core & Security
     public DbSet<WebAuthnCredential> WebAuthnCredentials => Set<WebAuthnCredential>();
@@ -1001,6 +1004,28 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.DeductionAmount).HasConversion(moneyConverter);
             b.Property(x => x.TaxAmount).HasConversion(moneyConverter);
             b.Property(x => x.InsuranceAmount).HasConversion(moneyConverter);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<NotificationMessage>(b =>
+        {
+            b.ToTable("notification_message");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Cost).HasConversion(moneyConverter);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<NotificationTemplate>(b =>
+        {
+            b.ToTable("notification_template");
+            b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<StudentSelfServiceRequest>(b =>
+        {
+            b.ToTable("student_self_service_request");
+            b.HasKey(x => x.Id);
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
     }
