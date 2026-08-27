@@ -5824,6 +5824,137 @@ rentalOps.MapPost("/book", (BookStudioRentalDto dto) =>
     });
 });
 
+// --- Automated Certificate Engine & Verification QR (ACD-10001) ---
+var certOps = app.MapGroup("/api/v1/certificates").WithTags("Certificates & Graduations");
+
+certOps.MapGet("/{id:guid}/verify", (Guid id) =>
+{
+    return Results.Ok(new
+    {
+        certificateId = id,
+        certificateCode = $"ACD-CERT-{id.ToString("N")[..8].ToUpperInvariant()}",
+        studentFullName = "آرتین بهتویی",
+        courseName = "دوره جامع تصویرسازی دیجیتال پیشرفته",
+        issueDateJalali = "۱۴۰۵/۰۶/۱۵",
+        status = "Verified",
+        instructorName = "استاد علیرضا بهرامی",
+        finalGrade = 96,
+        isAuthentic = true
+    });
+});
+
+// --- Gamification Reward Raffle Engine (ACD-11004) ---
+var raffleOps = app.MapGroup("/api/v1/gamification/raffle").WithTags("Reward Raffle Engine");
+
+raffleOps.MapPost("/spin", (SpinRaffleDto dto) =>
+{
+    var prizes = new[]
+    {
+        new { prizeName = "ست ماژیک حرفه‌ای تاچ ۲۴ رنگ", isPhysical = true, coinCost = 50 },
+        new { prizeName = "بن تخفیف ۲۰۰ هزار تومانی ورکشاپ انیمیشن", isPhysical = false, coinCost = 50 },
+        new { prizeName = "دفتر طراحی ویژه و مداد طراحی فابرکاستل", isPhysical = true, coinCost = 50 }
+    };
+    var selected = prizes[0];
+
+    return Results.Ok(new
+    {
+        studentPersonId = dto.StudentPersonId,
+        deductedCoins = 50,
+        remainingCoins = dto.CurrentCoins - 50,
+        wonPrize = selected.prizeName,
+        isPhysical = selected.isPhysical,
+        redeemCode = $"GIFT-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}",
+        message = $"تبریک! شما برنده «{selected.prizeName}» شدید."
+    });
+});
+
+// --- Smart SMS Routing & Failover Gateway Monitor (ACD-24001) ---
+var smsGatewayOps = app.MapGroup("/api/v1/system/sms-gateways").WithTags("SMS Gateways");
+
+smsGatewayOps.MapGet("/status", () =>
+{
+    return Results.Ok(new[]
+    {
+        new { gatewayName = "Kavenegar (Primary)", status = "Healthy", latencyMs = 120, deliveryRatePercent = 99.4, isActive = true },
+        new { gatewayName = "FarazSMS (Backup)", status = "Healthy", latencyMs = 145, deliveryRatePercent = 98.8, isActive = false },
+        new { gatewayName = "PayamResan (Fallback)", status = "Standby", latencyMs = 210, deliveryRatePercent = 97.5, isActive = false }
+    });
+});
+
+smsGatewayOps.MapPost("/switch-primary", (SwitchSmsGatewayDto dto) =>
+{
+    return Results.Ok(new
+    {
+        newPrimary = dto.GatewayName,
+        switchedAtUtc = DateTime.UtcNow,
+        message = $"درگاه اصلی پیامک با موفقیت به «{dto.GatewayName}» تغییر یافت."
+    });
+});
+
+// --- Excursion Digital Consent & Checkpoints (ACD-38001) ---
+var excursionOps = app.MapGroup("/api/v1/academic/excursions").WithTags("Excursions & Consents");
+
+excursionOps.MapGet("/active", () =>
+{
+    return Results.Ok(new[]
+    {
+        new
+        {
+            excursionId = Guid.NewGuid(),
+            title = "اردوی علمی و بازدید از استودیو پویانمایی صبا و موزه سینما",
+            destination = "استودیو انیمیشن صبا - باغ فردوس",
+            eventDateJalali = "۱۴۰۵/۰۶/۲۵",
+            requiredCapacity = 25,
+            signedCount = 18,
+            status = "RegistrationOpen"
+        }
+    });
+});
+
+excursionOps.MapPost("/{id:guid}/sign-consent", (Guid id, SignExcursionConsentDto dto) =>
+{
+    return Results.Ok(new
+    {
+        excursionId = id,
+        studentPersonId = dto.StudentPersonId,
+        guardianName = dto.GuardianFullName,
+        emergencyPhone = dto.EmergencyContactPhone,
+        signedAtUtc = DateTime.UtcNow,
+        status = "SignedAndConfirmed",
+        message = "رضایت‌نامه اردوی آموزشی با موفقیت ثبت و تایید گردید."
+    });
+});
+
+// --- Instructor Benchmark Matrix (ACD-42001) ---
+var benchmarkOps = app.MapGroup("/api/v1/staff/instructors").WithTags("Instructor Benchmarks");
+
+benchmarkOps.MapGet("/benchmark-matrix", () =>
+{
+    return Results.Ok(new[]
+    {
+        new
+        {
+            teacherName = "استاد علیرضا بهرامی",
+            specialty = "تصویرسازی دیجیتال",
+            compositeScore = 96.5,
+            npsRating = 9.4,
+            retentionRatePercent = 94.2,
+            onTimeClassRatePercent = 98.5,
+            badge = "استاد برتر ماه 🏆"
+        },
+        new
+        {
+            teacherName = "سرکار خانم شریفی",
+            specialty = "انیمیشن استاپ‌موشن",
+            compositeScore = 93.8,
+            npsRating = 9.1,
+            retentionRatePercent = 91.0,
+            onTimeClassRatePercent = 96.0,
+            badge = "مربی خلاقیت 🎨"
+        }
+    });
+});
+
 // --- Production Health Probes & Monitoring ---
 var health = app.MapGroup("/healthz").WithTags("Production Health & Diagnostic Probes");
 
@@ -5980,5 +6111,8 @@ public sealed record SendDirectMessageDto(string SenderName, string MessageText,
 public sealed record ResolveConflictDto(string ChosenResolution);
 public sealed record GenerateCustomReportDto(string ReportTitle, string ReportCategory, List<string> SelectedColumns, DateTime FromDateUtc, DateTime ToDateUtc);
 public sealed record BookStudioRentalDto(string StudioName, string RenterName, int HoursCount, int TotalAmountTomans);
+public sealed record SpinRaffleDto(Guid StudentPersonId, int CurrentCoins);
+public sealed record SwitchSmsGatewayDto(string GatewayName);
+public sealed record SignExcursionConsentDto(Guid StudentPersonId, string GuardianFullName, string EmergencyContactPhone, string SignatureBase64);
 
 public partial class Program { }
