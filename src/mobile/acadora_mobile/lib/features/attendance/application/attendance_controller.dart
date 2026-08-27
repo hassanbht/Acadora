@@ -110,7 +110,7 @@ class AttendanceController extends StateNotifier<AttendanceState> {
     } else {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: result.isFailure ? result.error?.message : null,
+        errorMessage: result.isFailure ? result.error.message : null,
       );
     }
   }
@@ -213,6 +213,15 @@ class AttendanceController extends StateNotifier<AttendanceState> {
       state.activeSession!.students,
     );
 
+    if (attendanceResult.isFailure) {
+      state = state.copyWith(
+        isSubmitting: false,
+        isConfirmedSuccess: false,
+        errorMessage: attendanceResult.error.message,
+      );
+      return Result.failure(attendanceResult.error);
+    }
+
     // 2. Confirm session with journal
     final confirmResult = await _repository.finalizeAndConfirmSession(
       state.activeSession!.sessionId,
@@ -220,18 +229,21 @@ class AttendanceController extends StateNotifier<AttendanceState> {
       homeworkAssigned,
     );
 
-    final isSuccess = attendanceResult.isSuccess && confirmResult.isSuccess;
+    if (confirmResult.isFailure) {
+      state = state.copyWith(
+        isSubmitting: false,
+        isConfirmedSuccess: false,
+        errorMessage: confirmResult.error.message,
+      );
+      return Result.failure(confirmResult.error);
+    }
 
     state = state.copyWith(
       isSubmitting: false,
-      isConfirmedSuccess: isSuccess,
-      errorMessage: !isSuccess ? (attendanceResult.error?.message ?? confirmResult.error?.message ?? 'خطا در ثبت حضور و غیاب') : null,
+      isConfirmedSuccess: true,
+      errorMessage: null,
     );
 
-    if (isSuccess) {
-      return Result.success(true);
-    } else {
-      return Result.failure(attendanceResult.error ?? confirmResult.error ?? AppError(code: 'submit_failed', message: 'خطا در ثبت'));
-    }
+    return Result.success(true);
   }
 }
