@@ -5699,6 +5699,131 @@ secOps.MapGet("/alerts", () =>
     });
 });
 
+// --- AI Voice Observations & Speech-to-Text (ACD-22001) ---
+var voiceOps = app.MapGroup("/api/v1/ai/voice").WithTags("AI Voice Observations");
+
+voiceOps.MapPost("/transcribe-observation", (TranscribeVoiceObservationDto dto) =>
+{
+    return Results.Ok(new
+    {
+        transcriptionText = "هنرجو در کارگاه امروز تسلط بسیار بالایی در کنترل خطوط و استفاده از لایه‌بندی در فتوشاپ نشان داد. پروژه کاراکتر دوبعدی را با دقت و در زمان مقرر تحویل داد.",
+        extractedTags = new[] { "تسلط به نرم‌افزار", "خلاقیت بالا", "تحویل به‌موقع" },
+        suggestedGrade = 95,
+        confidence = 0.98,
+        processedAtUtc = DateTime.UtcNow
+    });
+});
+
+// --- Parent-Teacher Direct Messaging (ACD-16001) ---
+var msgOps = app.MapGroup("/api/v1/messaging/threads").WithTags("Parent-Teacher Messaging");
+
+msgOps.MapGet("", () =>
+{
+    return Results.Ok(new[]
+    {
+        new
+        {
+            threadId = Guid.NewGuid(),
+            teacherName = "استاد علیرضا بهرامی",
+            parentName = "آقای بهتویی (ولی آرتین)",
+            courseName = "تصویرسازی دیجیتال پیشرفته",
+            lastMessage = "سلام استاد، تکلیف هفته سوم بارگذاری شد، ممنون می‌شم بررسی بفرمایید.",
+            lastMessageTimeUtc = DateTime.UtcNow.AddMinutes(-20),
+            unreadCount = 1
+        }
+    });
+});
+
+msgOps.MapPost("/{id:guid}/messages", (Guid id, SendDirectMessageDto dto) =>
+{
+    return Results.Ok(new
+    {
+        messageId = Guid.NewGuid(),
+        threadId = id,
+        sender = dto.SenderName,
+        text = dto.MessageText,
+        sentAtUtc = DateTime.UtcNow,
+        status = "Delivered"
+    });
+});
+
+// --- Offline Sync Conflict Resolution Hub (Section 37) ---
+var conflictOps = app.MapGroup("/api/v1/sync/conflicts").WithTags("Offline Conflict Resolution");
+
+conflictOps.MapGet("/pending", () =>
+{
+    return Results.Ok(new[]
+    {
+        new
+        {
+            conflictId = Guid.NewGuid(),
+            entityType = "SessionAttendance",
+            entityId = Guid.NewGuid().ToString(),
+            fieldName = "AttendanceStatus",
+            serverValue = "Absent",
+            deviceValue = "PresentWithLate",
+            deviceTimestampUtc = DateTime.UtcNow.AddHours(-3),
+            serverTimestampUtc = DateTime.UtcNow.AddHours(-2),
+            conflictReason = "ویرایش همزمان وضعیت حضور و غیاب در حالت آفلاین توسط دو دستگاه"
+        }
+    });
+});
+
+conflictOps.MapPost("/{id:guid}/resolve", (Guid id, ResolveConflictDto dto) =>
+{
+    return Results.Ok(new
+    {
+        conflictId = id,
+        chosenResolution = dto.ChosenResolution,
+        resolvedAtUtc = DateTime.UtcNow,
+        message = $"تعارض همگام‌سازی با انتخاب استراتژی «{dto.ChosenResolution}» با موفقیت حل و اعمال گردید."
+    });
+});
+
+// --- Dynamic Custom Report Builder (Section 39) ---
+var reportOps = app.MapGroup("/api/v1/reports/custom").WithTags("Dynamic Report Builder");
+
+reportOps.MapPost("/generate", (GenerateCustomReportDto dto) =>
+{
+    var reportCode = $"REP-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
+    return Results.Ok(new
+    {
+        reportCode = reportCode,
+        reportTitle = dto.ReportTitle,
+        totalRecords = 120,
+        pdfDownloadUrl = $"/api/v1/reports/downloads/{reportCode}.pdf",
+        excelDownloadUrl = $"/api/v1/reports/downloads/{reportCode}.xlsx",
+        generatedAtUtc = DateTime.UtcNow
+    });
+});
+
+// --- Studio & Resource Rental Management (Section 40) ---
+var rentalOps = app.MapGroup("/api/v1/facilities/studio-rentals").WithTags("Studio Rentals");
+
+rentalOps.MapGet("/available-slots", () =>
+{
+    return Results.Ok(new[]
+    {
+        new { slotId = Guid.NewGuid(), studioName = "استودیو ضبط انیمیشن و کروماکی", hourlyRateTomans = 250000, availableDate = "۱۴۰۵/۰۶/۱۵", timeRange = "۱۴:۰۰ الی ۱۸:۰۰" },
+        new { slotId = Guid.NewGuid(), studioName = "آتلیه عکاسی و نورپردازی پرتره", hourlyRateTomans = 200000, availableDate = "۱۴۰۵/۰۶/۱۶", timeRange = "۱۰:۰۰ الی ۱۳:۰۰" }
+    });
+});
+
+rentalOps.MapPost("/book", (BookStudioRentalDto dto) =>
+{
+    var bookingRef = $"REN-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
+    return Results.Ok(new
+    {
+        bookingRef = bookingRef,
+        studioName = dto.StudioName,
+        renterName = dto.RenterName,
+        totalHours = dto.HoursCount,
+        totalAmountTomans = dto.TotalAmountTomans,
+        status = "Confirmed",
+        message = "رزرو استودیو با موفقیت تایید و پیش‌فاکتور صادر گردید."
+    });
+});
+
 // --- Production Health Probes & Monitoring ---
 var health = app.MapGroup("/healthz").WithTags("Production Health & Diagnostic Probes");
 
@@ -5850,5 +5975,10 @@ public sealed record CheckoutEquipmentDto(Guid AssetId, Guid BorrowerPersonId, i
 public sealed record AiCopilotQueryDto(string Query);
 public sealed record OptimizeScheduleDto(Guid BranchId, int TargetSessionsCount);
 public sealed record TransferStudentBranchDto(Guid StudentId, Guid SourceBranchId, Guid DestinationBranchId, int TransferredSessionsCount, int SettlementAmountTomans);
+public sealed record TranscribeVoiceObservationDto(Guid SessionId, Guid StudentPersonId, string AudioBase64);
+public sealed record SendDirectMessageDto(string SenderName, string MessageText, string? AttachmentUrl = null);
+public sealed record ResolveConflictDto(string ChosenResolution);
+public sealed record GenerateCustomReportDto(string ReportTitle, string ReportCategory, List<string> SelectedColumns, DateTime FromDateUtc, DateTime ToDateUtc);
+public sealed record BookStudioRentalDto(string StudioName, string RenterName, int HoursCount, int TotalAmountTomans);
 
 public partial class Program { }
