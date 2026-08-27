@@ -151,6 +151,9 @@ public sealed class AppDbContext : DbContext
     public DbSet<BadgeAward> BadgeAwards => Set<BadgeAward>();
     public DbSet<StudentGamificationProfile> StudentGamificationProfiles => Set<StudentGamificationProfile>();
     public DbSet<OnlineClassroomSession> OnlineClassroomSessions => Set<OnlineClassroomSession>();
+    public DbSet<TeacherPrivateFeedback> TeacherPrivateFeedbacks => Set<TeacherPrivateFeedback>();
+    public DbSet<CourseNpsSurvey> CourseNpsSurveys => Set<CourseNpsSurvey>();
+    public DbSet<RenewalOffer> RenewalOffers => Set<RenewalOffer>();
 
     // Advanced Core & Security
     public DbSet<WebAuthnCredential> WebAuthnCredentials => Set<WebAuthnCredential>();
@@ -863,6 +866,55 @@ public sealed class AppDbContext : DbContext
         modelBuilder.Entity<ReferralCode>(b =>
         {
             b.ToTable("referral_code");
+            b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<CoursePackage>(b =>
+        {
+            b.ToTable("course_package");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Price).HasConversion(moneyConverter);
+            b.Property(x => x.DiscountAmount).HasConversion(moneyConverter);
+            b.HasMany(x => x.Addons).WithOne().HasForeignKey(x => x.CoursePackageId);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<PackageAddon>(b =>
+        {
+            b.ToTable("package_addon");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Price).HasConversion(moneyConverter);
+        });
+
+        modelBuilder.Entity<Installment>(b =>
+        {
+            b.ToTable("installment");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Amount).HasConversion(moneyConverter);
+            b.Property(x => x.PaidAmount).HasConversion(moneyConverter);
+            b.Property(x => x.PenaltyAmount).HasConversion(moneyConverter);
+            b.HasQueryFilter(x => (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<RenewalOffer>(b =>
+        {
+            b.ToTable("renewal_offer");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.SpecialPrice).HasConversion(moneyConverter);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<TeacherPrivateFeedback>(b =>
+        {
+            b.ToTable("teacher_private_feedback");
+            b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<CourseNpsSurvey>(b =>
+        {
+            b.ToTable("course_nps_survey");
             b.HasKey(x => x.Id);
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });

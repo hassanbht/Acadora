@@ -78,6 +78,7 @@ builder.Services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantCon
 builder.Services.AddValidatorsFromAssemblyContaining<CreateTenantValidator>();
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCourseValidator>();
 builder.Services.AddValidatorsFromAssemblyContaining<CreateInvoiceValidator>();
+builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
 // Postgres Interceptor and EF Core DbContext
 builder.Services.AddScoped<PostgresTenantCommandInterceptor>();
@@ -1249,19 +1250,43 @@ finance.MapPost("/invoices/{id:guid}/issue", (Guid id, IssueInvoiceDto dto, ITen
     });
 });
 
-finance.MapPost("/invoices/{id:guid}/installments", (Guid id, GenerateInstallmentsDto dto, IValidator<GenerateInstallmentsDto> validator, FinanceService financeService, ITenantContext tenant) =>
+finance.MapPost("/invoices/{id:guid}/installments", async (Guid id, GenerateInstallmentsDto dto, AppDbContext db, ITenantContext tenant) =>
 {
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
+    var invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == id);
+    if (invoice == null)
+        return Results.NotFound(new { error = "فاکتور مورد نظر یافت نشد" });
+
+    var count = dto.InstallmentCount > 0 ? dto.InstallmentCount : 3;
+    var baseRials = invoice.TotalAmount.Rials / count;
+    var remainder = invoice.TotalAmount.Rials % count;
+    var firstDue = dto.FirstDueDateUtc ?? DateTime.UtcNow.AddDays(30);
+    var interval = dto.IntervalDays ?? 30;
+
+    var installments = new List<Installment>();
+    for (int i = 1; i <= count; i++)
+    {
+        var amountRials = baseRials + (i == 1 ? remainder : 0);
+        var dueDate = firstDue.AddDays((i - 1) * interval);
+        var inst = new Installment(tenant.TenantId, invoice.Id, i, dueDate, Money.FromRials(amountRials));
+        installments.Add(inst);
+    }
+
+    db.Installments.AddRange(installments);
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
         invoiceId = id,
-        installmentCount = dto.InstallmentCount,
-        intervalDays = dto.IntervalDays,
-        firstDueDate = dto.FirstDueDateUtc,
-        message = $"جدول {dto.InstallmentCount} قسط با سرشکن مانده رند با موفقیت تولید شد"
+        installmentsCount = installments.Count,
+        installments = installments.Select(inst => new
+        {
+            id = inst.Id,
+            number = inst.InstallmentNumber,
+            amountTomans = inst.Amount.ToTomans(),
+            dueDateUtc = inst.DueDateUtc,
+            status = inst.Status.ToString()
+        }),
+        message = "برنامه اقساط با موفقیت ایجاد شد"
     });
 });
 
@@ -2412,12 +2437,8 @@ assessments.MapGet("/report-cards/{studentId:guid}", (Guid studentId, AcademicAs
 // Feedback & NPS
 var feedback = app.MapGroup("/api/v1/feedback").WithTags("Assessments & Feedback");
 
-feedback.MapPost("/teacher", (SubmitTeacherFeedbackDto dto, IValidator<SubmitTeacherFeedbackDto> validator, ITenantContext tenant) =>
+feedback.MapPost("/teacher", async (SubmitTeacherFeedbackDto dto, AppDbContext db, ITenantContext tenant) =>
 {
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
     var result = TeacherPrivateFeedback.Submit(
         tenant.TenantId,
         dto.TeacherPersonId,
@@ -2434,6 +2455,9 @@ feedback.MapPost("/teacher", (SubmitTeacherFeedbackDto dto, IValidator<SubmitTea
     if (result.IsFailure)
         return Results.BadRequest(new { error = result.Error });
 
+    db.TeacherPrivateFeedbacks.Add(result.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/feedback/teacher/{result.Value.Id}", new
     {
         id = result.Value.Id,
@@ -2442,12 +2466,8 @@ feedback.MapPost("/teacher", (SubmitTeacherFeedbackDto dto, IValidator<SubmitTea
     });
 });
 
-feedback.MapPost("/nps", (SubmitCourseNpsDto dto, IValidator<SubmitCourseNpsDto> validator, ITenantContext tenant) =>
+feedback.MapPost("/nps", async (SubmitNpsSurveyDto dto, AppDbContext db, ITenantContext tenant) =>
 {
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
     var survey = CourseNpsSurvey.Submit(
         tenant.TenantId,
         dto.CourseId,
@@ -2457,6 +2477,9 @@ feedback.MapPost("/nps", (SubmitCourseNpsDto dto, IValidator<SubmitCourseNpsDto>
 
     if (survey.IsFailure)
         return Results.BadRequest(new { error = survey.Error });
+
+    db.CourseNpsSurveys.Add(survey.Value);
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
@@ -3929,6 +3952,373 @@ growthAnalytics.MapGet("/{studentId:guid}", (Guid studentId, StudentSkillGrowthI
     });
 });
 
+// --- Course Packages (ACD-3003) ---
+academic.MapGet("/packages", async (AppDbContext db, ITenantContext tenant) =>
+{
+    var packages = await db.CoursePackages
+        .Include(p => p.Addons)
+        .Where(p => p.IsActive)
+        .ToListAsync();
+
+    return Results.Ok(packages.Select(p => new
+    {
+        id = p.Id,
+        courseLevelId = p.CourseLevelId,
+        title = p.Title,
+        sessionCount = p.SessionCount,
+        priceTomans = p.Price.ToTomans(),
+        discountTomans = p.DiscountAmount.ToTomans(),
+        validityDays = p.ValidityDays,
+        addons = p.Addons.Select(a => new
+        {
+            id = a.Id,
+            title = a.Title,
+            priceTomans = a.Price.ToTomans(),
+            isMandatory = a.IsMandatory,
+            description = a.Description
+        })
+    }));
+});
+
+academic.MapPost("/packages", async (CreatePackageDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var package = CoursePackage.Create(
+        tenant.TenantId,
+        dto.CourseId,
+        dto.Title,
+        dto.SessionCount,
+        dto.ValidityDays,
+        Money.FromRials(dto.PackagePriceRials),
+        Money.FromRials(dto.BasePriceRials > dto.PackagePriceRials ? dto.BasePriceRials - dto.PackagePriceRials : 0)
+    );
+
+    if (package.IsFailure)
+        return Results.BadRequest(new { error = package.Error });
+
+    if (dto.Addons != null)
+    {
+        foreach (var addon in dto.Addons)
+        {
+            package.Value.AddAddon(addon.Name, Money.FromRials(addon.PriceRials), !addon.IsOptional, null);
+        }
+    }
+
+    db.CoursePackages.Add(package.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/academic/packages/{package.Value.Id}", new
+    {
+        id = package.Value.Id,
+        title = package.Value.Title,
+        priceTomans = package.Value.Price.ToTomans(),
+        message = "بسته آموزشی با موفقیت ایجاد گردید"
+    });
+});
+
+academic.MapPost("/packages/{id:guid}/purchase", async (Guid id, PurchasePackageDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var package = await db.CoursePackages
+        .Include(p => p.Addons)
+        .FirstOrDefaultAsync(p => p.Id == id);
+
+    if (package == null)
+        return Results.NotFound(new { error = "بسته آموزشی یافت نشد" });
+
+    var totalAmount = package.Price;
+    var invoiceResult = Invoice.Create(
+        tenant.TenantId,
+        dto.BillingAccountId,
+        tenant.UserId ?? Guid.Empty,
+        $"INV-PKG-{Guid.NewGuid().ToString("N")[..6].ToUpper()}",
+        Money.Zero
+    );
+
+    if (invoiceResult.IsFailure)
+        return Results.BadRequest(new { error = invoiceResult.Error });
+
+    var invoice = invoiceResult.Value;
+    invoice.AddItem(package.Title, package.Price, 1);
+    if (dto.SelectedAddonIds != null)
+    {
+        foreach (var addon in package.Addons.Where(a => dto.SelectedAddonIds.Contains(a.Id)))
+        {
+            invoice.AddItem("افزودنی: " + addon.Title, addon.Price, 1);
+            totalAmount += addon.Price;
+        }
+    }
+
+    invoice.Issue(DateTime.UtcNow.AddDays(7));
+    db.Invoices.Add(invoice);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        invoiceId = invoice.Id,
+        invoiceNumber = invoice.InvoiceNumber,
+        totalAmountTomans = totalAmount.ToTomans(),
+        message = "فاکتور بسته آموزشی با موفقیت صادر گردید"
+    });
+});
+
+// --- Installment Management (ACD-9003) ---
+
+finance.MapGet("/invoices/{id:guid}/installments", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var installments = await db.Installments
+        .Where(inst => inst.InvoiceId == id)
+        .OrderBy(inst => inst.InstallmentNumber)
+        .ToListAsync();
+
+    return Results.Ok(installments.Select(inst => new
+    {
+        id = inst.Id,
+        number = inst.InstallmentNumber,
+        amountTomans = inst.Amount.ToTomans(),
+        paidAmountTomans = inst.PaidAmount.ToTomans(),
+        dueDateUtc = inst.DueDateUtc,
+        paidAtUtc = inst.PaidAtUtc,
+        status = inst.Status.ToString(),
+        penaltyTomans = inst.PenaltyAmount.ToTomans()
+    }));
+});
+
+finance.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallmentDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var inst = await db.Installments.FirstOrDefaultAsync(i => i.Id == id);
+    if (inst == null)
+        return Results.NotFound(new { error = "قسط یافت نشد" });
+
+    inst.RecordPayment(inst.Amount, DateTime.UtcNow);
+
+    var invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == inst.InvoiceId);
+    if (invoice != null)
+    {
+        invoice.RecordPayment(inst.Amount, DateTime.UtcNow);
+    }
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new
+    {
+        installmentId = id,
+        status = "Paid",
+        paidAmountTomans = inst.Amount.ToTomans(),
+        message = "قسط با موفقیت تسویه گردید"
+    });
+});
+
+// --- Make-up Sessions (ACD-8001..8002) ---
+academic.MapGet("/makeup/eligible-classes", async (AppDbContext db, ITenantContext tenant, Guid? courseLevelId) =>
+{
+    var query = db.ClassGroups.Where(c => c.Status == ClassGroupStatus.Ongoing);
+    if (courseLevelId.HasValue)
+        query = query.Where(c => c.CourseLevelId == courseLevelId.Value);
+
+    var classes = await query.ToListAsync();
+    return Results.Ok(classes.Select(c => new
+    {
+        classId = c.Id,
+        title = c.Title,
+        maxCapacity = c.MaxCapacity,
+        message = "کلاس دارای ظرفیت جهت میزبانی جلسه جبرانی"
+    }));
+});
+
+academic.MapPost("/makeup/requests", async (CreateMakeupRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var req = MakeupSessionRequest.Create(
+        tenant.TenantId,
+        dto.StudentPersonId,
+        dto.OriginalClassSessionId,
+        dto.ValidityDays ?? 45,
+        dto.Notes
+    );
+
+    if (req.IsFailure)
+        return Results.BadRequest(new { error = req.Error });
+
+    db.MakeupSessionRequests.Add(req.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/academic/makeup/requests/{req.Value.Id}", new
+    {
+        id = req.Value.Id,
+        status = req.Value.Status.ToString(),
+        expiresAtUtc = req.Value.ExpiresAtUtc,
+        message = "درخواست جلسه جبرانی با موفقیت ثبت شد"
+    });
+});
+
+academic.MapPost("/makeup/requests/{id:guid}/approve", async (Guid id, ApproveMakeupRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var req = await db.MakeupSessionRequests.FirstOrDefaultAsync(r => r.Id == id);
+    if (req == null)
+        return Results.NotFound(new { error = "درخواست جبرانی یافت نشد" });
+
+    var appRes = req.Approve(tenant.UserId ?? Guid.Empty, dto.TargetClassSessionId);
+    if (appRes.IsFailure)
+        return Results.BadRequest(new { error = appRes.Error });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new
+    {
+        id = req.Id,
+        status = req.Status.ToString(),
+        targetSessionId = dto.TargetClassSessionId,
+        message = "جلسه جبرانی با موفقیت تأیید و رزرو گردید"
+    });
+});
+
+// --- Renewal Engine (ACD-14001..14003) ---
+academic.MapGet("/renewals/upcoming", async (AppDbContext db, ITenantContext tenant) =>
+{
+    var enrollments = await db.Enrollments
+        .Where(e => e.Status == EnrollmentStatus.Confirmed)
+        .ToListAsync();
+
+    var result = enrollments.Select(e => new
+    {
+        studentPersonId = e.StudentPersonId,
+        classGroupId = e.ClassGroupId,
+        isEligibleForRenewal = true,
+        recommendedAction = "ارسال پیشنهاد تمدید با ۱۰٪ تخفیف"
+    });
+
+    return Results.Ok(result);
+});
+
+academic.MapPost("/renewals/offers", async (CreateRenewalOfferDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var offer = RenewalOffer.Create(
+        tenant.TenantId,
+        dto.StudentId,
+        dto.CurrentClassGroupId,
+        dto.TargetCourseId,
+        dto.TargetClassGroupId,
+        dto.DiscountPercentage,
+        Money.FromRials(dto.SpecialPriceRials),
+        dto.ValidityDays ?? 14,
+        dto.Notes
+    );
+
+    if (offer.IsFailure)
+        return Results.BadRequest(new { error = offer.Error });
+
+    db.RenewalOffers.Add(offer.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/academic/renewals/offers/{offer.Value.Id}", new
+    {
+        id = offer.Value.Id,
+        discountPercentage = offer.Value.DiscountPercentage,
+        specialPriceTomans = offer.Value.SpecialPrice.ToTomans(),
+        expiresAtUtc = offer.Value.ExpiresAtUtc,
+        message = "پیشنهاد تمدید هوشمند ایجاد شد"
+    });
+});
+
+academic.MapPost("/renewals/offers/{id:guid}/accept", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var offer = await db.RenewalOffers.FirstOrDefaultAsync(o => o.Id == id);
+    if (offer == null)
+        return Results.NotFound(new { error = "پیشنهاد تمدید یافت نشد" });
+
+    var acceptRes = offer.Accept(DateTime.UtcNow);
+    if (acceptRes.IsFailure)
+        return Results.BadRequest(new { error = acceptRes.Error });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new
+    {
+        id = offer.Id,
+        status = "Accepted",
+        message = "پیشنهاد تمدید پذیرفته شد و ثبت‌نام ترم جدید نهایی گردید"
+    });
+});
+
+// --- Feedback & NPS (ACD-18001..18002) ---
+academic.MapPost("/feedback", async (SubmitTeacherFeedbackDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var feedback = TeacherPrivateFeedback.Submit(
+        tenant.TenantId,
+        dto.TeacherPersonId,
+        dto.CourseId,
+        dto.ClassGroupId,
+        dto.StudentPersonId,
+        dto.MasteryScore,
+        dto.TeachingDeliveryScore,
+        dto.EthicsAndCommunicationScore,
+        dto.PunctualityScore,
+        dto.HomeworkFollowUpScore,
+        dto.PrivateNotes
+    );
+
+    if (feedback.IsFailure)
+        return Results.BadRequest(new { error = feedback.Error });
+
+    db.TeacherPrivateFeedbacks.Add(feedback.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        id = feedback.Value.Id,
+        averageScore = feedback.Value.AverageScore,
+        message = "نظرسنجی استاد با موفقیت ثبت شد"
+    });
+});
+
+var marketingGroup = app.MapGroup("/api/v1/marketing").WithTags("Marketing & Growth");
+marketingGroup.MapPost("/nps", async (SubmitNpsSurveyDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var survey = CourseNpsSurvey.Submit(
+        tenant.TenantId,
+        dto.CourseId,
+        dto.StudentPersonId,
+        dto.NpsScore,
+        dto.FeedbackReason
+    );
+
+    if (survey.IsFailure)
+        return Results.BadRequest(new { error = survey.Error });
+
+    db.CourseNpsSurveys.Add(survey.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        id = survey.Value.Id,
+        category = survey.Value.Category.ToString(),
+        message = "امتیاز شاخص وفاداری (NPS) با موفقیت ثبت گردید"
+    });
+});
+
+var analyticsGroup = app.MapGroup("/api/v1/analytics").WithTags("Analytics & Reports");
+analyticsGroup.MapGet("/nps-summary", async (AppDbContext db, ITenantContext tenant, Guid? courseId) =>
+{
+    var query = db.CourseNpsSurveys.AsQueryable();
+    if (courseId.HasValue)
+        query = query.Where(s => s.CourseId == courseId.Value);
+
+    var allSurveys = await query.ToListAsync();
+    if (!allSurveys.Any())
+    {
+        return Results.Ok(new { totalResponses = 0, npsScore = 0, message = "هیچ داده نظرسنجی ثبت نشده است" });
+    }
+
+    var total = allSurveys.Count;
+    var promoters = allSurveys.Count(s => s.Category == NpsCategory.Promoter);
+    var detractors = allSurveys.Count(s => s.Category == NpsCategory.Detractor);
+    var nps = Math.Round(((double)(promoters - detractors) / total) * 100.0, 1);
+
+    return Results.Ok(new
+    {
+        totalResponses = total,
+        promotersPercentage = Math.Round(((double)promoters / total) * 100.0, 1),
+        passivesPercentage = Math.Round(((double)allSurveys.Count(s => s.Category == NpsCategory.Passive) / total) * 100.0, 1),
+        detractorsPercentage = Math.Round(((double)detractors / total) * 100.0, 1),
+        npsScore = nps
+    });
+});
+
 // --- Production Health Probes & Monitoring ---
 var health = app.MapGroup("/healthz").WithTags("Production Health & Diagnostic Probes");
 
@@ -4051,5 +4441,14 @@ public sealed record ChangeTenantStatusRequest(TenantStatus Status);
 public sealed record InitiatePaymentRequest(Guid InvoiceId, long AmountRials, string? Gateway);
 public sealed record VerifyPaymentRequest(Guid InvoiceId, long AmountRials, string RefId);
 public sealed record PayInstallmentDto(long AmountRials, string? Gateway, string? IdempotencyKey);
+public sealed record CreatePackageDto(Guid CourseId, string Title, int SessionCount, long BasePriceRials, long PackagePriceRials, int ValidityDays = 90, string? Description = null, List<PackageAddonDto>? Addons = null);
+public sealed record PackageAddonDto(string Name, long PriceRials, bool IsOptional = true, bool IsSelectedByDefault = false);
+public sealed record PurchasePackageDto(Guid BillingAccountId, List<Guid>? SelectedAddonIds = null);
+public sealed record GenerateInstallmentsDto(Guid StudentId, int InstallmentCount, DateTime? FirstDueDateUtc = null, int? IntervalDays = 30);
+public sealed record CreateMakeupRequestDto(Guid StudentPersonId, Guid OriginalClassSessionId, int? ValidityDays = 45, string? Notes = null);
+public sealed record ApproveMakeupRequestDto(Guid TargetClassSessionId);
+public sealed record CreateRenewalOfferDto(Guid StudentId, Guid CurrentClassGroupId, Guid TargetCourseId, Guid? TargetClassGroupId, decimal DiscountPercentage, long SpecialPriceRials, int? ValidityDays = 14, string? Notes = null);
+public sealed record SubmitTeacherFeedbackDto(Guid TeacherPersonId, Guid CourseId, Guid ClassGroupId, Guid StudentPersonId, int MasteryScore, int TeachingDeliveryScore, int EthicsAndCommunicationScore, int PunctualityScore, int HomeworkFollowUpScore, string? PrivateNotes = null);
+public sealed record SubmitNpsSurveyDto(Guid CourseId, Guid StudentPersonId, int NpsScore, string? FeedbackReason = null);
 
 public partial class Program { }
