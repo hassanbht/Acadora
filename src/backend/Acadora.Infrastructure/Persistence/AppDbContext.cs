@@ -125,6 +125,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<TeacherPayrollContract> TeacherPayrollContracts => Set<TeacherPayrollContract>();
     public DbSet<TeacherPayrollPeriod> TeacherPayrollPeriods => Set<TeacherPayrollPeriod>();
     public DbSet<TeacherPayslip> TeacherPayslips => Set<TeacherPayslip>();
+    public DbSet<Expense> Expenses => Set<Expense>();
 
     // Forms & Workflow (Phase 8)
     public DbSet<FormTemplate> FormTemplates => Set<FormTemplate>();
@@ -915,6 +916,21 @@ public sealed class AppDbContext : DbContext
         modelBuilder.Entity<CourseNpsSurvey>(b =>
         {
             b.ToTable("course_nps_survey");
+            b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<Expense>(b =>
+        {
+            b.ToTable("expense");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Amount).HasConversion(moneyConverter);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<Certificate>(b =>
+        {
+            b.ToTable("certificate");
             b.HasKey(x => x.Id);
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
