@@ -1,10 +1,7 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
+import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 part 'app_database.g.dart';
 
@@ -66,19 +63,10 @@ class LocalAttendanceRecords extends Table {
 
 @DriftDatabase(tables: [LocalSyncOutbox, LocalClassSessions, LocalAttendanceRecords, LocalKeyValueCache])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
+  AppDatabase([QueryExecutor? executor]) : super(executor ?? driftDatabase(name: 'acadora_local'));
 
   @override
   int get schemaVersion => 1;
-
-  // پایگاه‌داده روی دیسک ذخیره می‌شود تا صف Outbox و کش محلی پس از بسته شدن اپ باقی بمانند (P0-049)
-  static QueryExecutor _openConnection() {
-    return LazyDatabase(() async {
-      final dir = await getApplicationDocumentsDirectory();
-      final file = File(p.join(dir.path, 'acadora_local.sqlite'));
-      return NativeDatabase.createInBackground(file);
-    });
-  }
 
   // ─── Outbox Operations ───────────────────────────────────────────────────
   Future<void> enqueueOutboxCommand({

@@ -19,6 +19,7 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
 
       expect(find.text('تصویرسازی و نقاشی دیجیتال پیشرفته'), findsOneWidget);
       expect(find.text('حاضر برای همه'), findsOneWidget);

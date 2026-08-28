@@ -80,16 +80,16 @@ class LocalSyncCommand {
 /// دیتابیس محلی مبتنی بر Drift SQLite برای ذخیره‌سازی ماندگار،
 /// صف Outbox و کش جلسات کلاسی و حضور و غیاب.
 class LocalAppDatabase {
-  static final LocalAppDatabase _instance = LocalAppDatabase._internal();
+  static LocalAppDatabase? _instance;
   factory LocalAppDatabase([AppDatabase? driftDb]) {
     if (driftDb != null) {
-      _instance._driftDb = driftDb;
+      return LocalAppDatabase._internal(driftDb);
     }
-    return _instance;
+    return _instance ??= LocalAppDatabase._internal(AppDatabase());
   }
-  LocalAppDatabase._internal() : _driftDb = AppDatabase();
+  LocalAppDatabase._internal(this._driftDb);
 
-  AppDatabase _driftDb;
+  final AppDatabase _driftDb;
   AppDatabase get driftDb => _driftDb;
 
   // ─── Outbox Operations (Direct SQLite via Drift) ─────────────────────────

@@ -239,16 +239,16 @@ class FormsRepository {
     required Map<String, dynamic> fieldValues,
     required String rawSignatureData,
   }) async {
-    // Generate deterministic 64-hex seal for document integrity
+    // Generate deterministic 64-hex seal for document integrity (32-bit FNV-1a compatible with Dart Web/JS)
     final contentToHash = '$templateId:$submitterName:${jsonEncode(fieldValues)}:$rawSignatureData';
     final bytes = utf8.encode(contentToHash);
-    var hashVal = 0xcbf29ce484222325;
+    var hashVal = 0x811c9dc5;
     for (final b in bytes) {
       hashVal ^= b;
-      hashVal = (hashVal * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
+      hashVal = (hashVal * 0x01000193) & 0xFFFFFFFF;
     }
-    final rawHex = hashVal.toRadixString(16).padLeft(16, '0');
-    final signatureHash = (rawHex * 4).substring(0, 64);
+    final rawHex = hashVal.toRadixString(16).padLeft(8, '0');
+    final signatureHash = (rawHex * 8).substring(0, 64);
 
     return Result.success(signatureHash);
   }
