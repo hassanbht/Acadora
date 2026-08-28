@@ -1,9 +1,22 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 part 'app_database.g.dart';
+
+/// جدول کش عمومی کلید-مقدار برای جلسات/حضور دریافتی از سرور (کش ۷ روز آینده / ۳۰ روز گذشته - P1-035)
+class LocalKeyValueCache extends Table {
+  TextColumn get cacheKey => text()();
+  TextColumn get valueJson => text()();
+  DateTimeColumn get updatedAtUtc => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {cacheKey};
+}
 
 /// جدول دستورات صف Outbox محلی بر پایه SQLite (Drift)
 class LocalSyncOutbox extends Table {
@@ -51,15 +64,20 @@ class LocalAttendanceRecords extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [LocalSyncOutbox, LocalClassSessions, LocalAttendanceRecords])
+@DriftDatabase(tables: [LocalSyncOutbox, LocalClassSessions, LocalAttendanceRecords, LocalKeyValueCache])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
   int get schemaVersion => 1;
 
+  // پایگاه‌داده روی دیسک ذخیره می‌شود تا صف Outbox و کش محلی پس از بسته شدن اپ باقی بمانند (P0-049)
   static QueryExecutor _openConnection() {
-    return NativeDatabase.memory();
+    return LazyDatabase(() async {
+      final dir = await getApplicationDocumentsDirectory();
+      final file = File(p.join(dir.path, 'acadora_local.sqlite'));
+      return NativeDatabase.createInBackground(file);
+    });
   }
 
   // ─── Outbox Operations ───────────────────────────────────────────────────
@@ -139,10 +157,27 @@ class AppDatabase extends _$AppDatabase {
     return (select(localAttendanceRecords)..where((tbl) => tbl.sessionId.equals(sessionId))).get();
   }
 
+  // ─── Generic Key-Value Cache (today's sessions, per-entity sync-pull data) ──
+  Future<void> setCacheValue(String key, String valueJson, DateTime updatedAtUtc) async {
+    await into(localKeyValueCache).insertOnConflictUpdate(
+      LocalKeyValueCacheCompanion.insert(
+        cacheKey: key,
+        valueJson: valueJson,
+        updatedAtUtc: updatedAtUtc,
+      ),
+    );
+  }
+
+  Future<String?> getCacheValue(String key) async {
+    final row = await (select(localKeyValueCache)..where((tbl) => tbl.cacheKey.equals(key))).getSingleOrNull();
+    return row?.valueJson;
+  }
+
   Future<void> clearAll() async {
     await delete(localSyncOutbox).go();
     await delete(localClassSessions).go();
     await delete(localAttendanceRecords).go();
+    await delete(localKeyValueCache).go();
   }
 }
 

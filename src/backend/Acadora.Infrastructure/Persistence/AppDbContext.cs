@@ -42,6 +42,35 @@ public sealed class SessionCreditLedgerEntry
     public DateTime CreatedAtUtc { get; set; }
 }
 
+/// جدول ماندگار idempotency برای دستورات آفلاین موبایل (P1-037) — جایگزین Dictionary در حافظه
+public sealed class SyncCommandLogEntry
+{
+    public Guid CommandId { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid UserId { get; set; }
+    public string? DeviceId { get; set; }
+    public string CommandType { get; set; } = string.Empty;
+    public string PayloadJson { get; set; } = string.Empty;
+    public string Result { get; set; } = string.Empty; // Applied|Duplicate|Rejected|Conflict
+    public string? AppliedResultJson { get; set; }
+    public string? ServerStateJson { get; set; }
+    public string? ErrorMessage { get; set; }
+    public DateTime? ClientCreatedAtUtc { get; set; }
+    public DateTime ReceivedAtUtc { get; set; }
+}
+
+/// جدول ماندگار فید تغییرات سرور برای Delta Sync با Cursor (P1-038) — جایگزین List در حافظه
+public sealed class SyncChangeFeedEntry
+{
+    public long SequenceNumber { get; set; }
+    public Guid TenantId { get; set; }
+    public string EntityType { get; set; } = string.Empty;
+    public Guid EntityId { get; set; }
+    public string Action { get; set; } = string.Empty;
+    public string DataJson { get; set; } = string.Empty;
+    public DateTime OccurredAtUtc { get; set; }
+}
+
 public sealed class MoneyValueConverter : ValueConverter<Money, long>
 {
     public MoneyValueConverter() : base(v => v.Rials, v => Money.FromRials(v)) { }
@@ -120,6 +149,8 @@ public sealed class AppDbContext : DbContext
     public DbSet<Coupon> Coupons => Set<Coupon>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+    public DbSet<SyncCommandLogEntry> SyncCommandLogs => Set<SyncCommandLogEntry>();
+    public DbSet<SyncChangeFeedEntry> SyncChangeFeed => Set<SyncChangeFeedEntry>();
     public DbSet<StudentWallet> StudentWallets => Set<StudentWallet>();
     public DbSet<SayadCheque> SayadCheques => Set<SayadCheque>();
     public DbSet<TeacherPayrollContract> TeacherPayrollContracts => Set<TeacherPayrollContract>();
@@ -613,6 +644,25 @@ public sealed class AppDbContext : DbContext
             b.ToTable("idempotency_record");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+            b.HasQueryFilter(x => (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // P1-037: Sync Command Log (ماندگار، جایگزین Dictionary در حافظه OfflineSyncEngine)
+        modelBuilder.Entity<SyncCommandLogEntry>(b =>
+        {
+            b.ToTable("sync_command_log");
+            b.HasKey(x => x.CommandId);
+            b.HasIndex(x => x.TenantId);
+            b.HasQueryFilter(x => (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // P1-038: Sync Change Feed (ماندگار، جایگزین List در حافظه OfflineSyncEngine)
+        modelBuilder.Entity<SyncChangeFeedEntry>(b =>
+        {
+            b.ToTable("sync_change_feed");
+            b.HasKey(x => x.SequenceNumber);
+            b.Property(x => x.SequenceNumber).ValueGeneratedOnAdd();
+            b.HasIndex(x => new { x.TenantId, x.SequenceNumber });
             b.HasQueryFilter(x => (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 

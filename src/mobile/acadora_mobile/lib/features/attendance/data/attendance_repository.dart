@@ -3,11 +3,13 @@ import '../../../core/database/local_database.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
+import '../../../core/sync/offline_sync_engine.dart';
 
 final attendanceRepositoryProvider = Provider<AttendanceRepository>((ref) {
   final apiClient = ref.watch(apiClientProvider);
   final database = ref.watch(localDatabaseProvider);
-  return AttendanceRepository(apiClient, database);
+  final syncEngine = ref.watch(offlineSyncEngineProvider);
+  return AttendanceRepository(apiClient, database, syncEngine);
 });
 
 enum StudentAttendanceStatus {
@@ -98,7 +100,8 @@ class ClassSessionModel {
       isFinalized: json['isFinalized'] as bool? ?? false,
       isConfirmedByTeacher: json['isConfirmedByTeacher'] as bool? ?? false,
       students: (json['students'] as List<dynamic>?)
-              ?.map((e) => StudentAttendanceItem.fromJson(e as Map<String, dynamic>))
+              ?.map((e) =>
+                  StudentAttendanceItem.fromJson(e as Map<String, dynamic>))
               .toList() ??
           [],
     );
@@ -108,16 +111,25 @@ class ClassSessionModel {
 class AttendanceRepository {
   final ApiClient _apiClient;
   final LocalAppDatabase _database;
+  final OfflineSyncEngine _syncEngine;
 
-  AttendanceRepository(this._apiClient, [LocalAppDatabase? database])
-      : _database = database ?? LocalAppDatabase();
+  AttendanceRepository(this._apiClient,
+      [LocalAppDatabase? database, OfflineSyncEngine? syncEngine])
+      : _database = database ?? LocalAppDatabase(),
+        _syncEngine = syncEngine ??
+            OfflineSyncEngine(_apiClient, database ?? LocalAppDatabase());
 
   Future<Result<List<ClassSessionModel>>> getTodaySessions() async {
+    // همگام‌سازی دوطرفه Outbox قبل از دریافت داده جدید (P1-036 push + P1-038 pull)
+    await _syncEngine.syncAll();
+
     final result = await _apiClient.get<List<ClassSessionModel>>(
       ApiEndpoints.todaySessions,
       fromJson: (json) {
         if (json is List) {
-          return json.map((e) => ClassSessionModel.fromJson(e as Map<String, dynamic>)).toList();
+          return json
+              .map((e) => ClassSessionModel.fromJson(e as Map<String, dynamic>))
+              .toList();
         }
         return [];
       },
@@ -129,9 +141,11 @@ class AttendanceRepository {
     return result;
   }
 
-  Future<Result<bool>> submitAttendance(String sessionId, List<StudentAttendanceItem> attendanceList) async {
+  Future<Result<bool>> submitAttendance(
+      String sessionId, List<StudentAttendanceItem> attendanceList) async {
     // 1. ذخیره محلی در کش
-    await _database.cacheAttendance(sessionId, attendanceList.map((e) => e.toJson()).toList());
+    await _database.cacheAttendance(
+        sessionId, attendanceList.map((e) => e.toJson()).toList());
 
     // 2. درج در صف Outbox محلی
     final command = LocalSyncCommand(
@@ -155,12 +169,12 @@ class AttendanceRepository {
       return Result.success(true);
     } else {
       // فقط در صورتی که خطای بیزینس (مانند session.already_finalized) باشد، خطا را به کاربر نشان می‌دهیم
-      if (result.error != null &&
-          (result.error!.code.startsWith('session.') ||
-              result.error!.code.startsWith('student.') ||
-              result.error!.code.startsWith('validation.'))) {
-        await _database.markCommandFailed(command.commandId, result.error!.message);
-        return Result.failure(result.error!);
+      if (result.error.code.startsWith('session.') ||
+          result.error.code.startsWith('student.') ||
+          result.error.code.startsWith('validation.')) {
+        await _database.markCommandFailed(
+            command.commandId, result.error.message);
+        return Result.failure(result.error);
       }
       // در غیر این صورت (خطای شبکه، آفلاین، تایم‌اوت)، موفقیت محلی برگردانده شده و در Outbox می‌ماند
       return Result.success(true);
@@ -198,12 +212,12 @@ class AttendanceRepository {
       await _database.markCommandSynced(command.commandId);
       return Result.success(true);
     } else {
-      if (result.error != null &&
-          (result.error!.code.startsWith('session.') ||
-              result.error!.code.startsWith('teacher.') ||
-              result.error!.code.startsWith('validation.'))) {
-        await _database.markCommandFailed(command.commandId, result.error!.message);
-        return Result.failure(result.error!);
+      if (result.error.code.startsWith('session.') ||
+          result.error.code.startsWith('teacher.') ||
+          result.error.code.startsWith('validation.')) {
+        await _database.markCommandFailed(
+            command.commandId, result.error.message);
+        return Result.failure(result.error);
       }
       return Result.success(true);
     }

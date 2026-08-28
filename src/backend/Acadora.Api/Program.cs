@@ -40,7 +40,7 @@ builder.Services.AddSingleton<RenewalAndLoyaltyService>();
 builder.Services.AddSingleton<AcademicAssessmentService>();
 builder.Services.AddSingleton<ChurnPredictionEngine>();
 builder.Services.AddSingleton<ExecutiveAnalyticsService>();
-builder.Services.AddSingleton<ISyncStateProvider, DefaultSyncStateProvider>();
+builder.Services.AddScoped<ISyncStateProvider, EfSyncStateProvider>();
 builder.Services.AddSingleton<OfflineSyncEngine>();
 builder.Services.AddSingleton<IIranSmsGateway, MockIranSmsGateway>();
 // RlsSecurityGuard: حذف شد — dead code، در هیچ endpoint/middleware استفاده نمی‌شد
@@ -1032,6 +1032,18 @@ attendance.MapPost("/sessions/{sessionId:guid}/finalize", async (Guid sessionId,
     }
 
     session.FinalizeSession(clock);
+
+    // P1-038: افزودن به فید تغییرات تا موبایل‌های دیگر بتوانند از /sync/pull این نهایی‌سازی را دریافت کنند
+    db.SyncChangeFeed.Add(new SyncChangeFeedEntry
+    {
+        TenantId = session.TenantId,
+        EntityType = "ClassSession",
+        EntityId = sessionId,
+        Action = "Upsert",
+        DataJson = "{\"status\":\"Finalized\"}",
+        OccurredAtUtc = clock.UtcNow
+    });
+
     await db.SaveChangesAsync();
 
     return Results.Ok(new
@@ -1119,6 +1131,17 @@ attendance.MapPost("/records/{recordId:guid}/correct", async (Guid recordId, Cor
             });
         }
     }
+
+    // P1-038: افزودن به فید تغییرات تا کش موبایل با اصلاحیه هم‌سو شود
+    db.SyncChangeFeed.Add(new SyncChangeFeedEntry
+    {
+        TenantId = tenant.TenantId,
+        EntityType = "AttendanceRecord",
+        EntityId = record.Id,
+        Action = "Upsert",
+        DataJson = $"{{\"status\":\"{dto.NewStatus}\"}}",
+        OccurredAtUtc = clock.UtcNow
+    });
 
     await db.SaveChangesAsync();
 
@@ -2597,28 +2620,58 @@ analytics.MapGet("/profitability/courses", (ExecutiveAnalyticsService analyticsS
 // --- Phase 13: Offline-First Synchronization & Outbox Protocol ---
 var sync = app.MapGroup("/api/v1/sync").WithTags("Offline Sync Protocol");
 
-sync.MapPost("/commands", (PushSyncCommandsRequestDto dto, IValidator<PushSyncCommandsRequestDto> validator, OfflineSyncEngine syncEngine, ISyncStateProvider stateProvider, ITenantContext tenant) =>
+sync.MapPost("/commands", async (PushSyncCommandsRequestDto dto, IValidator<PushSyncCommandsRequestDto> validator, OfflineSyncEngine syncEngine, ISyncStateProvider stateProvider, AppDbContext db, IClock clock, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
-    var envelopes = dto.Commands.Select(c => new SyncCommandEnvelope(
-        c.CommandId,
-        c.CommandType,
-        c.AggregateId,
-        c.PayloadJson,
-        c.ClientCreatedAtUtc,
-        c.DeviceId,
-        c.BaseVersion,
-        c.AttemptsCount)).ToList();
+    var results = new List<SyncCommandResult>();
 
-    var results = syncEngine.ProcessCommands(tenant.TenantId, envelopes, stateProvider);
+    foreach (var c in dto.Commands)
+    {
+        // Idempotency Check (P1-037): جدول ماندگار sync_command_log، نه Dictionary در حافظه
+        var existing = await db.SyncCommandLogs.FirstOrDefaultAsync(x => x.CommandId == c.CommandId);
+        if (existing != null)
+        {
+            results.Add(new SyncCommandResult(
+                c.CommandId,
+                SyncCommandStatus.Duplicate,
+                existing.AppliedResultJson,
+                existing.ServerStateJson,
+                "دستور قبلاً پردازش شده است",
+                DateTime.UtcNow));
+            continue;
+        }
+
+        var envelope = new SyncCommandEnvelope(c.CommandId, c.CommandType, c.AggregateId, c.PayloadJson, c.ClientCreatedAtUtc, c.DeviceId, c.BaseVersion, c.AttemptsCount);
+        var result = await syncEngine.ProcessCommandAsync(envelope, stateProvider);
+
+        db.SyncCommandLogs.Add(new SyncCommandLogEntry
+        {
+            CommandId = c.CommandId,
+            TenantId = tenant.TenantId,
+            UserId = tenant.UserId ?? Guid.Empty,
+            DeviceId = c.DeviceId,
+            CommandType = c.CommandType,
+            PayloadJson = c.PayloadJson,
+            Result = result.Status.ToString(),
+            AppliedResultJson = result.AppliedResultJson,
+            ServerStateJson = result.ServerStateJson,
+            ErrorMessage = result.ErrorMessage,
+            ClientCreatedAtUtc = c.ClientCreatedAtUtc,
+            ReceivedAtUtc = clock.UtcNow
+        });
+
+        results.Add(result);
+    }
+
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
         deviceId = dto.DeviceId,
-        totalCommands = envelopes.Count,
+        totalCommands = dto.Commands.Count,
         appliedCount = results.Count(r => r.Status == SyncCommandStatus.Applied),
         duplicateCount = results.Count(r => r.Status == SyncCommandStatus.Duplicate),
         conflictCount = results.Count(r => r.Status == SyncCommandStatus.Conflict),
@@ -2635,11 +2688,19 @@ sync.MapPost("/commands", (PushSyncCommandsRequestDto dto, IValidator<PushSyncCo
     });
 });
 
-sync.MapGet("/pull", (long? cursor, int? limit, OfflineSyncEngine syncEngine, ITenantContext tenant) =>
+sync.MapGet("/pull", async (long? cursor, int? limit, AppDbContext db, ITenantContext tenant) =>
 {
     var currentCursor = cursor ?? 0L;
     var batchLimit = limit ?? 50;
-    var (changes, nextCursor) = syncEngine.PullChanges(tenant.TenantId, currentCursor, batchLimit);
+
+    // Delta Sync با Cursor از جدول ماندگار sync_change_feed (P1-038)، نه List در حافظه
+    var changes = await db.SyncChangeFeed
+        .Where(c => c.SequenceNumber > currentCursor)
+        .OrderBy(c => c.SequenceNumber)
+        .Take(batchLimit)
+        .ToListAsync();
+
+    var nextCursor = changes.Count > 0 ? changes.Max(c => c.SequenceNumber) : currentCursor;
 
     return Results.Ok(new
     {
@@ -2652,7 +2713,7 @@ sync.MapGet("/pull", (long? cursor, int? limit, OfflineSyncEngine syncEngine, IT
             sequence = c.SequenceNumber,
             entityType = c.EntityType,
             entityId = c.EntityId,
-            action = c.Action.ToString(),
+            action = c.Action,
             data = c.DataJson,
             occurredAtUtc = c.OccurredAtUtc
         })

@@ -3,51 +3,58 @@ using Xunit;
 
 namespace Acadora.Domain.Tests;
 
+/// جانشین ISyncStateProvider واقعی (EfSyncStateProvider که در Infrastructure و به AppDbContext وابسته است)
+/// برای تست خالص منطق تصمیم‌گیری OfflineSyncEngine بدون نیاز به دیتابیس.
+public sealed class FakeSyncStateProvider : ISyncStateProvider
+{
+    private readonly HashSet<Guid> _finalized = new();
+    private readonly HashSet<Guid> _cancelled = new();
+
+    public void MarkFinalized(Guid sessionId) => _finalized.Add(sessionId);
+    public void MarkCancelled(Guid sessionId) => _cancelled.Add(sessionId);
+
+    public Task<bool> IsSessionFinalizedAsync(Guid sessionId) => Task.FromResult(_finalized.Contains(sessionId));
+    public Task<bool> IsSessionCancelledAsync(Guid sessionId) => Task.FromResult(_cancelled.Contains(sessionId));
+
+    public Task<string> GetSessionServerStateJsonAsync(Guid sessionId)
+    {
+        if (_finalized.Contains(sessionId))
+            return Task.FromResult("{\"isFinalized\":true,\"status\":\"Finalized\"}");
+        if (_cancelled.Contains(sessionId))
+            return Task.FromResult("{\"isCancelled\":true,\"status\":\"Cancelled\"}");
+        return Task.FromResult("{\"status\":\"Scheduled\"}");
+    }
+}
+
 public class Phase13OfflineSyncTests
 {
-    private readonly Guid _tenantId = Guid.NewGuid();
-
     [Fact]
-    public void OfflineSyncEngine_ProcessCommands_AppliesFirstTimeAndReturnsDuplicateOnRetry()
+    public async Task ProcessCommandAsync_NormalCommand_ReturnsApplied()
     {
-        // Arrange
         var engine = new OfflineSyncEngine();
-        var stateProvider = new DefaultSyncStateProvider();
-        var commandId = Guid.NewGuid();
+        var stateProvider = new FakeSyncStateProvider();
 
         var envelope = new SyncCommandEnvelope(
-            CommandId: commandId,
+            CommandId: Guid.NewGuid(),
             CommandType: "attendance.record",
             AggregateId: Guid.NewGuid(),
             PayloadJson: "{\"studentId\":\"" + Guid.NewGuid() + "\",\"status\":\"Present\"}",
             ClientCreatedAtUtc: DateTime.UtcNow,
-            DeviceId: "tablet-teacher-101",
-            BaseVersion: 1);
+            DeviceId: "tablet-teacher-101");
 
-        // Act 1: Initial Push (Applies successfully)
-        var result1 = engine.ProcessCommands(_tenantId, new[] { envelope }, stateProvider);
+        var result = await engine.ProcessCommandAsync(envelope, stateProvider);
 
-        Assert.Single(result1);
-        Assert.Equal(commandId, result1[0].CommandId);
-        Assert.Equal(SyncCommandStatus.Applied, result1[0].Status);
-
-        // Act 2: Retry Push with same CommandId (Should return Duplicate, Safe Idempotency)
-        var result2 = engine.ProcessCommands(_tenantId, new[] { envelope }, stateProvider);
-
-        Assert.Single(result2);
-        Assert.Equal(commandId, result2[0].CommandId);
-        Assert.Equal(SyncCommandStatus.Duplicate, result2[0].Status);
+        Assert.Equal(SyncCommandStatus.Applied, result.Status);
     }
 
     [Fact]
-    public void OfflineSyncEngine_AttendanceFinalize_ReturnsConflictWhenAlreadyFinalized()
+    public async Task ProcessCommandAsync_AttendanceFinalize_ReturnsConflictWhenAlreadyFinalizedOnServer()
     {
-        // Arrange
         var engine = new OfflineSyncEngine();
-        var stateProvider = new DefaultSyncStateProvider();
+        var stateProvider = new FakeSyncStateProvider();
         var sessionId = Guid.NewGuid();
 
-        // Server already finalized this session
+        // Server already finalized this session via the real REST path
         stateProvider.MarkFinalized(sessionId);
 
         var finalizeCommand = new SyncCommandEnvelope(
@@ -58,26 +65,21 @@ public class Phase13OfflineSyncTests
             ClientCreatedAtUtc: DateTime.UtcNow,
             DeviceId: "tablet-teacher-102");
 
-        // Act
-        var results = engine.ProcessCommands(_tenantId, new[] { finalizeCommand }, stateProvider);
+        var result = await engine.ProcessCommandAsync(finalizeCommand, stateProvider);
 
-        // Assert
-        Assert.Single(results);
-        Assert.Equal(SyncCommandStatus.Conflict, results[0].Status);
-        Assert.NotNull(results[0].ServerStateJson);
-        Assert.Contains("isFinalized", results[0].ServerStateJson);
-        Assert.Contains("قبلاً توسط کاربر دیگری", results[0].ErrorMessage);
+        Assert.Equal(SyncCommandStatus.Conflict, result.Status);
+        Assert.NotNull(result.ServerStateJson);
+        Assert.Contains("isFinalized", result.ServerStateJson);
+        Assert.Contains("قبلاً توسط کاربر دیگری", result.ErrorMessage);
     }
 
     [Fact]
-    public void OfflineSyncEngine_CancelledSession_ReturnsRejected()
+    public async Task ProcessCommandAsync_AttendanceFinalize_ReturnsRejectedWhenSessionCancelledOnServer()
     {
-        // Arrange
         var engine = new OfflineSyncEngine();
-        var stateProvider = new DefaultSyncStateProvider();
+        var stateProvider = new FakeSyncStateProvider();
         var sessionId = Guid.NewGuid();
 
-        // Session was cancelled on server (e.g. holiday or weather)
         stateProvider.MarkCancelled(sessionId);
 
         var finalizeCommand = new SyncCommandEnvelope(
@@ -88,80 +90,29 @@ public class Phase13OfflineSyncTests
             ClientCreatedAtUtc: DateTime.UtcNow,
             DeviceId: "tablet-teacher-103");
 
-        // Act
-        var results = engine.ProcessCommands(_tenantId, new[] { finalizeCommand }, stateProvider);
+        var result = await engine.ProcessCommandAsync(finalizeCommand, stateProvider);
 
-        // Assert
-        Assert.Single(results);
-        Assert.Equal(SyncCommandStatus.Rejected, results[0].Status);
-        Assert.Contains("لغو شده است", results[0].ErrorMessage);
+        Assert.Equal(SyncCommandStatus.Rejected, result.Status);
+        Assert.Contains("لغو شده است", result.ErrorMessage);
     }
 
     [Fact]
-    public void OfflineSyncEngine_PullChanges_ReturnsIncrementalDeltaWithNextCursor()
+    public async Task ProcessCommandAsync_AttendanceFinalize_ReturnsAppliedWhenSessionStillScheduledOnServer()
     {
-        // Arrange
         var engine = new OfflineSyncEngine();
-
-        var studentId1 = Guid.NewGuid();
-        var studentId2 = Guid.NewGuid();
+        var stateProvider = new FakeSyncStateProvider();
         var sessionId = Guid.NewGuid();
 
-        engine.AppendServerChange("Student", studentId1, ChangeFeedAction.Upsert, "{\"name\":\"آراد بهتویی\"}");
-        engine.AppendServerChange("Student", studentId2, ChangeFeedAction.Upsert, "{\"name\":\"سارا راد\"}");
-        engine.AppendServerChange("Session", sessionId, ChangeFeedAction.Upsert, "{\"room\":\"102\"}");
+        var finalizeCommand = new SyncCommandEnvelope(
+            CommandId: Guid.NewGuid(),
+            CommandType: "attendance.finalize",
+            AggregateId: sessionId,
+            PayloadJson: "{\"sessionNumber\":2}",
+            ClientCreatedAtUtc: DateTime.UtcNow,
+            DeviceId: "tablet-teacher-104");
 
-        // Act 1: Initial Pull from sequence 0
-        var (changes1, nextCursor1) = engine.PullChanges(_tenantId, cursorSequence: 0);
+        var result = await engine.ProcessCommandAsync(finalizeCommand, stateProvider);
 
-        Assert.Equal(3, changes1.Count);
-        Assert.Equal(1003, nextCursor1);
-
-        // Act 2: Append 1 more change and pull from last cursor
-        var newSessionId = Guid.NewGuid();
-        engine.AppendServerChange("Session", newSessionId, ChangeFeedAction.Upsert, "{\"room\":\"105\"}");
-
-        var (changes2, nextCursor2) = engine.PullChanges(_tenantId, cursorSequence: nextCursor1);
-
-        Assert.Single(changes2);
-        Assert.Equal(newSessionId, changes2[0].EntityId);
-        Assert.Equal(1004, nextCursor2);
-
-        // Act 3: Pull with no new changes returns empty with unchanged cursor
-        var (changes3, nextCursor3) = engine.PullChanges(_tenantId, cursorSequence: nextCursor2);
-        Assert.Empty(changes3);
-        Assert.Equal(nextCursor2, nextCursor3);
-    }
-
-    [Fact]
-    public void OfflineSyncEngine_ProcessBatch_HandlesMixedAppliedDuplicateAndConflictCorrectly()
-    {
-        // Arrange
-        var engine = new OfflineSyncEngine();
-        var stateProvider = new DefaultSyncStateProvider();
-
-        var appliedCmd1 = new SyncCommandEnvelope(Guid.NewGuid(), "student_note.save", Guid.NewGuid(), "{}", DateTime.UtcNow, "dev1");
-        var appliedCmd2 = new SyncCommandEnvelope(Guid.NewGuid(), "form.submit", Guid.NewGuid(), "{}", DateTime.UtcNow, "dev1");
-
-        // Pre-process appliedCmd1 to make it duplicate on next batch
-        engine.ProcessCommands(_tenantId, new[] { appliedCmd1 }, stateProvider);
-
-        var conflictSessionId = Guid.NewGuid();
-        stateProvider.MarkFinalized(conflictSessionId);
-        var conflictCmd = new SyncCommandEnvelope(Guid.NewGuid(), "attendance.finalize", conflictSessionId, "{}", DateTime.UtcNow, "dev1");
-
-        var newValidCmd = new SyncCommandEnvelope(Guid.NewGuid(), "attendance.record", Guid.NewGuid(), "{}", DateTime.UtcNow, "dev1");
-
-        var batch = new[] { appliedCmd1, appliedCmd2, conflictCmd, newValidCmd };
-
-        // Act
-        var results = engine.ProcessCommands(_tenantId, batch, stateProvider);
-
-        // Assert
-        Assert.Equal(4, results.Count);
-        Assert.Equal(SyncCommandStatus.Duplicate, results[0].Status);
-        Assert.Equal(SyncCommandStatus.Applied, results[1].Status);
-        Assert.Equal(SyncCommandStatus.Conflict, results[2].Status);
-        Assert.Equal(SyncCommandStatus.Applied, results[3].Status);
+        Assert.Equal(SyncCommandStatus.Applied, result.Status);
     }
 }

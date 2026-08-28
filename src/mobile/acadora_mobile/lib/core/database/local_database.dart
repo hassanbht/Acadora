@@ -133,30 +133,38 @@ class LocalAppDatabase {
     await _driftDb.markCommandFailed(commandId, error);
   }
 
-  // ─── Session Cache Operations (Direct SQLite via Drift) ──────────────────
-  final Map<String, dynamic> _sessionCache = {};
+  // ─── Session Cache Operations (persisted via Drift SQLite key-value table) ─
   Future<void> cacheSessions(String key, dynamic data) async {
-    _sessionCache[key] = data;
+    await _driftDb.setCacheValue('session:$key', jsonEncode(data), DateTime.now().toUtc());
   }
 
   Future<dynamic> getCachedSessions(String key) async {
-    return _sessionCache[key];
+    final json = await _driftDb.getCacheValue('session:$key');
+    return json == null ? null : jsonDecode(json);
   }
 
-  // ─── Attendance Records Cache (Direct SQLite via Drift) ──────────────────
-  final Map<String, dynamic> _attendanceCache = {};
+  // ─── Attendance Records Cache (persisted via Drift SQLite key-value table) ─
   Future<void> cacheAttendance(String sessionId, dynamic attendance) async {
-    _attendanceCache[sessionId] = attendance;
+    await _driftDb.setCacheValue('attendance:$sessionId', jsonEncode(attendance), DateTime.now().toUtc());
   }
 
   Future<dynamic> getCachedAttendance(String sessionId) async {
-    return _attendanceCache[sessionId];
+    final json = await _driftDb.getCacheValue('attendance:$sessionId');
+    return json == null ? null : jsonDecode(json);
   }
 
   Future<void> clearAll() async {
     await _driftDb.clearAll();
-    _sessionCache.clear;
-    _attendanceCache.clear();
+  }
+
+  // ─── Sync Cursor (persisted so pull resumes from the last delta, not from zero) ─
+  Future<int?> getSyncCursor() async {
+    final json = await _driftDb.getCacheValue('sync_cursor');
+    return json == null ? null : int.tryParse(json);
+  }
+
+  Future<void> setSyncCursor(int cursor) async {
+    await _driftDb.setCacheValue('sync_cursor', cursor.toString(), DateTime.now().toUtc());
   }
 
   static String commandTypeToString(dynamic type) => type.toString();

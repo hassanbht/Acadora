@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:acadora_mobile/core/database/local_database.dart';
+import 'package:acadora_mobile/core/database/app_database.dart';
 import 'package:acadora_mobile/core/sync/offline_sync_engine.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 import 'package:acadora_mobile/core/result.dart';
+import 'package:drift/native.dart';
 
 class MockApiClient extends ApiClient {
   bool shouldFailNetwork = false;
@@ -92,7 +94,7 @@ void main() {
     late OfflineSyncEngine engine;
 
     setUp(() async {
-      database = LocalAppDatabase();
+      database = LocalAppDatabase(AppDatabase(NativeDatabase.memory()));
       await database.clearAll();
       mockApi = MockApiClient();
       engine = OfflineSyncEngine(mockApi, database);

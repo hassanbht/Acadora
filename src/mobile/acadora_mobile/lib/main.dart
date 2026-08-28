@@ -16,7 +16,7 @@ class AcadoraApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Acadora | آکادورا',
+      title: 'آکادورا',
       debugShowCheckedModeBanner: false,
       theme: AcadoraTheme.lightTheme,
       darkTheme: AcadoraTheme.darkTheme,

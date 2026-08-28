@@ -5,6 +5,9 @@ import 'package:acadora_mobile/features/attendance/presentation/teacher_attendan
 import 'package:acadora_mobile/features/attendance/application/attendance_controller.dart';
 import 'package:acadora_mobile/features/attendance/data/attendance_repository.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
+import 'package:acadora_mobile/core/database/local_database.dart';
+import 'package:acadora_mobile/core/database/app_database.dart';
+import 'package:drift/native.dart';
 
 void main() {
   group('App Phase 3 — Teacher Shell & Attendance Tests', () {
@@ -25,7 +28,7 @@ void main() {
 
     test('AttendanceController updates individual status and adds makeup guest', () {
       final client = ApiClient();
-      final repository = AttendanceRepository(client);
+      final repository = AttendanceRepository(client, LocalAppDatabase(AppDatabase(NativeDatabase.memory())));
       final controller = AttendanceController(repository);
 
       expect(controller.state.activeSession, isNotNull);
@@ -47,7 +50,7 @@ void main() {
 
     test('AttendanceController submits and confirms session with journal', () async {
       final client = ApiClient();
-      final repository = AttendanceRepository(client);
+      final repository = AttendanceRepository(client, LocalAppDatabase(AppDatabase(NativeDatabase.memory())));
       final controller = AttendanceController(repository);
 
       final result = await controller.submitAttendanceAndConfirm(

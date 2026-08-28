@@ -44,14 +44,17 @@ class ServerChangeItem {
     required this.data,
   });
 
-  factory ServerChangeItem.fromJson(Map<String, dynamic> json) => ServerChangeItem(
+  factory ServerChangeItem.fromJson(Map<String, dynamic> json) =>
+      ServerChangeItem(
         sequence: json['sequence'] as int? ?? 0,
         entityType: json['entityType'] as String? ?? '',
         entityId: json['entityId'] as String? ?? '',
         changeType: json['changeType'] as String? ?? 'Upsert',
         data: json['data'] is Map<String, dynamic>
             ? json['data'] as Map<String, dynamic>
-            : (json['data'] is String ? jsonDecode(json['data'] as String) : {}),
+            : (json['data'] is String
+                ? jsonDecode(json['data'] as String)
+                : {}),
       );
 }
 
@@ -74,7 +77,8 @@ class PullChangesResult {
 class OfflineSyncEngine {
   final ApiClient _apiClient;
   final LocalAppDatabase _database;
-  final String _deviceId = 'device-flutter-${DateTime.now().millisecondsSinceEpoch}';
+  final String _deviceId =
+      'device-flutter-${DateTime.now().millisecondsSinceEpoch}';
 
   OfflineSyncEngine(this._apiClient, this._database);
 
@@ -94,7 +98,8 @@ class OfflineSyncEngine {
 
     final payload = {
       'deviceId': _deviceId,
-      'commands': pendingCommands.map((c) => c.toServerEnvelope(_deviceId)).toList(),
+      'commands':
+          pendingCommands.map((c) => c.toServerEnvelope(_deviceId)).toList(),
     };
 
     final result = await _apiClient.post<Map<String, dynamic>>(
@@ -116,9 +121,11 @@ class OfflineSyncEngine {
           if (status == 'Applied' || status == 'Duplicate') {
             await _database.markCommandSynced(commandId);
           } else if (status == 'Conflict') {
-            await _database.markCommandConflict(commandId, error ?? 'تعارض داده با سرور');
+            await _database.markCommandConflict(
+                commandId, error ?? 'تعارض داده با سرور');
           } else {
-            await _database.markCommandFailed(commandId, error ?? 'دستور توسط سرور رد شد');
+            await _database.markCommandFailed(
+                commandId, error ?? 'دستور توسط سرور رد شد');
           }
         }
       }
@@ -133,16 +140,18 @@ class OfflineSyncEngine {
       ));
     } else {
       // در صورت قطعی اینترنت، دستورات در صف محلی باقی می‌مانند
-      return Result.failure(result.error!);
+      return Result.failure(result.error);
     }
   }
 
   /// دریافت آخرین تغییرات ثبت‌شده روی سرور (Delta Sync with Cursor)
-  Future<Result<PullChangesResult>> pullServerChanges({int? cursor, int limit = 50}) async {
+  Future<Result<PullChangesResult>> pullServerChanges(
+      {int? cursor, int limit = 50}) async {
+    final resumeCursor = cursor ?? await _database.getSyncCursor();
     final result = await _apiClient.get<Map<String, dynamic>>(
       '/api/v1/sync/pull',
       queryParameters: {
-        if (cursor != null) 'cursor': cursor,
+        if (resumeCursor != null) 'cursor': resumeCursor,
         'limit': limit,
       },
       fromJson: (json) => json as Map<String, dynamic>,
@@ -151,7 +160,9 @@ class OfflineSyncEngine {
     if (result.isSuccess) {
       final data = result.value;
       final rawChanges = (data['changes'] as List<dynamic>?) ?? [];
-      final changes = rawChanges.map((e) => ServerChangeItem.fromJson(e as Map<String, dynamic>)).toList();
+      final changes = rawChanges
+          .map((e) => ServerChangeItem.fromJson(e as Map<String, dynamic>))
+          .toList();
 
       for (var change in changes) {
         if (change.entityType == 'ClassSession') {
@@ -159,6 +170,11 @@ class OfflineSyncEngine {
         } else if (change.entityType == 'AttendanceRecord') {
           await _database.cacheAttendance(change.entityId, change.data);
         }
+      }
+
+      final nextCursor = data['nextCursor'] as int?;
+      if (nextCursor != null) {
+        await _database.setSyncCursor(nextCursor);
       }
 
       return Result.success(PullChangesResult(
@@ -169,7 +185,7 @@ class OfflineSyncEngine {
         changes: changes,
       ));
     } else {
-      return Result.failure(result.error!);
+      return Result.failure(result.error);
     }
   }
 
@@ -181,11 +197,12 @@ class OfflineSyncEngine {
     if (pushResult.isSuccess || pullResult.isSuccess) {
       return Result.success(true);
     }
-    return Result.failure(pushResult.error ?? pullResult.error!);
+    return Result.failure(pushResult.error);
   }
 
   /// ثبت دستور حضور و غیاب در صف محلی (اصلاح تایپو UtcNow)
-  Future<void> enqueueAttendanceCommand(String sessionId, dynamic attendancePayload) async {
+  Future<void> enqueueAttendanceCommand(
+      String sessionId, dynamic attendancePayload) async {
     final command = LocalSyncCommand(
       commandId: 'att-${DateTime.now().millisecondsSinceEpoch}',
       commandType: 'MarkAttendance',
@@ -197,7 +214,8 @@ class OfflineSyncEngine {
   }
 
   /// ثبت دستور تأیید ژورنال کلاسی در صف محلی (اصلاح تایپو UtcNow)
-  Future<void> enqueueJournalConfirmationCommand(String sessionId, String topics, String homework) async {
+  Future<void> enqueueJournalConfirmationCommand(
+      String sessionId, String topics, String homework) async {
     final command = LocalSyncCommand(
       commandId: 'cnf-${DateTime.now().millisecondsSinceEpoch}',
       commandType: 'ConfirmSessionJournal',

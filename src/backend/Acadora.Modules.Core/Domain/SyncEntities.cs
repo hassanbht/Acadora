@@ -28,43 +28,6 @@ public sealed record SyncCommandResult(
     string? ErrorMessage = null,
     DateTime ProcessedAtUtc = default);
 
-public sealed class SyncCommandLog : AggregateRoot<Guid>
-{
-    public Guid CommandId { get; private set; }
-    public string CommandType { get; private set; } = string.Empty;
-    public string DeviceId { get; private set; } = string.Empty;
-    public SyncCommandStatus Status { get; private set; }
-    public DateTime ServerProcessedAtUtc { get; private set; }
-    public string? AppliedResultJson { get; private set; }
-    public string? ErrorMessage { get; private set; }
-
-    private SyncCommandLog() { }
-
-    public static SyncCommandLog Record(
-        Guid tenantId,
-        Guid commandId,
-        string commandType,
-        string deviceId,
-        SyncCommandStatus status,
-        string? appliedResultJson = null,
-        string? errorMessage = null)
-    {
-        return new SyncCommandLog
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            CommandId = commandId,
-            CommandType = commandType.Trim(),
-            DeviceId = deviceId.Trim(),
-            Status = status,
-            ServerProcessedAtUtc = DateTime.UtcNow,
-            AppliedResultJson = appliedResultJson,
-            ErrorMessage = errorMessage,
-            CreatedAtUtc = DateTime.UtcNow
-        };
-    }
-}
-
 public enum ChangeFeedAction
 {
     Upsert = 1,

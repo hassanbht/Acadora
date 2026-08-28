@@ -5,6 +5,8 @@ import 'package:acadora_mobile/core/jalali_utils.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 import 'package:acadora_mobile/core/layout/adaptive_scaffold.dart';
 import 'package:acadora_mobile/core/database/local_database.dart';
+import 'package:acadora_mobile/core/database/app_database.dart';
+import 'package:drift/native.dart';
 
 void main() {
   group('App Phase 1 — Core Foundation Tests', () {
@@ -90,7 +92,7 @@ void main() {
     });
 
     test('LocalAppDatabase enqueues commands and tracks pending status correctly', () async {
-      final db = LocalAppDatabase();
+      final db = LocalAppDatabase(AppDatabase(NativeDatabase.memory()));
       await db.clearAll();
 
       final cmd1 = LocalSyncCommand(

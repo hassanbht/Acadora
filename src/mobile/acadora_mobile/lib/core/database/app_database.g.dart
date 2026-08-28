@@ -1395,6 +1395,247 @@ class LocalAttendanceRecordsCompanion
   }
 }
 
+class $LocalKeyValueCacheTable extends LocalKeyValueCache
+    with TableInfo<$LocalKeyValueCacheTable, LocalKeyValueCacheData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalKeyValueCacheTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _cacheKeyMeta =
+      const VerificationMeta('cacheKey');
+  @override
+  late final GeneratedColumn<String> cacheKey = GeneratedColumn<String>(
+      'cache_key', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _valueJsonMeta =
+      const VerificationMeta('valueJson');
+  @override
+  late final GeneratedColumn<String> valueJson = GeneratedColumn<String>(
+      'value_json', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _updatedAtUtcMeta =
+      const VerificationMeta('updatedAtUtc');
+  @override
+  late final GeneratedColumn<DateTime> updatedAtUtc = GeneratedColumn<DateTime>(
+      'updated_at_utc', aliasedName, false,
+      type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [cacheKey, valueJson, updatedAtUtc];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_key_value_cache';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<LocalKeyValueCacheData> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('cache_key')) {
+      context.handle(_cacheKeyMeta,
+          cacheKey.isAcceptableOrUnknown(data['cache_key']!, _cacheKeyMeta));
+    } else if (isInserting) {
+      context.missing(_cacheKeyMeta);
+    }
+    if (data.containsKey('value_json')) {
+      context.handle(_valueJsonMeta,
+          valueJson.isAcceptableOrUnknown(data['value_json']!, _valueJsonMeta));
+    } else if (isInserting) {
+      context.missing(_valueJsonMeta);
+    }
+    if (data.containsKey('updated_at_utc')) {
+      context.handle(
+          _updatedAtUtcMeta,
+          updatedAtUtc.isAcceptableOrUnknown(
+              data['updated_at_utc']!, _updatedAtUtcMeta));
+    } else if (isInserting) {
+      context.missing(_updatedAtUtcMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {cacheKey};
+  @override
+  LocalKeyValueCacheData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalKeyValueCacheData(
+      cacheKey: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}cache_key'])!,
+      valueJson: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}value_json'])!,
+      updatedAtUtc: attachedDatabase.typeMapping.read(
+          DriftSqlType.dateTime, data['${effectivePrefix}updated_at_utc'])!,
+    );
+  }
+
+  @override
+  $LocalKeyValueCacheTable createAlias(String alias) {
+    return $LocalKeyValueCacheTable(attachedDatabase, alias);
+  }
+}
+
+class LocalKeyValueCacheData extends DataClass
+    implements Insertable<LocalKeyValueCacheData> {
+  final String cacheKey;
+  final String valueJson;
+  final DateTime updatedAtUtc;
+  const LocalKeyValueCacheData(
+      {required this.cacheKey,
+      required this.valueJson,
+      required this.updatedAtUtc});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['cache_key'] = Variable<String>(cacheKey);
+    map['value_json'] = Variable<String>(valueJson);
+    map['updated_at_utc'] = Variable<DateTime>(updatedAtUtc);
+    return map;
+  }
+
+  LocalKeyValueCacheCompanion toCompanion(bool nullToAbsent) {
+    return LocalKeyValueCacheCompanion(
+      cacheKey: Value(cacheKey),
+      valueJson: Value(valueJson),
+      updatedAtUtc: Value(updatedAtUtc),
+    );
+  }
+
+  factory LocalKeyValueCacheData.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalKeyValueCacheData(
+      cacheKey: serializer.fromJson<String>(json['cacheKey']),
+      valueJson: serializer.fromJson<String>(json['valueJson']),
+      updatedAtUtc: serializer.fromJson<DateTime>(json['updatedAtUtc']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'cacheKey': serializer.toJson<String>(cacheKey),
+      'valueJson': serializer.toJson<String>(valueJson),
+      'updatedAtUtc': serializer.toJson<DateTime>(updatedAtUtc),
+    };
+  }
+
+  LocalKeyValueCacheData copyWith(
+          {String? cacheKey, String? valueJson, DateTime? updatedAtUtc}) =>
+      LocalKeyValueCacheData(
+        cacheKey: cacheKey ?? this.cacheKey,
+        valueJson: valueJson ?? this.valueJson,
+        updatedAtUtc: updatedAtUtc ?? this.updatedAtUtc,
+      );
+  LocalKeyValueCacheData copyWithCompanion(LocalKeyValueCacheCompanion data) {
+    return LocalKeyValueCacheData(
+      cacheKey: data.cacheKey.present ? data.cacheKey.value : this.cacheKey,
+      valueJson: data.valueJson.present ? data.valueJson.value : this.valueJson,
+      updatedAtUtc: data.updatedAtUtc.present
+          ? data.updatedAtUtc.value
+          : this.updatedAtUtc,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalKeyValueCacheData(')
+          ..write('cacheKey: $cacheKey, ')
+          ..write('valueJson: $valueJson, ')
+          ..write('updatedAtUtc: $updatedAtUtc')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(cacheKey, valueJson, updatedAtUtc);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalKeyValueCacheData &&
+          other.cacheKey == this.cacheKey &&
+          other.valueJson == this.valueJson &&
+          other.updatedAtUtc == this.updatedAtUtc);
+}
+
+class LocalKeyValueCacheCompanion
+    extends UpdateCompanion<LocalKeyValueCacheData> {
+  final Value<String> cacheKey;
+  final Value<String> valueJson;
+  final Value<DateTime> updatedAtUtc;
+  final Value<int> rowid;
+  const LocalKeyValueCacheCompanion({
+    this.cacheKey = const Value.absent(),
+    this.valueJson = const Value.absent(),
+    this.updatedAtUtc = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalKeyValueCacheCompanion.insert({
+    required String cacheKey,
+    required String valueJson,
+    required DateTime updatedAtUtc,
+    this.rowid = const Value.absent(),
+  })  : cacheKey = Value(cacheKey),
+        valueJson = Value(valueJson),
+        updatedAtUtc = Value(updatedAtUtc);
+  static Insertable<LocalKeyValueCacheData> custom({
+    Expression<String>? cacheKey,
+    Expression<String>? valueJson,
+    Expression<DateTime>? updatedAtUtc,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (cacheKey != null) 'cache_key': cacheKey,
+      if (valueJson != null) 'value_json': valueJson,
+      if (updatedAtUtc != null) 'updated_at_utc': updatedAtUtc,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalKeyValueCacheCompanion copyWith(
+      {Value<String>? cacheKey,
+      Value<String>? valueJson,
+      Value<DateTime>? updatedAtUtc,
+      Value<int>? rowid}) {
+    return LocalKeyValueCacheCompanion(
+      cacheKey: cacheKey ?? this.cacheKey,
+      valueJson: valueJson ?? this.valueJson,
+      updatedAtUtc: updatedAtUtc ?? this.updatedAtUtc,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (cacheKey.present) {
+      map['cache_key'] = Variable<String>(cacheKey.value);
+    }
+    if (valueJson.present) {
+      map['value_json'] = Variable<String>(valueJson.value);
+    }
+    if (updatedAtUtc.present) {
+      map['updated_at_utc'] = Variable<DateTime>(updatedAtUtc.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalKeyValueCacheCompanion(')
+          ..write('cacheKey: $cacheKey, ')
+          ..write('valueJson: $valueJson, ')
+          ..write('updatedAtUtc: $updatedAtUtc, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -1404,12 +1645,18 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $LocalClassSessionsTable(this);
   late final $LocalAttendanceRecordsTable localAttendanceRecords =
       $LocalAttendanceRecordsTable(this);
+  late final $LocalKeyValueCacheTable localKeyValueCache =
+      $LocalKeyValueCacheTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities =>
-      [localSyncOutbox, localClassSessions, localAttendanceRecords];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+        localSyncOutbox,
+        localClassSessions,
+        localAttendanceRecords,
+        localKeyValueCache
+      ];
 }
 
 typedef $$LocalSyncOutboxTableCreateCompanionBuilder = LocalSyncOutboxCompanion
@@ -2098,6 +2345,154 @@ typedef $$LocalAttendanceRecordsTableProcessedTableManager
         ),
         LocalAttendanceRecord,
         PrefetchHooks Function()>;
+typedef $$LocalKeyValueCacheTableCreateCompanionBuilder
+    = LocalKeyValueCacheCompanion Function({
+  required String cacheKey,
+  required String valueJson,
+  required DateTime updatedAtUtc,
+  Value<int> rowid,
+});
+typedef $$LocalKeyValueCacheTableUpdateCompanionBuilder
+    = LocalKeyValueCacheCompanion Function({
+  Value<String> cacheKey,
+  Value<String> valueJson,
+  Value<DateTime> updatedAtUtc,
+  Value<int> rowid,
+});
+
+class $$LocalKeyValueCacheTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalKeyValueCacheTable> {
+  $$LocalKeyValueCacheTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get cacheKey => $composableBuilder(
+      column: $table.cacheKey, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get valueJson => $composableBuilder(
+      column: $table.valueJson, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get updatedAtUtc => $composableBuilder(
+      column: $table.updatedAtUtc, builder: (column) => ColumnFilters(column));
+}
+
+class $$LocalKeyValueCacheTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalKeyValueCacheTable> {
+  $$LocalKeyValueCacheTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get cacheKey => $composableBuilder(
+      column: $table.cacheKey, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get valueJson => $composableBuilder(
+      column: $table.valueJson, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get updatedAtUtc => $composableBuilder(
+      column: $table.updatedAtUtc,
+      builder: (column) => ColumnOrderings(column));
+}
+
+class $$LocalKeyValueCacheTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalKeyValueCacheTable> {
+  $$LocalKeyValueCacheTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get cacheKey =>
+      $composableBuilder(column: $table.cacheKey, builder: (column) => column);
+
+  GeneratedColumn<String> get valueJson =>
+      $composableBuilder(column: $table.valueJson, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAtUtc => $composableBuilder(
+      column: $table.updatedAtUtc, builder: (column) => column);
+}
+
+class $$LocalKeyValueCacheTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $LocalKeyValueCacheTable,
+    LocalKeyValueCacheData,
+    $$LocalKeyValueCacheTableFilterComposer,
+    $$LocalKeyValueCacheTableOrderingComposer,
+    $$LocalKeyValueCacheTableAnnotationComposer,
+    $$LocalKeyValueCacheTableCreateCompanionBuilder,
+    $$LocalKeyValueCacheTableUpdateCompanionBuilder,
+    (
+      LocalKeyValueCacheData,
+      BaseReferences<_$AppDatabase, $LocalKeyValueCacheTable,
+          LocalKeyValueCacheData>
+    ),
+    LocalKeyValueCacheData,
+    PrefetchHooks Function()> {
+  $$LocalKeyValueCacheTableTableManager(
+      _$AppDatabase db, $LocalKeyValueCacheTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalKeyValueCacheTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalKeyValueCacheTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalKeyValueCacheTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> cacheKey = const Value.absent(),
+            Value<String> valueJson = const Value.absent(),
+            Value<DateTime> updatedAtUtc = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              LocalKeyValueCacheCompanion(
+            cacheKey: cacheKey,
+            valueJson: valueJson,
+            updatedAtUtc: updatedAtUtc,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String cacheKey,
+            required String valueJson,
+            required DateTime updatedAtUtc,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              LocalKeyValueCacheCompanion.insert(
+            cacheKey: cacheKey,
+            valueJson: valueJson,
+            updatedAtUtc: updatedAtUtc,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$LocalKeyValueCacheTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $LocalKeyValueCacheTable,
+    LocalKeyValueCacheData,
+    $$LocalKeyValueCacheTableFilterComposer,
+    $$LocalKeyValueCacheTableOrderingComposer,
+    $$LocalKeyValueCacheTableAnnotationComposer,
+    $$LocalKeyValueCacheTableCreateCompanionBuilder,
+    $$LocalKeyValueCacheTableUpdateCompanionBuilder,
+    (
+      LocalKeyValueCacheData,
+      BaseReferences<_$AppDatabase, $LocalKeyValueCacheTable,
+          LocalKeyValueCacheData>
+    ),
+    LocalKeyValueCacheData,
+    PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -2109,4 +2504,6 @@ class $AppDatabaseManager {
   $$LocalAttendanceRecordsTableTableManager get localAttendanceRecords =>
       $$LocalAttendanceRecordsTableTableManager(
           _db, _db.localAttendanceRecords);
+  $$LocalKeyValueCacheTableTableManager get localKeyValueCache =>
+      $$LocalKeyValueCacheTableTableManager(_db, _db.localKeyValueCache);
 }
