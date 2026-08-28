@@ -8,6 +8,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('سامانه یکپارچه آکادورا'), findsOneWidget);
-    expect(find.text('ورود به حساب کاربری با شماره همراه'), findsOneWidget);
+    expect(find.text('Username (نام کاربری)'), findsOneWidget);
+    expect(find.text('Password (کلمه عبور)'), findsOneWidget);
+    expect(find.text('ورود به سامانه'), findsOneWidget);
   });
 }
+

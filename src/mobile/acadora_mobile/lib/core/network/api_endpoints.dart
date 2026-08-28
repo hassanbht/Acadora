@@ -1,13 +1,19 @@
 class ApiEndpoints {
   static const String baseUrl = 'http://10.128.172.76:8512';
 
-  // Auth & OTP
+  // Auth & Passwords & OTP
+  static const String loginWithPassword = '/api/v1/auth/login';
+  static const String changePassword = '/api/v1/auth/change-password';
   static const String sendOtp = '/api/v1/auth/send-otp';
   static const String verifyOtp = '/api/v1/auth/verify-otp';
   static const String refreshToken = '/api/v1/auth/refresh-token';
   static const String webAuthnChallenge = '/api/v1/auth/webauthn/challenge';
   static const String webAuthnRegister =
       '/api/v1/auth/webauthn/register-credential';
+
+  // User Management (Admin Console)
+  static const String users = '/api/v1/users';
+  static String resetPassword(String userId) => '/api/v1/users/$userId/reset-password';
 
   // Academic & Attendance
   static const String todaySessions = '/api/v1/academic/sessions/today';

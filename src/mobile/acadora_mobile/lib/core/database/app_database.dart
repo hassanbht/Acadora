@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../jalali_utils.dart';
 
 part 'app_database.g.dart';
 
@@ -61,12 +62,170 @@ class LocalAttendanceRecords extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [LocalSyncOutbox, LocalClassSessions, LocalAttendanceRecords, LocalKeyValueCache])
+/// جدول کاربران محلی و اطلاعات احراز هویت (Drift SQLite)
+@DataClassName('LocalUserData')
+class LocalUsers extends Table {
+  TextColumn get userId => text()();
+  TextColumn get username => text()();
+  TextColumn get password => text()();
+  TextColumn get fullName => text()();
+  TextColumn get phoneNumber => text()();
+  TextColumn get role => text().withDefault(const Constant('student'))();
+  TextColumn get capabilitiesJson => text().withDefault(const Constant('[]'))();
+  BoolColumn get isInitialPassword => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAtUtc => dateTime()();
+  DateTimeColumn get updatedAtUtc => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {userId};
+
+  @override
+  List<Set<Column>> get uniqueKeys => [{username}];
+}
+
+@DriftDatabase(tables: [LocalSyncOutbox, LocalClassSessions, LocalAttendanceRecords, LocalKeyValueCache, LocalUsers])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? driftDatabase(name: 'acadora_local'));
 
   @override
   int get schemaVersion => 1;
+
+  // ─── User Management & Authentication DAO ──────────────────────────────────
+  Future<void> seedInitialUsersIfNeeded() async {
+    final count = await select(localUsers).get();
+    if (count.isNotEmpty) return;
+
+    final now = DateTime.now().toUtc();
+
+    final initialUsers = [
+      LocalUsersCompanion.insert(
+        userId: 'usr-admin-01',
+        username: 'admin',
+        password: 'admin',
+        fullName: 'مدیر کل سامانه (Admin)',
+        phoneNumber: '09120000000',
+        role: const Value('admin'),
+        capabilitiesJson: Value(jsonEncode([
+          'academy.manage',
+          'report.view',
+          'finance.view',
+          'finance.collect',
+          'student.manage',
+          'teacher.manage',
+          'course.manage',
+          'attendance.mark',
+          'attendance.finalize',
+          'kiosk.access',
+          'kiosk.checkin',
+        ])),
+        isInitialPassword: const Value(true),
+        createdAtUtc: now,
+        updatedAtUtc: now,
+      ),
+      LocalUsersCompanion.insert(
+        userId: 'usr-teacher-01',
+        username: 'teacher',
+        password: '123456',
+        fullName: 'استاد علیرضا کاظمی',
+        phoneNumber: '09121112233',
+        role: const Value('teacher'),
+        capabilitiesJson: Value(jsonEncode([
+          'attendance.mark',
+          'attendance.finalize',
+          'course.manage',
+        ])),
+        isInitialPassword: const Value(true),
+        createdAtUtc: now,
+        updatedAtUtc: now,
+      ),
+      LocalUsersCompanion.insert(
+        userId: 'usr-staff-01',
+        username: 'staff',
+        password: '123456',
+        fullName: 'سارا رضایی (مسئول پذیرش)',
+        phoneNumber: '09123334455',
+        role: const Value('staff'),
+        capabilitiesJson: Value(jsonEncode([
+          'finance.collect',
+          'student.manage',
+          'finance.view',
+        ])),
+        isInitialPassword: const Value(true),
+        createdAtUtc: now,
+        updatedAtUtc: now,
+      ),
+      LocalUsersCompanion.insert(
+        userId: 'usr-parent-01',
+        username: 'parent',
+        password: '123456',
+        fullName: 'محسن کاظمی (ولی هنرجو)',
+        phoneNumber: '09125556677',
+        role: const Value('parent'),
+        capabilitiesJson: Value(jsonEncode([])),
+        isInitialPassword: const Value(true),
+        createdAtUtc: now,
+        updatedAtUtc: now,
+      ),
+      LocalUsersCompanion.insert(
+        userId: 'usr-student-01',
+        username: 'student',
+        password: '123456',
+        fullName: 'آوا کاظمی (هنرجوی نقاشی)',
+        phoneNumber: '09127778899',
+        role: const Value('student'),
+        capabilitiesJson: Value(jsonEncode([])),
+        isInitialPassword: const Value(true),
+        createdAtUtc: now,
+        updatedAtUtc: now,
+      ),
+    ];
+
+    for (final user in initialUsers) {
+      await into(localUsers).insertOnConflictUpdate(user);
+    }
+  }
+
+  Future<LocalUserData?> getUserByUsername(String username) async {
+    await seedInitialUsersIfNeeded();
+    final normalized = JalaliUtils.toEnglishDigits(username.trim().toLowerCase());
+    return (select(localUsers)
+          ..where((tbl) => tbl.username.equals(normalized) | tbl.phoneNumber.equals(normalized)))
+        .getSingleOrNull();
+  }
+
+  Future<LocalUserData?> getUserById(String userId) async {
+    return (select(localUsers)..where((tbl) => tbl.userId.equals(userId))).getSingleOrNull();
+  }
+
+  Future<List<LocalUserData>> getAllUsers({String? role}) async {
+    await seedInitialUsersIfNeeded();
+    if (role != null && role.isNotEmpty && role != 'all') {
+      return (select(localUsers)
+            ..where((tbl) => tbl.role.equals(role))
+            ..orderBy([(tbl) => OrderingTerm.desc(tbl.createdAtUtc)]))
+          .get();
+    }
+    return (select(localUsers)..orderBy([(tbl) => OrderingTerm.desc(tbl.createdAtUtc)])).get();
+  }
+
+  Future<void> upsertUser(LocalUsersCompanion user) async {
+    await into(localUsers).insertOnConflictUpdate(user);
+  }
+
+  Future<bool> updateUserPassword(String userId, String newPassword, {bool isInitial = false}) async {
+    final rowsAffected = await (update(localUsers)..where((tbl) => tbl.userId.equals(userId))).write(
+      LocalUsersCompanion(
+        password: Value(newPassword),
+        isInitialPassword: Value(isInitial),
+        updatedAtUtc: Value(DateTime.now().toUtc()),
+      ),
+    );
+    return rowsAffected > 0;
+  }
+
+  Future<bool> resetUserPassword(String userId, String newInitialPassword) async {
+    return updateUserPassword(userId, newInitialPassword, isInitial: true);
+  }
 
   // ─── Outbox Operations ───────────────────────────────────────────────────
   Future<void> enqueueOutboxCommand({

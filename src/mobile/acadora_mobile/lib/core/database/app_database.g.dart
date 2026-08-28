@@ -1636,6 +1636,542 @@ class LocalKeyValueCacheCompanion
   }
 }
 
+class $LocalUsersTable extends LocalUsers
+    with TableInfo<$LocalUsersTable, LocalUserData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalUsersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+      'user_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _usernameMeta =
+      const VerificationMeta('username');
+  @override
+  late final GeneratedColumn<String> username = GeneratedColumn<String>(
+      'username', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _passwordMeta =
+      const VerificationMeta('password');
+  @override
+  late final GeneratedColumn<String> password = GeneratedColumn<String>(
+      'password', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _fullNameMeta =
+      const VerificationMeta('fullName');
+  @override
+  late final GeneratedColumn<String> fullName = GeneratedColumn<String>(
+      'full_name', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _phoneNumberMeta =
+      const VerificationMeta('phoneNumber');
+  @override
+  late final GeneratedColumn<String> phoneNumber = GeneratedColumn<String>(
+      'phone_number', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _roleMeta = const VerificationMeta('role');
+  @override
+  late final GeneratedColumn<String> role = GeneratedColumn<String>(
+      'role', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('student'));
+  static const VerificationMeta _capabilitiesJsonMeta =
+      const VerificationMeta('capabilitiesJson');
+  @override
+  late final GeneratedColumn<String> capabilitiesJson = GeneratedColumn<String>(
+      'capabilities_json', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('[]'));
+  static const VerificationMeta _isInitialPasswordMeta =
+      const VerificationMeta('isInitialPassword');
+  @override
+  late final GeneratedColumn<bool> isInitialPassword = GeneratedColumn<bool>(
+      'is_initial_password', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("is_initial_password" IN (0, 1))'),
+      defaultValue: const Constant(true));
+  static const VerificationMeta _createdAtUtcMeta =
+      const VerificationMeta('createdAtUtc');
+  @override
+  late final GeneratedColumn<DateTime> createdAtUtc = GeneratedColumn<DateTime>(
+      'created_at_utc', aliasedName, false,
+      type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  static const VerificationMeta _updatedAtUtcMeta =
+      const VerificationMeta('updatedAtUtc');
+  @override
+  late final GeneratedColumn<DateTime> updatedAtUtc = GeneratedColumn<DateTime>(
+      'updated_at_utc', aliasedName, false,
+      type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [
+        userId,
+        username,
+        password,
+        fullName,
+        phoneNumber,
+        role,
+        capabilitiesJson,
+        isInitialPassword,
+        createdAtUtc,
+        updatedAtUtc
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_users';
+  @override
+  VerificationContext validateIntegrity(Insertable<LocalUserData> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('user_id')) {
+      context.handle(_userIdMeta,
+          userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta));
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('username')) {
+      context.handle(_usernameMeta,
+          username.isAcceptableOrUnknown(data['username']!, _usernameMeta));
+    } else if (isInserting) {
+      context.missing(_usernameMeta);
+    }
+    if (data.containsKey('password')) {
+      context.handle(_passwordMeta,
+          password.isAcceptableOrUnknown(data['password']!, _passwordMeta));
+    } else if (isInserting) {
+      context.missing(_passwordMeta);
+    }
+    if (data.containsKey('full_name')) {
+      context.handle(_fullNameMeta,
+          fullName.isAcceptableOrUnknown(data['full_name']!, _fullNameMeta));
+    } else if (isInserting) {
+      context.missing(_fullNameMeta);
+    }
+    if (data.containsKey('phone_number')) {
+      context.handle(
+          _phoneNumberMeta,
+          phoneNumber.isAcceptableOrUnknown(
+              data['phone_number']!, _phoneNumberMeta));
+    } else if (isInserting) {
+      context.missing(_phoneNumberMeta);
+    }
+    if (data.containsKey('role')) {
+      context.handle(
+          _roleMeta, role.isAcceptableOrUnknown(data['role']!, _roleMeta));
+    }
+    if (data.containsKey('capabilities_json')) {
+      context.handle(
+          _capabilitiesJsonMeta,
+          capabilitiesJson.isAcceptableOrUnknown(
+              data['capabilities_json']!, _capabilitiesJsonMeta));
+    }
+    if (data.containsKey('is_initial_password')) {
+      context.handle(
+          _isInitialPasswordMeta,
+          isInitialPassword.isAcceptableOrUnknown(
+              data['is_initial_password']!, _isInitialPasswordMeta));
+    }
+    if (data.containsKey('created_at_utc')) {
+      context.handle(
+          _createdAtUtcMeta,
+          createdAtUtc.isAcceptableOrUnknown(
+              data['created_at_utc']!, _createdAtUtcMeta));
+    } else if (isInserting) {
+      context.missing(_createdAtUtcMeta);
+    }
+    if (data.containsKey('updated_at_utc')) {
+      context.handle(
+          _updatedAtUtcMeta,
+          updatedAtUtc.isAcceptableOrUnknown(
+              data['updated_at_utc']!, _updatedAtUtcMeta));
+    } else if (isInserting) {
+      context.missing(_updatedAtUtcMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {userId};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+        {username},
+      ];
+  @override
+  LocalUserData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalUserData(
+      userId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}user_id'])!,
+      username: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}username'])!,
+      password: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}password'])!,
+      fullName: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}full_name'])!,
+      phoneNumber: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}phone_number'])!,
+      role: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}role'])!,
+      capabilitiesJson: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}capabilities_json'])!,
+      isInitialPassword: attachedDatabase.typeMapping.read(
+          DriftSqlType.bool, data['${effectivePrefix}is_initial_password'])!,
+      createdAtUtc: attachedDatabase.typeMapping.read(
+          DriftSqlType.dateTime, data['${effectivePrefix}created_at_utc'])!,
+      updatedAtUtc: attachedDatabase.typeMapping.read(
+          DriftSqlType.dateTime, data['${effectivePrefix}updated_at_utc'])!,
+    );
+  }
+
+  @override
+  $LocalUsersTable createAlias(String alias) {
+    return $LocalUsersTable(attachedDatabase, alias);
+  }
+}
+
+class LocalUserData extends DataClass implements Insertable<LocalUserData> {
+  final String userId;
+  final String username;
+  final String password;
+  final String fullName;
+  final String phoneNumber;
+  final String role;
+  final String capabilitiesJson;
+  final bool isInitialPassword;
+  final DateTime createdAtUtc;
+  final DateTime updatedAtUtc;
+  const LocalUserData(
+      {required this.userId,
+      required this.username,
+      required this.password,
+      required this.fullName,
+      required this.phoneNumber,
+      required this.role,
+      required this.capabilitiesJson,
+      required this.isInitialPassword,
+      required this.createdAtUtc,
+      required this.updatedAtUtc});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['user_id'] = Variable<String>(userId);
+    map['username'] = Variable<String>(username);
+    map['password'] = Variable<String>(password);
+    map['full_name'] = Variable<String>(fullName);
+    map['phone_number'] = Variable<String>(phoneNumber);
+    map['role'] = Variable<String>(role);
+    map['capabilities_json'] = Variable<String>(capabilitiesJson);
+    map['is_initial_password'] = Variable<bool>(isInitialPassword);
+    map['created_at_utc'] = Variable<DateTime>(createdAtUtc);
+    map['updated_at_utc'] = Variable<DateTime>(updatedAtUtc);
+    return map;
+  }
+
+  LocalUsersCompanion toCompanion(bool nullToAbsent) {
+    return LocalUsersCompanion(
+      userId: Value(userId),
+      username: Value(username),
+      password: Value(password),
+      fullName: Value(fullName),
+      phoneNumber: Value(phoneNumber),
+      role: Value(role),
+      capabilitiesJson: Value(capabilitiesJson),
+      isInitialPassword: Value(isInitialPassword),
+      createdAtUtc: Value(createdAtUtc),
+      updatedAtUtc: Value(updatedAtUtc),
+    );
+  }
+
+  factory LocalUserData.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalUserData(
+      userId: serializer.fromJson<String>(json['userId']),
+      username: serializer.fromJson<String>(json['username']),
+      password: serializer.fromJson<String>(json['password']),
+      fullName: serializer.fromJson<String>(json['fullName']),
+      phoneNumber: serializer.fromJson<String>(json['phoneNumber']),
+      role: serializer.fromJson<String>(json['role']),
+      capabilitiesJson: serializer.fromJson<String>(json['capabilitiesJson']),
+      isInitialPassword: serializer.fromJson<bool>(json['isInitialPassword']),
+      createdAtUtc: serializer.fromJson<DateTime>(json['createdAtUtc']),
+      updatedAtUtc: serializer.fromJson<DateTime>(json['updatedAtUtc']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'userId': serializer.toJson<String>(userId),
+      'username': serializer.toJson<String>(username),
+      'password': serializer.toJson<String>(password),
+      'fullName': serializer.toJson<String>(fullName),
+      'phoneNumber': serializer.toJson<String>(phoneNumber),
+      'role': serializer.toJson<String>(role),
+      'capabilitiesJson': serializer.toJson<String>(capabilitiesJson),
+      'isInitialPassword': serializer.toJson<bool>(isInitialPassword),
+      'createdAtUtc': serializer.toJson<DateTime>(createdAtUtc),
+      'updatedAtUtc': serializer.toJson<DateTime>(updatedAtUtc),
+    };
+  }
+
+  LocalUserData copyWith(
+          {String? userId,
+          String? username,
+          String? password,
+          String? fullName,
+          String? phoneNumber,
+          String? role,
+          String? capabilitiesJson,
+          bool? isInitialPassword,
+          DateTime? createdAtUtc,
+          DateTime? updatedAtUtc}) =>
+      LocalUserData(
+        userId: userId ?? this.userId,
+        username: username ?? this.username,
+        password: password ?? this.password,
+        fullName: fullName ?? this.fullName,
+        phoneNumber: phoneNumber ?? this.phoneNumber,
+        role: role ?? this.role,
+        capabilitiesJson: capabilitiesJson ?? this.capabilitiesJson,
+        isInitialPassword: isInitialPassword ?? this.isInitialPassword,
+        createdAtUtc: createdAtUtc ?? this.createdAtUtc,
+        updatedAtUtc: updatedAtUtc ?? this.updatedAtUtc,
+      );
+  LocalUserData copyWithCompanion(LocalUsersCompanion data) {
+    return LocalUserData(
+      userId: data.userId.present ? data.userId.value : this.userId,
+      username: data.username.present ? data.username.value : this.username,
+      password: data.password.present ? data.password.value : this.password,
+      fullName: data.fullName.present ? data.fullName.value : this.fullName,
+      phoneNumber:
+          data.phoneNumber.present ? data.phoneNumber.value : this.phoneNumber,
+      role: data.role.present ? data.role.value : this.role,
+      capabilitiesJson: data.capabilitiesJson.present
+          ? data.capabilitiesJson.value
+          : this.capabilitiesJson,
+      isInitialPassword: data.isInitialPassword.present
+          ? data.isInitialPassword.value
+          : this.isInitialPassword,
+      createdAtUtc: data.createdAtUtc.present
+          ? data.createdAtUtc.value
+          : this.createdAtUtc,
+      updatedAtUtc: data.updatedAtUtc.present
+          ? data.updatedAtUtc.value
+          : this.updatedAtUtc,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalUserData(')
+          ..write('userId: $userId, ')
+          ..write('username: $username, ')
+          ..write('password: $password, ')
+          ..write('fullName: $fullName, ')
+          ..write('phoneNumber: $phoneNumber, ')
+          ..write('role: $role, ')
+          ..write('capabilitiesJson: $capabilitiesJson, ')
+          ..write('isInitialPassword: $isInitialPassword, ')
+          ..write('createdAtUtc: $createdAtUtc, ')
+          ..write('updatedAtUtc: $updatedAtUtc')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      userId,
+      username,
+      password,
+      fullName,
+      phoneNumber,
+      role,
+      capabilitiesJson,
+      isInitialPassword,
+      createdAtUtc,
+      updatedAtUtc);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalUserData &&
+          other.userId == this.userId &&
+          other.username == this.username &&
+          other.password == this.password &&
+          other.fullName == this.fullName &&
+          other.phoneNumber == this.phoneNumber &&
+          other.role == this.role &&
+          other.capabilitiesJson == this.capabilitiesJson &&
+          other.isInitialPassword == this.isInitialPassword &&
+          other.createdAtUtc == this.createdAtUtc &&
+          other.updatedAtUtc == this.updatedAtUtc);
+}
+
+class LocalUsersCompanion extends UpdateCompanion<LocalUserData> {
+  final Value<String> userId;
+  final Value<String> username;
+  final Value<String> password;
+  final Value<String> fullName;
+  final Value<String> phoneNumber;
+  final Value<String> role;
+  final Value<String> capabilitiesJson;
+  final Value<bool> isInitialPassword;
+  final Value<DateTime> createdAtUtc;
+  final Value<DateTime> updatedAtUtc;
+  final Value<int> rowid;
+  const LocalUsersCompanion({
+    this.userId = const Value.absent(),
+    this.username = const Value.absent(),
+    this.password = const Value.absent(),
+    this.fullName = const Value.absent(),
+    this.phoneNumber = const Value.absent(),
+    this.role = const Value.absent(),
+    this.capabilitiesJson = const Value.absent(),
+    this.isInitialPassword = const Value.absent(),
+    this.createdAtUtc = const Value.absent(),
+    this.updatedAtUtc = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalUsersCompanion.insert({
+    required String userId,
+    required String username,
+    required String password,
+    required String fullName,
+    required String phoneNumber,
+    this.role = const Value.absent(),
+    this.capabilitiesJson = const Value.absent(),
+    this.isInitialPassword = const Value.absent(),
+    required DateTime createdAtUtc,
+    required DateTime updatedAtUtc,
+    this.rowid = const Value.absent(),
+  })  : userId = Value(userId),
+        username = Value(username),
+        password = Value(password),
+        fullName = Value(fullName),
+        phoneNumber = Value(phoneNumber),
+        createdAtUtc = Value(createdAtUtc),
+        updatedAtUtc = Value(updatedAtUtc);
+  static Insertable<LocalUserData> custom({
+    Expression<String>? userId,
+    Expression<String>? username,
+    Expression<String>? password,
+    Expression<String>? fullName,
+    Expression<String>? phoneNumber,
+    Expression<String>? role,
+    Expression<String>? capabilitiesJson,
+    Expression<bool>? isInitialPassword,
+    Expression<DateTime>? createdAtUtc,
+    Expression<DateTime>? updatedAtUtc,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (userId != null) 'user_id': userId,
+      if (username != null) 'username': username,
+      if (password != null) 'password': password,
+      if (fullName != null) 'full_name': fullName,
+      if (phoneNumber != null) 'phone_number': phoneNumber,
+      if (role != null) 'role': role,
+      if (capabilitiesJson != null) 'capabilities_json': capabilitiesJson,
+      if (isInitialPassword != null) 'is_initial_password': isInitialPassword,
+      if (createdAtUtc != null) 'created_at_utc': createdAtUtc,
+      if (updatedAtUtc != null) 'updated_at_utc': updatedAtUtc,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalUsersCompanion copyWith(
+      {Value<String>? userId,
+      Value<String>? username,
+      Value<String>? password,
+      Value<String>? fullName,
+      Value<String>? phoneNumber,
+      Value<String>? role,
+      Value<String>? capabilitiesJson,
+      Value<bool>? isInitialPassword,
+      Value<DateTime>? createdAtUtc,
+      Value<DateTime>? updatedAtUtc,
+      Value<int>? rowid}) {
+    return LocalUsersCompanion(
+      userId: userId ?? this.userId,
+      username: username ?? this.username,
+      password: password ?? this.password,
+      fullName: fullName ?? this.fullName,
+      phoneNumber: phoneNumber ?? this.phoneNumber,
+      role: role ?? this.role,
+      capabilitiesJson: capabilitiesJson ?? this.capabilitiesJson,
+      isInitialPassword: isInitialPassword ?? this.isInitialPassword,
+      createdAtUtc: createdAtUtc ?? this.createdAtUtc,
+      updatedAtUtc: updatedAtUtc ?? this.updatedAtUtc,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (username.present) {
+      map['username'] = Variable<String>(username.value);
+    }
+    if (password.present) {
+      map['password'] = Variable<String>(password.value);
+    }
+    if (fullName.present) {
+      map['full_name'] = Variable<String>(fullName.value);
+    }
+    if (phoneNumber.present) {
+      map['phone_number'] = Variable<String>(phoneNumber.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>(role.value);
+    }
+    if (capabilitiesJson.present) {
+      map['capabilities_json'] = Variable<String>(capabilitiesJson.value);
+    }
+    if (isInitialPassword.present) {
+      map['is_initial_password'] = Variable<bool>(isInitialPassword.value);
+    }
+    if (createdAtUtc.present) {
+      map['created_at_utc'] = Variable<DateTime>(createdAtUtc.value);
+    }
+    if (updatedAtUtc.present) {
+      map['updated_at_utc'] = Variable<DateTime>(updatedAtUtc.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalUsersCompanion(')
+          ..write('userId: $userId, ')
+          ..write('username: $username, ')
+          ..write('password: $password, ')
+          ..write('fullName: $fullName, ')
+          ..write('phoneNumber: $phoneNumber, ')
+          ..write('role: $role, ')
+          ..write('capabilitiesJson: $capabilitiesJson, ')
+          ..write('isInitialPassword: $isInitialPassword, ')
+          ..write('createdAtUtc: $createdAtUtc, ')
+          ..write('updatedAtUtc: $updatedAtUtc, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -1647,6 +2183,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $LocalAttendanceRecordsTable(this);
   late final $LocalKeyValueCacheTable localKeyValueCache =
       $LocalKeyValueCacheTable(this);
+  late final $LocalUsersTable localUsers = $LocalUsersTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1655,7 +2192,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         localSyncOutbox,
         localClassSessions,
         localAttendanceRecords,
-        localKeyValueCache
+        localKeyValueCache,
+        localUsers
       ];
 }
 
@@ -2493,6 +3031,258 @@ typedef $$LocalKeyValueCacheTableProcessedTableManager = ProcessedTableManager<
     ),
     LocalKeyValueCacheData,
     PrefetchHooks Function()>;
+typedef $$LocalUsersTableCreateCompanionBuilder = LocalUsersCompanion Function({
+  required String userId,
+  required String username,
+  required String password,
+  required String fullName,
+  required String phoneNumber,
+  Value<String> role,
+  Value<String> capabilitiesJson,
+  Value<bool> isInitialPassword,
+  required DateTime createdAtUtc,
+  required DateTime updatedAtUtc,
+  Value<int> rowid,
+});
+typedef $$LocalUsersTableUpdateCompanionBuilder = LocalUsersCompanion Function({
+  Value<String> userId,
+  Value<String> username,
+  Value<String> password,
+  Value<String> fullName,
+  Value<String> phoneNumber,
+  Value<String> role,
+  Value<String> capabilitiesJson,
+  Value<bool> isInitialPassword,
+  Value<DateTime> createdAtUtc,
+  Value<DateTime> updatedAtUtc,
+  Value<int> rowid,
+});
+
+class $$LocalUsersTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalUsersTable> {
+  $$LocalUsersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get userId => $composableBuilder(
+      column: $table.userId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get username => $composableBuilder(
+      column: $table.username, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get password => $composableBuilder(
+      column: $table.password, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get fullName => $composableBuilder(
+      column: $table.fullName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get phoneNumber => $composableBuilder(
+      column: $table.phoneNumber, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get role => $composableBuilder(
+      column: $table.role, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get capabilitiesJson => $composableBuilder(
+      column: $table.capabilitiesJson,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isInitialPassword => $composableBuilder(
+      column: $table.isInitialPassword,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get createdAtUtc => $composableBuilder(
+      column: $table.createdAtUtc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get updatedAtUtc => $composableBuilder(
+      column: $table.updatedAtUtc, builder: (column) => ColumnFilters(column));
+}
+
+class $$LocalUsersTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalUsersTable> {
+  $$LocalUsersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get userId => $composableBuilder(
+      column: $table.userId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get username => $composableBuilder(
+      column: $table.username, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get password => $composableBuilder(
+      column: $table.password, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get fullName => $composableBuilder(
+      column: $table.fullName, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get phoneNumber => $composableBuilder(
+      column: $table.phoneNumber, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get role => $composableBuilder(
+      column: $table.role, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get capabilitiesJson => $composableBuilder(
+      column: $table.capabilitiesJson,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isInitialPassword => $composableBuilder(
+      column: $table.isInitialPassword,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get createdAtUtc => $composableBuilder(
+      column: $table.createdAtUtc,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get updatedAtUtc => $composableBuilder(
+      column: $table.updatedAtUtc,
+      builder: (column) => ColumnOrderings(column));
+}
+
+class $$LocalUsersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalUsersTable> {
+  $$LocalUsersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get username =>
+      $composableBuilder(column: $table.username, builder: (column) => column);
+
+  GeneratedColumn<String> get password =>
+      $composableBuilder(column: $table.password, builder: (column) => column);
+
+  GeneratedColumn<String> get fullName =>
+      $composableBuilder(column: $table.fullName, builder: (column) => column);
+
+  GeneratedColumn<String> get phoneNumber => $composableBuilder(
+      column: $table.phoneNumber, builder: (column) => column);
+
+  GeneratedColumn<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<String> get capabilitiesJson => $composableBuilder(
+      column: $table.capabilitiesJson, builder: (column) => column);
+
+  GeneratedColumn<bool> get isInitialPassword => $composableBuilder(
+      column: $table.isInitialPassword, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAtUtc => $composableBuilder(
+      column: $table.createdAtUtc, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAtUtc => $composableBuilder(
+      column: $table.updatedAtUtc, builder: (column) => column);
+}
+
+class $$LocalUsersTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $LocalUsersTable,
+    LocalUserData,
+    $$LocalUsersTableFilterComposer,
+    $$LocalUsersTableOrderingComposer,
+    $$LocalUsersTableAnnotationComposer,
+    $$LocalUsersTableCreateCompanionBuilder,
+    $$LocalUsersTableUpdateCompanionBuilder,
+    (
+      LocalUserData,
+      BaseReferences<_$AppDatabase, $LocalUsersTable, LocalUserData>
+    ),
+    LocalUserData,
+    PrefetchHooks Function()> {
+  $$LocalUsersTableTableManager(_$AppDatabase db, $LocalUsersTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalUsersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalUsersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalUsersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> userId = const Value.absent(),
+            Value<String> username = const Value.absent(),
+            Value<String> password = const Value.absent(),
+            Value<String> fullName = const Value.absent(),
+            Value<String> phoneNumber = const Value.absent(),
+            Value<String> role = const Value.absent(),
+            Value<String> capabilitiesJson = const Value.absent(),
+            Value<bool> isInitialPassword = const Value.absent(),
+            Value<DateTime> createdAtUtc = const Value.absent(),
+            Value<DateTime> updatedAtUtc = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              LocalUsersCompanion(
+            userId: userId,
+            username: username,
+            password: password,
+            fullName: fullName,
+            phoneNumber: phoneNumber,
+            role: role,
+            capabilitiesJson: capabilitiesJson,
+            isInitialPassword: isInitialPassword,
+            createdAtUtc: createdAtUtc,
+            updatedAtUtc: updatedAtUtc,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String userId,
+            required String username,
+            required String password,
+            required String fullName,
+            required String phoneNumber,
+            Value<String> role = const Value.absent(),
+            Value<String> capabilitiesJson = const Value.absent(),
+            Value<bool> isInitialPassword = const Value.absent(),
+            required DateTime createdAtUtc,
+            required DateTime updatedAtUtc,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              LocalUsersCompanion.insert(
+            userId: userId,
+            username: username,
+            password: password,
+            fullName: fullName,
+            phoneNumber: phoneNumber,
+            role: role,
+            capabilitiesJson: capabilitiesJson,
+            isInitialPassword: isInitialPassword,
+            createdAtUtc: createdAtUtc,
+            updatedAtUtc: updatedAtUtc,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$LocalUsersTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $LocalUsersTable,
+    LocalUserData,
+    $$LocalUsersTableFilterComposer,
+    $$LocalUsersTableOrderingComposer,
+    $$LocalUsersTableAnnotationComposer,
+    $$LocalUsersTableCreateCompanionBuilder,
+    $$LocalUsersTableUpdateCompanionBuilder,
+    (
+      LocalUserData,
+      BaseReferences<_$AppDatabase, $LocalUsersTable, LocalUserData>
+    ),
+    LocalUserData,
+    PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -2506,4 +3296,6 @@ class $AppDatabaseManager {
           _db, _db.localAttendanceRecords);
   $$LocalKeyValueCacheTableTableManager get localKeyValueCache =>
       $$LocalKeyValueCacheTableTableManager(_db, _db.localKeyValueCache);
+  $$LocalUsersTableTableManager get localUsers =>
+      $$LocalUsersTableTableManager(_db, _db.localUsers);
 }

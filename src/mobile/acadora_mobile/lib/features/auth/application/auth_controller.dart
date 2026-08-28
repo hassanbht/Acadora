@@ -6,8 +6,9 @@ class AuthState {
   final bool isLoading;
   final String? errorMessage;
   final AuthSessionResult? session;
-  final String activeExperience; // 'teacher', 'parent', 'student', 'kiosk'
+  final String activeExperience; // 'teacher', 'parent', 'student', 'staff', 'manager', 'kiosk'
   final bool isOtpSent;
+  final bool isInitialPassword;
 
   const AuthState({
     this.isLoading = false,
@@ -15,22 +16,27 @@ class AuthState {
     this.session,
     this.activeExperience = 'parent',
     this.isOtpSent = false,
+    this.isInitialPassword = false,
   });
 
   bool get isAuthenticated => session != null;
+  bool get isAdmin => session?.user.role == 'admin' || (session?.user.capabilities.contains('academy.manage') ?? false);
 
   List<String> get allowedExperiences {
     final caps = session?.user.capabilities;
-    if (caps == null) {
+    final role = session?.user.role;
+    if (caps == null && role == null) {
       return ['teacher', 'parent', 'student', 'staff', 'manager', 'kiosk'];
     }
+
+    final capList = caps ?? [];
     return [
-      if (caps.contains('attendance.mark') || caps.contains('attendance.finalize')) 'teacher',
+      if (role == 'admin' || capList.contains('attendance.mark') || capList.contains('attendance.finalize')) 'teacher',
       'parent',
       'student',
-      if (caps.contains('finance.collect') || caps.contains('student.manage')) 'staff',
-      if (caps.contains('kiosk.checkin') || caps.contains('kiosk.access')) 'kiosk',
-      if (caps.contains('report.view') || caps.contains('academy.manage')) 'manager',
+      if (role == 'admin' || capList.contains('finance.collect') || capList.contains('student.manage')) 'staff',
+      if (role == 'admin' || capList.contains('kiosk.checkin') || capList.contains('kiosk.access')) 'kiosk',
+      if (role == 'admin' || capList.contains('report.view') || capList.contains('academy.manage')) 'manager',
     ];
   }
 
@@ -40,6 +46,7 @@ class AuthState {
     AuthSessionResult? session,
     String? activeExperience,
     bool? isOtpSent,
+    bool? isInitialPassword,
   }) {
     return AuthState(
       isLoading: isLoading ?? this.isLoading,
@@ -47,6 +54,7 @@ class AuthState {
       session: session ?? this.session,
       activeExperience: activeExperience ?? this.activeExperience,
       isOtpSent: isOtpSent ?? this.isOtpSent,
+      isInitialPassword: isInitialPassword ?? this.isInitialPassword,
     );
   }
 }
@@ -60,6 +68,54 @@ class AuthController extends StateNotifier<AuthState> {
   final AuthRepository _repository;
 
   AuthController(this._repository) : super(const AuthState());
+
+  /// ورود با نام کاربری و کلمه عبور (با پشتیبانی از کاربر اولیه admin/admin)
+  Future<Result<AuthSessionResult>> loginWithPassword(String username, String password) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    final result = await _repository.loginWithPassword(username, password);
+
+    if (result.isSuccess) {
+      final session = result.value;
+      final initialExp = _resolveInitialExperience(session);
+
+      state = state.copyWith(
+        isLoading: false,
+        session: session,
+        activeExperience: initialExp,
+        isInitialPassword: session.isInitialPassword,
+      );
+      return Result.success(session);
+    } else {
+      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+      return Result.failure(result.error);
+    }
+  }
+
+  /// تغییر رمز عبور کاربر جاری
+  Future<Result<bool>> changePassword(String oldPassword, String newPassword) async {
+    final currentUserId = state.session?.user.userId;
+    if (currentUserId == null) {
+      return Result.failure(const AppError(
+        code: 'auth.not_authenticated',
+        message: 'شما وارد سیستم نشده‌اید',
+      ));
+    }
+
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    final result = await _repository.changePassword(
+      userId: currentUserId,
+      oldPassword: oldPassword,
+      newPassword: newPassword,
+    );
+
+    if (result.isSuccess) {
+      state = state.copyWith(isLoading: false, isInitialPassword: false);
+      return Result.success(true);
+    } else {
+      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+      return Result.failure(result.error);
+    }
+  }
 
   Future<Result<bool>> sendOtp(String phoneNumber) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
@@ -80,18 +136,13 @@ class AuthController extends StateNotifier<AuthState> {
 
     if (result.isSuccess) {
       final session = result.value;
-      // Resolve initial experience based on capabilities
-      String initialExperience = 'parent';
-      if (session.user.capabilities.contains('attendance.finalize')) {
-        initialExperience = 'teacher';
-      } else if (session.user.capabilities.contains('kiosk.access')) {
-        initialExperience = 'kiosk';
-      }
+      final initialExp = _resolveInitialExperience(session);
 
       state = state.copyWith(
         isLoading: false,
         session: session,
-        activeExperience: initialExperience,
+        activeExperience: initialExp,
+        isInitialPassword: session.isInitialPassword,
       );
       return Result.success(session);
     } else {
@@ -100,10 +151,23 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
+  String _resolveInitialExperience(AuthSessionResult session) {
+    final role = session.user.role.toLowerCase();
+    final caps = session.user.capabilities;
+
+    if (role == 'admin') return 'staff';
+    if (role == 'manager' || caps.contains('academy.manage')) return 'manager';
+    if (role == 'staff' || caps.contains('student.manage')) return 'staff';
+    if (role == 'teacher' || caps.contains('attendance.finalize')) return 'teacher';
+    if (role == 'kiosk' || caps.contains('kiosk.access')) return 'kiosk';
+    if (role == 'student') return 'student';
+    return 'parent';
+  }
+
   bool switchExperience(String experience) {
-    // اصلاح M7: بررسی capability قبل از سوئیچ اگر کاربر لاگین کرده باشد
     final caps = state.session?.user.capabilities;
-    final isAllowed = caps == null || _isExperienceAllowed(experience, caps);
+    final role = state.session?.user.role;
+    final isAllowed = caps == null || _isExperienceAllowed(experience, caps, role);
 
     if (isAllowed) {
       state = state.copyWith(activeExperience: experience);
@@ -113,23 +177,28 @@ class AuthController extends StateNotifier<AuthState> {
   }
 
   /// بررسی می‌کند که آیا کاربر مجوز این شل را دارد
-  bool _isExperienceAllowed(String experience, List<String> capabilities) {
+  bool _isExperienceAllowed(String experience, List<String> capabilities, String? role) {
+    if (role == 'admin') return true;
+
     return switch (experience) {
       'teacher' => capabilities.contains('attendance.mark') ||
-          capabilities.contains('attendance.finalize'),
-      'parent' => true, // همه کاربران می‌توانند پوسته والد را ببینند
-      'student' => true, // همه کاربران می‌توانند پوسته هنرجو را ببینند
+          capabilities.contains('attendance.finalize') ||
+          role == 'teacher',
+      'parent' => true,
+      'student' => true,
       'staff' => capabilities.contains('finance.collect') ||
-          capabilities.contains('student.manage'),
+          capabilities.contains('student.manage') ||
+          role == 'staff',
       'kiosk' => capabilities.contains('kiosk.checkin') ||
-          capabilities.contains('kiosk.access'),
+          capabilities.contains('kiosk.access') ||
+          role == 'kiosk',
       'manager' => capabilities.contains('report.view') ||
-          capabilities.contains('academy.manage'),
+          capabilities.contains('academy.manage') ||
+          role == 'manager',
       _ => false,
     };
   }
 
-  /// لیست شل‌هایی که کاربر به آن‌ها دسترسی دارد
   List<String> get allowedExperiences => state.allowedExperiences;
 
   void logout() {

@@ -1,0 +1,478 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../application/user_management_controller.dart';
+import '../data/users_repository.dart';
+import '../../../core/jalali_utils.dart';
+
+class UserManagementScreen extends ConsumerStatefulWidget {
+  const UserManagementScreen({super.key});
+
+  @override
+  ConsumerState<UserManagementScreen> createState() => _UserManagementScreenState();
+}
+
+class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
+  final _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _showCreateUserDialog() {
+    final formKey = GlobalKey<FormState>();
+    final nameCtrl = TextEditingController();
+    final userCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final passCtrl = TextEditingController(text: '123456');
+    String selectedRole = 'staff';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Row(
+              children: [
+                Icon(Icons.person_add_alt_1_rounded, color: Color(0xFF0D9488)),
+                SizedBox(width: 8),
+                Text('تعریف کاربر جدید با رمز اولیه', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: nameCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'نام و نام خانوادگی',
+                        hintText: 'مثال: علیرضا حسینی',
+                        prefixIcon: const Icon(Icons.badge_outlined),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      validator: (val) => val == null || val.trim().isEmpty ? 'نام را وارد نمایید' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: userCtrl,
+                      textDirection: TextDirection.ltr,
+                      decoration: InputDecoration(
+                        labelText: 'نام کاربری (شناسه ورود)',
+                        hintText: 'hosseini',
+                        prefixIcon: const Icon(Icons.alternate_email),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      validator: (val) => val == null || val.trim().isEmpty ? 'نام کاربری را وارد نمایید' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: phoneCtrl,
+                      keyboardType: TextInputType.phone,
+                      textDirection: TextDirection.ltr,
+                      decoration: InputDecoration(
+                        labelText: 'شماره همراه',
+                        hintText: '۰۹۱۲۳۴۵۶۷۸۹',
+                        prefixIcon: const Icon(Icons.phone_android),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      validator: (val) => val == null || val.trim().isEmpty ? 'شماره همراه را وارد نمایید' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: selectedRole,
+                      decoration: InputDecoration(
+                        labelText: 'نقش کاربری',
+                        prefixIcon: const Icon(Icons.security),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'staff', child: Text('کارمند / پذیرش (Staff)')),
+                        DropdownMenuItem(value: 'teacher', child: Text('استاد / مربی (Teacher)')),
+                        DropdownMenuItem(value: 'parent', child: Text('ولی / خانواده (Parent)')),
+                        DropdownMenuItem(value: 'student', child: Text('هنرجو / دانش‌آموز (Student)')),
+                        DropdownMenuItem(value: 'manager', child: Text('مدیر داخلی (Manager)')),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) setDialogState(() => selectedRole = val);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: passCtrl,
+                      textDirection: TextDirection.ltr,
+                      decoration: InputDecoration(
+                        labelText: 'رمز عبور اولیه',
+                        hintText: '۱۲۳۴۵۶',
+                        prefixIcon: const Icon(Icons.key),
+                        helperText: 'کاربر با این رمز وارد شده و سپس می‌تواند آن را تغییر دهد.',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      validator: (val) => val == null || val.trim().isEmpty ? 'رمز اولیه را مشخص نمایید' : null,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('انصراف'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  if (!formKey.currentState!.validate()) return;
+                  Navigator.pop(ctx);
+
+                  final result = await ref.read(userManagementControllerProvider.notifier).createUser(
+                        username: userCtrl.text.trim(),
+                        fullName: nameCtrl.text.trim(),
+                        phoneNumber: phoneCtrl.text.trim(),
+                        role: selectedRole,
+                        initialPassword: passCtrl.text.trim(),
+                      );
+
+                  if (mounted) {
+                    if (result.isSuccess) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('کاربر «${nameCtrl.text.trim()}» با موفقیت تعریف شد.'),
+                          backgroundColor: const Color(0xFF0D9488),
+                        ),
+                      );
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(result.error.message),
+                          backgroundColor: Colors.red.shade700,
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: const Text('ایجاد کاربر'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showResetPasswordDialog(UserModel user) {
+    final passCtrl = TextEditingController(text: '123456');
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            const Icon(Icons.lock_reset, color: Colors.amber),
+            const SizedBox(width: 8),
+            Text('بازنشانی رمز عبور برای «${user.fullName}»', style: const TextStyle(fontSize: 15)),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'لطفاً رمز عبور اولیه جدید را برای این کاربر تعیین نمایید:',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: passCtrl,
+              textDirection: TextDirection.ltr,
+              decoration: InputDecoration(
+                labelText: 'رمز عبور جدید',
+                prefixIcon: const Icon(Icons.password),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('انصراف'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final newPass = passCtrl.text.trim();
+              if (newPass.isEmpty) return;
+              Navigator.pop(ctx);
+
+              final result = await ref
+                  .read(userManagementControllerProvider.notifier)
+                  .resetPassword(user.userId, newPass);
+
+              if (mounted) {
+                if (result.isSuccess) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('رمز عبور کاربر «${user.fullName}» به «$newPass» بازنشانی شد.'),
+                      backgroundColor: const Color(0xFF0D9488),
+                    ),
+                  );
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(result.error.message),
+                      backgroundColor: Colors.red.shade700,
+                    ),
+                  );
+                }
+              }
+            },
+            child: const Text('ثبت بازنشانی'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(userManagementControllerProvider);
+    final theme = Theme.of(context);
+
+    final roles = [
+      ('all', 'همه نقش‌ها'),
+      ('admin', 'مدیران (Admin)'),
+      ('staff', 'کارمندان و پذیرش'),
+      ('teacher', 'اساتید و مربیان'),
+      ('student', 'هنرجویان'),
+      ('parent', 'اولیا'),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('مدیریت کاربران و دسترسی‌ها'),
+        elevation: 1,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'بارگذاری مجدد',
+            onPressed: () => ref.read(userManagementControllerProvider.notifier).loadUsers(),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _showCreateUserDialog,
+        icon: const Icon(Icons.add),
+        label: const Text('تعریف کاربر جدید'),
+        backgroundColor: const Color(0xFF0D9488),
+        foregroundColor: Colors.white,
+      ),
+      body: Column(
+        children: [
+          // Search & Filters Header
+          Container(
+            padding: const EdgeInsets.all(16),
+            color: Colors.white,
+            child: Column(
+              children: [
+                TextField(
+                  controller: _searchController,
+                  onChanged: (q) =>
+                      ref.read(userManagementControllerProvider.notifier).setSearchQuery(q),
+                  decoration: InputDecoration(
+                    hintText: 'جستجوی نام، نام کاربری یا شماره همراه...',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _searchController.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: () {
+                              _searchController.clear();
+                              ref.read(userManagementControllerProvider.notifier).setSearchQuery('');
+                            },
+                          )
+                        : null,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: roles.map((r) {
+                      final isSelected = state.selectedRoleFilter == r.$1;
+                      return Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: ChoiceChip(
+                          label: Text(r.$2),
+                          selected: isSelected,
+                          onSelected: (_) =>
+                              ref.read(userManagementControllerProvider.notifier).filterByRole(r.$1),
+                          selectedColor: const Color(0xFF0D9488).withOpacity(0.15),
+                          labelStyle: TextStyle(
+                            color: isSelected ? const Color(0xFF0D9488) : Colors.grey.shade700,
+                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+
+          // User List
+          Expanded(
+            child: state.isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : state.filteredUsers.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.person_off_outlined, size: 64, color: Colors.grey.shade400),
+                            const SizedBox(height: 12),
+                            Text('هیچ کاربری با این مشخصات یافت نشد.',
+                                style: TextStyle(color: Colors.grey.shade600)),
+                          ],
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.only(left: 16, right: 16, top: 12, bottom: 80),
+                        itemCount: state.filteredUsers.length,
+                        itemBuilder: (context, index) {
+                          final user = state.filteredUsers[index];
+                          return _buildUserCard(user, theme);
+                        },
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUserCard(UserModel user, ThemeData theme) {
+    final roleDetails = _getRoleBadgeDetails(user.role);
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      elevation: 1.5,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 24,
+              backgroundColor: roleDetails.color.withOpacity(0.15),
+              child: Icon(roleDetails.icon, color: roleDetails.color, size: 24),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        user.fullName,
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: roleDetails.color.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          roleDetails.label,
+                          style: TextStyle(
+                            color: roleDetails.color,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Icon(Icons.alternate_email, size: 14, color: Colors.grey.shade600),
+                      const SizedBox(width: 4),
+                      Text(
+                        user.username,
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                      ),
+                      if (user.phoneNumber.isNotEmpty) ...[
+                        const SizedBox(width: 12),
+                        Icon(Icons.phone, size: 14, color: Colors.grey.shade600),
+                        const SizedBox(width: 4),
+                        Text(
+                          JalaliUtils.toPersianDigits(user.phoneNumber),
+                          style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (user.isInitialPassword) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(Icons.key, size: 13, color: Colors.amber.shade800),
+                        const SizedBox(width: 4),
+                        Text(
+                          'دارای رمز عبور اولیه (تغییر نداده)',
+                          style: TextStyle(fontSize: 11, color: Colors.amber.shade900),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              onSelected: (val) {
+                if (val == 'reset') {
+                  _showResetPasswordDialog(user);
+                }
+              },
+              itemBuilder: (ctx) => [
+                const PopupMenuItem(
+                  value: 'reset',
+                  child: Row(
+                    children: [
+                      Icon(Icons.lock_reset, color: Colors.amber, size: 20),
+                      SizedBox(width: 8),
+                      Text('بازنشانی کلمه عبور'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  ({String label, Color color, IconData icon}) _getRoleBadgeDetails(String role) {
+    return switch (role.toLowerCase()) {
+      'admin' => (label: 'مدیر ارشد', color: Colors.purple.shade700, icon: Icons.admin_panel_settings),
+      'manager' => (label: 'مدیر داخلی', color: Colors.indigo.shade700, icon: Icons.business_center),
+      'staff' => (label: 'پذیرش / کارمند', color: const Color(0xFF0D9488), icon: Icons.badge),
+      'teacher' => (label: 'استاد / مربی', color: Colors.teal.shade700, icon: Icons.school),
+      'parent' => (label: 'ولی / خانواده', color: Colors.green.shade700, icon: Icons.family_restroom),
+      'student' => (label: 'هنرجو', color: Colors.orange.shade800, icon: Icons.person),
+      _ => (label: role, color: Colors.grey.shade700, icon: Icons.person_outline),
+    };
+  }
+}

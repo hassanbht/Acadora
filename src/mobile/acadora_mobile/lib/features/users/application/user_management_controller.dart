@@ -1,0 +1,156 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../data/users_repository.dart';
+import '../../../core/result.dart';
+
+class UserManagementState {
+  final bool isLoading;
+  final bool isSubmitting;
+  final String? errorMessage;
+  final String? successMessage;
+  final List<UserModel> users;
+  final String selectedRoleFilter;
+  final String searchQuery;
+
+  const UserManagementState({
+    this.isLoading = false,
+    this.isSubmitting = false,
+    this.errorMessage,
+    this.successMessage,
+    this.users = const [],
+    this.selectedRoleFilter = 'all',
+    this.searchQuery = '',
+  });
+
+  List<UserModel> get filteredUsers {
+    return users.where((u) {
+      final matchesRole = selectedRoleFilter == 'all' || u.role.toLowerCase() == selectedRoleFilter.toLowerCase();
+      final q = searchQuery.trim().toLowerCase();
+      final matchesSearch = q.isEmpty ||
+          u.fullName.toLowerCase().contains(q) ||
+          u.username.toLowerCase().contains(q) ||
+          u.phoneNumber.contains(q);
+      return matchesRole && matchesSearch;
+    }).toList();
+  }
+
+  UserManagementState copyWith({
+    bool? isLoading,
+    bool? isSubmitting,
+    String? errorMessage,
+    String? successMessage,
+    List<UserModel>? users,
+    String? selectedRoleFilter,
+    String? searchQuery,
+  }) {
+    return UserManagementState(
+      isLoading: isLoading ?? this.isLoading,
+      isSubmitting: isSubmitting ?? this.isSubmitting,
+      errorMessage: errorMessage,
+      successMessage: successMessage,
+      users: users ?? this.users,
+      selectedRoleFilter: selectedRoleFilter ?? this.selectedRoleFilter,
+      searchQuery: searchQuery ?? this.searchQuery,
+    );
+  }
+}
+
+final userManagementControllerProvider =
+    StateNotifierProvider<UserManagementController, UserManagementState>((ref) {
+  final repository = ref.watch(usersRepositoryProvider);
+  return UserManagementController(repository);
+});
+
+class UserManagementController extends StateNotifier<UserManagementState> {
+  final UsersRepository _repository;
+
+  UserManagementController(this._repository) : super(const UserManagementState()) {
+    loadUsers();
+  }
+
+  Future<void> loadUsers() async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    final result = await _repository.getUsers(role: state.selectedRoleFilter);
+
+    if (result.isSuccess) {
+      state = state.copyWith(isLoading: false, users: result.value);
+    } else {
+      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+    }
+  }
+
+  void filterByRole(String role) {
+    state = state.copyWith(selectedRoleFilter: role);
+    loadUsers();
+  }
+
+  void setSearchQuery(String query) {
+    state = state.copyWith(searchQuery: query);
+  }
+
+  Future<Result<UserModel>> createUser({
+    required String username,
+    required String fullName,
+    required String phoneNumber,
+    required String role,
+    required String initialPassword,
+  }) async {
+    state = state.copyWith(isSubmitting: true, errorMessage: null, successMessage: null);
+
+    final result = await _repository.createUser(
+      username: username,
+      fullName: fullName,
+      phoneNumber: phoneNumber,
+      role: role,
+      initialPassword: initialPassword,
+    );
+
+    if (result.isSuccess) {
+      final updatedList = [result.value, ...state.users];
+      state = state.copyWith(
+        isSubmitting: false,
+        users: updatedList,
+        successMessage: 'کاربر «$fullName» با موفقیت تعریف شد.',
+      );
+      return Result.success(result.value);
+    } else {
+      state = state.copyWith(isSubmitting: false, errorMessage: result.error.message);
+      return Result.failure(result.error);
+    }
+  }
+
+  Future<Result<bool>> resetPassword(String userId, String newInitialPassword) async {
+    state = state.copyWith(isSubmitting: true, errorMessage: null, successMessage: null);
+
+    final result = await _repository.resetPassword(userId, newInitialPassword);
+
+    if (result.isSuccess) {
+      // update local user state
+      final updatedList = state.users.map((u) {
+        if (u.userId == userId) {
+          return UserModel(
+            userId: u.userId,
+            username: u.username,
+            fullName: u.fullName,
+            phoneNumber: u.phoneNumber,
+            role: u.role,
+            capabilities: u.capabilities,
+            isInitialPassword: true,
+            createdAtUtc: u.createdAtUtc,
+            updatedAtUtc: DateTime.now().toUtc(),
+          );
+        }
+        return u;
+      }).toList();
+
+      state = state.copyWith(
+        isSubmitting: false,
+        users: updatedList,
+        successMessage: 'رمز عبور کاربر به رمز اولیه بازنشانی شد.',
+      );
+      return Result.success(true);
+    } else {
+      state = state.copyWith(isSubmitting: false, errorMessage: result.error.message);
+      return Result.failure(result.error);
+    }
+  }
+}

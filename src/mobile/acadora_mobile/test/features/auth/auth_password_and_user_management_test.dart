@@ -1,0 +1,178 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:acadora_mobile/core/database/app_database.dart';
+import 'package:acadora_mobile/core/database/local_database.dart';
+import 'package:acadora_mobile/core/network/api_client.dart';
+import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
+import 'package:acadora_mobile/features/auth/application/auth_controller.dart';
+import 'package:acadora_mobile/features/auth/presentation/change_password_screen.dart';
+import 'package:acadora_mobile/features/users/data/users_repository.dart';
+import 'package:acadora_mobile/features/users/application/user_management_controller.dart';
+import 'package:acadora_mobile/features/users/presentation/user_management_screen.dart';
+import 'package:drift/native.dart';
+import 'package:drift/drift.dart';
+
+void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+
+  group('Admin Authentication & User Management Flow Tests', () {
+    late AppDatabase appDb;
+    late LocalAppDatabase database;
+    late ApiClient apiClient;
+    late AuthRepository authRepository;
+    late AuthController authController;
+    late UsersRepository usersRepository;
+    late UserManagementController userManagementController;
+
+    setUp(() async {
+      appDb = AppDatabase(NativeDatabase.memory());
+      database = LocalAppDatabase(appDb);
+      await database.seedInitialUsersIfNeeded();
+
+      apiClient = ApiClient();
+      authRepository = AuthRepository(apiClient, database);
+      authController = AuthController(authRepository);
+      usersRepository = UsersRepository(apiClient, database);
+      userManagementController = UserManagementController(usersRepository);
+    });
+
+    tearDown(() async {
+      await appDb.close();
+    });
+
+    test('Default admin user can log in with admin/admin credentials and receives admin capabilities', () async {
+      final result = await authController.loginWithPassword('admin', 'admin');
+
+      expect(result.isSuccess, true);
+      expect(authController.state.isAuthenticated, true);
+      expect(authController.state.session?.user.role, 'admin');
+      expect(authController.state.session?.user.fullName, 'مدیر کل سامانه (Admin)');
+      expect(authController.state.isInitialPassword, true);
+      expect(authController.state.isAdmin, true);
+      expect(authController.state.allowedExperiences, contains('staff'));
+      expect(authController.state.allowedExperiences, contains('teacher'));
+      expect(authController.state.allowedExperiences, contains('manager'));
+    });
+
+    test('Login fails with incorrect password', () async {
+      final result = await authController.loginWithPassword('admin', 'wrong_password_123');
+
+      expect(result.isFailure, true);
+      expect(authController.state.isAuthenticated, false);
+      expect(result.error.code, 'auth.invalid_credentials');
+    });
+
+    test('User can change password from initial password to a new password', () async {
+      // 1. Login with initial password
+      final loginRes = await authController.loginWithPassword('admin', 'admin');
+      expect(loginRes.isSuccess, true);
+      expect(authController.state.isInitialPassword, true);
+
+      // 2. Change password
+      final changeRes = await authController.changePassword('admin', 'newSecretAdmin@2026');
+      expect(changeRes.isSuccess, true);
+      expect(authController.state.isInitialPassword, false);
+
+      // 3. Old password should now fail
+      final oldPassLogin = await authRepository.loginWithPassword('admin', 'admin');
+      expect(oldPassLogin.isFailure, true);
+
+      // 4. New password should succeed
+      final newPassLogin = await authRepository.loginWithPassword('admin', 'newSecretAdmin@2026');
+      expect(newPassLogin.isSuccess, true);
+      expect(newPassLogin.value.isInitialPassword, false);
+    });
+
+    test('Admin can create new staff, teacher, student, and parent users with initial passwords', () async {
+      // 1. Create a new teacher
+      final teacherRes = await userManagementController.createUser(
+        username: 'm_rahimi',
+        fullName: 'مریم رحیمی (مربی انیمیشن)',
+        phoneNumber: '09129998877',
+        role: 'teacher',
+        initialPassword: 'teacher@pass1',
+      );
+      expect(teacherRes.isSuccess, true);
+
+      // 2. Create a new student
+      final studentRes = await userManagementController.createUser(
+        username: 'ali_rezaei',
+        fullName: 'علی رضایی (هنرجو)',
+        phoneNumber: '09124443322',
+        role: 'student',
+        initialPassword: 'student@pass1',
+      );
+      expect(studentRes.isSuccess, true);
+
+      // 3. New teacher can log in with initial password
+      final teacherLogin = await authRepository.loginWithPassword('m_rahimi', 'teacher@pass1');
+      expect(teacherLogin.isSuccess, true);
+      expect(teacherLogin.value.user.role, 'teacher');
+      expect(teacherLogin.value.isInitialPassword, true);
+
+      // 4. New student can log in with initial password
+      final studentLogin = await authRepository.loginWithPassword('ali_rezaei', 'student@pass1');
+      expect(studentLogin.isSuccess, true);
+      expect(studentLogin.value.user.role, 'student');
+    });
+
+    test('Admin can reset a user password to a new temporary initial password', () async {
+      // 1. Reset password for student
+      final resetRes = await userManagementController.resetPassword('usr-student-01', 'newTempPass999');
+      expect(resetRes.isSuccess, true);
+
+      // 2. Student logs in with the reset password
+      final studentLogin = await authRepository.loginWithPassword('student', 'newTempPass999');
+      expect(studentLogin.isSuccess, true);
+      expect(studentLogin.value.isInitialPassword, true);
+    });
+
+    testWidgets('ChangePasswordScreen renders inputs and validation properly', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith((ref) => authController),
+          ],
+          child: const MaterialApp(
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: ChangePasswordScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('تغییر کلمه عبور'), findsOneWidget);
+      expect(find.text('رمز عبور فعلی'), findsOneWidget);
+      expect(find.text('رمز عبور جدید'), findsOneWidget);
+      expect(find.text('تکرار رمز عبور جدید'), findsOneWidget);
+      expect(find.text('ثبت و ذخیره رمز جدید'), findsOneWidget);
+    });
+
+    testWidgets('UserManagementScreen renders user listing and filter chips', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            userManagementControllerProvider.overrideWith((ref) => userManagementController),
+          ],
+          child: const MaterialApp(
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: UserManagementScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('مدیریت کاربران و دسترسی‌ها'), findsOneWidget);
+      expect(find.text('تعریف کاربر جدید'), findsOneWidget);
+      expect(find.text('همه نقش‌ها'), findsOneWidget);
+      expect(find.text('کارمندان و پذیرش'), findsOneWidget);
+      expect(find.text('اساتید و مربیان'), findsOneWidget);
+    });
+  });
+}
+

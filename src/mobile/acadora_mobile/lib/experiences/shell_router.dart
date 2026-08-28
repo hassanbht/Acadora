@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/capabilities.dart';
 import '../features/auth/application/auth_controller.dart';
+import '../features/auth/presentation/change_password_screen.dart';
 import '../features/auth/presentation/otp_login_screen.dart';
+import '../features/users/presentation/user_management_screen.dart';
 import 'parent_shell.dart';
 import 'shells.dart';
 import 'teacher_shell.dart';
@@ -23,31 +25,58 @@ class ShellRouter extends ConsumerWidget {
     }
 
     final experienceKey = authState.activeExperience;
-    // اصلاح M7: گرفتن لیست شل‌های مجاز از controller
     final authController = ref.read(authControllerProvider.notifier);
     final allowedExperiences = authController.allowedExperiences;
+    final user = authState.session?.user;
 
     return Scaffold(
       drawer: Drawer(
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            const DrawerHeader(
-              decoration: BoxDecoration(color: Color(0xFF0D9488)),
+            DrawerHeader(
+              decoration: const BoxDecoration(color: Color(0xFF0D9488)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Text('Acadora • آکادورا',
+                  const Text('Acadora • آکادورا',
                       style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                  SizedBox(height: 4),
-                  Text('تغییر نقش و پوسته کاربری',
-                      style: TextStyle(color: Colors.white70, fontSize: 13)),
+                  const SizedBox(height: 4),
+                  if (user != null) ...[
+                    Text(
+                      '${user.fullName} (${user.role})',
+                      style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                  if (authState.isInitialPassword)
+                    Container(
+                      margin: const EdgeInsets.only(top: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.shade400,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: const Text(
+                        'رمز اولیه (نیاز به تغییر)',
+                        style: TextStyle(color: Colors.black87, fontSize: 10, fontWeight: FontWeight.bold),
+                      ),
+                    ),
                 ],
               ),
             ),
 
-            // اصلاح M7: فقط شل‌هایی که کاربر capability دارد نمایش داده می‌شوند
+            if (allowedExperiences.contains('staff') || authState.isAdmin)
+              ListTile(
+                leading: const Icon(Icons.admin_panel_settings),
+                title: const Text('پوسته منشی و پذیرش (Staff Shell)'),
+                selected: experienceKey == 'staff',
+                onTap: () {
+                  ref.read(authControllerProvider.notifier).switchExperience('staff');
+                  Navigator.pop(context);
+                },
+              ),
+
             if (allowedExperiences.contains('teacher'))
               ListTile(
                 leading: const Icon(Icons.school),
@@ -81,17 +110,6 @@ class ShellRouter extends ConsumerWidget {
                 },
               ),
 
-            if (allowedExperiences.contains('staff'))
-              ListTile(
-                leading: const Icon(Icons.admin_panel_settings),
-                title: const Text('پوسته منشی (Staff Shell)'),
-                selected: experienceKey == 'staff',
-                onTap: () {
-                  ref.read(authControllerProvider.notifier).switchExperience('staff');
-                  Navigator.pop(context);
-                },
-              ),
-
             if (allowedExperiences.contains('kiosk'))
               ListTile(
                 leading: const Icon(Icons.tablet),
@@ -102,6 +120,36 @@ class ShellRouter extends ConsumerWidget {
                   Navigator.pop(context);
                 },
               ),
+
+            const Divider(),
+
+            // Admin User Management Link
+            if (authState.isAdmin || (user?.capabilities.contains('academy.manage') ?? false))
+              ListTile(
+                leading: const Icon(Icons.manage_accounts, color: Color(0xFF0D9488)),
+                title: const Text('مدیریت کاربران و نقش‌ها'),
+                subtitle: const Text('تعریف کارمند، استاد، هنرجو با رمز اولیه', style: TextStyle(fontSize: 11)),
+                onTap: () {
+                  Navigator.pop(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const UserManagementScreen()),
+                  );
+                },
+              ),
+
+            // Change Password Link for All Users
+            ListTile(
+              leading: const Icon(Icons.password, color: Colors.blueGrey),
+              title: const Text('تغییر کلمه عبور'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const ChangePasswordScreen()),
+                );
+              },
+            ),
 
             const Divider(),
             ListTile(
@@ -119,8 +167,10 @@ class ShellRouter extends ConsumerWidget {
         'teacher' => const TeacherShell(),
         'parent' => const ParentShell(),
         'student' => const StudentShell(),
+        'staff' => const StaffShell(),
+        'manager' => const StaffShell(),
         'kiosk' => const KioskShell(),
-        _ => const TeacherShell(),
+        _ => const StaffShell(),
       },
     );
   }
