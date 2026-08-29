@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/jalali_utils.dart';
 import '../../../academic/data/academic_repository.dart';
 import '../../data/crm_repository.dart';
 
@@ -106,13 +107,14 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
 
                 TextFormField(
                   controller: _phoneController,
+                  keyboardType: TextInputType.phone,
                   decoration: InputDecoration(
                     labelText: 'شماره تماس *',
                     hintText: '۰۹۱۲۰۰۰۰۰۰۰',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty) ? 'شماره الزامی است' : null,
+                  validator: (v) => JalaliUtils.validateIranianMobile(v),
                 ),
 
                 const SizedBox(height: 10),

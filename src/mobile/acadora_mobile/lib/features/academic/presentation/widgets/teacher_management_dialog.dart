@@ -1,4 +1,9 @@
+import 'dart:convert';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
+import '../../../../core/database/app_database.dart';
+import '../../../../core/database/local_database.dart';
+import '../../../../core/jalali_utils.dart';
 import '../../data/academic_repository.dart';
 
 class TeacherManagementDialog extends StatefulWidget {
@@ -111,23 +116,56 @@ class _TeacherManagementDialogState extends State<TeacherManagementDialog> {
                     ),
                     const SizedBox(width: 8),
                     ElevatedButton.icon(
-                      onPressed: () {
+                      onPressed: () async {
                         if (_formKey.currentState!.validate()) {
+                          final name = _nameController.text.trim();
+                          final phone = _mobileController.text.trim();
+
                           final teacher = AcademicRepository.instance.addTeacher(
-                            fullName: _nameController.text,
-                            mobile: _mobileController.text,
+                            fullName: name,
+                            mobile: phone,
                             skills: _skillsController.text.isNotEmpty ? _skillsController.text : null,
                           );
+
+                          // Register in LocalAppDatabase as user with role 'teacher'
+                          final cleanPhoneEng = JalaliUtils.toEnglishDigits(phone);
+                          final username = 'tch_${cleanPhoneEng.length >= 4 ? cleanPhoneEng.substring(cleanPhoneEng.length - 4) : cleanPhoneEng}';
+                          final userId = 'usr-tch-${DateTime.now().millisecondsSinceEpoch}';
+
+                          final db = LocalAppDatabase();
+                          await db.upsertUser(
+                            LocalUsersCompanion.insert(
+                              userId: userId,
+                              username: username,
+                              password: '123456',
+                              fullName: name,
+                              phoneNumber: phone,
+                              role: const Value('teacher'),
+                              capabilitiesJson: Value(jsonEncode([
+                                'attendance.mark',
+                                'attendance.finalize',
+                                'course.manage',
+                              ])),
+                              isInitialPassword: const Value(true),
+                              createdAtUtc: DateTime.now().toUtc(),
+                              updatedAtUtc: DateTime.now().toUtc(),
+                            ),
+                          );
+
                           if (widget.onTeacherCreated != null) {
                             widget.onTeacherCreated!(teacher);
                           }
-                          Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('پرونده استاد جدید با موفقیت ثبت شد'),
-                              backgroundColor: Color(0xFF0D9488),
-                            ),
-                          );
+
+                          if (context.mounted) {
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('استاد «$name» با موفقیت تعریف و در مدیریت کاربران ایجاد شد (رمز اولیه: ۱۲۳۴۵۶).'),
+                                backgroundColor: const Color(0xFF0D9488),
+                                duration: const Duration(seconds: 4),
+                              ),
+                            );
+                          }
                         }
                       },
                       icon: const Icon(Icons.check, size: 18),

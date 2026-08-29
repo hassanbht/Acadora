@@ -85,7 +85,23 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
   Future<void> _handleSendOtp() async {
     if (ref.read(authControllerProvider).isLoading) return;
     final phone = _phoneController.text.trim();
-    if (phone.isEmpty) return;
+    if (phone.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('لطفاً شماره همراه را وارد نمایید')),
+      );
+      return;
+    }
+
+    if (!JalaliUtils.isValidIranianMobile(phone)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('شماره همراه وارد شده نامعتبر است (مثال: ۰۹۱۲۳۴۵۶۷۸۹)'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+      return;
+    }
+
     final result = await ref
         .read(authControllerProvider.notifier)
         .sendOtp(phone);

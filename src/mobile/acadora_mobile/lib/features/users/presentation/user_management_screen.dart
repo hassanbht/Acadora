@@ -81,7 +81,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                         prefixIcon: const Icon(Icons.phone_android),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      validator: (val) => val == null || val.trim().isEmpty ? 'شماره همراه را وارد نمایید' : null,
+                      validator: (val) => JalaliUtils.validateIranianMobile(val),
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
@@ -300,7 +300,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                         prefixIcon: const Icon(Icons.phone_android),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      validator: (val) => val == null || val.trim().isEmpty ? 'شماره همراه را وارد نمایید' : null,
+                      validator: (val) => JalaliUtils.validateIranianMobile(val),
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(

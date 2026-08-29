@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/jalali_utils.dart';
 import '../data/academic_repository.dart';
 import 'widgets/teacher_management_dialog.dart';
 
@@ -224,6 +225,19 @@ class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
                             labelText: 'تاریخ شروع *',
                             hintText: 'مثال: ۱۴۰۳/۰۶/۱۵',
                             prefixIcon: const Icon(Icons.calendar_today, size: 20),
+                            suffixIcon: IconButton(
+                              icon: const Icon(Icons.calendar_month, color: Color(0xFF0D9488)),
+                              tooltip: 'انتخاب از تقویم شمسی',
+                              onPressed: () async {
+                                final picked = await JalaliUtils.showJalaliDatePicker(
+                                  context,
+                                  initialDate: startDateController.text,
+                                );
+                                if (picked != null) {
+                                  startDateController.text = picked;
+                                }
+                              },
+                            ),
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                           ),

@@ -104,26 +104,39 @@ class _ChildPickupManagementScreenState extends State<ChildPickupManagementScree
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
           ElevatedButton(
             onPressed: () {
-              if (nameCtrl.text.isNotEmpty && phoneCtrl.text.isNotEmpty) {
-                final newPerson = AuthorizedPickupModel(
-                  id: 'p-${DateTime.now().millisecondsSinceEpoch}',
-                  fullName: nameCtrl.text.trim(),
-                  nationalCode: nationalCtrl.text.trim(),
-                  phoneNumber: phoneCtrl.text.trim(),
-                  relationship: relationCtrl.text.trim(),
-                  notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
-                  isActive: true,
-                );
-                setState(() => _persons.add(newPerson));
-                widget.onAddPerson?.call(newPerson);
-                Navigator.pop(ctx);
+              if (nameCtrl.text.trim().isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('«${newPerson.fullName}» به لیست افراد مجاز اضافه شد.'),
-                    backgroundColor: AcadoraTheme.successColor,
+                  const SnackBar(content: Text('لطفاً نام و نام خانوادگی را وارد کنید')),
+                );
+                return;
+              }
+              if (!JalaliUtils.isValidIranianMobile(phoneCtrl.text)) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('شماره همراه وارد شده نامعتبر است (مثال: ۰۹۱۲۳۴۵۶۷۸۹)'),
+                    backgroundColor: Colors.red,
                   ),
                 );
+                return;
               }
+              final newPerson = AuthorizedPickupModel(
+                id: 'p-${DateTime.now().millisecondsSinceEpoch}',
+                fullName: nameCtrl.text.trim(),
+                nationalCode: nationalCtrl.text.trim(),
+                phoneNumber: phoneCtrl.text.trim(),
+                relationship: relationCtrl.text.trim(),
+                notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
+                isActive: true,
+              );
+              setState(() => _persons.add(newPerson));
+              widget.onAddPerson?.call(newPerson);
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('«${newPerson.fullName}» به لیست افراد مجاز اضافه شد.'),
+                  backgroundColor: AcadoraTheme.successColor,
+                ),
+              );
             },
             child: const Text('ثبت شخص مجاز'),
           ),
