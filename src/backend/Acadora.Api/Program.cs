@@ -719,7 +719,7 @@ academic.MapGet("/courses", async (Guid? categoryId, string? search, AppDbContex
     }));
 });
 
-academic.MapPost("/courses", (CreateCourseDto dto, IValidator<CreateCourseDto> validator, ITenantContext tenant) =>
+academic.MapPost("/courses", async (CreateCourseDto dto, IValidator<CreateCourseDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -739,11 +739,16 @@ academic.MapPost("/courses", (CreateCourseDto dto, IValidator<CreateCourseDto> v
     if (course.IsFailure)
         return Results.BadRequest(new { error = course.Error });
 
+    db.Courses.Add(course.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/academic/courses/{course.Value.Id}", new
     {
         id = course.Value.Id,
         title = course.Value.Title,
         code = course.Value.Code,
+        description = course.Value.Description,
+        syllabus = course.Value.Syllabus,
         message = "دوره آموزشی با موفقیت ایجاد گردید"
     });
 });
@@ -764,8 +769,13 @@ classes.MapGet("/", async (Guid? branchId, Guid? courseLevelId, AppDbContext db,
         title = c.Title,
         code = c.Code,
         status = c.Status.ToString(),
-        capacity = $"{c.MinCapacity}/{c.MaxCapacity}",
+        capacity = c.MaxCapacity,
+        minCapacity = c.MinCapacity,
+        maxCapacity = c.MaxCapacity,
         branchId = c.BranchId,
+        teacherPersonId = c.TeacherPersonId,
+        durationHours = c.DurationHours,
+        syllabus = c.Syllabus,
         startDate = c.StartDateUtc.ToString("yyyy-MM-dd"),
         sessionsCount = c.Sessions.Count
     }));
@@ -791,7 +801,9 @@ classes.MapPost("/", async (CreateClassGroupDto dto, IValidator<CreateClassGroup
         dto.ClassType,
         dto.GenderPolicy,
         dto.DeliveryMode,
-        dto.TotalPlannedSessions);
+        dto.TotalPlannedSessions,
+        dto.DurationHours,
+        dto.Syllabus);
 
     if (classGroup.IsFailure)
         return Results.BadRequest(new { error = classGroup.Error });
@@ -805,6 +817,8 @@ classes.MapPost("/", async (CreateClassGroupDto dto, IValidator<CreateClassGroup
         title = classGroup.Value.Title,
         code = classGroup.Value.Code,
         status = classGroup.Value.Status.ToString(),
+        durationHours = classGroup.Value.DurationHours,
+        syllabus = classGroup.Value.Syllabus,
         message = "گروه کلاسی با موفقیت در دیتابیس ایجاد گردید"
     });
 });

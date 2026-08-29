@@ -72,7 +72,9 @@ public sealed record CreateClassGroupDto(
     ClassType ClassType = ClassType.Group,
     GenderPolicy GenderPolicy = GenderPolicy.CoEd,
     DeliveryMode DeliveryMode = DeliveryMode.InPerson,
-    int TotalPlannedSessions = 12);
+    int TotalPlannedSessions = 12,
+    int DurationHours = 36,
+    string? Syllabus = null);
 
 public sealed record TransitionClassStatusDto(
     ClassGroupStatus TargetStatus,

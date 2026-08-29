@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../academic/data/academic_repository.dart';
 import '../../data/crm_repository.dart';
 
 class QuickCreateLeadDialog extends StatefulWidget {
@@ -25,18 +26,26 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
-  final _courseController = TextEditingController(text: 'دوره جامع تصویرسازی دیجیتال');
   final _followupController = TextEditingController(text: 'فردا ساعت ۱۱:۰۰');
   final _notesController = TextEditingController();
 
   LeadSource _selectedSource = LeadSource.instagram;
   String _assignedStaff = 'خانم رضایی';
+  late String _selectedCourseTitle;
+
+  @override
+  void initState() {
+    super.initState();
+    final availableCourses = AcademicRepository.instance.courses;
+    _selectedCourseTitle = availableCourses.isNotEmpty
+        ? availableCourses.first.title
+        : 'دوره جامع تصویرسازی دیجیتال و نقاشی';
+  }
 
   @override
   void dispose() {
     _nameController.dispose();
     _phoneController.dispose();
-    _courseController.dispose();
     _followupController.dispose();
     _notesController.dispose();
     super.dispose();
@@ -45,6 +54,7 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final availableCourses = AcademicRepository.instance.courses;
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -128,13 +138,26 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
 
                 const SizedBox(height: 10),
 
-                TextFormField(
-                  controller: _courseController,
+                DropdownButtonFormField<String>(
+                  value: _selectedCourseTitle,
                   decoration: InputDecoration(
-                    labelText: 'دوره مورد علاقه',
+                    labelText: 'دوره مورد علاقه (انتخاب از دوره‌ها) *',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   ),
+                  items: availableCourses.map((c) {
+                    return DropdownMenuItem<String>(
+                      value: c.title,
+                      child: Text(
+                        '${c.title} (${c.code})',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (val) {
+                    if (val != null) setState(() => _selectedCourseTitle = val);
+                  },
                 ),
 
                 const SizedBox(height: 10),
@@ -196,7 +219,7 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
                             fullName: _nameController.text.trim(),
                             phoneNumber: _phoneController.text.trim(),
                             source: _selectedSource,
-                            interestedCourseTitle: _courseController.text.trim(),
+                            interestedCourseTitle: _selectedCourseTitle,
                             assignedStaffName: _assignedStaff,
                             nextFollowupJalali: _followupController.text.trim(),
                             notes: _notesController.text.trim().isNotEmpty ? _notesController.text.trim() : null,

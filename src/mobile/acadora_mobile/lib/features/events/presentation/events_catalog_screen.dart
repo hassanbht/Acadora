@@ -99,6 +99,7 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
 
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -107,16 +108,17 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
           builder: (context, setModalState) {
             final total = event.priceTomans * seats;
 
-            return Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'رزرو بلیت: ${event.title}',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                  ),
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'رزرو بلیت: ${event.title}',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                    ),
                   const SizedBox(height: 8),
                   Text(
                     '${event.jalaliDate} • ${event.location}',
@@ -188,12 +190,13 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                   ),
                 ],
               ),
-            );
-          },
-        );
-      },
-    );
-  }
+            ),
+          );
+        },
+      );
+    },
+  );
+}
 
   String _formatNumber(num number) {
     return number.toString().replaceAllMapped(

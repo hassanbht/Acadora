@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../academic/presentation/course_management_screen.dart';
 import '../application/user_management_controller.dart';
 import '../data/users_repository.dart';
 import '../../../core/jalali_utils.dart';
@@ -256,6 +257,16 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
         title: const Text('مدیریت کاربران و دسترسی‌ها'),
         elevation: 1,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.school_outlined),
+            tooltip: 'تعریف و مدیریت دوره‌ها',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const CourseManagementScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'بارگذاری مجدد',

@@ -557,6 +557,9 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<int>("DeliveryMode")
                         .HasColumnType("integer");
 
+                    b.Property<int>("DurationHours")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("EndDateUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -580,6 +583,9 @@ namespace Acadora.Infrastructure.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Syllabus")
+                        .HasColumnType("text");
 
                     b.Property<Guid>("TeacherPersonId")
                         .HasColumnType("uuid");

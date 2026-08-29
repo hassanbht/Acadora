@@ -532,6 +532,8 @@ public sealed class ClassGroup : AggregateRoot<Guid>
     public DateTime StartDateUtc { get; private set; }
     public DateTime? EndDateUtc { get; private set; }
     public int TotalPlannedSessions { get; private set; } = 12;
+    public int DurationHours { get; private set; } = 36;
+    public string? Syllabus { get; private set; }
 
     private readonly List<ClassSchedulePattern> _schedulePatterns = new();
     public IReadOnlyCollection<ClassSchedulePattern> SchedulePatterns => _schedulePatterns.AsReadOnly();
@@ -555,7 +557,9 @@ public sealed class ClassGroup : AggregateRoot<Guid>
         ClassType classType = ClassType.Group,
         GenderPolicy genderPolicy = GenderPolicy.CoEd,
         DeliveryMode deliveryMode = DeliveryMode.InPerson,
-        int totalPlannedSessions = 12)
+        int totalPlannedSessions = 12,
+        int durationHours = 36,
+        string? syllabus = null)
     {
         if (string.IsNullOrWhiteSpace(title))
             return Error.Validation("class.title_empty", "عنوان کلاس الزامی است");
@@ -586,6 +590,8 @@ public sealed class ClassGroup : AggregateRoot<Guid>
             Status = ClassGroupStatus.Planned,
             StartDateUtc = startDateUtc,
             TotalPlannedSessions = totalPlannedSessions,
+            DurationHours = durationHours > 0 ? durationHours : 36,
+            Syllabus = syllabus?.Trim(),
             CreatedAtUtc = DateTime.UtcNow
         };
     }

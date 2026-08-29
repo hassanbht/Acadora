@@ -17,6 +17,7 @@ import '../features/branches/presentation/branch_management_screen.dart';
 import '../features/branches/presentation/widgets/branch_switcher_dropdown.dart';
 import '../features/branding/presentation/academy_branding_screen.dart';
 import '../features/users/presentation/user_management_screen.dart';
+import '../features/academic/presentation/course_management_screen.dart';
 
 class StudentShell extends StatefulWidget {
   const StudentShell({super.key});
@@ -133,6 +134,16 @@ class StaffShell extends StatelessWidget {
       appBar: AppBar(
         title: const Text('کنسول منشی و پذیرش — آکادورا'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.school_outlined),
+            tooltip: 'تعریف و مدیریت دوره‌ها',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const CourseManagementScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.domain_outlined),
             tooltip: 'مدیریت شعب و آتلیه‌ها',
