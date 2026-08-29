@@ -5423,6 +5423,52 @@ formsOps.MapGet("/my-requests", async (Guid studentPersonId, AppDbContext db) =>
 // --- Digital Enrollment Contract & PKI Signature (ACD-13003) ---
 var contractOps = app.MapGroup("/api/v1/academic/enrollment-contracts").WithTags("Digital Enrollment Contracts");
 
+contractOps.MapGet("/", async (AppDbContext db, ITenantContext tenant) =>
+{
+    var list = await db.DigitalEnrollmentContracts
+        .Where(c => c.DeletedAtUtc == null)
+        .OrderByDescending(c => c.CreatedAtUtc)
+        .ToListAsync();
+
+    return Results.Ok(list.Select(c => new
+    {
+        id = c.Id,
+        studentId = c.StudentId,
+        courseId = c.CourseId,
+        trackingCode = c.ContractTrackingCode,
+        studentFullName = string.IsNullOrWhiteSpace(c.StudentFullName) ? "هنرجوی آکادورا" : c.StudentFullName,
+        fatherName = c.FatherName,
+        studentNationalCode = c.StudentNationalCode,
+        studentBirthDateJalali = c.StudentBirthDateJalali,
+        mobilePhone = c.MobilePhone,
+        homeAddress = c.HomeAddress,
+        referralSources = c.ReferralSources,
+        motivation = c.Motivation,
+        healthAndAllergies = c.HealthAndAllergies,
+        livingSituation = c.LivingSituation,
+        className = c.ClassName,
+        teacherName = c.TeacherName,
+        scheduleDays = c.ScheduleDays,
+        scheduleHours = c.ScheduleHours,
+        tuitionFeeRials = c.TuitionFeeRials,
+        discountRials = c.DiscountRials,
+        finalPayableRials = c.FinalPayableRials,
+        paymentMethod = c.PaymentMethod,
+        paymentRefNumber = c.PaymentRefNumber,
+        parentName = c.ParentName,
+        parentNationalCode = c.ParentNationalCode,
+        parentSignatureBase64 = c.ParentSignatureBase64,
+        studentSignatureBase64 = c.StudentSignatureBase64,
+        rulesAccepted = c.RulesAccepted,
+        conductAccepted = c.ConductAccepted,
+        sha256IntegrityHash = c.Sha256IntegrityHash,
+        termsText = c.TermsAndConditionsText,
+        isSigned = c.IsSigned,
+        signedAtUtc = c.SignedAtUtc,
+        createdAtUtc = c.CreatedAtUtc
+    }));
+});
+
 contractOps.MapGet("/{studentId:guid}", async (Guid studentId, AppDbContext db, ITenantContext tenant) =>
 {
     var contract = await db.DigitalEnrollmentContracts.FirstOrDefaultAsync(c => c.StudentId == studentId);
@@ -5443,10 +5489,216 @@ contractOps.MapGet("/{studentId:guid}", async (Guid studentId, AppDbContext db, 
         id = contract.Id,
         studentId = contract.StudentId,
         trackingCode = contract.ContractTrackingCode,
+        studentFullName = contract.StudentFullName,
+        fatherName = contract.FatherName,
+        studentNationalCode = contract.StudentNationalCode,
+        studentBirthDateJalali = contract.StudentBirthDateJalali,
+        mobilePhone = contract.MobilePhone,
+        homeAddress = contract.HomeAddress,
+        referralSources = contract.ReferralSources,
+        motivation = contract.Motivation,
+        healthAndAllergies = contract.HealthAndAllergies,
+        livingSituation = contract.LivingSituation,
+        className = contract.ClassName,
+        teacherName = contract.TeacherName,
+        scheduleDays = contract.ScheduleDays,
+        scheduleHours = contract.ScheduleHours,
+        tuitionFeeRials = contract.TuitionFeeRials,
+        discountRials = contract.DiscountRials,
+        finalPayableRials = contract.FinalPayableRials,
+        paymentMethod = contract.PaymentMethod,
+        paymentRefNumber = contract.PaymentRefNumber,
+        parentName = contract.ParentName,
+        parentNationalCode = contract.ParentNationalCode,
+        parentSignatureBase64 = contract.ParentSignatureBase64,
+        studentSignatureBase64 = contract.StudentSignatureBase64,
+        rulesAccepted = contract.RulesAccepted,
+        conductAccepted = contract.ConductAccepted,
+        sha256IntegrityHash = contract.Sha256IntegrityHash,
+        termsText = contract.TermsAndConditionsText,
+        isSigned = contract.IsSigned,
+        signedAtUtc = contract.SignedAtUtc
+    });
+});
+
+contractOps.MapGet("/details/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var contract = await db.DigitalEnrollmentContracts.FirstOrDefaultAsync(c => c.Id == id);
+    if (contract == null)
+        return Results.NotFound(new { error = "فرم ثبت‌نام و قرارداد یافت نشد" });
+
+    return Results.Ok(new
+    {
+        id = contract.Id,
+        studentId = contract.StudentId,
+        trackingCode = contract.ContractTrackingCode,
+        studentFullName = contract.StudentFullName,
+        fatherName = contract.FatherName,
+        studentNationalCode = contract.StudentNationalCode,
+        studentBirthDateJalali = contract.StudentBirthDateJalali,
+        mobilePhone = contract.MobilePhone,
+        homeAddress = contract.HomeAddress,
+        referralSources = contract.ReferralSources,
+        motivation = contract.Motivation,
+        healthAndAllergies = contract.HealthAndAllergies,
+        livingSituation = contract.LivingSituation,
+        className = contract.ClassName,
+        teacherName = contract.TeacherName,
+        scheduleDays = contract.ScheduleDays,
+        scheduleHours = contract.ScheduleHours,
+        tuitionFeeRials = contract.TuitionFeeRials,
+        discountRials = contract.DiscountRials,
+        finalPayableRials = contract.FinalPayableRials,
+        paymentMethod = contract.PaymentMethod,
+        paymentRefNumber = contract.PaymentRefNumber,
+        parentName = contract.ParentName,
+        parentNationalCode = contract.ParentNationalCode,
+        parentSignatureBase64 = contract.ParentSignatureBase64,
+        studentSignatureBase64 = contract.StudentSignatureBase64,
+        rulesAccepted = contract.RulesAccepted,
+        conductAccepted = contract.ConductAccepted,
+        sha256IntegrityHash = contract.Sha256IntegrityHash,
         termsText = contract.TermsAndConditionsText,
         isSigned = contract.IsSigned,
         signedAtUtc = contract.SignedAtUtc,
-        parentNationalCode = contract.ParentNationalCode
+        createdAtUtc = contract.CreatedAtUtc
+    });
+});
+
+contractOps.MapPost("/full-registration", async (
+    ComprehensiveRegistrationRequestDto dto,
+    IValidator<ComprehensiveRegistrationRequestDto> validator,
+    AppDbContext db,
+    ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    // 1. Create or link Student Person
+    var phone = PhoneNumber.Create(dto.MobilePhone).IsSuccess ? PhoneNumber.Create(dto.MobilePhone).Value : null;
+    var person = Person.Create(
+        tenant.TenantId,
+        dto.FirstName,
+        dto.LastName,
+        PersonType.Student,
+        phone,
+        dto.NationalCode,
+        null,
+        null,
+        dto.HomeAddress,
+        !string.IsNullOrWhiteSpace(dto.ParentName) ? $"{dto.ParentName} ({dto.MobilePhone})" : null
+    );
+
+    Guid studentPersonId;
+    if (person.IsSuccess)
+    {
+        db.Persons.Add(person.Value);
+        studentPersonId = person.Value.Id;
+
+        // 2. Create Student Profile with medical & living notes
+        var medInfo = new MedicalInfo(dto.HealthAndAllergies, null);
+        var emgInfo = new EmergencyContactInfo(dto.ParentName, "ولی / سرپرست", dto.MobilePhone);
+        var notes = $"فرزند: {dto.FatherName} | انگیزه: {dto.Motivation} | وضعیت زندگی: {dto.LivingSituation} {dto.LivingSituationDetails} | آشنایی: {string.Join("، ", dto.ReferralSources ?? new List<string>())}";
+
+        var profile = StudentProfile.Create(
+            tenant.TenantId,
+            studentPersonId,
+            StudentStatus.Active,
+            MediaConsentScope.SocialMedia,
+            null,
+            null,
+            medInfo,
+            emgInfo,
+            notes
+        );
+
+        if (profile.IsSuccess)
+        {
+            db.StudentProfiles.Add(profile.Value);
+        }
+    }
+    else
+    {
+        studentPersonId = Guid.NewGuid();
+    }
+
+    // 3. Create or link Enrollment if ClassGroupId supplied
+    var classGroupId = dto.ClassGroupId ?? Guid.NewGuid();
+    var courseId = dto.CourseId ?? Guid.NewGuid();
+
+    var enrollment = Enrollment.Create(
+        tenant.TenantId,
+        studentPersonId,
+        classGroupId,
+        EnrollmentType.FullCourse,
+        Money.FromRials(dto.FinalPayableRials),
+        totalSessions: 12,
+        discount: Money.FromRials(dto.DiscountRials)
+    );
+
+    if (enrollment.IsSuccess)
+    {
+        enrollment.Value.Confirm();
+        db.Enrollments.Add(enrollment.Value);
+    }
+
+    // 4. Create DigitalEnrollmentContract with full 1405 data & SHA-256 seal
+    var referralStr = string.Join("، ", dto.ReferralSources ?? new List<string>());
+    if (!string.IsNullOrWhiteSpace(dto.ReferralOtherDetails))
+    {
+        referralStr = string.IsNullOrWhiteSpace(referralStr) ? dto.ReferralOtherDetails : $"{referralStr} ({dto.ReferralOtherDetails})";
+    }
+
+    var contract = DigitalEnrollmentContract.CreateComprehensiveRegistration(
+        tenant.TenantId,
+        studentPersonId,
+        courseId,
+        $"{dto.FirstName} {dto.LastName}".Trim(),
+        dto.FatherName,
+        dto.NationalCode,
+        dto.BirthDateJalali,
+        dto.HomeAddress,
+        dto.LandlinePhone,
+        dto.MobilePhone,
+        referralStr,
+        dto.Motivation,
+        dto.HealthAndAllergies,
+        dto.LivingSituation,
+        dto.LivingSituationDetails ?? "",
+        dto.CourseTitle,
+        dto.TeacherName,
+        dto.ScheduleDays,
+        dto.ScheduleHours,
+        dto.TuitionFeeRials,
+        dto.DiscountRials,
+        dto.FinalPayableRials,
+        dto.PaymentMethod,
+        dto.PaymentRefNumber ?? "",
+        dto.ParentName,
+        dto.ParentNationalCode,
+        dto.ParentSignatureBase64,
+        dto.StudentSignatureBase64,
+        null,
+        dto.RulesAccepted,
+        dto.ConductAccepted
+    );
+
+    db.DigitalEnrollmentContracts.Add(contract);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/academic/enrollment-contracts/details/{contract.Id}", new
+    {
+        id = contract.Id,
+        trackingCode = contract.ContractTrackingCode,
+        studentId = contract.StudentId,
+        studentFullName = contract.StudentFullName,
+        courseTitle = contract.ClassName,
+        teacherName = contract.TeacherName,
+        isSigned = contract.IsSigned,
+        sha256IntegrityHash = contract.Sha256IntegrityHash,
+        signedAtUtc = contract.SignedAtUtc,
+        message = "ثبت‌نام سال ۱۴۰۵ با موفقیت انجام شد و سند دیجیتال ممهور به پلمپ امنیتی صادر گردید."
     });
 });
 
@@ -5466,6 +5718,7 @@ contractOps.MapPost("/{id:guid}/sign", async (Guid id, SignContractDto dto, AppD
         contractId = contract.Id,
         trackingCode = contract.ContractTrackingCode,
         isSigned = true,
+        sha256IntegrityHash = contract.Sha256IntegrityHash,
         signedAtUtc = contract.SignedAtUtc,
         message = "قرارداد دیجیتال ثبت‌نام با موفقیت امضا و سند الکترونیکی معتبر صادر گردید."
     });
@@ -6371,6 +6624,185 @@ notificationsGroup.MapPost("/broadcast", async (BroadcastPushNotificationRequest
     return Results.Ok(new { message = $"نوتیفیکیشن همگانی با موفقیت به {result.Value} دستگاه ارسال شد", totalSent = result.Value });
 }).WithName("BroadcastPushNotification");
 
+// 20. Events & Workshops Operations (CRUD)
+var eventsGroup = app.MapGroup("/api/v1/academic/events").WithTags("Academic Events & Workshops");
+
+eventsGroup.MapGet("", async (AppDbContext db, ITenantContext tenant, EventType? type, Guid? branchId, EventStatus? status) =>
+{
+    var tenantId = tenant.TenantId;
+    var query = db.AcademyEvents.Where(e => e.TenantId == tenantId && e.DeletedAtUtc == null);
+
+    if (type.HasValue) query = query.Where(e => e.Type == type.Value);
+    if (branchId.HasValue && branchId.Value != Guid.Empty) query = query.Where(e => e.BranchId == branchId.Value);
+    if (status.HasValue) query = query.Where(e => e.Status == status.Value);
+
+    var list = await query.OrderByDescending(e => e.StartDateTimeUtc).ToListAsync();
+
+    return Results.Ok(list.Select(e => new
+    {
+        id = e.Id,
+        title = e.Title,
+        description = e.Description,
+        type = e.Type.ToString(),
+        branchId = e.BranchId,
+        startDateTimeUtc = e.StartDateTimeUtc,
+        endDateTimeUtc = e.EndDateTimeUtc,
+        durationHours = e.DurationHours,
+        capacity = e.Capacity,
+        registeredCount = e.RegisteredCount,
+        remainingCapacity = e.RemainingCapacity,
+        ticketPriceTomans = e.TicketPrice.ToTomans(),
+        ticketPriceRials = e.TicketPrice.Rials,
+        instructorNames = e.InstructorNames,
+        locationDetails = e.LocationDetails,
+        status = e.Status.ToString(),
+        createdAtUtc = e.CreatedAtUtc
+    }));
+}).WithName("GetEventsList");
+
+eventsGroup.MapGet("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var ev = await db.AcademyEvents.Include(e => e.Registrations)
+        .FirstOrDefaultAsync(e => e.Id == id && e.TenantId == tenant.TenantId && e.DeletedAtUtc == null);
+
+    if (ev == null)
+        return Results.NotFound(new { error = "event.not_found", message = "رویداد یا کارگاه مورد نظر یافت نشد" });
+
+    return Results.Ok(new
+    {
+        id = ev.Id,
+        title = ev.Title,
+        description = ev.Description,
+        type = ev.Type.ToString(),
+        branchId = ev.BranchId,
+        startDateTimeUtc = ev.StartDateTimeUtc,
+        endDateTimeUtc = ev.EndDateTimeUtc,
+        durationHours = ev.DurationHours,
+        capacity = ev.Capacity,
+        registeredCount = ev.RegisteredCount,
+        remainingCapacity = ev.RemainingCapacity,
+        ticketPriceTomans = ev.TicketPrice.ToTomans(),
+        ticketPriceRials = ev.TicketPrice.Rials,
+        instructorNames = ev.InstructorNames,
+        locationDetails = ev.LocationDetails,
+        status = ev.Status.ToString(),
+        registrations = ev.Registrations.Select(r => new
+        {
+            id = r.Id,
+            attendeePersonId = r.AttendeePersonId,
+            attendeeName = r.AttendeeName,
+            attendeePhone = r.AttendeePhone,
+            amountPaidTomans = r.TicketPricePaid.ToTomans(),
+            trackingNumber = r.TrackingNumber,
+            registeredAtUtc = r.RegisteredAtUtc,
+            isAttended = r.IsAttended
+        })
+    });
+}).WithName("GetEventById");
+
+eventsGroup.MapPost("", async (CreateEventRequest req, AppDbContext db, ITenantContext tenant) =>
+{
+    var price = Money.FromTomans(req.TicketPriceTomans);
+    var evResult = AcademyEvent.Create(
+        tenant.TenantId,
+        req.Title,
+        req.Description,
+        req.Type,
+        req.StartDateTimeUtc,
+        req.EndDateTimeUtc,
+        req.Capacity,
+        price,
+        req.BranchId,
+        req.InstructorNames,
+        req.LocationDetails);
+
+    if (evResult.IsFailure)
+        return Results.BadRequest(new { error = evResult.Error.Code, message = evResult.Error.Message });
+
+    db.AcademyEvents.Add(evResult.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/academic/events/{evResult.Value.Id}", new
+    {
+        id = evResult.Value.Id,
+        title = evResult.Value.Title,
+        durationHours = evResult.Value.DurationHours,
+        capacity = evResult.Value.Capacity,
+        message = "کارگاه / رویداد با موفقیت تعریف گردید"
+    });
+}).WithName("CreateEvent");
+
+eventsGroup.MapPut("/{id:guid}", async (Guid id, UpdateEventRequest req, AppDbContext db, ITenantContext tenant) =>
+{
+    var ev = await db.AcademyEvents.FirstOrDefaultAsync(e => e.Id == id && e.TenantId == tenant.TenantId && e.DeletedAtUtc == null);
+    if (ev == null)
+        return Results.NotFound(new { error = "event.not_found", message = "رویداد یا کارگاه مورد نظر یافت نشد" });
+
+    var price = Money.FromTomans(req.TicketPriceTomans);
+    var updateResult = ev.Update(
+        req.Title,
+        req.Description,
+        req.Type,
+        req.StartDateTimeUtc,
+        req.EndDateTimeUtc,
+        req.Capacity,
+        price,
+        req.BranchId,
+        req.InstructorNames,
+        req.LocationDetails,
+        req.Status);
+
+    if (updateResult.IsFailure)
+        return Results.BadRequest(new { error = updateResult.Error.Code, message = updateResult.Error.Message });
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        id = ev.Id,
+        title = ev.Title,
+        durationHours = ev.DurationHours,
+        capacity = ev.Capacity,
+        message = "مشخصات کارگاه / رویداد با موفقیت ویرایش شد"
+    });
+}).WithName("UpdateEvent");
+
+eventsGroup.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var ev = await db.AcademyEvents.FirstOrDefaultAsync(e => e.Id == id && e.TenantId == tenant.TenantId && e.DeletedAtUtc == null);
+    if (ev == null)
+        return Results.NotFound(new { error = "event.not_found", message = "رویداد یا کارگاه مورد نظر یافت نشد" });
+
+    ev.SoftDelete();
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new { message = "کارگاه / رویداد با موفقیت حذف گردید" });
+}).WithName("DeleteEvent");
+
+eventsGroup.MapPost("/{id:guid}/register", async (Guid id, RegisterEventAttendeeRequest req, AppDbContext db, ITenantContext tenant) =>
+{
+    var ev = await db.AcademyEvents.FirstOrDefaultAsync(e => e.Id == id && e.TenantId == tenant.TenantId && e.DeletedAtUtc == null);
+    if (ev == null)
+        return Results.NotFound(new { error = "event.not_found", message = "رویداد یا کارگاه مورد نظر یافت نشد" });
+
+    var amountPaid = Money.FromTomans(req.AmountPaidTomans);
+    var regResult = ev.RegisterAttendee(req.AttendeePersonId, req.AttendeeName, req.AttendeePhone, amountPaid);
+
+    if (regResult.IsFailure)
+        return Results.BadRequest(new { error = regResult.Error.Code, message = regResult.Error.Message });
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        registrationId = regResult.Value.Id,
+        eventId = ev.Id,
+        trackingNumber = regResult.Value.TrackingNumber,
+        attendeeName = regResult.Value.AttendeeName,
+        message = "ثبت‌نام با موفقیت انجام شد و بلیت صادر گردید"
+    });
+}).WithName("RegisterEventAttendee");
+
 app.Run();
 
 // DTO records
@@ -6428,11 +6860,15 @@ public sealed record SwitchSmsGatewayDto(string GatewayName);
 public sealed record SignExcursionConsentDto(Guid StudentPersonId, string GuardianFullName, string EmergencyContactPhone, string SignatureBase64);
 public sealed record RegisterDeviceTokenRequest(string FcmToken, string? DeviceType, string? DeviceId);
 public sealed record SendPushNotificationRequest(Guid? TargetUserId, List<Guid>? TargetUserIds, string? TargetFcmToken, string Title, string Body, Dictionary<string, string>? Data);
+public sealed record CreateEventRequest(string Title, string Description, EventType Type, DateTime StartDateTimeUtc, DateTime EndDateTimeUtc, int Capacity, long TicketPriceTomans, Guid? BranchId = null, string? InstructorNames = null, string? LocationDetails = null);
+public sealed record UpdateEventRequest(string Title, string Description, EventType Type, DateTime StartDateTimeUtc, DateTime EndDateTimeUtc, int Capacity, long TicketPriceTomans, Guid? BranchId = null, string? InstructorNames = null, string? LocationDetails = null, EventStatus? Status = null);
+public sealed record RegisterEventAttendeeRequest(Guid? AttendeePersonId, string AttendeeName, string AttendeePhone, long AmountPaidTomans);
 public sealed record BroadcastPushNotificationRequest(string Title, string Body, Dictionary<string, string>? Data);
 
 public partial class Program { }
 
 public partial class Program { }
+
 
 
 

@@ -9,8 +9,10 @@ import '../features/portfolio/presentation/art_portfolio_screen.dart';
 import '../features/auth/presentation/widgets/profile_switcher_widget.dart';
 import '../features/staff/presentation/widgets/omnisearch_dialog.dart';
 import '../features/staff/presentation/widgets/quick_enrollment_wizard_dialog.dart';
+import '../features/staff/presentation/screens/comprehensive_enrollment_screen.dart';
 import '../features/crm/presentation/crm_kanban_board_screen.dart';
 import '../features/events/presentation/events_catalog_screen.dart';
+import '../features/events/presentation/events_management_screen.dart';
 import '../features/manager/presentation/manager_dashboard_screen.dart';
 import '../features/equipment/presentation/equipment_inventory_screen.dart';
 import '../features/branches/presentation/branch_management_screen.dart';
@@ -137,6 +139,16 @@ class StaffShell extends StatelessWidget {
       appBar: AppBar(
         title: const Text('کنسول منشی و پذیرش — آکادورا'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.celebration_outlined),
+            tooltip: 'مدیریت رویدادها و کارگاه‌ها',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const EventsManagementScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.school_outlined),
             tooltip: 'تعریف و مدیریت دوره‌ها',
@@ -300,12 +312,14 @@ class StaffShell extends StatelessWidget {
               _buildActionCard(
                 context,
                 Icons.person_add,
-                'ثبت‌نام سریع هنرجو',
+                'ثبت‌نام سال ۱۴۰۵ (تب‌ویو)',
                 const Color(0xFF0D9488),
                 onTap: () {
-                  showDialog(
-                    context: context,
-                    builder: (context) => const QuickEnrollmentWizardDialog(studentName: 'هنرجوی جدید'),
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const ComprehensiveEnrollmentScreen(initialStudentName: 'هنرجوی جدید'),
+                    ),
                   );
                 },
               ),
@@ -327,9 +341,11 @@ class StaffShell extends StatelessWidget {
                 'صدور فاکتور و POS',
                 Colors.amber.shade800,
                 onTap: () {
-                  showDialog(
-                    context: context,
-                    builder: (context) => const QuickEnrollmentWizardDialog(studentName: 'آوا کاظمی'),
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const ComprehensiveEnrollmentScreen(initialStudentName: 'آوا کاظمی'),
+                    ),
                   );
                 },
               ),

@@ -65,5 +65,21 @@ void main() {
       expect(controller.state.lastBookedTicket!.attendeeName, 'امیرعلی کاظمی');
       expect(controller.state.myTickets.length, initialTicketsCount + 1);
     });
+
+    testWidgets('EventsCatalogScreen hides admin button for parents/non-staff', (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: EventsCatalogScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Parents / non-staff must NOT see admin management icon
+      expect(find.byIcon(Icons.admin_panel_settings_outlined), findsNothing);
+      expect(find.byTooltip('کیف بلیت‌های من'), findsOneWidget);
+    });
   });
 }

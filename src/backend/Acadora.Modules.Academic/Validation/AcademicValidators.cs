@@ -370,3 +370,54 @@ public sealed class CorrectAttendanceValidator : AbstractValidator<CorrectAttend
         RuleFor(x => x.LateMinutes).GreaterThanOrEqualTo(0).WithMessage("دقایق تأخیر نمی‌تواند منفی باشد");
     }
 }
+
+// --- Comprehensive Registration Form 1405 DTOs ---
+public sealed record ComprehensiveRegistrationRequestDto(
+    string FirstName,
+    string LastName,
+    string FatherName,
+    string NationalCode,
+    string BirthDateJalali,
+    string HomeAddress,
+    string LandlinePhone,
+    string MobilePhone,
+    List<string>? ReferralSources,
+    string? ReferralOtherDetails,
+    string Motivation,
+    string HealthAndAllergies,
+    string LivingSituation,
+    string? LivingSituationDetails,
+    Guid? CourseId,
+    Guid? ClassGroupId,
+    string CourseTitle,
+    string TeacherName,
+    string ScheduleDays,
+    string ScheduleHours,
+    long TuitionFeeRials,
+    long DiscountRials,
+    long FinalPayableRials,
+    string PaymentMethod,
+    string? PaymentRefNumber,
+    string ParentName,
+    string ParentNationalCode,
+    string? ParentSignatureBase64,
+    string? StudentSignatureBase64,
+    bool RulesAccepted = true,
+    bool ConductAccepted = true
+);
+
+public sealed class ComprehensiveRegistrationValidator : AbstractValidator<ComprehensiveRegistrationRequestDto>
+{
+    public ComprehensiveRegistrationValidator()
+    {
+        RuleFor(x => x.FirstName).NotEmpty().WithMessage("نام هنرجو الزامی است");
+        RuleFor(x => x.LastName).NotEmpty().WithMessage("نام خانوادگی هنرجو الزامی است");
+        RuleFor(x => x.FatherName).NotEmpty().WithMessage("نام پدر / ولی الزامی است");
+        RuleFor(x => x.NationalCode).NotEmpty().WithMessage("کد ملی هنرجو الزامی است");
+        RuleFor(x => x.MobilePhone).NotEmpty().WithMessage("شماره تلفن همراه الزامی است");
+        RuleFor(x => x.CourseTitle).NotEmpty().WithMessage("انتخاب دوره یا کلاس الزامی است");
+        RuleFor(x => x.TeacherName).NotEmpty().WithMessage("انتخاب نام استاد الزامی است");
+        RuleFor(x => x.FinalPayableRials).GreaterThanOrEqualTo(0).WithMessage("مبلغ نهایی قابل پرداخت نامعتبر است");
+    }
+}
+

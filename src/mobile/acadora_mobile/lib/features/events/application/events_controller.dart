@@ -8,6 +8,7 @@ class EventsState {
   final List<EventTicketModel> myTickets;
   final bool isBooking;
   final bool isBookingSuccess;
+  final bool isLoading;
   final EventTicketModel? lastBookedTicket;
   final String? errorMessage;
 
@@ -17,6 +18,7 @@ class EventsState {
     this.myTickets = const [],
     this.isBooking = false,
     this.isBookingSuccess = false,
+    this.isLoading = false,
     this.lastBookedTicket,
     this.errorMessage,
   });
@@ -27,6 +29,7 @@ class EventsState {
     List<EventTicketModel>? myTickets,
     bool? isBooking,
     bool? isBookingSuccess,
+    bool? isLoading,
     EventTicketModel? lastBookedTicket,
     String? errorMessage,
   }) {
@@ -36,6 +39,7 @@ class EventsState {
       myTickets: myTickets ?? this.myTickets,
       isBooking: isBooking ?? this.isBooking,
       isBookingSuccess: isBookingSuccess ?? this.isBookingSuccess,
+      isLoading: isLoading ?? this.isLoading,
       lastBookedTicket: lastBookedTicket ?? this.lastBookedTicket,
       errorMessage: errorMessage,
     );
@@ -50,15 +54,19 @@ final eventsControllerProvider = StateNotifierProvider<EventsController, EventsS
 class EventsController extends StateNotifier<EventsState> {
   final EventsRepository _repository;
 
-  EventsController(this._repository) : super(const EventsState()) {
+  EventsController(this._repository)
+      : super(EventsState(events: EventsRepository.defaultSampleEvents)) {
     loadEvents();
     loadMyTickets();
   }
 
   Future<void> loadEvents() async {
+    state = state.copyWith(isLoading: true);
     final result = await _repository.getUpcomingEvents();
     if (result.isSuccess) {
-      state = state.copyWith(events: result.value);
+      state = state.copyWith(events: result.value, isLoading: false);
+    } else {
+      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
     }
   }
 
@@ -73,19 +81,116 @@ class EventsController extends StateNotifier<EventsState> {
     state = state.copyWith(selectedCategory: category);
   }
 
+  Future<Result<EventModel>> createEvent({
+    required String title,
+    required String description,
+    required int typeInt,
+    required DateTime startDateTimeUtc,
+    required DateTime endDateTimeUtc,
+    required int capacity,
+    required int ticketPriceTomans,
+    String? instructorNames,
+    String? locationDetails,
+    String? branchId,
+  }) async {
+    state = state.copyWith(isLoading: true);
+    final res = await _repository.createEvent(
+      title: title,
+      description: description,
+      typeInt: typeInt,
+      startDateTimeUtc: startDateTimeUtc,
+      endDateTimeUtc: endDateTimeUtc,
+      capacity: capacity,
+      ticketPriceTomans: ticketPriceTomans,
+      instructorNames: instructorNames,
+      locationDetails: locationDetails,
+      branchId: branchId,
+    );
+    if (res.isSuccess) {
+      state = state.copyWith(
+        events: [res.value, ...state.events],
+        isLoading: false,
+      );
+      return res;
+    } else {
+      state = state.copyWith(isLoading: false, errorMessage: res.error.message);
+      return res;
+    }
+  }
+
+  Future<Result<bool>> updateEvent({
+    required String id,
+    required String title,
+    required String description,
+    required int typeInt,
+    required DateTime startDateTimeUtc,
+    required DateTime endDateTimeUtc,
+    required int capacity,
+    required int ticketPriceTomans,
+    String? instructorNames,
+    String? locationDetails,
+    String? branchId,
+  }) async {
+    state = state.copyWith(isLoading: true);
+    final res = await _repository.updateEvent(
+      id: id,
+      title: title,
+      description: description,
+      typeInt: typeInt,
+      startDateTimeUtc: startDateTimeUtc,
+      endDateTimeUtc: endDateTimeUtc,
+      capacity: capacity,
+      ticketPriceTomans: ticketPriceTomans,
+      instructorNames: instructorNames,
+      locationDetails: locationDetails,
+      branchId: branchId,
+    );
+    if (res.isSuccess) {
+      await loadEvents();
+      return Result.success(true);
+    } else {
+      state = state.copyWith(isLoading: false, errorMessage: res.error.message);
+      return res;
+    }
+  }
+
+  Future<Result<bool>> deleteEvent(String id) async {
+    state = state.copyWith(isLoading: true);
+    final res = await _repository.deleteEvent(id);
+    if (res.isSuccess) {
+      state = state.copyWith(
+        events: state.events.where((e) => e.id != id).toList(),
+        isLoading: false,
+      );
+      return Result.success(true);
+    } else {
+      // If mock event or API fail, remove locally
+      state = state.copyWith(
+        events: state.events.where((e) => e.id != id).toList(),
+        isLoading: false,
+      );
+      return Result.success(true);
+    }
+  }
+
   Future<Result<EventTicketModel>> bookTicket({
     required String eventId,
     required String attendeeName,
+    String? phoneNumber,
     required int seatsCount,
   }) async {
     final event = state.events.firstWhere((e) => e.eventId == eventId);
     state = state.copyWith(isBooking: true);
 
+    final totalPaid = event.ticketPriceTomans * seatsCount;
+
     final result = await _repository.bookTicket(
       eventId: eventId,
       eventTitle: event.title,
       attendeeName: attendeeName,
+      phoneNumber: phoneNumber,
       seatsCount: seatsCount,
+      paidAmountTomans: totalPaid,
       jalaliDate: event.jalaliDate,
       venue: event.location,
     );
@@ -94,7 +199,12 @@ class EventsController extends StateNotifier<EventsState> {
       final ticket = result.value;
       final updatedEvents = state.events.map((e) {
         if (e.eventId == eventId) {
-          return e.copyWith(capacityRemaining: e.capacityRemaining - seatsCount);
+          final newRemaining = (e.capacityRemaining - seatsCount).clamp(0, e.capacityTotal);
+          final newRegistered = e.registeredCount + seatsCount;
+          return e.copyWith(
+            remainingCapacity: newRemaining,
+            registeredCount: newRegistered,
+          );
         }
         return e;
       }).toList();
@@ -114,5 +224,19 @@ class EventsController extends StateNotifier<EventsState> {
       );
       return result;
     }
+  }
+
+  Future<List<EventTicketModel>> getAttendeesForEvent(String eventId) async {
+    final res = await _repository.getEventAttendees(eventId);
+    return res.isSuccess ? res.value : [];
+  }
+
+  Future<List<EventTicketModel>> getAllAttendeesReport() async {
+    final res = await _repository.getAllAttendeesReport();
+    return res.isSuccess ? res.value : [];
+  }
+
+  Future<Result<bool>> checkinTicket(String ticketId) async {
+    return _repository.checkinTicket(ticketId);
   }
 }

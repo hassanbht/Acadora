@@ -22,9 +22,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('فرم‌ها و رضایت‌نامه‌های دیجیتال'), findsOneWidget);
-      expect(find.text('رضایت‌نامه انتشار عکس و ویدیوی هنرجو'), findsWidgets);
-      expect(find.text('نام و نام‌خانوادگی هنرجو'), findsOneWidget);
-      expect(find.text('امضای دیجیتال ولی قانونی'), findsOneWidget);
+      expect(find.text('فرم ثبت‌نام سال ۱۴۰۵ آموزشگاه هنرهای تجسمی سیب'), findsWidgets);
+      expect(find.text('نام و نام خانوادگی هنرجو'), findsOneWidget);
+      expect(find.text('امضای دیجیتال و رضایت‌نامه رسمی ولی'), findsOneWidget);
     });
 
     testWidgets('SignaturePadCanvas captures drawing gesture and clears canvas', (tester) async {
@@ -64,6 +64,10 @@ void main() {
     });
 
     testWidgets('FormsInboxScreen filters submissions and allows staff approval', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -75,11 +79,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('صندوق کارتابل فرم‌ها و رضایت‌نامه‌ها'), findsOneWidget);
+      expect(find.text('فرم ثبت‌نام سال ۱۴۰۵ آموزشگاه هنرهای تجسمی سیب'), findsOneWidget);
       expect(find.text('رضایت‌نامه انتشار عکس و ویدیوی هنرجو'), findsOneWidget);
       expect(find.text('درخواست غیبت موجه و رزرو جلسه جبرانی'), findsOneWidget);
 
       // Approve pending submission
-      final approveBtn = find.text('تایید نهایی منشی');
+      final approveBtn = find.text('تایید نهایی');
       expect(approveBtn, findsOneWidget);
 
       await tester.tap(approveBtn);

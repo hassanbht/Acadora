@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/forms_controller.dart';
 import '../data/forms_repository.dart';
+import 'widgets/registration_form_details_sheet.dart';
+import '../../staff/data/staff_repository.dart';
 
 class FormsInboxScreen extends ConsumerStatefulWidget {
   const FormsInboxScreen({super.key});
@@ -106,39 +108,86 @@ class _FormsInboxScreenState extends ConsumerState<FormsInboxScreen> {
                                 ),
                               ),
 
-                              if (item.status == 'pending') ...[
-                                const SizedBox(height: 12),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: [
-                                    OutlinedButton.icon(
-                                      onPressed: () {
-                                        ref.read(formsControllerProvider.notifier).updateStatus(item.submissionId, 'rejected');
-                                      },
-                                      icon: const Icon(Icons.close, size: 16, color: Colors.red),
-                                      label: const Text('رد فرم', style: TextStyle(color: Colors.red, fontSize: 12)),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    ElevatedButton.icon(
-                                      onPressed: () {
-                                        ref.read(formsControllerProvider.notifier).updateStatus(item.submissionId, 'approved');
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(
-                                            backgroundColor: Color(0xFF10B981),
-                                            content: Text('فرم با موفقیت تایید شد و به پرونده ضمیمه گردید.'),
+                              const SizedBox(height: 10),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  TextButton.icon(
+                                    onPressed: () {
+                                      final regModel = ComprehensiveRegistrationModel(
+                                        id: item.submissionId,
+                                        trackingCode: 'REG-1405-${item.submissionId.toUpperCase()}',
+                                        studentFullName: item.fieldValues['student_name'] ?? 'هنرجو',
+                                        fatherName: item.fieldValues['father_name'] ?? 'ثبت‌شده',
+                                        studentNationalCode: item.fieldValues['national_code'] ?? '۰۰۱۲۳۴۵۶۷۸',
+                                        studentBirthDateJalali: '۱۳۹۲/۰۴/۱۵',
+                                        homeAddress: item.fieldValues['address'] ?? 'تهران، آموزشگاه سیب',
+                                        landlinePhone: '۰۲۱۸۸۷۷۶۶۵۵',
+                                        mobilePhone: item.fieldValues['mobile_phone'] ?? '۰۹۱۲۱۱۱۰۰۰۱',
+                                        referralSources: ['اینستاگرام', 'نزدیکی به منزل'],
+                                        motivation: item.fieldValues['motivation'] ?? 'فراگیری هنر و خلاقیت دیجیتال',
+                                        healthAndAllergies: item.fieldValues['health_notes'] ?? 'سلامت کامل، عدم حساسیت',
+                                        livingSituation: item.fieldValues['living_situation'] ?? 'پدر و مادر',
+                                        classId: 'cls-1',
+                                        courseTitle: item.fieldValues['course_title'] ?? item.templateTitle,
+                                        teacherName: item.fieldValues['teacher_name'] ?? 'استاد مهدی نادری',
+                                        scheduleDays: 'پنج‌شنبه‌ها',
+                                        scheduleHours: '۱۰:۰۰ الی ۱۲:۰۰',
+                                        tuitionFeeTomans: 3200000,
+                                        discountTomans: 200000,
+                                        finalPayableTomans: 3000000,
+                                        paymentMethod: 'pos',
+                                        paymentRefNumber: 'POS-998877',
+                                        parentName: item.submitterName,
+                                        parentNationalCode: '۰۰۱۴۴۵۵۶۶۷',
+                                        parentSignatureBase64: 'data:image/png;base64,signatureSeal',
+                                        rulesAccepted: true,
+                                        conductAccepted: true,
+                                        sha256IntegrityHash: item.signatureHash,
+                                        isSigned: true,
+                                        signedAtJalali: item.submittedAtJalali,
+                                      );
+                                      RegistrationFormDetailsSheet.show(context, regModel);
+                                    },
+                                    icon: const Icon(Icons.visibility_outlined, size: 16, color: Color(0xFF0D9488)),
+                                    label: const Text('مشاهده پرونده و فرم کامل', style: TextStyle(fontSize: 12, color: Color(0xFF0D9488))),
+                                  ),
+                                  if (item.status == 'pending') ...[
+                                    Row(
+                                      children: [
+                                        OutlinedButton(
+                                          onPressed: () {
+                                            ref.read(formsControllerProvider.notifier).updateStatus(item.submissionId, 'rejected');
+                                          },
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: Colors.red,
+                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                           ),
-                                        );
-                                      },
-                                      icon: const Icon(Icons.check, size: 16),
-                                      label: const Text('تایید نهایی منشی', style: TextStyle(fontSize: 12)),
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: const Color(0xFF0D9488),
-                                        foregroundColor: Colors.white,
-                                      ),
+                                          child: const Text('رد', style: TextStyle(fontSize: 11)),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        ElevatedButton(
+                                          onPressed: () {
+                                            ref.read(formsControllerProvider.notifier).updateStatus(item.submissionId, 'approved');
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              const SnackBar(
+                                                backgroundColor: Color(0xFF10B981),
+                                                content: Text('فرم با موفقیت تایید شد و به پرونده ضمیمه گردید.'),
+                                              ),
+                                            );
+                                          },
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: const Color(0xFF0D9488),
+                                            foregroundColor: Colors.white,
+                                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                          ),
+                                          child: const Text('تایید نهایی', style: TextStyle(fontSize: 11)),
+                                        ),
+                                      ],
                                     ),
                                   ],
-                                ),
-                              ],
+                                ],
+                              ),
                             ],
                           ),
                         ),

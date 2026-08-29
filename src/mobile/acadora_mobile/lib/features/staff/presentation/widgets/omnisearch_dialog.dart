@@ -4,6 +4,7 @@ import '../../application/staff_controller.dart';
 import '../../data/staff_repository.dart';
 import 'student_360_drawer.dart';
 import 'quick_enrollment_wizard_dialog.dart';
+import '../screens/comprehensive_enrollment_screen.dart';
 
 class OmnisearchDialog extends ConsumerStatefulWidget {
   const OmnisearchDialog({super.key});
@@ -92,9 +93,13 @@ class _OmnisearchDialogState extends ConsumerState<OmnisearchDialog> {
                                         profile: profile,
                                         onQuickEnroll: () {
                                           Navigator.pop(context);
-                                          showDialog(
-                                            context: context,
-                                            builder: (context) => QuickEnrollmentWizardDialog(studentName: profile.fullName),
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) => ComprehensiveEnrollmentScreen(
+                                                initialStudentName: profile.fullName,
+                                              ),
+                                            ),
                                           );
                                         },
                                       ),

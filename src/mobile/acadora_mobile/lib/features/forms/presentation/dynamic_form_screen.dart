@@ -4,6 +4,7 @@ import '../application/forms_controller.dart';
 import '../data/forms_repository.dart';
 import 'widgets/signature_pad_canvas.dart';
 import 'forms_inbox_screen.dart';
+import '../../../core/jalali_utils.dart';
 
 class DynamicFormScreen extends ConsumerStatefulWidget {
   const DynamicFormScreen({super.key});
@@ -266,8 +267,14 @@ class _DynamicFormScreenState extends ConsumerState<DynamicFormScreen> {
               Text(field.label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               const SizedBox(height: 6),
               InkWell(
-                onTap: () {
-                  ref.read(formsControllerProvider.notifier).setFieldValue(field.fieldId, '۱۴۰۳/۰۶/۱۵');
+                onTap: () async {
+                  final picked = await JalaliUtils.showJalaliDatePicker(
+                    context,
+                    initialDate: selectedDate,
+                  );
+                  if (picked != null) {
+                    ref.read(formsControllerProvider.notifier).setFieldValue(field.fieldId, picked);
+                  }
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),

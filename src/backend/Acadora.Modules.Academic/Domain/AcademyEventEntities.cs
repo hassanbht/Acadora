@@ -28,6 +28,7 @@ public sealed class AcademyEvent : AggregateRoot<Guid>
     public Guid? BranchId { get; private set; }
     public DateTime StartDateTimeUtc { get; private set; }
     public DateTime EndDateTimeUtc { get; private set; }
+    public double DurationHours => (EndDateTimeUtc > StartDateTimeUtc) ? Math.Round((EndDateTimeUtc - StartDateTimeUtc).TotalHours, 1) : 0;
     public int Capacity { get; private set; }
     public int RegisteredCount { get; private set; } = 0;
     public int RemainingCapacity => Capacity > RegisteredCount ? (Capacity - RegisteredCount) : 0;
@@ -81,6 +82,41 @@ public sealed class AcademyEvent : AggregateRoot<Guid>
         };
     }
 
+    public Result<bool> Update(
+        string title,
+        string description,
+        EventType type,
+        DateTime startDateTimeUtc,
+        DateTime endDateTimeUtc,
+        int capacity,
+        Money ticketPrice,
+        Guid? branchId = null,
+        string? instructorNames = null,
+        string? locationDetails = null,
+        EventStatus? status = null)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            return Error.Validation("event.title_empty", "عنوان رویداد یا کارگاه الزامی است");
+        if (capacity <= 0 || capacity < RegisteredCount)
+            return Error.Validation("event.invalid_capacity", $"ظرفیت جدید ({capacity}) نمی‌تواند کمتر از تعداد افراد ثبت‌نام شده ({RegisteredCount}) باشد");
+        if (endDateTimeUtc <= startDateTimeUtc)
+            return Error.Validation("event.invalid_dates", "زمان پایان رویداد باید بعد از زمان شروع باشد");
+
+        Title = title.Trim();
+        Description = description?.Trim() ?? string.Empty;
+        Type = type;
+        BranchId = branchId;
+        StartDateTimeUtc = startDateTimeUtc;
+        EndDateTimeUtc = endDateTimeUtc;
+        Capacity = capacity;
+        TicketPrice = ticketPrice;
+        InstructorNames = instructorNames?.Trim();
+        LocationDetails = locationDetails?.Trim();
+        if (status.HasValue) Status = status.Value;
+        UpdatedAtUtc = DateTime.UtcNow;
+        return true;
+    }
+
     public Result<EventRegistration> RegisterAttendee(
         Guid? attendeePersonId,
         string attendeeName,
@@ -127,6 +163,13 @@ public sealed class AcademyEvent : AggregateRoot<Guid>
 
     public void Cancel()
     {
+        Status = EventStatus.Cancelled;
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+
+    public void SoftDelete()
+    {
+        DeletedAtUtc = DateTime.UtcNow;
         Status = EventStatus.Cancelled;
         UpdatedAtUtc = DateTime.UtcNow;
     }

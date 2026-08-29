@@ -8,8 +8,11 @@ import 'package:acadora_mobile/features/staff/application/staff_controller.dart'
 import 'package:acadora_mobile/features/staff/data/staff_repository.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 
+import 'package:acadora_mobile/features/staff/presentation/screens/comprehensive_enrollment_screen.dart';
+import 'package:acadora_mobile/features/forms/presentation/widgets/registration_form_details_sheet.dart';
+
 void main() {
-  group('App Phase 9 — Staff Console, Omnisearch & Quick Enrollment Tests', () {
+  group('App Phase 9 — Staff Console, Omnisearch & Comprehensive Registration Tests', () {
     testWidgets('StaffShell renders omnisearch bar and quick action cards', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
@@ -23,13 +26,135 @@ void main() {
 
       expect(find.text('کنسول منشی و پذیرش — آکادورا'), findsOneWidget);
       expect(find.text('Ctrl + K'), findsOneWidget);
-      expect(find.text('ثبت‌نام سریع هنرجو'), findsOneWidget);
+      expect(find.text('ثبت‌نام سال ۱۴۰۵ (تب‌ویو)'), findsOneWidget);
       expect(find.text('پرونده ۳۶۰ درجه'), findsOneWidget);
 
       await tester.drag(find.byType(ListView).first, const Offset(0, -300));
       await tester.pumpAndSettle();
 
       expect(find.text('داشبورد عملیاتی امروز'), findsOneWidget);
+    });
+
+    testWidgets('ComprehensiveEnrollmentScreen renders 5 tabs and navigates', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: ComprehensiveEnrollmentScreen(initialStudentName: 'آوا کاظمی'),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('فرم جامع ثبت‌نام سال ۱۴۰۵'), findsOneWidget);
+      expect(find.text('آموزشگاه هنرهای تجسمی سیب • پذیرش و پرونده تحصیلی'), findsOneWidget);
+      expect(find.text('۱. فردی و سکونت'), findsOneWidget);
+      expect(find.text('۲. انگیزه و سلامت'), findsOneWidget);
+      expect(find.text('۳. انتخاب دوره و استاد'), findsOneWidget);
+      expect(find.text('۴. قوانین و رضایت‌نامه'), findsOneWidget);
+      expect(find.text('۵. پرداخت و ثبت نهایی'), findsOneWidget);
+
+      // Verify personal info inputs
+      expect(find.text('۱. اطلاعات فردی هنرجو'), findsOneWidget);
+      expect(find.text('۲. اطلاعات تماس و سکونت'), findsOneWidget);
+
+      // Tap Next to Tab 2
+      await tester.tap(find.text('مرحله بعد'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('۳. نحوه آشنایی با آموزشگاه (پاسخ الزامی)'), findsOneWidget);
+      expect(find.text('۴. انگیزه از فراگیری هنر (پاسخ الزامی)'), findsOneWidget);
+      expect(find.text('۵. اطلاعات سلامت هنرجو (ویژه کودکان و نوجوانان)'), findsOneWidget);
+
+      // Tap Next to Tab 3
+      await tester.tap(find.text('مرحله بعد'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('۱۰. اطلاعات کلاس و استاد (انتخاب از دوره‌های فعال)'), findsOneWidget);
+      expect(find.text('کارگاه انیمیشن دو بعدی و طراحی حرکت'), findsOneWidget);
+
+      // Tap Next to Tab 4
+      await tester.tap(find.text('مرحله بعد'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('۷. تعهدات و قوانین آموزشگاه'), findsOneWidget);
+      expect(find.text('۸. رضایت‌نامه دیجیتال اولیا (ویژه کودکان و نوجوانان)'), findsOneWidget);
+      expect(find.text('امضای دیجیتال لمسی ولی:'), findsOneWidget);
+
+      // Tap Next to Tab 5
+      await tester.tap(find.text('مرحله بعد'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('۱۱. پرداخت شهریه و تسویه حساب'), findsOneWidget);
+      expect(find.text('۶۳۹۶ - ۰۷۱۲ - ۳۳۴۳ - ۰۰۰۸'), findsOneWidget);
+      expect(find.text('بنام: ژیلا محمدی'), findsOneWidget);
+      expect(find.text('تایید نهایی و صدور سند ثبت‌نام'), findsOneWidget);
+
+      // Submit
+      await tester.tap(find.text('تایید نهایی و صدور سند ثبت‌نام'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('RegistrationFormDetailsSheet renders all sections of the 1405 registration form', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final sampleRegistration = ComprehensiveRegistrationModel(
+        id: 'reg-test-1',
+        trackingCode: 'REG-1405-TEST99',
+        studentFullName: 'آوا کاظمی',
+        fatherName: 'علیرضا',
+        studentNationalCode: '۰۰۱۲۳۴۵۶۷۸',
+        studentBirthDateJalali: '۱۳۹۲/۰۴/۱۵',
+        homeAddress: 'تهران، خیابان ولیعصر',
+        landlinePhone: '۰۲۱۸۸۷۷۶۶۵۵',
+        mobilePhone: '۰۹۱۲۱۱۱۰۰۰۱',
+        referralSources: ['اینستاگرام', 'نزدیکی به منزل'],
+        motivation: 'طراحی کاراکتر و انیمیشن',
+        healthAndAllergies: 'عدم حساسیت',
+        livingSituation: 'پدر و مادر',
+        classId: 'cls-1',
+        courseTitle: 'کارگاه انیمیشن دو بعدی',
+        teacherName: 'استاد مهدی نادری',
+        scheduleDays: 'پنج‌شنبه‌ها',
+        scheduleHours: '۱۰:۰۰ الی ۱۲:۰۰',
+        tuitionFeeTomans: 3200000,
+        discountTomans: 200000,
+        finalPayableTomans: 3000000,
+        paymentMethod: 'pos',
+        paymentRefNumber: 'POS-12345',
+        parentName: 'علیرضا کاظمی',
+        parentNationalCode: '۰۰۱۴۴۵۵۶۶۷',
+        parentSignatureBase64: 'data:image/png;base64,mock',
+        rulesAccepted: true,
+        conductAccepted: true,
+        sha256IntegrityHash: 'c4ca4238a0b923820dcc509a6f75849b29e083ee3026e10757a3e7a9b0c1d2e3',
+        isSigned: true,
+        signedAtJalali: '۱۴۰۵/۰۱/۱۵',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: RegistrationFormDetailsSheet(registration: sampleRegistration),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('پرونده و فرم ثبت‌نام سال ۱۴۰۵ — آوا کاظمی'), findsOneWidget);
+      expect(find.text('۱. اطلاعات فردی هنرجو'), findsOneWidget);
+      expect(find.text('۲. اطلاعات تماس و سکونت'), findsOneWidget);
+      expect(find.text('۱۰. کلاس و استاد مربوطه'), findsOneWidget);
+      expect(find.text('۷ و ۸. رضایت‌نامه دیجیتال اولیا و قوانین'), findsOneWidget);
+      expect(find.text('۱۱. اطلاعات پرداخت شهریه'), findsOneWidget);
+      expect(find.text('۶۳۹۶-۰۷۱۲-۳۳۴۳-۰۰۰۸ بنام ژیلا محمدی'), findsOneWidget);
     });
 
     testWidgets('OmnisearchDialog searches items and filters by keyword', (tester) async {
@@ -56,7 +181,7 @@ void main() {
       expect(find.text('آوا کاظمی'), findsOneWidget);
     });
 
-    test('StaffController loads 360 profile and executes quick enrollment', () async {
+    test('StaffController loads 360 profile and executes full registration', () async {
       final client = ApiClient();
       final repository = StaffRepository(client);
       final controller = StaffController(repository);
@@ -68,16 +193,46 @@ void main() {
       expect(controller.state.selectedStudent360!.nationalCode, '۰۰۱۲۳۴۵۶۷۸');
       expect(controller.state.selectedStudent360!.financialBalanceTomans, -1200000);
 
-      // Execute quick enrollment
-      final enrollResult = await controller.quickEnroll(
-        studentId: 'std-101',
-        classId: 'cls-1',
-        discountTomans: 200000,
+      // Execute full registration
+      final regModel = ComprehensiveRegistrationModel(
+        id: 'reg-new-1',
+        trackingCode: 'REG-1405-NEW01',
+        studentFullName: 'امیرعلی کاظمی',
+        fatherName: 'علیرضا',
+        studentNationalCode: '۰۰۲۳۴۵۶۷۸۹',
+        studentBirthDateJalali: '۱۳۹۵/۰۶/۲۰',
+        homeAddress: 'تهران، ونک',
+        landlinePhone: '۰۲۱۸۸۷۷۶۶۵۵',
+        mobilePhone: '۰۹۱۲۱۱۱۰۰۰۱',
+        referralSources: ['معرفی دوستان'],
+        motivation: 'مبانی نقاشی و رنگ‌آمیزی',
+        healthAndAllergies: 'سلامت کامل',
+        livingSituation: 'پدر و مادر',
+        classId: 'cls-3',
+        courseTitle: 'کارگاه رنگ، لعاب و مجسمه‌سازی کودکان',
+        teacherName: 'استاد نیلوفر حسینی',
+        scheduleDays: 'سه‌شنبه‌ها',
+        scheduleHours: '۱۶:۰۰ الی ۱۸:۰۰',
+        tuitionFeeTomans: 2600000,
+        discountTomans: 100000,
+        finalPayableTomans: 2500000,
         paymentMethod: 'pos',
+        paymentRefNumber: 'POS-445566',
+        parentName: 'علیرضا کاظمی',
+        parentNationalCode: '۰۰۱۴۴۵۵۶۶۷',
+        parentSignatureBase64: 'data:image/png;base64,signature',
+        rulesAccepted: true,
+        conductAccepted: true,
+        sha256IntegrityHash: 'e7b8a9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8',
+        isSigned: true,
+        signedAtJalali: '۱۴۰۵/۰۱/۱۵',
       );
 
-      expect(enrollResult.isSuccess, true);
+      final fullRegResult = await controller.submitFullRegistration(regModel);
+      expect(fullRegResult.isSuccess, true);
       expect(controller.state.isEnrollmentSuccess, true);
+      expect(controller.state.registeredForms.any((f) => f.id == 'reg-new-1'), true);
     });
   });
 }
+

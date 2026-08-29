@@ -5,6 +5,7 @@ import '../features/auth/application/auth_controller.dart';
 import '../features/auth/presentation/change_password_screen.dart';
 import '../features/auth/presentation/otp_login_screen.dart';
 import '../features/users/presentation/user_management_screen.dart';
+import '../features/events/presentation/events_management_screen.dart';
 import 'parent_shell.dart';
 import 'shells.dart';
 import 'teacher_shell.dart';
@@ -134,6 +135,21 @@ class ShellRouter extends ConsumerWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(builder: (context) => const UserManagementScreen()),
+                  );
+                },
+              ),
+
+            // Events & Workshops Screen Link (Staff and Management only)
+            if (allowedExperiences.contains('staff') || authState.isAdmin || (user?.capabilities.contains('academy.manage') ?? false))
+              ListTile(
+                leading: const Icon(Icons.celebration, color: Color(0xFF0D9488)),
+                title: const Text('مدیریت رویدادها و کارگاه‌ها'),
+                subtitle: const Text('ورکشاپ، نمایشگاه آثار، مسابقات و سمینار', style: TextStyle(fontSize: 11)),
+                onTap: () {
+                  Navigator.pop(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const EventsManagementScreen()),
                   );
                 },
               ),

@@ -1147,6 +1147,13 @@ namespace Acadora.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ClassName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("ConductAccepted")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("ContractTrackingCode")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1160,11 +1167,57 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<DateTime?>("DeletedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("DiscountRials")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("FatherName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("FinalPayableRials")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("FormAnswersJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("HealthAndAllergies")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("HomeAddress")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsSigned")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("LandlinePhone")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("LivingSituation")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("LivingSituationDetails")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("MobilePhone")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Motivation")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ParentName")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<string>("ParentNationalCode")
                         .HasColumnType("text");
@@ -1172,11 +1225,60 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<string>("ParentSignatureBase64")
                         .HasColumnType("text");
 
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PaymentRefNumber")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ReferralSources")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("RulesAccepted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ScheduleDays")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ScheduleHours")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Sha256IntegrityHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<DateTime?>("SignedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("StaffSignatureBase64")
+                        .HasColumnType("text");
+
+                    b.Property<string>("StudentBirthDateJalali")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("StudentFullName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<Guid>("StudentId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("StudentNationalCode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("StudentSignatureBase64")
+                        .HasColumnType("text");
+
+                    b.Property<string>("TeacherName")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
@@ -1184,6 +1286,9 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<string>("TermsAndConditionsText")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<long>("TuitionFeeRials")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");

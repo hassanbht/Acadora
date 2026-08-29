@@ -45,7 +45,13 @@ class ApiEndpoints {
   static String verifyCertificate(String code) =>
       '/api/v1/certificates/verify/$code';
 
+  // Events & Workshops
+  static const String events = '/api/v1/academic/events';
+  static String eventDetail(String id) => '/api/v1/academic/events/';
+  static String registerEvent(String id) => '/api/v1/academic/events//register';
+
   // Equipment & Inventory Assets
   static const String equipment = '/api/v1/equipment';
   static String equipmentItem(String id) => '/api/v1/equipment/$id';
 }
+

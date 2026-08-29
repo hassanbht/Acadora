@@ -9,6 +9,7 @@ import '../features/finance/presentation/invoices_and_wallet_screen.dart';
 
 import '../features/forms/presentation/dynamic_form_screen.dart';
 import '../features/evaluations/presentation/student_report_card_screen.dart';
+import '../features/events/presentation/events_catalog_screen.dart';
 
 class ParentShell extends ConsumerStatefulWidget {
   const ParentShell({super.key});
@@ -26,6 +27,16 @@ class _ParentShellState extends ConsumerState<ParentShell> {
       appBar: AppBar(
         title: const Text('پرتال اولیا و خانواده — آکادورا'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.event_seat_outlined),
+            tooltip: 'کارگاه‌ها و رویدادها',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const EventsCatalogScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.workspace_premium_outlined),
             tooltip: 'کارنامه و رشد مهارتی',

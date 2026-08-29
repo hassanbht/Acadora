@@ -7,6 +7,7 @@ class StaffState {
   final List<SearchResultItem> searchResults;
   final Student360ProfileModel? selectedStudent360;
   final List<AvailableClassModel> availableClasses;
+  final List<ComprehensiveRegistrationModel> registeredForms;
   final bool isEnrollmentSuccess;
   final String? errorMessage;
 
@@ -15,6 +16,7 @@ class StaffState {
     this.searchResults = const [],
     this.selectedStudent360,
     this.availableClasses = const [],
+    this.registeredForms = const [],
     this.isEnrollmentSuccess = false,
     this.errorMessage,
   });
@@ -24,6 +26,7 @@ class StaffState {
     List<SearchResultItem>? searchResults,
     Student360ProfileModel? selectedStudent360,
     List<AvailableClassModel>? availableClasses,
+    List<ComprehensiveRegistrationModel>? registeredForms,
     bool? isEnrollmentSuccess,
     String? errorMessage,
   }) {
@@ -32,6 +35,7 @@ class StaffState {
       searchResults: searchResults ?? this.searchResults,
       selectedStudent360: selectedStudent360 ?? this.selectedStudent360,
       availableClasses: availableClasses ?? this.availableClasses,
+      registeredForms: registeredForms ?? this.registeredForms,
       isEnrollmentSuccess: isEnrollmentSuccess ?? this.isEnrollmentSuccess,
       errorMessage: errorMessage,
     );
@@ -49,6 +53,7 @@ class StaffController extends StateNotifier<StaffState> {
   StaffController(this._repository) : super(const StaffState()) {
     search('');
     loadAvailableClasses();
+    loadRegisteredForms();
   }
 
   Future<void> search(String query) async {
@@ -75,6 +80,24 @@ class StaffController extends StateNotifier<StaffState> {
     }
   }
 
+  Future<void> loadRegisteredForms() async {
+    final result = await _repository.getRegisteredForms();
+    if (result.isSuccess) {
+      state = state.copyWith(registeredForms: result.value);
+    }
+  }
+
+  Future<Result<ComprehensiveRegistrationModel>> submitFullRegistration(
+    ComprehensiveRegistrationModel model,
+  ) async {
+    final result = await _repository.submitFullRegistration(model);
+    if (result.isSuccess) {
+      await loadRegisteredForms();
+      state = state.copyWith(isEnrollmentSuccess: true);
+    }
+    return result;
+  }
+
   Future<Result<bool>> quickEnroll({
     required String studentId,
     required String classId,
@@ -95,3 +118,4 @@ class StaffController extends StateNotifier<StaffState> {
     return result;
   }
 }
+

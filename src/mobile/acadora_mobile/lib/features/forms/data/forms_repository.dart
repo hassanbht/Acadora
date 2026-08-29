@@ -97,6 +97,62 @@ class FormsRepository {
   List<FormTemplateModel> getTemplates() {
     return [
       FormTemplateModel(
+        templateId: 'tpl-registration-1405',
+        title: 'فرم ثبت‌نام سال ۱۴۰۵ آموزشگاه هنرهای تجسمی سیب',
+        description: 'ثبت‌نام جامع هنرجو، پرونده سلامت، رضایت‌نامه دیجیتال اولیا، تعهدات و تسویه شهریه',
+        category: 'ثبت‌نام و پذیرش',
+        fields: [
+          FormFieldDefinition(
+            fieldId: 'student_name',
+            label: 'نام و نام خانوادگی هنرجو',
+            type: FormFieldType.text,
+            placeholder: 'مثال: آوا کاظمی',
+          ),
+          FormFieldDefinition(
+            fieldId: 'father_name',
+            label: 'فرزند (نام پدر / ولی)',
+            type: FormFieldType.text,
+            placeholder: 'مثال: علیرضا',
+          ),
+          FormFieldDefinition(
+            fieldId: 'national_code',
+            label: 'کد ملی هنرجو (۱۰ رقم)',
+            type: FormFieldType.text,
+            placeholder: '۰۰۱۲۳۴۵۶۷۸',
+          ),
+          FormFieldDefinition(
+            fieldId: 'birth_date',
+            label: 'تاریخ تولد (روز/ماه/سال)',
+            type: FormFieldType.jalaliDate,
+          ),
+          FormFieldDefinition(
+            fieldId: 'address',
+            label: 'نشانی منزل',
+            type: FormFieldType.text,
+          ),
+          FormFieldDefinition(
+            fieldId: 'mobile_phone',
+            label: 'تلفن همراه',
+            type: FormFieldType.text,
+          ),
+          FormFieldDefinition(
+            fieldId: 'motivation',
+            label: 'انگیزه از فراگیری هنر',
+            type: FormFieldType.text,
+          ),
+          FormFieldDefinition(
+            fieldId: 'health_notes',
+            label: 'اطلاعات سلامت و حساسیت‌ها',
+            type: FormFieldType.text,
+          ),
+          FormFieldDefinition(
+            fieldId: 'parent_signature',
+            label: 'امضای دیجیتال و رضایت‌نامه رسمی ولی',
+            type: FormFieldType.signature,
+          ),
+        ],
+      ),
+      FormTemplateModel(
         templateId: 'tpl-consent-photo',
         title: 'رضایت‌نامه انتشار عکس و ویدیوی هنرجو',
         description: 'مجوز نمایش نمونه کارهای هنری و تصاویر کارگاهی در شبکه‌های اجتماعی آموزشگاه',
@@ -204,11 +260,34 @@ class FormsRepository {
   Future<Result<List<FormSubmissionModel>>> getSubmissions() async {
     return Result.success([
       FormSubmissionModel(
+        submissionId: 'sub-1405-01',
+        templateId: 'tpl-registration-1405',
+        templateTitle: 'فرم ثبت‌نام سال ۱۴۰۵ آموزشگاه هنرهای تجسمی سیب',
+        submitterName: 'علیرضا کاظمی (ولی آوا کاظمی)',
+        submittedAtJalali: '۱۴۰۵/۰۱/۱۵',
+        status: 'approved',
+        fieldValues: {
+          'student_name': 'آوا کاظمی',
+          'father_name': 'علیرضا',
+          'national_code': '۰۰۱۲۳۴۵۶۷۸',
+          'course_title': 'کارگاه انیمیشن دو بعدی و طراحی حرکت',
+          'teacher_name': 'استاد مهدی نادری',
+          'living_situation': 'پدر و مادر',
+          'motivation': 'علاقه شدید به هنر کاراکترسازی و تصویرسازی انیمیشن دو بعدی',
+          'health_notes': 'عدم حساسیت به رنگ‌های پایه آب و آکریلیک، سلامت کامل',
+          'mobile_phone': '۰۹۱۲۱۱۱۰۰۰۱',
+          'payment_method': 'کارت‌خوان POS',
+          'final_tuition': '۳،۰۰۰،۰۰۰ تومان',
+          'rules_accepted': true,
+        },
+        signatureHash: 'c4ca4238a0b923820dcc509a6f75849b29e083ee3026e10757a3e7a9b0c1d2e3',
+      ),
+      FormSubmissionModel(
         submissionId: 'sub-101',
         templateId: 'tpl-consent-photo',
         templateTitle: 'رضایت‌نامه انتشار عکس و ویدیوی هنرجو',
         submitterName: 'علیرضا کاظمی (ولی آوا کاظمی)',
-        submittedAtJalali: '۱۴۰۳/۰۶/۰۲',
+        submittedAtJalali: '۱۴۰۵/۰۱/۱۶',
         status: 'approved',
         fieldValues: {
           'student_name': 'آوا کاظمی',
@@ -222,10 +301,10 @@ class FormsRepository {
         templateId: 'tpl-absence-makeup',
         templateTitle: 'درخواست غیبت موجه و رزرو جلسه جبرانی',
         submitterName: 'علیرضا کاظمی (ولی امیرعلی کاظمی)',
-        submittedAtJalali: '۱۴۰۳/۰۶/۰۴',
+        submittedAtJalali: '۱۴۰۵/۰۱/۱۸',
         status: 'pending',
         fieldValues: {
-          'session_date': '۱۴۰۳/۰۶/۱۰',
+          'session_date': '۱۴۰۵/۰۱/۲۵',
           'absence_reason': 'تداخل با اردوی مدرسه',
         },
         signatureHash: 'e4f5a6b7c8d9e0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5',

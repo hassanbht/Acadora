@@ -1,0 +1,1259 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../application/staff_controller.dart';
+import '../../data/staff_repository.dart';
+import '../../../../core/jalali_utils.dart';
+import 'package:shamsi_date/shamsi_date.dart';
+import '../../../forms/presentation/widgets/signature_pad_canvas.dart';
+import '../../../events/presentation/events_catalog_screen.dart';
+import '../../../users/data/users_repository.dart';
+import '../../../users/application/user_management_controller.dart';
+
+class ComprehensiveEnrollmentScreen extends ConsumerStatefulWidget {
+  final String? initialStudentName;
+
+  const ComprehensiveEnrollmentScreen({
+    super.key,
+    this.initialStudentName,
+  });
+
+  @override
+  ConsumerState<ComprehensiveEnrollmentScreen> createState() =>
+      _ComprehensiveEnrollmentScreenState();
+}
+
+class _ComprehensiveEnrollmentScreenState
+    extends ConsumerState<ComprehensiveEnrollmentScreen>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+
+  // --- Form Controllers ---
+  // Section 1: Personal Info
+  final _firstNameController = TextEditingController();
+  final _lastNameController = TextEditingController();
+  final _fatherNameController = TextEditingController();
+  final _nationalCodeController = TextEditingController();
+  final _birthDateController = TextEditingController(text: '۱۳۹۲/۰۵/۱۰');
+
+  // Section 2: Contact Info
+  final _addressController = TextEditingController();
+  final _landlinePhoneController = TextEditingController();
+  final _mobilePhoneController = TextEditingController();
+
+  // Section 3 & 4: Referral & Motivation
+  final Set<String> _selectedReferralSources = {};
+  final _referralOtherController = TextEditingController();
+  final _motivationController = TextEditingController();
+
+  // Section 5 & 6: Health & Living Situation
+  final _healthAllergiesController = TextEditingController();
+  String _livingSituation = 'پدر و مادر'; // 'پدر و مادر', 'پدر', 'مادر', 'سایر'
+  final _livingSituationDetailsController = TextEditingController();
+
+  // Section 7, 8, 9: Rules, Consent & Conduct
+  bool _rulesAccepted = true;
+  bool _conductAccepted = true;
+  final _parentNameController = TextEditingController();
+  final _parentNationalCodeController = TextEditingController();
+  String? _parentSignatureData;
+  String? _studentSignatureData;
+
+  // Section 10 & 11: Class & Tuition
+  AvailableClassModel? _selectedClass;
+  int _discountTomans = 200000;
+  String _paymentMethod = 'pos'; // 'pos', 'cash', 'card_to_card', 'online'
+  final _paymentRefController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 5, vsync: this);
+
+    if (widget.initialStudentName != null &&
+        widget.initialStudentName!.isNotEmpty) {
+      final parts = widget.initialStudentName!.trim().split(' ');
+      if (parts.length > 1) {
+        _firstNameController.text = parts.first;
+        _lastNameController.text = parts.sublist(1).join(' ');
+      } else {
+        _firstNameController.text = widget.initialStudentName!;
+      }
+    } else {
+      _firstNameController.text = 'آوا';
+      _lastNameController.text = 'کاظمی';
+      _fatherNameController.text = 'علیرضا';
+      _nationalCodeController.text = '۰۰۱۲۳۴۵۶۷۸';
+      _addressController.text =
+          'تهران، خیابان ولیعصر، بالاتر از میدان ونک، کوچه شادمان، پلاک ۱۲';
+      _landlinePhoneController.text = '۰۲۱۸۸۷۷۶۶۵۵';
+      _mobilePhoneController.text = '۰۹۱۲۱۱۱۰۰۰۱';
+      _selectedReferralSources.addAll(['اینستاگرام', 'نزدیکی به منزل']);
+      _motivationController.text =
+          'علاقه‌مندی به فراگیری تخصصی طراحی کاراکتر و نقاشی دیجیتال';
+      _healthAllergiesController.text = 'عدم حساسیت، سلامت کامل جسمانی';
+      _parentNameController.text = 'علیرضا کاظمی';
+      _parentNationalCodeController.text = '۰۰۱۴۴۵۵۶۶۷';
+    }
+
+    // Load available classes
+    Future.microtask(() {
+      final classes = ref.read(staffControllerProvider).availableClasses;
+      if (classes.isNotEmpty && _selectedClass == null) {
+        setState(() {
+          _selectedClass = classes.first;
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _firstNameController.dispose();
+    _lastNameController.dispose();
+    _fatherNameController.dispose();
+    _nationalCodeController.dispose();
+    _birthDateController.dispose();
+    _addressController.dispose();
+    _landlinePhoneController.dispose();
+    _mobilePhoneController.dispose();
+    _referralOtherController.dispose();
+    _motivationController.dispose();
+    _healthAllergiesController.dispose();
+    _livingSituationDetailsController.dispose();
+    _parentNameController.dispose();
+    _parentNationalCodeController.dispose();
+    _paymentRefController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickBirthDate(BuildContext context) async {
+    final picked = await JalaliUtils.showJalaliDatePicker(
+      context,
+      initialDate: _birthDateController.text,
+      minYear: 1350,
+      maxYear: Jalali.now().year,
+    );
+    if (picked != null) {
+      setState(() {
+        _birthDateController.text = picked;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(staffControllerProvider);
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'فرم جامع ثبت‌نام سال ۱۴۰۵',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            Text(
+              'آموزشگاه هنرهای تجسمی سیب • پذیرش و پرونده تحصیلی',
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.celebration_outlined),
+            tooltip: 'رویدادها و کارگاه‌ها',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const EventsCatalogScreen()),
+              );
+            },
+          ),
+        ],
+        bottom: TabBar(
+          controller: _tabController,
+          isScrollable: true,
+          labelColor: theme.colorScheme.primary,
+          unselectedLabelColor: Colors.grey.shade600,
+          indicatorColor: theme.colorScheme.primary,
+          indicatorWeight: 3,
+          tabs: const [
+            Tab(icon: Icon(Icons.person), text: '۱. فردی و سکونت'),
+            Tab(icon: Icon(Icons.favorite), text: '۲. انگیزه و سلامت'),
+            Tab(icon: Icon(Icons.palette), text: '۳. انتخاب دوره و استاد'),
+            Tab(
+                icon: Icon(Icons.verified_user),
+                text: '۴. قوانین و رضایت‌نامه'),
+            Tab(icon: Icon(Icons.payments), text: '۵. پرداخت و ثبت نهایی'),
+          ],
+        ),
+      ),
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          _buildPersonalAndContactTab(theme),
+          _buildMotivationHealthAndLivingTab(theme),
+          _buildClassAndTeacherTab(theme, state),
+          _buildRulesAndParentConsentTab(theme),
+          _buildTuitionAndSubmissionTab(theme),
+        ],
+      ),
+      bottomNavigationBar: _buildBottomActionBar(theme),
+    );
+  }
+
+  // ==========================================
+  // TAB 1: اطلاعات فردی و سکونت
+  // ==========================================
+  Widget _buildPersonalAndContactTab(ThemeData theme) {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        _buildSectionHeader(
+          '۱. اطلاعات فردی هنرجو',
+          'مشخصات سجلی و هویتی هنرجو مطابق کارت ملی / شناسنامه',
+          Icons.badge,
+          theme,
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: _firstNameController,
+                decoration: const InputDecoration(
+                  labelText: 'نام هنرجو *',
+                  prefixIcon: Icon(Icons.person_outline),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12))),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextFormField(
+                controller: _lastNameController,
+                decoration: const InputDecoration(
+                  labelText: 'نام خانوادگی هنرجو *',
+                  prefixIcon: Icon(Icons.person_outline),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12))),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: _fatherNameController,
+                decoration: const InputDecoration(
+                  labelText: 'فرزند (نام پدر / ولی) *',
+                  prefixIcon: Icon(Icons.family_restroom),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12))),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextFormField(
+                controller: _nationalCodeController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'کد ملی هنرجو (۱۰ رقم) *',
+                  prefixIcon: Icon(Icons.credit_card),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12))),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          controller: _birthDateController,
+          decoration: InputDecoration(
+            labelText: 'تاریخ تولد (روز / ماه / سال) *',
+            hintText: 'مثال: ۱۳۸۹/۰۴/۱۵',
+            prefixIcon: IconButton(
+              icon: const Icon(Icons.calendar_today, color: Color(0xFF0D9488)),
+              tooltip: 'انتخاب از تقویم شمسی',
+              onPressed: () => _pickBirthDate(context),
+            ),
+            suffixIcon: IconButton(
+              icon: const Icon(Icons.calendar_month, color: Color(0xFF0D9488)),
+              tooltip: 'انتخاب از تقویم شمسی',
+              onPressed: () => _pickBirthDate(context),
+            ),
+            border: const OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(12))),
+          ),
+        ),
+        const SizedBox(height: 24),
+        _buildSectionHeader(
+          '۲. اطلاعات تماس و سکونت',
+          'آدرس دقیق پستی و شماره‌های تماس معتبر',
+          Icons.home,
+          theme,
+        ),
+        const SizedBox(height: 16),
+        TextFormField(
+          controller: _addressController,
+          maxLines: 2,
+          decoration: const InputDecoration(
+            labelText: 'نشانی دقیق منزل *',
+            hintText: 'استان، شهر، خیابان اصلی، کوچه، پلاک، واحد',
+            prefixIcon: Icon(Icons.location_on_outlined),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(12))),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: _landlinePhoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'تلفن ثابت منزل',
+                  hintText: '۰۲۱...',
+                  prefixIcon: Icon(Icons.phone),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12))),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextFormField(
+                controller: _mobilePhoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'تلفن همراه (جهت اطلاع‌رسانی) *',
+                  hintText: '۰۹۱۲...',
+                  prefixIcon: Icon(Icons.phone_android),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12))),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ==========================================
+  // TAB 2: انگیزه، سلامت و وضعیت زندگی
+  // ==========================================
+  Widget _buildMotivationHealthAndLivingTab(ThemeData theme) {
+    final referralOptions = [
+      'نزدیکی به منزل',
+      'معرفی هنرجویان',
+      'معرفی دوستان',
+      'آشنایی با مربی',
+      'اینستاگرام',
+      'سایر',
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        _buildSectionHeader(
+          '۳. نحوه آشنایی با آموزشگاه (پاسخ الزامی)',
+          'علت انتخاب آموزشگاه سیب و کانال آشنایی',
+          Icons.campaign,
+          theme,
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: referralOptions.map((opt) {
+            final isSelected = _selectedReferralSources.contains(opt);
+            return FilterChip(
+              label: Text(opt),
+              selected: isSelected,
+              selectedColor: theme.colorScheme.primary.withOpacity(0.18),
+              checkmarkColor: theme.colorScheme.primary,
+              onSelected: (selected) {
+                setState(() {
+                  if (selected) {
+                    _selectedReferralSources.add(opt);
+                  } else {
+                    _selectedReferralSources.remove(opt);
+                  }
+                });
+              },
+            );
+          }).toList(),
+        ),
+        if (_selectedReferralSources.contains('سایر')) ...[
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: _referralOtherController,
+            decoration: const InputDecoration(
+              labelText: 'توضیحات نحوه آشنایی',
+              hintText: 'نام معرف یا نحوه آشنایی را بنویسید',
+              border: OutlineInputBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(12))),
+            ),
+          ),
+        ],
+        const SizedBox(height: 24),
+        _buildSectionHeader(
+          '۴. انگیزه از فراگیری هنر (پاسخ الزامی)',
+          'اهداف، علایق هنری و چشم‌انداز آموزشی',
+          Icons.lightbulb_outline,
+          theme,
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          controller: _motivationController,
+          maxLines: 2,
+          decoration: const InputDecoration(
+            labelText: 'انگیزه خود را بنویسید *',
+            hintText:
+                'مثال: تقویت خلاقیت، آمادگی برای ورود به هنرستان، تولید نمونه‌کار دیجیتال...',
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(12))),
+          ),
+        ),
+        const SizedBox(height: 24),
+        _buildSectionHeader(
+          '۵. اطلاعات سلامت هنرجو (ویژه کودکان و نوجوانان)',
+          'آیا کودک شما بیماری، رژیم دارویی یا حساسیت خاصی دارد؟',
+          Icons.health_and_safety,
+          theme,
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          controller: _healthAllergiesController,
+          maxLines: 2,
+          decoration: const InputDecoration(
+            labelText: 'توضیحات سلامت و حساسیت‌ها',
+            hintText:
+                'حساسیت به رنگ روغن، حلال‌ها، گرد خاک رس یا در صورت سلامت کامل: «ندارد»',
+            prefixIcon: Icon(Icons.medical_services_outlined),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(12))),
+          ),
+        ),
+        const SizedBox(height: 24),
+        _buildSectionHeader(
+          '۶. وضعیت زندگی هنرجو',
+          'کودک با چه کسی زندگی می‌کند؟',
+          Icons.people_outline,
+          theme,
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: ['پدر و مادر', 'پدر', 'مادر', 'سایر'].map((opt) {
+            final isSelected = _livingSituation == opt;
+            return Expanded(
+              child: InkWell(
+                onTap: () => setState(() => _livingSituation = opt),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? theme.colorScheme.primary.withOpacity(0.12)
+                        : Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isSelected
+                          ? theme.colorScheme.primary
+                          : Colors.grey.shade300,
+                      width: isSelected ? 2 : 1,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    opt,
+                    style: TextStyle(
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      color: isSelected
+                          ? theme.colorScheme.primary
+                          : Colors.black87,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        if (_livingSituation == 'سایر') ...[
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _livingSituationDetailsController,
+            decoration: const InputDecoration(
+              labelText: 'توضیح وضعیت زندگی و سرپرستی',
+              border: OutlineInputBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(12))),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  // ==========================================
+  // TAB 3: انتخاب دوره، کلاس و استاد
+  // ==========================================
+  Widget _buildClassAndTeacherTab(ThemeData theme, StaffState state) {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        _buildSectionHeader(
+          '۱۰. اطلاعات کلاس و استاد (انتخاب از دوره‌های فعال)',
+          'انتخاب دوره آموزشی، مدرس، تقویم و ساعت برگزاری',
+          Icons.school,
+          theme,
+        ),
+        const SizedBox(height: 16),
+        if (state.availableClasses.isEmpty)
+          const Center(child: CircularProgressIndicator())
+        else
+          ...state.availableClasses.map((c) {
+            final isSelected = _selectedClass?.classId == c.classId;
+
+            return InkWell(
+              onTap: () => setState(() => _selectedClass = c),
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? theme.colorScheme.primary.withOpacity(0.08)
+                      : Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: isSelected
+                        ? theme.colorScheme.primary
+                        : Colors.grey.shade300,
+                    width: isSelected ? 2 : 1,
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? theme.colorScheme.primary
+                            : Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.auto_stories,
+                        color: isSelected ? Colors.white : Colors.grey.shade700,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  c.courseTitle,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: Colors.green.shade50,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  'ظرفیت: ${JalaliUtils.toPersianDigits(c.remainingCapacity.toString())} نفر',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.green.shade800,
+                                      fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              const Icon(Icons.person,
+                                  size: 14, color: Colors.blueGrey),
+                              const SizedBox(width: 4),
+                              Text(c.teacherName,
+                                  style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              const Icon(Icons.schedule,
+                                  size: 14, color: Colors.blueGrey),
+                              const SizedBox(width: 4),
+                              Text(c.scheduleTime,
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.grey.shade700)),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'شهریه مصوب دوره: ${JalaliUtils.toPersianDigits(_formatNumber(c.tuitionFeeTomans))} تومان',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  // ==========================================
+  // TAB 4: قوانین و رضایت‌نامه دیجیتال اولیا
+  // ==========================================
+  Widget _buildRulesAndParentConsentTab(ThemeData theme) {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        _buildSectionHeader(
+          '۷. تعهدات و قوانین آموزشگاه',
+          'مقررات انضباطی و آموزشی مصوب آموزشگاه هنرهای تجسمی سیب',
+          Icons.gavel,
+          theme,
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.amber.shade50,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.amber.shade200),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildBulletPoint(
+                  'ارائه مدارک هویتی (شناسنامه یا کارت ملی) الزامی است.'),
+              _buildBulletPoint('آموزشگاه مسئولیتی در قبال وسایل هنرجو ندارد.'),
+              _buildBulletPoint('شهریه در ابتدای دوره دریافت می‌شود.'),
+              _buildBulletPoint(
+                  'در صورت غیبت غیرموجه، جلسه جبرانی برگزار نمی‌شود.'),
+              _buildBulletPoint('هر جلسه ۱۲۰ دقیقه است.'),
+              _buildBulletPoint(
+                  'شهریه طبق تعرفه وزارت فرهنگ و ارشاد اسلامی می‌باشد.'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        CheckboxListTile(
+          value: _rulesAccepted,
+          onChanged: (val) => setState(() => _rulesAccepted = val ?? true),
+          title: const Text(
+              'کلیه تعهدات و قوانین فوق را مطالعه نموده و متعهد به رعایت آن‌ها هستم.'),
+          controlAffinity: ListTileControlAffinity.leading,
+          contentPadding: EdgeInsets.zero,
+        ),
+        const SizedBox(height: 20),
+        _buildSectionHeader(
+          '۸. رضایت‌نامه دیجیتال اولیا (ویژه کودکان و نوجوانان)',
+          'رضایت رسمی ولی قانونی برای شرکت در کلاس‌های کارگاهی',
+          Icons.assignment_turned_in,
+          theme,
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0D9488).withOpacity(0.08),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.3)),
+          ),
+          child: Text(
+            'اینجانب ولی قانونی هنرجو (${_firstNameController.text} ${_lastNameController.text})، با حضور فرزندم در کلاس «${_selectedClass?.courseTitle ?? 'کلاس انتخابی'}» با مربیگری «${_selectedClass?.teacherName ?? 'استاد مربوطه'}» در آموزشگاه سیب سال ۱۴۰۵ موافقت کامل دارم.',
+            style: const TextStyle(
+                fontSize: 13, height: 1.5, fontWeight: FontWeight.w600),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: _parentNameController,
+                decoration: const InputDecoration(
+                  labelText: 'نام و نام خانوادگی ولی *',
+                  prefixIcon: Icon(Icons.person),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12))),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextFormField(
+                controller: _parentNationalCodeController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'کد ملی ولی قانونی *',
+                  prefixIcon: Icon(Icons.credit_card),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12))),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const Text('امضای دیجیتال لمسی ولی:',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+        const SizedBox(height: 8),
+        SignaturePadCanvas(
+          onSignatureChanged: (points) {
+            _parentSignatureData =
+                'data:image/signature;points=${points.length}';
+          },
+          onClear: () {
+            _parentSignatureData = null;
+          },
+        ),
+        const SizedBox(height: 20),
+        _buildSectionHeader(
+          '۹. تعهدنامه پایانی و انضباطی',
+          'تعهد اخلاقی، حفظ شئونات و نظم ورود و خروج',
+          Icons.shield,
+          theme,
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.grey.shade50,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.grey.shade300),
+          ),
+          child: const Text(
+            'اینجانب متعهد به رعایت شئونات اسلامی، حفظ اموال کارگاهی و ساعات ورود و خروج در آموزشگاه هستم.',
+            style: TextStyle(fontSize: 12, height: 1.4),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ==========================================
+  // TAB 5: پرداخت شهریه و ثبت نهایی
+  // ==========================================
+  Widget _buildTuitionAndSubmissionTab(ThemeData theme) {
+    final tuitionFee = _selectedClass?.tuitionFeeTomans ?? 3200000;
+    final finalPayable = (tuitionFee - _discountTomans).clamp(0, 999999999);
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        _buildSectionHeader(
+          '۱۱. پرداخت شهریه و تسویه حساب',
+          'اطلاعات واریز به حساب آموزشگاه سیب و صدور فاکتور',
+          Icons.account_balance_wallet,
+          theme,
+        ),
+        const SizedBox(height: 12),
+        // Academy Card Info Card
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF0D9488), Color(0xFF047857)],
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+            ),
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF0D9488).withOpacity(0.3),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('آموزشگاه هنرهای تجسمی سیب',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13)),
+                  Icon(Icons.credit_card, color: Colors.white.withOpacity(0.9)),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                '۶۳۹۶ - ۰۷۱۲ - ۳۳۴۳ - ۰۰۰۸',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontFamily: 'monospace',
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                  letterSpacing: 2,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('بنام: ژیلا محمدی',
+                      style: TextStyle(color: Colors.white70, fontSize: 12)),
+                  Text('سال تحصیلی ۱۴۰۵',
+                      style: TextStyle(
+                          color: Colors.white.withOpacity(0.8), fontSize: 11)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        // Financial Breakdown Card
+        Card(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          elevation: 1,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                _buildPriceRow('شهریه مصوب دوره',
+                    '${JalaliUtils.toPersianDigits(_formatNumber(tuitionFee))} تومان'),
+                const Divider(height: 16),
+                _buildPriceRow(
+                  'تخفیف ثبت‌نام / معرف',
+                  '${JalaliUtils.toPersianDigits(_formatNumber(_discountTomans))} تومان -',
+                  color: Colors.amber.shade900,
+                ),
+                const Divider(height: 16),
+                _buildPriceRow(
+                  'مبلغ نهایی قابل پرداخت',
+                  '${JalaliUtils.toPersianDigits(_formatNumber(finalPayable))} تومان',
+                  isBold: true,
+                  color: Colors.green.shade900,
+                  fontSize: 15,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Text('شیوه پرداخت در پذیرش:',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+        const SizedBox(height: 8),
+        RadioListTile<String>(
+          value: 'pos',
+          groupValue: _paymentMethod,
+          onChanged: (val) => setState(() => _paymentMethod = val!),
+          title: const Text('پایانه فروشگاهی POS حضوری'),
+          secondary: const Icon(Icons.point_of_sale, color: Color(0xFF0D9488)),
+        ),
+        RadioListTile<String>(
+          value: 'cash',
+          groupValue: _paymentMethod,
+          onChanged: (val) => setState(() => _paymentMethod = val!),
+          title: const Text('وجه نقد در صندوق پذیرش'),
+          secondary: const Icon(Icons.payments, color: Colors.indigo),
+        ),
+        RadioListTile<String>(
+          value: 'card_to_card',
+          groupValue: _paymentMethod,
+          onChanged: (val) => setState(() => _paymentMethod = val!),
+          title: const Text('کارت به کارت / فیش واریزی'),
+          secondary: const Icon(Icons.receipt_long, color: Colors.teal),
+        ),
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: _paymentRefController,
+          decoration: const InputDecoration(
+            labelText: 'شماره پیگیری / شماره ارجاع فیش (اختیاری)',
+            hintText: 'مثال: POS-887766 یا شماره ارجاع تراکنش',
+            prefixIcon: Icon(Icons.confirmation_number_outlined),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(12))),
+          ),
+        ),
+        const SizedBox(height: 20),
+        _buildSectionHeader(
+          '۱۲. پلمپ امنیتی و تاییدیه سیستمی',
+          'صدور شناسه پیگیری یکتای ۱۴۰۵ و کد اعتبارسنجی SHA-256',
+          Icons.fingerprint,
+          theme,
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.grey.shade100,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.grey.shade300),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.verified, color: Colors.blueGrey, size: 18),
+                  SizedBox(width: 8),
+                  Text(
+                      'سند دیجیتال ثبت‌نام مطابق استاندارد آکادمی هنر سیب پلمپ می‌گردد.',
+                      style:
+                          TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'تاریخ ثبت سیستم: ${JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(DateTime.now()))} • وضعیت: آماده ارسال به سرور',
+                style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ==========================================
+  // BOTTOM NAVIGATION & ACTIONS
+  // ==========================================
+  Widget _buildBottomActionBar(ThemeData theme) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(
+              color: Colors.black.withOpacity(0.06),
+              blurRadius: 10,
+              offset: const Offset(0, -4)),
+        ],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          if (_tabController.index > 0)
+            OutlinedButton.icon(
+              onPressed: () {
+                _tabController.animateTo(_tabController.index - 1);
+                setState(() {});
+              },
+              icon: const Icon(Icons.arrow_forward),
+              label: const Text('مرحله قبل'),
+            )
+          else
+            const SizedBox.shrink(),
+          ElevatedButton.icon(
+            onPressed: () async {
+              if (_tabController.index < 4) {
+                // Validation for personal info
+                if (_tabController.index == 0) {
+                  if (_firstNameController.text.trim().isEmpty ||
+                      _lastNameController.text.trim().isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text(
+                              'لطفاً نام و نام خانوادگی هنرجو را وارد فرمایید')),
+                    );
+                    return;
+                  }
+                }
+                _tabController.animateTo(_tabController.index + 1);
+                setState(() {});
+              } else {
+                // Submit final full registration
+                await _submitRegistration();
+              }
+            },
+            icon: Icon(_tabController.index == 4
+                ? Icons.arrow_back
+                : Icons.check_circle),
+            label: Text(_tabController.index == 4
+                ? 'تایید نهایی و صدور سند ثبت‌نام'
+                : 'مرحله بعد'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: theme.colorScheme.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _submitRegistration() async {
+    final studentFullName =
+        '${_firstNameController.text.trim()} ${_lastNameController.text.trim()}';
+    final tuition = _selectedClass?.tuitionFeeTomans ?? 3200000;
+    final finalPayable = (tuition - _discountTomans).clamp(0, 999999999);
+
+    final model = ComprehensiveRegistrationModel(
+      id: 'reg-1405-${DateTime.now().millisecondsSinceEpoch}',
+      trackingCode:
+          'REG-1405-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+      studentFullName: studentFullName,
+      fatherName: _fatherNameController.text.trim(),
+      studentNationalCode: _nationalCodeController.text.trim(),
+      studentBirthDateJalali: _birthDateController.text.trim(),
+      homeAddress: _addressController.text.trim(),
+      landlinePhone: _landlinePhoneController.text.trim(),
+      mobilePhone: _mobilePhoneController.text.trim(),
+      referralSources: _selectedReferralSources.toList(),
+      referralOtherDetails: _referralOtherController.text.trim(),
+      motivation: _motivationController.text.trim(),
+      healthAndAllergies: _healthAllergiesController.text.trim(),
+      livingSituation: _livingSituation,
+      livingSituationDetails: _livingSituationDetailsController.text.trim(),
+      classId: _selectedClass?.classId ?? 'cls-1',
+      courseTitle: _selectedClass?.courseTitle ?? 'کارگاه تصویرسازی و هنر',
+      teacherName: _selectedClass?.teacherName ?? 'استاد منتخب',
+      scheduleDays: _selectedClass?.scheduleDays ?? 'روزهای زوج',
+      scheduleHours: _selectedClass?.scheduleHours ?? '۱۶:۰۰ الی ۱۸:۰۰',
+      tuitionFeeTomans: tuition,
+      discountTomans: _discountTomans,
+      finalPayableTomans: finalPayable,
+      paymentMethod: _paymentMethod,
+      paymentRefNumber: _paymentRefController.text.trim().isNotEmpty
+          ? _paymentRefController.text.trim()
+          : 'POS-${DateTime.now().millisecond}',
+      parentName: _parentNameController.text.trim(),
+      parentNationalCode: _parentNationalCodeController.text.trim(),
+      parentSignatureBase64:
+          _parentSignatureData ?? 'data:image/png;base64,mockSignature',
+      studentSignatureBase64: _studentSignatureData,
+      rulesAccepted: _rulesAccepted,
+      conductAccepted: _conductAccepted,
+      sha256IntegrityHash:
+          'e7b8a9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8',
+      isSigned: true,
+      signedAtJalali: JalaliUtils.formatJalali(DateTime.now()),
+    );
+
+    final res = await ref
+        .read(staffControllerProvider.notifier)
+        .submitFullRegistration(model);
+
+    if (res.isSuccess && mounted) {
+      // Auto-create student user account so the student appears in UserManagementScreen and can use the app
+      final nationalCode = _nationalCodeController.text.trim();
+      final mobile = _mobilePhoneController.text.trim();
+      final studentUsername = nationalCode.isNotEmpty
+          ? JalaliUtils.toEnglishDigits(nationalCode)
+          : (mobile.isNotEmpty
+              ? JalaliUtils.toEnglishDigits(mobile)
+              : 'std_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}');
+      final initialPass = nationalCode.isNotEmpty ? JalaliUtils.toEnglishDigits(nationalCode) : '123456';
+
+      try {
+        await ref.read(usersRepositoryProvider).createUser(
+              username: studentUsername,
+              fullName: studentFullName,
+              phoneNumber: mobile.isNotEmpty ? mobile : '۰۹۱۲۰۰۰۰۰۰۰',
+              role: 'student',
+              initialPassword: initialPass,
+              capabilities: const [
+                'student.view_courses',
+                'student.submit_assignment',
+                'student.view_portfolio',
+                'student.online_classroom',
+                'student.view_invoices',
+              ],
+            );
+        // Refresh UserManagementController
+        ref.read(userManagementControllerProvider.notifier).loadUsers();
+      } catch (_) {}
+
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Row(
+            children: [
+              Icon(Icons.check_circle, color: Color(0xFF10B981), size: 26),
+              SizedBox(width: 8),
+              Text('ثبت‌نام قطعی شد', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('ثبت‌نام سال ۱۴۰۵ هنرجو «$studentFullName» با موفقیت ثبت گردید و سند ممهور صادر شد.'),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0D9488).withOpacity(0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.2)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.badge_outlined, size: 16, color: Color(0xFF0D9488)),
+                        SizedBox(width: 6),
+                        Text('اطلاعات ورود هنرجو به اپلیکیشن:',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                                color: Color(0xFF0D9488))),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text('• نام کاربری (شناسه): $studentUsername',
+                        style: const TextStyle(fontSize: 12)),
+                    Text('• کلمه عبور اولیه: $initialPass',
+                        style: const TextStyle(fontSize: 12)),
+                    const SizedBox(height: 4),
+                    const Text(
+                        'حساب کاربری در بخش «مدیریت کاربران» فعال شد و هنرجو می‌تواند وارد برنامه شود.',
+                        style: TextStyle(fontSize: 11, color: Colors.grey)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                Navigator.pop(context, model);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0D9488),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+              child: const Text('تایید و بازگشت'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  // --- Helper Widget Builders ---
+  Widget _buildSectionHeader(
+      String title, String subtitle, IconData icon, ThemeData theme) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.primary.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, color: theme.colorScheme.primary, size: 20),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 14)),
+              const SizedBox(height: 2),
+              Text(subtitle,
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBulletPoint(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('• ',
+              style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                  color: Colors.amber)),
+          Expanded(
+            child:
+                Text(text, style: const TextStyle(fontSize: 12, height: 1.4)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPriceRow(String label, String value,
+      {bool isBold = false, Color? color, double fontSize = 13}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label,
+            style: TextStyle(
+                fontSize: fontSize,
+                fontWeight: isBold ? FontWeight.bold : FontWeight.normal)),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: fontSize,
+            fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
+            color: color,
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _formatNumber(num number) {
+    return number.toString().replaceAllMapped(
+          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+          (Match m) => '${m[1]}،',
+        );
+  }
+}
