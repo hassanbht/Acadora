@@ -58,6 +58,7 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
   }
 
   Future<void> _handlePasswordLogin() async {
+    if (ref.read(authControllerProvider).isLoading) return;
     final rawUsername = _usernameController.text.trim();
     final rawPassword = _passwordController.text.trim();
 
@@ -76,6 +77,30 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
         .read(authControllerProvider.notifier)
         .loginWithPassword(username, password);
 
+    if (result.isSuccess) {
+      widget.onLoginSuccess?.call();
+    }
+  }
+
+  Future<void> _handleSendOtp() async {
+    if (ref.read(authControllerProvider).isLoading) return;
+    final phone = _phoneController.text.trim();
+    if (phone.isEmpty) return;
+    final result = await ref
+        .read(authControllerProvider.notifier)
+        .sendOtp(phone);
+    if (result.isSuccess) {
+      _startTimer();
+    }
+  }
+
+  Future<void> _handleVerifyOtp() async {
+    if (ref.read(authControllerProvider).isLoading) return;
+    final otp = _otpController.text.trim();
+    if (otp.isEmpty) return;
+    final result = await ref
+        .read(authControllerProvider.notifier)
+        .verifyOtp(_phoneController.text.trim(), otp);
     if (result.isSuccess) {
       widget.onLoginSuccess?.call();
     }
@@ -250,9 +275,11 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
           textDirection: TextDirection.ltr,
           textAlign: TextAlign.left,
           keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
           textCapitalization: TextCapitalization.none,
           autocorrect: false,
           enableSuggestions: false,
+          onSubmitted: (_) => _handlePasswordLogin(),
           decoration: InputDecoration(
             labelText: 'Username (نام کاربری)',
             hintText: 'admin',
@@ -269,9 +296,11 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
           textDirection: TextDirection.ltr,
           textAlign: TextAlign.left,
           keyboardType: TextInputType.visiblePassword,
+          textInputAction: TextInputAction.done,
           textCapitalization: TextCapitalization.none,
           autocorrect: false,
           enableSuggestions: false,
+          onSubmitted: (_) => _handlePasswordLogin(),
           decoration: InputDecoration(
             labelText: 'Password (کلمه عبور)',
             hintText: '••••••••',
@@ -319,6 +348,8 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
             controller: _phoneController,
             keyboardType: TextInputType.phone,
             textDirection: TextDirection.ltr,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _handleSendOtp(),
             decoration: InputDecoration(
               labelText: 'شماره موبایل',
               hintText: '۰۹۱۲۳۴۵۶۷۸۹',
@@ -329,18 +360,7 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
           ),
           const SizedBox(height: 20),
           ElevatedButton(
-            onPressed: authState.isLoading
-                ? null
-                : () async {
-                    final phone = _phoneController.text.trim();
-                    if (phone.isEmpty) return;
-                    final result = await ref
-                        .read(authControllerProvider.notifier)
-                        .sendOtp(phone);
-                    if (result.isSuccess) {
-                      _startTimer();
-                    }
-                  },
+            onPressed: authState.isLoading ? null : _handleSendOtp,
             style: ElevatedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
@@ -365,7 +385,9 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
             controller: _otpController,
             keyboardType: TextInputType.number,
             textDirection: TextDirection.ltr,
+            textInputAction: TextInputAction.done,
             maxLength: 5,
+            onSubmitted: (_) => _handleVerifyOtp(),
             decoration: InputDecoration(
               labelText: 'کد تایید ۵ رقمی',
               hintText: '-----',
@@ -400,18 +422,7 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
           ),
           const SizedBox(height: 20),
           ElevatedButton(
-            onPressed: authState.isLoading
-                ? null
-                : () async {
-                    final otp = _otpController.text.trim();
-                    if (otp.isEmpty) return;
-                    final result = await ref
-                        .read(authControllerProvider.notifier)
-                        .verifyOtp(_phoneController.text.trim(), otp);
-                    if (result.isSuccess) {
-                      widget.onLoginSuccess?.call();
-                    }
-                  },
+            onPressed: authState.isLoading ? null : _handleVerifyOtp,
             style: ElevatedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
@@ -431,3 +442,4 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
     }
   }
 }
+

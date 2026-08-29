@@ -153,4 +153,74 @@ class UserManagementController extends StateNotifier<UserManagementState> {
       return Result.failure(result.error);
     }
   }
+
+  Future<Result<UserModel>> updateUser({
+    required String userId,
+    required String username,
+    required String fullName,
+    required String phoneNumber,
+    required String role,
+  }) async {
+    state = state.copyWith(isSubmitting: true, errorMessage: null, successMessage: null);
+
+    final result = await _repository.updateUser(
+      userId: userId,
+      username: username,
+      fullName: fullName,
+      phoneNumber: phoneNumber,
+      role: role,
+    );
+
+    if (result.isSuccess) {
+      final updatedList = state.users.map((u) {
+        if (u.userId == userId) {
+          return result.value;
+        }
+        return u;
+      }).toList();
+
+      state = state.copyWith(
+        isSubmitting: false,
+        users: updatedList,
+        successMessage: 'اطلاعات کاربر «$fullName» با موفقیت بروزرسانی شد.',
+      );
+      return Result.success(result.value);
+    } else {
+      state = state.copyWith(isSubmitting: false, errorMessage: result.error.message);
+      return Result.failure(result.error);
+    }
+  }
+
+  Future<Result<bool>> deleteUser(String userId) async {
+    state = state.copyWith(isSubmitting: true, errorMessage: null, successMessage: null);
+
+    final targetUser = state.users.firstWhere(
+      (u) => u.userId == userId,
+      orElse: () => UserModel(
+        userId: '',
+        username: '',
+        fullName: '',
+        phoneNumber: '',
+        role: '',
+        capabilities: [],
+        createdAtUtc: DateTime.now().toUtc(),
+        updatedAtUtc: DateTime.now().toUtc(),
+      ),
+    );
+
+    final result = await _repository.deleteUser(userId);
+
+    if (result.isSuccess) {
+      final updatedList = state.users.where((u) => u.userId != userId).toList();
+      state = state.copyWith(
+        isSubmitting: false,
+        users: updatedList,
+        successMessage: 'کاربر «${targetUser.fullName}» با موفقیت حذف شد.',
+      );
+      return Result.success(true);
+    } else {
+      state = state.copyWith(isSubmitting: false, errorMessage: result.error.message);
+      return Result.failure(result.error);
+    }
+  }
 }

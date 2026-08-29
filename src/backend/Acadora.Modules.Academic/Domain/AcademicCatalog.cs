@@ -596,6 +596,34 @@ public sealed class ClassGroup : AggregateRoot<Guid>
         };
     }
 
+    public Result UpdateDetails(
+        Guid teacherPersonId,
+        string title,
+        string code,
+        int maxCapacity,
+        DateTime startDateUtc,
+        int durationHours,
+        string? syllabus)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            return Error.Validation("class.title_empty", "عنوان کلاس الزامی است");
+        if (string.IsNullOrWhiteSpace(code))
+            return Error.Validation("class.code_empty", "کد کلاس الزامی است");
+        if (maxCapacity <= 0)
+            return Error.Validation("class.invalid_max_capacity", "ظرفیت کلاس باید بزرگتر از صفر باشد");
+
+        TeacherPersonId = teacherPersonId;
+        Title = title.Trim();
+        Code = code.Trim().ToUpperInvariant();
+        MaxCapacity = maxCapacity;
+        StartDateUtc = startDateUtc;
+        DurationHours = durationHours > 0 ? durationHours : 36;
+        Syllabus = syllabus?.Trim();
+        UpdatedAtUtc = DateTime.UtcNow;
+
+        return Result.Success();
+    }
+
     public Result TransitionStatus(ClassGroupStatus targetStatus, string? reason = null)
     {
         if (Status == targetStatus)

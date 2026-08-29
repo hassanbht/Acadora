@@ -214,6 +214,87 @@ class UsersRepository {
     return Result.success(true);
   }
 
+  /// ویرایش اطلاعات کاربر (نام، نام کاربری، شماره همراه، نقش)
+  Future<Result<UserModel>> updateUser({
+    required String userId,
+    required String username,
+    required String fullName,
+    required String phoneNumber,
+    required String role,
+  }) async {
+    final cleanUsername = username.trim().toLowerCase();
+    final cleanFullName = fullName.trim();
+    final cleanPhone = phoneNumber.trim();
+    final now = DateTime.now().toUtc();
+    final resolvedCapabilities = _getDefaultCapabilitiesForRole(role);
+
+    // 1. Try online API
+    final apiResult = await _apiClient.put<UserModel>(
+      '${ApiEndpoints.users}/$userId',
+      data: {
+        'userId': userId,
+        'username': cleanUsername,
+        'fullName': cleanFullName,
+        'phoneNumber': cleanPhone,
+        'role': role,
+        'capabilities': resolvedCapabilities,
+      },
+      fromJson: (json) => UserModel.fromJson(json as Map<String, dynamic>),
+    );
+
+    // 2. Update local Drift database
+    await _database.updateUser(
+      userId: userId,
+      fullName: cleanFullName,
+      phoneNumber: cleanPhone,
+      role: role,
+      username: cleanUsername,
+      capabilitiesJson: jsonEncode(resolvedCapabilities),
+      updatedAtUtc: now,
+    );
+
+    final updatedModel = UserModel(
+      userId: userId,
+      username: cleanUsername,
+      fullName: cleanFullName,
+      phoneNumber: cleanPhone,
+      role: role,
+      capabilities: resolvedCapabilities,
+      isInitialPassword: false,
+      createdAtUtc: now,
+      updatedAtUtc: now,
+    );
+
+    if (apiResult.isSuccess) {
+      return apiResult;
+    }
+    return Result.success(updatedModel);
+  }
+
+  /// حذف کاربر با اعتبارسنجی عدم استفاده در سایر جداول سیستم
+  Future<Result<bool>> deleteUser(String userId) async {
+    // 1. Check if user is in use in other system tables
+    final inUse = await _database.isUserInUse(userId);
+    if (inUse) {
+      return Result.failure(const AppError(
+        code: 'users.user_in_use',
+        message: 'امکان حذف این کاربر وجود ندارد؛ زیرا در سایر بخش‌های سیستم (نظیر حضور و غیاب، کلاس‌ها یا تراکنش‌ها) دارای سوابق فعال می‌باشد.',
+      ));
+    }
+
+    // 2. Try online API
+    await _apiClient.delete<bool>(
+      '${ApiEndpoints.users}/$userId',
+      fromJson: (_) => true,
+    );
+
+    // 3. Remove from Drift local DB
+    await _database.deleteUser(userId);
+
+    return Result.success(true);
+  }
+
+
   List<String> _getDefaultCapabilitiesForRole(String role) {
     return switch (role.toLowerCase()) {
       'admin' => [

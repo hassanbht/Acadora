@@ -22,6 +22,16 @@ public sealed record CreateCourseDto(
     int DefaultSessionsCount = 12,
     bool CertificateEnabled = true);
 
+public sealed record UpdateCourseDto(
+    string Title,
+    string Code,
+    Guid? CategoryId,
+    string? Description,
+    string? Syllabus,
+    int DefaultDurationMinutes = 90,
+    int DefaultSessionsCount = 12,
+    bool CertificateEnabled = true);
+
 public sealed record CreateCourseLevelDto(
     string Title,
     string Code,
@@ -73,6 +83,15 @@ public sealed record CreateClassGroupDto(
     GenderPolicy GenderPolicy = GenderPolicy.CoEd,
     DeliveryMode DeliveryMode = DeliveryMode.InPerson,
     int TotalPlannedSessions = 12,
+    int DurationHours = 36,
+    string? Syllabus = null);
+
+public sealed record UpdateClassGroupDto(
+    Guid TeacherPersonId,
+    string Title,
+    string Code,
+    int MaxCapacity,
+    DateTime StartDateUtc,
     int DurationHours = 36,
     string? Syllabus = null);
 

@@ -227,6 +227,51 @@ class AppDatabase extends _$AppDatabase {
     return updateUserPassword(userId, newInitialPassword, isInitial: true);
   }
 
+  Future<bool> updateUser({
+    required String userId,
+    required String fullName,
+    required String phoneNumber,
+    required String role,
+    required String username,
+    required String capabilitiesJson,
+    required DateTime updatedAtUtc,
+  }) async {
+    final rowsAffected = await (update(localUsers)..where((tbl) => tbl.userId.equals(userId))).write(
+      LocalUsersCompanion(
+        fullName: Value(fullName),
+        phoneNumber: Value(phoneNumber),
+        role: Value(role),
+        username: Value(username),
+        capabilitiesJson: Value(capabilitiesJson),
+        updatedAtUtc: Value(updatedAtUtc),
+      ),
+    );
+    return rowsAffected > 0;
+  }
+
+  Future<bool> isUserInUse(String userId) async {
+    // 1. Check attendance records for student
+    final attendance = await (select(localAttendanceRecords)..where((tbl) => tbl.studentId.equals(userId))).get();
+    if (attendance.isNotEmpty) return true;
+
+    // 2. Protect initial system seed users
+    if (userId == 'usr-admin-01' || userId == 'usr-teacher-01' || userId == 'usr-staff-01') {
+      return true;
+    }
+
+    // 3. Check outbox commands referencing this user
+    final outbox = await (select(localSyncOutbox)..where((tbl) => tbl.aggregateId.equals(userId))).get();
+    if (outbox.isNotEmpty) return true;
+
+    return false;
+  }
+
+  Future<bool> deleteUser(String userId) async {
+    final rowsAffected = await (delete(localUsers)..where((tbl) => tbl.userId.equals(userId))).go();
+    return rowsAffected > 0;
+  }
+
+
   // ─── Outbox Operations ───────────────────────────────────────────────────
   Future<void> enqueueOutboxCommand({
     required String commandId,

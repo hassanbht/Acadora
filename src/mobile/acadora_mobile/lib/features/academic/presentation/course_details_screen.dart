@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/academic_repository.dart';
+import 'widgets/teacher_management_dialog.dart';
 
 class CourseDetailsScreen extends StatefulWidget {
   final String? preselectedCourseId;
@@ -32,10 +33,12 @@ class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
     if (mounted) setState(() {});
   }
 
-  void _showAddOfferingDialog() {
+  void _showAddOrEditOfferingDialog({CourseOfferingDetailItem? offeringToEdit}) {
     final formKey = GlobalKey<FormState>();
     final courses = _repo.courses;
-    
+    final teachers = _repo.teachers;
+    final isEditing = offeringToEdit != null;
+
     if (courses.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('ابتدا باید یک دوره اولیه تعریف کنید')),
@@ -43,22 +46,27 @@ class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
       return;
     }
 
-    String selectedCourseId = widget.preselectedCourseId ?? courses.first.id;
-    final teacherController = TextEditingController(text: 'استاد علیرضا کاظمی');
-    final durationController = TextEditingController(text: '36');
-    final syllabusController = TextEditingController();
-    final startDateController = TextEditingController(text: '۱۴۰۳/۰۶/۱۵');
-    final capacityController = TextEditingController(text: '12');
+    String selectedCourseId = isEditing ? offeringToEdit.courseId : (widget.preselectedCourseId ?? courses.first.id);
+    String selectedTeacherId = isEditing
+        ? offeringToEdit.teacherId
+        : (teachers.isNotEmpty ? teachers.first.id : '');
+
+    final durationController = TextEditingController(text: isEditing ? offeringToEdit.durationHours.toString() : '36');
+    final syllabusController = TextEditingController(text: isEditing ? offeringToEdit.syllabus : '');
+    final startDateController = TextEditingController(text: isEditing ? offeringToEdit.startDateJalali : '۱۴۰۳/۰۶/۱۵');
+    final capacityController = TextEditingController(text: isEditing ? offeringToEdit.capacity.toString() : '12');
 
     showDialog(
       context: context,
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
+            final currentTeachers = _repo.teachers;
+
             return Dialog(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
               child: Container(
-                width: 520,
+                width: 540,
                 padding: const EdgeInsets.all(20),
                 child: Form(
                   key: formKey,
@@ -75,13 +83,17 @@ class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
                                 color: const Color(0xFF0D9488).withOpacity(0.12),
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: const Icon(Icons.assignment_turned_in, color: Color(0xFF0D9488), size: 24),
+                              child: Icon(
+                                isEditing ? Icons.edit_note : Icons.assignment_turned_in,
+                                color: const Color(0xFF0D9488),
+                                size: 24,
+                              ),
                             ),
                             const SizedBox(width: 12),
-                            const Expanded(
+                            Expanded(
                               child: Text(
-                                'مشخص کردن جزئیات و مشخصات اجرایی دوره',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                isEditing ? 'ویرایش جزئیات اجرایی دوره' : 'مشخص کردن جزئیات اجرایی دوره',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                               ),
                             ),
                             IconButton(
@@ -105,23 +117,71 @@ class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
                               child: Text('${c.title} (${c.code})'),
                             );
                           }).toList(),
-                          onChanged: (val) {
-                            if (val != null) {
-                              setDialogState(() => selectedCourseId = val);
-                            }
-                          },
+                          onChanged: isEditing
+                              ? null
+                              : (val) {
+                                  if (val != null) {
+                                    setDialogState(() => selectedCourseId = val);
+                                  }
+                                },
                         ),
                         const SizedBox(height: 12),
 
-                        TextFormField(
-                          controller: teacherController,
-                          decoration: InputDecoration(
-                            labelText: 'توسط چه استادی؟ (استاد دوره) *',
-                            hintText: 'مثال: استاد علیرضا کاظمی',
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          ),
-                          validator: (v) => (v == null || v.trim().isEmpty) ? 'نام استاد الزامی است' : null,
+                        // Teacher Selection Dropdown with Quick Create Teacher Button
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                value: currentTeachers.any((t) => t.id == selectedTeacherId)
+                                    ? selectedTeacherId
+                                    : (currentTeachers.isNotEmpty ? currentTeachers.first.id : null),
+                                decoration: InputDecoration(
+                                  labelText: 'انتخاب استاد (توسط چه استادی؟) *',
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                ),
+                                items: currentTeachers.map((t) {
+                                  return DropdownMenuItem<String>(
+                                    value: t.id,
+                                    child: Text(t.fullName),
+                                  );
+                                }).toList(),
+                                validator: (v) => (v == null || v.isEmpty) ? 'انتخاب استاد الزامی است' : null,
+                                onChanged: (val) {
+                                  if (val != null) {
+                                    setDialogState(() => selectedTeacherId = val);
+                                  }
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Tooltip(
+                              message: 'تعریف استاد جدید',
+                              child: OutlinedButton.icon(
+                                onPressed: () {
+                                  showDialog(
+                                    context: context,
+                                    builder: (context) => TeacherManagementDialog(
+                                      onTeacherCreated: (newTeacher) {
+                                        setDialogState(() {
+                                          selectedTeacherId = newTeacher.id;
+                                        });
+                                      },
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(Icons.person_add, size: 18),
+                                label: const Text('استاد جدید', style: TextStyle(fontSize: 12)),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: const Color(0xFF0D9488),
+                                  side: const BorderSide(color: Color(0xFF0D9488)),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 16),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 12),
 
@@ -195,25 +255,43 @@ class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
                             ElevatedButton.icon(
                               onPressed: () {
                                 if (formKey.currentState!.validate()) {
-                                  _repo.addOfferingDetail(
-                                    courseId: selectedCourseId,
-                                    teacherName: teacherController.text,
-                                    durationHours: int.parse(durationController.text),
-                                    syllabus: syllabusController.text,
-                                    startDateJalali: startDateController.text,
-                                    capacity: int.parse(capacityController.text),
+                                  final teacherObj = currentTeachers.firstWhere(
+                                    (t) => t.id == selectedTeacherId,
+                                    orElse: () => currentTeachers.first,
                                   );
+
+                                  if (isEditing) {
+                                    _repo.updateOfferingDetail(
+                                      offeringId: offeringToEdit.id,
+                                      teacherId: teacherObj.id,
+                                      teacherName: teacherObj.fullName,
+                                      durationHours: int.parse(durationController.text),
+                                      syllabus: syllabusController.text,
+                                      startDateJalali: startDateController.text,
+                                      capacity: int.parse(capacityController.text),
+                                    );
+                                  } else {
+                                    _repo.addOfferingDetail(
+                                      courseId: selectedCourseId,
+                                      teacherId: teacherObj.id,
+                                      teacherName: teacherObj.fullName,
+                                      durationHours: int.parse(durationController.text),
+                                      syllabus: syllabusController.text,
+                                      startDateJalali: startDateController.text,
+                                      capacity: int.parse(capacityController.text),
+                                    );
+                                  }
                                   Navigator.pop(context);
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('جزئیات دوره با موفقیت ثبت شد'),
-                                      backgroundColor: Color(0xFF0D9488),
+                                    SnackBar(
+                                      content: Text(isEditing ? 'جزئیات دوره به روزرسانی شد' : 'جزئیات دوره با موفقیت ثبت شد'),
+                                      backgroundColor: const Color(0xFF0D9488),
                                     ),
                                   );
                                 }
                               },
                               icon: const Icon(Icons.check, size: 18),
-                              label: const Text('ذخیره جزئیات دوره'),
+                              label: Text(isEditing ? 'ذخیره تغییرات' : 'ذخیره جزئیات دوره'),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: const Color(0xFF0D9488),
                                 foregroundColor: Colors.white,
@@ -235,6 +313,68 @@ class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
     );
   }
 
+  void _confirmDeleteOffering(CourseOfferingDetailItem item) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: Colors.red),
+              const SizedBox(width: 8),
+              Text('حذف جزئیات دوره «${item.courseTitle}»', style: const TextStyle(fontSize: 16)),
+            ],
+          ),
+          content: Text('آیا از حذف این کلاس/دوره اجرایی (استاد: ${item.teacherName}) اطمینان دارید؟\nدر صورت وجود هنرجوی ثبت‌نام‌شده، سیستم از حذف آن جلوگیری خواهد کرد.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('انصراف'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(context);
+                final error = _repo.deleteOfferingDetail(item.id);
+                if (error != null) {
+                  showDialog(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      title: const Row(
+                        children: [
+                          Icon(Icons.block, color: Colors.red),
+                          SizedBox(width: 8),
+                          Text('عدم امکان حذف جزئیات دوره', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                      content: Text(error, style: const TextStyle(fontSize: 14)),
+                      actions: [
+                        ElevatedButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('متوجه شدم'),
+                        ),
+                      ],
+                    ),
+                  );
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('جزئیات دوره با موفقیت حذف گردید'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+              child: const Text('حذف جزئیات'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final offerings = _repo.offerings;
@@ -245,7 +385,7 @@ class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.add_task),
-            onPressed: _showAddOfferingDialog,
+            onPressed: () => _showAddOrEditOfferingDialog(),
             tooltip: 'تعریف جدید جزئیات',
           ),
           const SizedBox(width: 8),
@@ -301,7 +441,7 @@ class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
                   ),
                 ),
                 ElevatedButton.icon(
-                  onPressed: _showAddOfferingDialog,
+                  onPressed: () => _showAddOrEditOfferingDialog(),
                   icon: const Icon(Icons.add, size: 20),
                   label: const Text('ثبت جزئیات جدید', style: TextStyle(fontWeight: FontWeight.bold)),
                   style: ElevatedButton.styleFrom(
@@ -356,6 +496,16 @@ class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
                                       item.courseTitle,
                                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                                     ),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.edit_outlined, color: Colors.indigo, size: 20),
+                                    tooltip: 'ویرایش جزئیات',
+                                    onPressed: () => _showAddOrEditOfferingDialog(offeringToEdit: item),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                                    tooltip: 'حذف جزئیات',
+                                    onPressed: () => _confirmDeleteOffering(item),
                                   ),
                                 ],
                               ),

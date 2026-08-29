@@ -238,6 +238,225 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
     );
   }
 
+  void _showEditUserDialog(UserModel user) {
+    final formKey = GlobalKey<FormState>();
+    final nameCtrl = TextEditingController(text: user.fullName);
+    final userCtrl = TextEditingController(text: user.username);
+    final phoneCtrl = TextEditingController(text: user.phoneNumber);
+    String selectedRole = user.role;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: Row(
+              children: [
+                const Icon(Icons.edit_note_rounded, color: Color(0xFF0D9488)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'ویرایش کاربر «${user.fullName}»',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: nameCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'نام و نام خانوادگی',
+                        prefixIcon: const Icon(Icons.badge_outlined),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      validator: (val) => val == null || val.trim().isEmpty ? 'نام را وارد نمایید' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: userCtrl,
+                      textDirection: TextDirection.ltr,
+                      decoration: InputDecoration(
+                        labelText: 'نام کاربری (شناسه ورود)',
+                        prefixIcon: const Icon(Icons.alternate_email),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      validator: (val) => val == null || val.trim().isEmpty ? 'نام کاربری را وارد نمایید' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: phoneCtrl,
+                      keyboardType: TextInputType.phone,
+                      textDirection: TextDirection.ltr,
+                      decoration: InputDecoration(
+                        labelText: 'شماره همراه',
+                        prefixIcon: const Icon(Icons.phone_android),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      validator: (val) => val == null || val.trim().isEmpty ? 'شماره همراه را وارد نمایید' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: ['staff', 'teacher', 'parent', 'student', 'manager', 'admin'].contains(selectedRole) ? selectedRole : 'staff',
+                      decoration: InputDecoration(
+                        labelText: 'نقش کاربری',
+                        prefixIcon: const Icon(Icons.security),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'staff', child: Text('کارمند / پذیرش (Staff)')),
+                        DropdownMenuItem(value: 'teacher', child: Text('استاد / مربی (Teacher)')),
+                        DropdownMenuItem(value: 'parent', child: Text('ولی / خانواده (Parent)')),
+                        DropdownMenuItem(value: 'student', child: Text('هنرجو / دانش‌آموز (Student)')),
+                        DropdownMenuItem(value: 'manager', child: Text('مدیر داخلی (Manager)')),
+                        DropdownMenuItem(value: 'admin', child: Text('مدیر ارشد (Admin)')),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) setDialogState(() => selectedRole = val);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('انصراف'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  if (!formKey.currentState!.validate()) return;
+                  Navigator.pop(ctx);
+
+                  final result = await ref.read(userManagementControllerProvider.notifier).updateUser(
+                        userId: user.userId,
+                        username: userCtrl.text.trim(),
+                        fullName: nameCtrl.text.trim(),
+                        phoneNumber: phoneCtrl.text.trim(),
+                        role: selectedRole,
+                      );
+
+                  if (mounted) {
+                    if (result.isSuccess) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('اطلاعات کاربر «${nameCtrl.text.trim()}» با موفقیت بروزرسانی شد.'),
+                          backgroundColor: const Color(0xFF0D9488),
+                        ),
+                      );
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(result.error.message),
+                          backgroundColor: Colors.red.shade700,
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: const Text('ذخیره تغییرات'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showDeleteUserDialog(UserModel user) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.red),
+            SizedBox(width: 8),
+            Text('تایید حذف کاربر', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'آیا از حذف کاربر «${user.fullName}» (${user.username}) اطمینان دارید؟',
+              style: const TextStyle(fontSize: 14),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.amber.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.amber.shade300),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline, size: 18, color: Colors.amber.shade900),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'طبق قوانین سیستم، کاربران دارای سوابق در سایر جداول (کلاس‌ها، حضور غیاب، تراکنش‌ها) قابل حذف نمی‌باشند.',
+                      style: TextStyle(fontSize: 12, color: Colors.amber.shade900),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('انصراف'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red.shade700,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              Navigator.pop(ctx);
+
+              final result = await ref
+                  .read(userManagementControllerProvider.notifier)
+                  .deleteUser(user.userId);
+
+              if (mounted) {
+                if (result.isSuccess) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('کاربر «${user.fullName}» با موفقیت حذف شد.'),
+                      backgroundColor: Colors.green.shade700,
+                    ),
+                  );
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(result.error.message),
+                      backgroundColor: Colors.red.shade700,
+                      duration: const Duration(seconds: 4),
+                    ),
+                  );
+                }
+              }
+            },
+            child: const Text('حذف کاربر'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(userManagementControllerProvider);
@@ -452,11 +671,25 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
               icon: const Icon(Icons.more_vert),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               onSelected: (val) {
-                if (val == 'reset') {
+                if (val == 'edit') {
+                  _showEditUserDialog(user);
+                } else if (val == 'reset') {
                   _showResetPasswordDialog(user);
+                } else if (val == 'delete') {
+                  _showDeleteUserDialog(user);
                 }
               },
               itemBuilder: (ctx) => [
+                const PopupMenuItem(
+                  value: 'edit',
+                  child: Row(
+                    children: [
+                      Icon(Icons.edit_outlined, color: Color(0xFF0D9488), size: 20),
+                      SizedBox(width: 8),
+                      Text('ویرایش مشخصات'),
+                    ],
+                  ),
+                ),
                 const PopupMenuItem(
                   value: 'reset',
                   child: Row(
@@ -464,6 +697,16 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                       Icon(Icons.lock_reset, color: Colors.amber, size: 20),
                       SizedBox(width: 8),
                       Text('بازنشانی کلمه عبور'),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Row(
+                    children: [
+                      Icon(Icons.delete_outline, color: Colors.red.shade700, size: 20),
+                      const SizedBox(width: 8),
+                      Text('حذف کاربر', style: TextStyle(color: Colors.red.shade700)),
                     ],
                   ),
                 ),

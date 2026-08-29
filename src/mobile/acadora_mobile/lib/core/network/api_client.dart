@@ -181,6 +181,35 @@ class ApiClient {
     }
   }
 
+  Future<Result<T>> put<T>(
+    String path, {
+    dynamic data,
+    required T Function(dynamic json) fromJson,
+  }) async {
+    try {
+      final response = await _dio.put(path, data: data);
+      return Result.success(fromJson(response.data));
+    } on DioException catch (e) {
+      return _handleDioError<T>(e);
+    } catch (e) {
+      return Result.failure(AppError(code: 'unknown_error', message: e.toString()));
+    }
+  }
+
+  Future<Result<T>> delete<T>(
+    String path, {
+    required T Function(dynamic json) fromJson,
+  }) async {
+    try {
+      final response = await _dio.delete(path);
+      return Result.success(fromJson(response.data));
+    } on DioException catch (e) {
+      return _handleDioError<T>(e);
+    } catch (e) {
+      return Result.failure(AppError(code: 'unknown_error', message: e.toString()));
+    }
+  }
+
   Result<T> _handleDioError<T>(DioException error) {
     if (error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.receiveTimeout ||

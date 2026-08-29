@@ -196,5 +196,34 @@ class LocalAppDatabase {
     return _driftDb.resetUserPassword(userId, newInitialPassword);
   }
 
+  Future<bool> updateUser({
+    required String userId,
+    required String fullName,
+    required String phoneNumber,
+    required String role,
+    required String username,
+    required String capabilitiesJson,
+    required DateTime updatedAtUtc,
+  }) async {
+    return _driftDb.updateUser(
+      userId: userId,
+      fullName: fullName,
+      phoneNumber: phoneNumber,
+      role: role,
+      username: username,
+      capabilitiesJson: capabilitiesJson,
+      updatedAtUtc: updatedAtUtc,
+    );
+  }
+
+  Future<bool> isUserInUse(String userId) async {
+    return _driftDb.isUserInUse(userId);
+  }
+
+  Future<bool> deleteUser(String userId) async {
+    return _driftDb.deleteUser(userId);
+  }
+
+
   static String commandTypeToString(dynamic type) => type.toString();
 }

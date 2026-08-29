@@ -28,11 +28,12 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
     if (mounted) setState(() {});
   }
 
-  void _showAddCourseDialog() {
+  void _showAddOrEditCourseDialog({CourseItem? courseToEdit}) {
     final formKey = GlobalKey<FormState>();
-    final titleController = TextEditingController();
-    final codeController = TextEditingController();
-    final descController = TextEditingController();
+    final isEditing = courseToEdit != null;
+    final titleController = TextEditingController(text: isEditing ? courseToEdit.title : '');
+    final codeController = TextEditingController(text: isEditing ? courseToEdit.code : '');
+    final descController = TextEditingController(text: isEditing ? courseToEdit.description : '');
 
     showDialog(
       context: context,
@@ -57,13 +58,17 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                             color: const Color(0xFF0D9488).withOpacity(0.12),
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Icon(Icons.school, color: Color(0xFF0D9488), size: 24),
+                          child: Icon(
+                            isEditing ? Icons.edit_note : Icons.school,
+                            color: const Color(0xFF0D9488),
+                            size: 24,
+                          ),
                         ),
                         const SizedBox(width: 12),
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'تعریف دوره جدید',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                            isEditing ? 'ویرایش مشخصات دوره' : 'تعریف دوره جدید',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                           ),
                         ),
                         IconButton(
@@ -121,22 +126,31 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                         ElevatedButton.icon(
                           onPressed: () {
                             if (formKey.currentState!.validate()) {
-                              _repo.addCourse(
-                                title: titleController.text,
-                                code: codeController.text,
-                                description: descController.text.isNotEmpty ? descController.text : null,
-                              );
+                              if (isEditing) {
+                                _repo.updateCourse(
+                                  courseId: courseToEdit.id,
+                                  title: titleController.text,
+                                  code: codeController.text,
+                                  description: descController.text.isNotEmpty ? descController.text : null,
+                                );
+                              } else {
+                                _repo.addCourse(
+                                  title: titleController.text,
+                                  code: codeController.text,
+                                  description: descController.text.isNotEmpty ? descController.text : null,
+                                );
+                              }
                               Navigator.pop(context);
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('دوره جدید با موفقیت ثبت شد'),
-                                  backgroundColor: Color(0xFF0D9488),
+                                SnackBar(
+                                  content: Text(isEditing ? 'دوره با موفقیت به روزرسانی شد' : 'دوره جدید با موفقیت ثبت شد'),
+                                  backgroundColor: const Color(0xFF0D9488),
                                 ),
                               );
                             }
                           },
                           icon: const Icon(Icons.check, size: 18),
-                          label: const Text('ثبت دوره'),
+                          label: Text(isEditing ? 'ذخیره تغییرات' : 'ثبت دوره'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF0D9488),
                             foregroundColor: Colors.white,
@@ -151,6 +165,68 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
               ),
             ),
           ),
+        );
+      },
+    );
+  }
+
+  void _confirmDeleteCourse(CourseItem item) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: Colors.red),
+              const SizedBox(width: 8),
+              Text('حذف دوره «${item.title}»', style: const TextStyle(fontSize: 16)),
+            ],
+          ),
+          content: Text('آیا از حذف این دوره اطمینان دارید؟\nدر صورت وجود جزئیات اجرایی یا هنرجوی ثبت‌نامی، سیستم از حذف آن جلوگیری خواهد کرد.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('انصراف'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(context);
+                final error = _repo.deleteCourse(item.id);
+                if (error != null) {
+                  showDialog(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      title: const Row(
+                        children: [
+                          Icon(Icons.block, color: Colors.red),
+                          SizedBox(width: 8),
+                          Text('عدم امکان حذف دوره', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                      content: Text(error, style: const TextStyle(fontSize: 14)),
+                      actions: [
+                        ElevatedButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('متوجه شدم'),
+                        ),
+                      ],
+                    ),
+                  );
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('دوره با موفقیت حذف گردید'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+              child: const Text('حذف دوره'),
+            ),
+          ],
         );
       },
     );
@@ -220,14 +296,14 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'تعریف عناوین و شناسه دوره‌های آموزشی و ایجاد کلاس‌های اجرایی',
+                        'تعریف عناوین و شناسه دوره‌های آموزشی و مدیریت دوره‌ها',
                         style: TextStyle(color: Colors.white70, fontSize: 13),
                       ),
                     ],
                   ),
                 ),
                 ElevatedButton.icon(
-                  onPressed: _showAddCourseDialog,
+                  onPressed: () => _showAddOrEditCourseDialog(),
                   icon: const Icon(Icons.add, size: 20),
                   label: const Text('تعریف دوره جدید', style: TextStyle(fontWeight: FontWeight.bold)),
                   style: ElevatedButton.styleFrom(
@@ -283,6 +359,17 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                                     ),
                                   ),
+                                  IconButton(
+                                    icon: const Icon(Icons.edit_outlined, color: Colors.indigo, size: 20),
+                                    tooltip: 'ویرایش دوره',
+                                    onPressed: () => _showAddOrEditCourseDialog(courseToEdit: item),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                                    tooltip: 'حذف دوره',
+                                    onPressed: () => _confirmDeleteCourse(item),
+                                  ),
+                                  const SizedBox(width: 4),
                                   OutlinedButton.icon(
                                     onPressed: () {
                                       Navigator.push(
@@ -293,7 +380,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                                       );
                                     },
                                     icon: const Icon(Icons.settings, size: 16),
-                                    label: const Text('تعریف جزئیات دوره', style: TextStyle(fontSize: 12)),
+                                    label: const Text('تعریف جزئیات', style: TextStyle(fontSize: 12)),
                                     style: OutlinedButton.styleFrom(
                                       foregroundColor: const Color(0xFF0D9488),
                                       side: const BorderSide(color: Color(0xFF0D9488)),

@@ -753,6 +753,66 @@ academic.MapPost("/courses", async (CreateCourseDto dto, IValidator<CreateCourse
     });
 });
 
+academic.MapPut("/courses/{id:guid}", async (Guid id, UpdateCourseDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == id && c.DeletedAtUtc == null);
+    if (course == null)
+        return Results.NotFound(new { error = "دوره مورد نظر یافت نشد" });
+
+    var updateResult = course.Update(
+        dto.Title,
+        dto.Code,
+        dto.CategoryId,
+        dto.Description,
+        dto.Syllabus,
+        dto.DefaultDurationMinutes,
+        dto.DefaultSessionsCount,
+        dto.CertificateEnabled);
+
+    if (updateResult.IsFailure)
+        return Results.BadRequest(new { error = updateResult.Error });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { id = course.Id, title = course.Title, message = "دوره با موفقیت به روزرسانی شد" });
+});
+
+academic.MapDelete("/courses/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == id && c.DeletedAtUtc == null);
+    if (course == null)
+        return Results.NotFound(new { error = "دوره مورد نظر یافت نشد" });
+
+    // Check if course has any course levels or class groups defined
+    var levelIds = await db.CourseLevels
+        .Where(l => l.CourseId == id && l.DeletedAtUtc == null)
+        .Select(l => l.Id)
+        .ToListAsync();
+
+    var hasClassGroups = await db.ClassGroups
+        .AnyAsync(c => c.DeletedAtUtc == null && levelIds.Contains(c.CourseLevelId));
+
+    if (hasClassGroups)
+    {
+        return Results.Problem(
+            detail: "امکان حذف دوره‌ای که دارای جزئیات اجرایی است وجود ندارد.",
+            statusCode: 409);
+    }
+
+    var hasEnrollments = await db.Enrollments
+        .AnyAsync(e => e.DeletedAtUtc == null && levelIds.Contains(e.ClassGroupId));
+
+    if (hasEnrollments)
+    {
+        return Results.Problem(
+            detail: "امکان حذف دوره‌ای که دارای هنرجوی ثبت‌نام‌شده است وجود ندارد.",
+            statusCode: 409);
+    }
+
+    course.SoftDelete(DateTime.UtcNow);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "دوره با موفقیت حذف گردید" });
+});
+
 // Class Groups (ACD-4001 to ACD-4004)
 var classes = app.MapGroup("/api/v1/academic/classes").WithTags("Class Groups & Sessions");
 
@@ -821,6 +881,49 @@ classes.MapPost("/", async (CreateClassGroupDto dto, IValidator<CreateClassGroup
         syllabus = classGroup.Value.Syllabus,
         message = "گروه کلاسی با موفقیت در دیتابیس ایجاد گردید"
     });
+});
+
+classes.MapPut("/{id:guid}", async (Guid id, UpdateClassGroupDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var classGroup = await db.ClassGroups.FirstOrDefaultAsync(c => c.Id == id && c.DeletedAtUtc == null);
+    if (classGroup == null)
+        return Results.NotFound(new { error = "جزئیات اجرایی دوره یافت نشد" });
+
+    var updateResult = classGroup.UpdateDetails(
+        dto.TeacherPersonId,
+        dto.Title,
+        dto.Code,
+        dto.MaxCapacity,
+        dto.StartDateUtc,
+        dto.DurationHours,
+        dto.Syllabus);
+
+    if (updateResult.IsFailure)
+        return Results.BadRequest(new { error = updateResult.Error });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { id = classGroup.Id, title = classGroup.Title, message = "جزئیات اجرایی دوره با موفقیت به روزرسانی شد" });
+});
+
+classes.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var classGroup = await db.ClassGroups.FirstOrDefaultAsync(c => c.Id == id && c.DeletedAtUtc == null);
+    if (classGroup == null)
+        return Results.NotFound(new { error = "جزئیات اجرایی دوره یافت نشد" });
+
+    var hasEnrollments = await db.Enrollments
+        .AnyAsync(e => e.ClassGroupId == id && e.DeletedAtUtc == null);
+
+    if (hasEnrollments)
+    {
+        return Results.Problem(
+            detail: "امکان حذف دوره/کلاس اجرایی دارای هنرجوی ثبت‌نام‌شده وجود ندارد.",
+            statusCode: 409);
+    }
+
+    classGroup.SoftDelete(DateTime.UtcNow);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "جزئیات اجرایی دوره با موفقیت حذف گردید" });
 });
 
 // --- Phase 5: Placement & Enrollment Endpoints ---
