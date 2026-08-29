@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "538359698949",
+    "project_id": "acadora-dfc21",
+    "storage_bucket": "acadora-dfc21.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:538359698949:android:19561ab94de3e67e3dee6c",
+        "android_client_info": {
+          "package_name": "com.acadora.acadora_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC9wcni2krND6ENU_mngedbHy2bBLnIQg0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

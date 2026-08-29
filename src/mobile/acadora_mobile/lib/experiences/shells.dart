@@ -16,6 +16,9 @@ import '../features/equipment/presentation/equipment_inventory_screen.dart';
 import '../features/branches/presentation/branch_management_screen.dart';
 import '../features/branches/presentation/widgets/branch_switcher_dropdown.dart';
 import '../features/branding/presentation/academy_branding_screen.dart';
+import '../features/finance/presentation/pos_terminal_management_screen.dart';
+import '../features/finance/presentation/cashier_settlement_report_screen.dart';
+import '../features/staff/presentation/teacher_dispatch_management_screen.dart';
 import '../features/users/presentation/user_management_screen.dart';
 import '../features/academic/presentation/course_management_screen.dart';
 
@@ -151,6 +154,36 @@ class StaffShell extends StatelessWidget {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const BranchManagementScreen()),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.point_of_sale_outlined),
+            tooltip: 'تعریف و مدیریت کارتخوان (POS)',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const PosTerminalManagementScreen()),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.receipt_long_outlined),
+            tooltip: 'گزارش و تسویه صندوق‌داران',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const CashierSettlementReportScreen()),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.badge_outlined),
+            tooltip: 'استقرار و اعزام اساتید',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const TeacherDispatchManagementScreen()),
               );
             },
           ),

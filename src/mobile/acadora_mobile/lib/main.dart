@@ -1,20 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'core/notifications/push_notification_service.dart';
 import 'core/theme.dart';
 import 'experiences/shell_router.dart';
 import 'l10n/app_localizations.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const ProviderScope(child: AcadoraApp()));
 }
 
-class AcadoraApp extends StatelessWidget {
+class AcadoraApp extends ConsumerWidget {
   const AcadoraApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Start Firebase Push Notification listener asynchronously
+    ref.read(pushNotificationServiceProvider).initialize();
+
     return MaterialApp(
       title: 'آکادورا',
       debugShowCheckedModeBanner: false,

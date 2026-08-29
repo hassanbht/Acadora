@@ -29,14 +29,31 @@ class _EquipmentInventoryScreenState extends ConsumerState<EquipmentInventoryScr
     super.dispose();
   }
 
+  void _showManagementDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => const _CategoryAndLocationManagementDialog(),
+    );
+  }
+
   void _showAddOrEditAssetDialog({AssetModel? assetToEdit}) {
     final formKey = GlobalKey<FormState>();
     final isEditing = assetToEdit != null;
 
     final nameCtrl = TextEditingController(text: assetToEdit?.assetName ?? '');
-    final categoryCtrl = TextEditingController(text: assetToEdit?.category ?? 'ابزارهای دیجیتال');
     final serialCtrl = TextEditingController(text: assetToEdit?.serialNumber ?? '');
-    final locationCtrl = TextEditingController(text: assetToEdit?.location ?? 'انبار مرکزی');
+
+    final state = ref.read(equipmentControllerProvider);
+    final availableCategories = state.categories.where((c) => c != 'همه').toList();
+    final availableLocations = state.locations.where((l) => l != 'همه').toList();
+
+    String selectedCategory = (assetToEdit != null && availableCategories.contains(assetToEdit.category))
+        ? assetToEdit.category
+        : (availableCategories.isNotEmpty ? availableCategories.first : 'ابزارهای دیجیتال');
+
+    String selectedLocation = (assetToEdit != null && availableLocations.contains(assetToEdit.location))
+        ? assetToEdit.location
+        : (availableLocations.isNotEmpty ? availableLocations.first : 'انبار مرکزی');
 
     String selectedCondition = assetToEdit?.condition ?? 'عالی';
     String selectedStatus = assetToEdit?.status ?? 'available';
@@ -45,6 +62,17 @@ class _EquipmentInventoryScreenState extends ConsumerState<EquipmentInventoryScr
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) {
+          final currentState = ref.watch(equipmentControllerProvider);
+          final cats = currentState.categories.where((c) => c != 'همه').toList();
+          final locs = currentState.locations.where((l) => l != 'همه').toList();
+
+          if (!cats.contains(selectedCategory) && cats.isNotEmpty) {
+            selectedCategory = cats.first;
+          }
+          if (!locs.contains(selectedLocation) && locs.isNotEmpty) {
+            selectedLocation = locs.first;
+          }
+
           return AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             title: Row(
@@ -77,17 +105,43 @@ class _EquipmentInventoryScreenState extends ConsumerState<EquipmentInventoryScr
                       validator: (v) => v == null || v.trim().isEmpty ? 'نام کالا الزامی است' : null,
                     ),
                     const SizedBox(height: 12),
-                    TextFormField(
-                      controller: categoryCtrl,
+
+                    // Category Dropdown with inline add option
+                    DropdownButtonFormField<String>(
+                      value: cats.contains(selectedCategory) ? selectedCategory : null,
                       decoration: InputDecoration(
-                        labelText: 'دسته‌بندی / نوع کالا *',
-                        hintText: 'مثال: ابزارهای دیجیتال، سازهای موسیقی، تجهیزات عکاسی',
+                        labelText: 'نوع / دسته‌بندی کالا *',
                         prefixIcon: const Icon(Icons.category_outlined),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      validator: (v) => v == null || v.trim().isEmpty ? 'نوع/دسته‌بندی الزامی است' : null,
+                      items: [
+                        ...cats.map((c) => DropdownMenuItem(value: c, child: Text(c))),
+                        const DropdownMenuItem(
+                          value: '__ADD_NEW_CAT__',
+                          child: Text('+ تعریف نوع کالا جدید...', style: TextStyle(color: Color(0xFF0D9488), fontWeight: FontWeight.bold)),
+                        ),
+                      ],
+                      onChanged: (val) async {
+                        if (val == '__ADD_NEW_CAT__') {
+                          final newCat = await _promptStringInput('تعریف نوع کالا جدید', 'نام دسته‌بندی جدید را وارد کنید');
+                          if (newCat != null && newCat.isNotEmpty) {
+                            final res = ref.read(equipmentControllerProvider.notifier).addCategory(newCat);
+                            if (res.isSuccess) {
+                              setDialogState(() => selectedCategory = newCat.trim());
+                            } else {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error.message)));
+                              }
+                            }
+                          }
+                        } else if (val != null) {
+                          setDialogState(() => selectedCategory = val);
+                        }
+                      },
+                      validator: (v) => v == null || v.isEmpty ? 'نوع/دسته‌بندی الزامی است' : null,
                     ),
                     const SizedBox(height: 12),
+
                     TextFormField(
                       controller: serialCtrl,
                       textDirection: TextDirection.ltr,
@@ -100,17 +154,43 @@ class _EquipmentInventoryScreenState extends ConsumerState<EquipmentInventoryScr
                       validator: (v) => v == null || v.trim().isEmpty ? 'کد اموال/سریال الزامی است' : null,
                     ),
                     const SizedBox(height: 12),
-                    TextFormField(
-                      controller: locationCtrl,
+
+                    // Location Dropdown with inline add option
+                    DropdownButtonFormField<String>(
+                      value: locs.contains(selectedLocation) ? selectedLocation : null,
                       decoration: InputDecoration(
-                        labelText: 'محل استقرار / آتلیه *',
-                        hintText: 'آتلیه عکاسی، کلاس ۱، انبار مرکزی',
-                        prefixIcon: const Icon(Icons.location_on_outlined),
+                        labelText: 'انبار / محل استقرار *',
+                        prefixIcon: const Icon(Icons.warehouse_outlined),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      validator: (v) => v == null || v.trim().isEmpty ? 'محل استقرار الزامی است' : null,
+                      items: [
+                        ...locs.map((l) => DropdownMenuItem(value: l, child: Text(l))),
+                        const DropdownMenuItem(
+                          value: '__ADD_NEW_LOC__',
+                          child: Text('+ تعریف انبار جدید...', style: TextStyle(color: Color(0xFF0D9488), fontWeight: FontWeight.bold)),
+                        ),
+                      ],
+                      onChanged: (val) async {
+                        if (val == '__ADD_NEW_LOC__') {
+                          final newLoc = await _promptStringInput('تعریف انبار / محل جدید', 'نام انبار یا آتلیه جدید را وارد کنید');
+                          if (newLoc != null && newLoc.isNotEmpty) {
+                            final res = ref.read(equipmentControllerProvider.notifier).addLocation(newLoc);
+                            if (res.isSuccess) {
+                              setDialogState(() => selectedLocation = newLoc.trim());
+                            } else {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error.message)));
+                              }
+                            }
+                          }
+                        } else if (val != null) {
+                          setDialogState(() => selectedLocation = val);
+                        }
+                      },
+                      validator: (v) => v == null || v.isEmpty ? 'محل استقرار الزامی است' : null,
                     ),
                     const SizedBox(height: 12),
+
                     DropdownButtonFormField<String>(
                       value: selectedCondition,
                       decoration: InputDecoration(
@@ -168,10 +248,10 @@ class _EquipmentInventoryScreenState extends ConsumerState<EquipmentInventoryScr
                     final res = await ref.read(equipmentControllerProvider.notifier).updateAsset(
                           assetId: assetToEdit.assetId,
                           assetName: nameCtrl.text.trim(),
-                          category: categoryCtrl.text.trim(),
+                          category: selectedCategory,
                           serialNumber: serialCtrl.text.trim(),
                           condition: selectedCondition,
-                          location: locationCtrl.text.trim(),
+                          location: selectedLocation,
                           status: selectedStatus,
                           currentBorrowerName: assetToEdit.currentBorrowerName,
                           borrowedJalaliDate: assetToEdit.borrowedJalaliDate,
@@ -189,10 +269,10 @@ class _EquipmentInventoryScreenState extends ConsumerState<EquipmentInventoryScr
                   } else {
                     final res = await ref.read(equipmentControllerProvider.notifier).createAsset(
                           assetName: nameCtrl.text.trim(),
-                          category: categoryCtrl.text.trim(),
+                          category: selectedCategory,
                           serialNumber: serialCtrl.text.trim(),
                           condition: selectedCondition,
-                          location: locationCtrl.text.trim(),
+                          location: selectedLocation,
                         );
 
                     if (res.isSuccess && mounted) {
@@ -210,6 +290,36 @@ class _EquipmentInventoryScreenState extends ConsumerState<EquipmentInventoryScr
             ],
           );
         },
+      ),
+    );
+  }
+
+  Future<String?> _promptStringInput(String title, String hint, {String initialValue = ''}) async {
+    final controller = TextEditingController(text: initialValue);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: hint,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0D9488),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('تأیید'),
+          ),
+        ],
       ),
     );
   }
@@ -283,21 +393,13 @@ class _EquipmentInventoryScreenState extends ConsumerState<EquipmentInventoryScr
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(equipmentControllerProvider);
-    final theme = Theme.of(context);
-
-    // Compute dynamic categories from state
-    final categories = [
-      'همه',
-      ...{
-        ...state.assets.map((a) => a.category),
-        'ابزارهای دیجیتال',
-        'سازهای موسیقی',
-        'تجهیزات عکاسی',
-      }
-    ];
+    final notifier = ref.read(equipmentControllerProvider.notifier);
 
     final filteredAssets = state.assets.where((asset) {
       if (state.selectedCategory != 'همه' && asset.category != state.selectedCategory) {
+        return false;
+      }
+      if (state.selectedLocation != 'همه' && asset.location != state.selectedLocation) {
         return false;
       }
       if (state.searchQuery.isNotEmpty) {
@@ -314,6 +416,11 @@ class _EquipmentInventoryScreenState extends ConsumerState<EquipmentInventoryScr
         title: const Text('انبار اموال و تجهیزات کارگاهی'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.settings_suggest_outlined),
+            tooltip: 'مدیریت نوع کالا و انبارها',
+            onPressed: () => _showManagementDialog(),
+          ),
+          IconButton(
             icon: const Icon(Icons.add_box_outlined),
             tooltip: 'تعریف مال / کالا جدید',
             onPressed: () => _showAddOrEditAssetDialog(),
@@ -329,43 +436,92 @@ class _EquipmentInventoryScreenState extends ConsumerState<EquipmentInventoryScr
       ),
       body: Column(
         children: [
-          // Search & Filter Header
+          // Search Header
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
               controller: _searchController,
               decoration: InputDecoration(
-                hintText: 'جستجوی نام کالا، شماره سریال یا آتلیه استقرار...',
+                hintText: 'جستجوی نام کالا، شماره سریال یا انبار استقرار...',
                 prefixIcon: const Icon(Icons.search, size: 20),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              onChanged: (val) => ref.read(equipmentControllerProvider.notifier).setSearchQuery(val.trim()),
+              onChanged: (val) => notifier.setSearchQuery(val.trim()),
             ),
           ),
 
-          // Categories horizontal chips
+          // Category Chips
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: categories.map((cat) {
-                  final isSelected = state.selectedCategory == cat;
-                  return Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: ChoiceChip(
-                      label: Text(cat),
-                      selected: isSelected,
-                      onSelected: (selected) {
-                        if (selected) {
-                          ref.read(equipmentControllerProvider.notifier).setCategory(cat);
-                        }
-                      },
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('نوع کالا (دسته‌بندی):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
+                    InkWell(
+                      onTap: () => _showManagementDialog(),
+                      child: const Text('مدیریت انواع کالا و انبارها', style: TextStyle(fontSize: 11, color: Color(0xFF0D9488), fontWeight: FontWeight.bold)),
                     ),
-                  );
-                }).toList(),
-              ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: state.categories.map((cat) {
+                      final isSelected = state.selectedCategory == cat;
+                      return Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: ChoiceChip(
+                          label: Text(cat, style: const TextStyle(fontSize: 12)),
+                          selected: isSelected,
+                          selectedColor: const Color(0xFF0D9488).withOpacity(0.2),
+                          onSelected: (selected) {
+                            if (selected) notifier.setCategory(cat);
+                          },
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 6),
+
+          // Warehouse / Location Filter Chips
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('انبار / محل استقرار:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
+                const SizedBox(height: 4),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: state.locations.map((loc) {
+                      final isSelected = state.selectedLocation == loc;
+                      return Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: ChoiceChip(
+                          avatar: isSelected ? const Icon(Icons.warehouse, size: 14, color: Color(0xFF0D9488)) : null,
+                          label: Text(loc, style: const TextStyle(fontSize: 12)),
+                          selected: isSelected,
+                          selectedColor: Colors.blue.withOpacity(0.2),
+                          onSelected: (selected) {
+                            if (selected) notifier.setLocation(loc);
+                          },
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ],
             ),
           ),
 
@@ -377,7 +533,7 @@ class _EquipmentInventoryScreenState extends ConsumerState<EquipmentInventoryScr
                 ? const Center(child: CircularProgressIndicator())
                 : filteredAssets.isEmpty
                     ? const Center(
-                        child: Text('هیچ کالایی در این دسته‌بندی یافت نشد', style: TextStyle(color: Colors.grey)),
+                        child: Text('هیچ کالایی با این مشخصات و فیلتر یافت نشد', style: TextStyle(color: Colors.grey)),
                       )
                     : ListView.builder(
                         padding: const EdgeInsets.only(left: 16, right: 16, top: 12, bottom: 80),
@@ -399,13 +555,13 @@ class _EquipmentInventoryScreenState extends ConsumerState<EquipmentInventoryScr
                                     required dueDateJalali,
                                     depositNotes,
                                   }) async {
-                                    final res = await ref.read(equipmentControllerProvider.notifier).loanAsset(
-                                          assetId: asset.assetId,
-                                          borrowerName: borrowerName,
-                                          borrowerType: borrowerType,
-                                          dueDateJalali: dueDateJalali,
-                                          depositNotes: depositNotes,
-                                        );
+                                    final res = await notifier.loanAsset(
+                                      assetId: asset.assetId,
+                                      borrowerName: borrowerName,
+                                      borrowerType: borrowerType,
+                                      dueDateJalali: dueDateJalali,
+                                      depositNotes: depositNotes,
+                                    );
                                     if (res.isSuccess && mounted) {
                                       ScaffoldMessenger.of(context).showSnackBar(
                                         const SnackBar(
@@ -419,10 +575,10 @@ class _EquipmentInventoryScreenState extends ConsumerState<EquipmentInventoryScr
                               );
                             },
                             onReturn: () async {
-                              final res = await ref.read(equipmentControllerProvider.notifier).returnAsset(
-                                    assetId: asset.assetId,
-                                    conditionOnReturn: 'سالم',
-                                  );
+                              final res = await notifier.returnAsset(
+                                assetId: asset.assetId,
+                                conditionOnReturn: 'سالم',
+                              );
                               if (res.isSuccess && mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
@@ -442,3 +598,230 @@ class _EquipmentInventoryScreenState extends ConsumerState<EquipmentInventoryScr
   }
 }
 
+class _CategoryAndLocationManagementDialog extends ConsumerWidget {
+  const _CategoryAndLocationManagementDialog();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(equipmentControllerProvider);
+    final notifier = ref.read(equipmentControllerProvider.notifier);
+
+    final categories = state.categories.where((c) => c != 'همه').toList();
+    final locations = state.locations.where((l) => l != 'همه').toList();
+
+    return DefaultTabController(
+      length: 2,
+      child: AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Column(
+          children: [
+            Row(
+              children: [
+                Icon(Icons.tune, color: Color(0xFF0D9488)),
+                SizedBox(width: 8),
+                Text('مدیریت انواع کالا و انبارها', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              ],
+            ),
+            SizedBox(height: 12),
+            TabBar(
+              labelColor: Color(0xFF0D9488),
+              unselectedLabelColor: Colors.grey,
+              indicatorColor: Color(0xFF0D9488),
+              tabs: [
+                Tab(text: 'انواع کالا (دسته‌بندی)'),
+                Tab(text: 'انبارها و آتلیه‌ها'),
+              ],
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 340,
+          child: TabBarView(
+            children: [
+              // Tab 1: Categories
+              Column(
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0D9488),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      onPressed: () async {
+                        final name = await _promptName(context, 'تعریف نوع کالا جدید', 'نام دسته‌بندی را وارد کنید');
+                        if (name != null && name.isNotEmpty) {
+                          final res = notifier.addCategory(name);
+                          if (!res.isSuccess && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error.message)));
+                          }
+                        }
+                      },
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('تعریف نوع کالا جدید', style: TextStyle(fontSize: 12)),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: ListView.separated(
+                      itemCount: categories.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (ctx, idx) {
+                        final cat = categories[idx];
+                        return ListTile(
+                          dense: true,
+                          title: Text(cat, style: const TextStyle(fontWeight: FontWeight.w500)),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.edit, size: 18, color: Colors.blueGrey),
+                                onPressed: () async {
+                                  final newName = await _promptName(context, 'ویرایش نوع کالا', 'نام جدید را وارد کنید', initialValue: cat);
+                                  if (newName != null && newName.isNotEmpty && newName != cat) {
+                                    final res = notifier.editCategory(cat, newName);
+                                    if (!res.isSuccess && context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error.message)));
+                                    }
+                                  }
+                                },
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                                onPressed: () {
+                                  final res = notifier.deleteCategory(cat);
+                                  if (!res.isSuccess && context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        backgroundColor: Colors.red.shade700,
+                                        content: Text(res.error.message),
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+
+              // Tab 2: Warehouses / Locations
+              Column(
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.blue.shade700,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      onPressed: () async {
+                        final name = await _promptName(context, 'تعریف انبار جدید', 'نام انبار یا آتلیه را وارد کنید');
+                        if (name != null && name.isNotEmpty) {
+                          final res = notifier.addLocation(name);
+                          if (!res.isSuccess && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error.message)));
+                          }
+                        }
+                      },
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('تعریف انبار / محل جدید', style: TextStyle(fontSize: 12)),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: ListView.separated(
+                      itemCount: locations.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (ctx, idx) {
+                        final loc = locations[idx];
+                        return ListTile(
+                          dense: true,
+                          title: Text(loc, style: const TextStyle(fontWeight: FontWeight.w500)),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.edit, size: 18, color: Colors.blueGrey),
+                                onPressed: () async {
+                                  final newName = await _promptName(context, 'ویرایش انبار', 'نام جدید انبار را وارد کنید', initialValue: loc);
+                                  if (newName != null && newName.isNotEmpty && newName != loc) {
+                                    final res = notifier.editLocation(loc, newName);
+                                    if (!res.isSuccess && context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error.message)));
+                                    }
+                                  }
+                                },
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                                onPressed: () {
+                                  final res = notifier.deleteLocation(loc);
+                                  if (!res.isSuccess && context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        backgroundColor: Colors.red.shade700,
+                                        content: Text(res.error.message),
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('بستن'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static Future<String?> _promptName(BuildContext context, String title, String hint, {String initialValue = ''}) async {
+    final controller = TextEditingController(text: initialValue);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: hint,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0D9488),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('ذخیره'),
+          ),
+        ],
+      ),
+    );
+  }
+}

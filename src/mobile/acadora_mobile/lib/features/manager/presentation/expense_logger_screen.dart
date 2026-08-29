@@ -17,14 +17,20 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
   String _selectedCategory = 'ملزومات هنری';
   bool _hasReceiptAttachment = false;
 
-  final List<String> _categories = [
-    'ملزومات هنری',
-    'تجهیزات و ابزار',
-    'حقوق و دستمزد',
-    'اجاره آتلیه',
-    'قبوض و نگهداری',
-    'بازاریابی و تبلیغات',
-  ];
+  final List<String> _customCategories = [];
+
+  List<String> get _allCategories {
+    final set = <String>{
+      'ملزومات هنری',
+      'تجهیزات و ابزار',
+      'حقوق و دستمزد',
+      'اجاره آتلیه',
+      'قبوض و نگهداری',
+      'بازاریابی و تبلیغات',
+      ..._customCategories,
+    };
+    return set.toList();
+  }
 
   @override
   void dispose() {
@@ -33,14 +39,156 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
     super.dispose();
   }
 
+  void _showManageCategoriesDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final cats = _allCategories;
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Row(
+              children: [
+                Icon(Icons.category_outlined, color: Color(0xFF0D9488)),
+                SizedBox(width: 8),
+                Text('مدیریت سرفصل‌های هزینه', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              ],
+            ),
+            content: SizedBox(
+              width: double.maxFinite,
+              height: 300,
+              child: Column(
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0D9488),
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () async {
+                        final newCat = await _promptName('تعریف سرفصل هزینه جدید', 'نام سرفصل هزینه را وارد کنید');
+                        if (newCat != null && newCat.isNotEmpty) {
+                          if (!cats.contains(newCat)) {
+                            setState(() => _customCategories.add(newCat));
+                            setDialogState(() {});
+                          }
+                        }
+                      },
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('تعریف سرفصل جدید'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: ListView.separated(
+                      itemCount: cats.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (ctx, idx) {
+                        final cat = cats[idx];
+                        return ListTile(
+                          dense: true,
+                          title: Text(cat, style: const TextStyle(fontWeight: FontWeight.w500)),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.edit, size: 18, color: Colors.blueGrey),
+                                onPressed: () async {
+                                  final edited = await _promptName('ویرایش سرفصل هزینه', 'نام جدید سرفصل را وارد کنید', initialValue: cat);
+                                  if (edited != null && edited.isNotEmpty && edited != cat) {
+                                    setState(() {
+                                      final index = _customCategories.indexOf(cat);
+                                      if (index != -1) {
+                                        _customCategories[index] = edited;
+                                      } else {
+                                        _customCategories.add(edited);
+                                      }
+                                      if (_selectedCategory == cat) _selectedCategory = edited;
+                                    });
+                                    setDialogState(() {});
+                                  }
+                                },
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                                onPressed: () {
+                                  setState(() {
+                                    _customCategories.remove(cat);
+                                    if (_selectedCategory == cat && _allCategories.isNotEmpty) {
+                                      _selectedCategory = _allCategories.first;
+                                    }
+                                  });
+                                  setDialogState(() {});
+                                },
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<String?> _promptName(String title, String hint, {String initialValue = ''}) async {
+    final controller = TextEditingController(text: initialValue);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: hint,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0D9488),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('ذخیره'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(managerControllerProvider);
-    final theme = Theme.of(context);
+    final categories = _allCategories;
+
+    if (!categories.contains(_selectedCategory) && categories.isNotEmpty) {
+      _selectedCategory = categories.first;
+    }
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('ثبت هزینه‌های آموزشگاه و فاکتورها'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.tune),
+            tooltip: 'مدیریت سرفصل‌های هزینه',
+            onPressed: () => _showManageCategoriesDialog(),
+          ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -58,22 +206,47 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'ثبت سند هزینه جدید',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0D9488)),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'ثبت سند هزینه جدید',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0D9488)),
+                          ),
+                          InkWell(
+                            onTap: () => _showManageCategoriesDialog(),
+                            child: const Text('مدیریت سرفصل‌ها', style: TextStyle(fontSize: 12, color: Color(0xFF0D9488), fontWeight: FontWeight.bold)),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 14),
 
                       DropdownButtonFormField<String>(
-                        value: _selectedCategory,
+                        value: categories.contains(_selectedCategory) ? _selectedCategory : null,
                         decoration: InputDecoration(
-                          labelText: 'سرفصل هزینه',
+                          labelText: 'سرفصل هزینه *',
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                         ),
-                        items: _categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                        onChanged: (val) {
-                          if (val != null) setState(() => _selectedCategory = val);
+                        items: [
+                          ...categories.map((c) => DropdownMenuItem(value: c, child: Text(c))),
+                          const DropdownMenuItem(
+                            value: '__ADD_NEW_EXPENSE_CAT__',
+                            child: Text('+ تعریف سرفصل هزینه جدید...', style: TextStyle(color: Color(0xFF0D9488), fontWeight: FontWeight.bold)),
+                          ),
+                        ],
+                        onChanged: (val) async {
+                          if (val == '__ADD_NEW_EXPENSE_CAT__') {
+                            final newCat = await _promptName('تعریف سرفصل هزینه جدید', 'نام سرفصل هزینه جدید را وارد کنید');
+                            if (newCat != null && newCat.isNotEmpty) {
+                              setState(() {
+                                if (!_customCategories.contains(newCat)) _customCategories.add(newCat);
+                                _selectedCategory = newCat;
+                              });
+                            }
+                          } else if (val != null) {
+                            setState(() => _selectedCategory = val);
+                          }
                         },
                       ),
 

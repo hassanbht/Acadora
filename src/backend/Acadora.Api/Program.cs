@@ -34,6 +34,7 @@ builder.Services.AddSingleton<TeacherPayrollCalculator>();
 builder.Services.AddSingleton<PayPingGateway>();
 builder.Services.AddSingleton<PayPingSandboxGateway>();
 builder.Services.AddSingleton<NotificationEngine>();
+builder.Services.AddSingleton<Acadora.Infrastructure.Adapters.IPushProvider, Acadora.Infrastructure.Adapters.FirebasePushProvider>();
 builder.Services.AddSingleton<FormValidationEngine>();
 builder.Services.AddSingleton<LeadService>();
 builder.Services.AddSingleton<RenewalAndLoyaltyService>();
@@ -6237,6 +6238,139 @@ END $$;";
     }
 }
 
+// 19. Push Notifications & Device Tokens
+var notificationsGroup = app.MapGroup("/api/v1/notifications").WithTags("Notifications").RequireAuthorization();
+
+notificationsGroup.MapPost("/device-token", async (RegisterDeviceTokenRequest req, AppDbContext db, ITenantContext tenantContext, HttpContext httpContext) =>
+{
+    if (string.IsNullOrWhiteSpace(req.FcmToken))
+    {
+        return Results.BadRequest(new { error = "notification.fcm_token_required", message = "توکن دستگاه الزامی است" });
+    }
+
+    var subClaim = httpContext.User.FindFirst("sub")?.Value ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    if (!Guid.TryParse(subClaim, out var userId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var tenantId = tenantContext.TenantId;
+
+    var existingToken = await db.UserDeviceTokens
+        .FirstOrDefaultAsync(t => t.TenantId == tenantId && t.UserId == userId && t.FcmToken == req.FcmToken);
+
+    if (existingToken != null)
+    {
+        existingToken.UpdateToken(req.FcmToken, req.DeviceType ?? "unknown", req.DeviceId);
+    }
+    else
+    {
+        var newToken = UserDeviceToken.Create(tenantId, userId, req.FcmToken, req.DeviceType ?? "unknown", req.DeviceId);
+        db.UserDeviceTokens.Add(newToken);
+    }
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "توکن دستگاه با موفقیت ثبت گردید" });
+}).WithName("RegisterDeviceToken");
+
+notificationsGroup.MapGet("/my-tokens", async (AppDbContext db, ITenantContext tenantContext, HttpContext httpContext) =>
+{
+    var subClaim = httpContext.User.FindFirst("sub")?.Value ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    if (!Guid.TryParse(subClaim, out var userId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var tenantId = tenantContext.TenantId;
+    var tokens = await db.UserDeviceTokens
+        .Where(t => t.TenantId == tenantId && t.UserId == userId && t.IsActive)
+        .Select(t => new { t.Id, t.FcmToken, t.DeviceType, t.DeviceId, t.LastSeenAtUtc })
+        .ToListAsync();
+
+    return Results.Ok(tokens);
+}).WithName("GetMyDeviceTokens");
+
+notificationsGroup.MapPost("/send", async (SendPushNotificationRequest req, AppDbContext db, ITenantContext tenantContext, Acadora.Infrastructure.Adapters.IPushProvider pushProvider) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Title) || string.IsNullOrWhiteSpace(req.Body))
+    {
+        return Results.BadRequest(new { error = "notification.title_body_required", message = "عنوان و متن پیام الزامی است" });
+    }
+
+    var tenantId = tenantContext.TenantId;
+
+    if (!string.IsNullOrWhiteSpace(req.TargetFcmToken))
+    {
+        var sendResult = await pushProvider.SendPushNotificationAsync(req.TargetFcmToken, req.Title, req.Body, req.Data);
+        if (sendResult.IsFailure)
+        {
+            return Results.BadRequest(new { error = sendResult.Error.Code, message = sendResult.Error.Message });
+        }
+        return Results.Ok(new { message = "نوتیفیکیشن با موفقیت ارسال شد" });
+    }
+
+    var targetUserIds = new List<Guid>();
+    if (req.TargetUserId.HasValue && req.TargetUserId.Value != Guid.Empty)
+    {
+        targetUserIds.Add(req.TargetUserId.Value);
+    }
+    if (req.TargetUserIds != null && req.TargetUserIds.Count > 0)
+    {
+        targetUserIds.AddRange(req.TargetUserIds.Where(id => id != Guid.Empty));
+    }
+
+    if (targetUserIds.Count > 0)
+    {
+        var distinctUserIds = targetUserIds.Distinct().ToList();
+        var tokens = await db.UserDeviceTokens
+            .Where(t => t.TenantId == tenantId && distinctUserIds.Contains(t.UserId) && t.IsActive)
+            .Select(t => t.FcmToken)
+            .ToListAsync();
+
+        if (tokens.Count == 0)
+        {
+            return Results.NotFound(new { error = "notification.no_active_tokens", message = "هیچ توکن فعال برای کاربران مشخص‌شده یافت نشد" });
+        }
+
+        var multicastResult = await pushProvider.SendMulticastPushNotificationAsync(tokens, req.Title, req.Body, req.Data);
+        if (multicastResult.IsFailure)
+        {
+            return Results.BadRequest(new { error = multicastResult.Error.Code, message = multicastResult.Error.Message });
+        }
+
+        return Results.Ok(new { message = $"نوتیفیکیشن با موفقیت به {multicastResult.Value} دستگاه ارسال گردید", targetCount = distinctUserIds.Count, devicesCount = multicastResult.Value });
+    }
+
+    return Results.BadRequest(new { error = "notification.target_required", message = "شناسه کاربر مقصد یا توکن FCM الزامی است" });
+}).WithName("SendPushNotification");
+
+notificationsGroup.MapPost("/broadcast", async (BroadcastPushNotificationRequest req, AppDbContext db, ITenantContext tenantContext, Acadora.Infrastructure.Adapters.IPushProvider pushProvider) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Title) || string.IsNullOrWhiteSpace(req.Body))
+    {
+        return Results.BadRequest(new { error = "notification.title_body_required", message = "عنوان و متن همگانی الزامی است" });
+    }
+
+    var tenantId = tenantContext.TenantId;
+    var allActiveTokens = await db.UserDeviceTokens
+        .Where(t => t.TenantId == tenantId && t.IsActive)
+        .Select(t => t.FcmToken)
+        .ToListAsync();
+
+    if (allActiveTokens.Count == 0)
+    {
+        return Results.NotFound(new { error = "notification.no_active_devices", message = "هیچ دستگاه فعالی در این مرکز یافت نشد" });
+    }
+
+    var result = await pushProvider.SendMulticastPushNotificationAsync(allActiveTokens, req.Title, req.Body, req.Data);
+    if (result.IsFailure)
+    {
+        return Results.BadRequest(new { error = result.Error.Code, message = result.Error.Message });
+    }
+
+    return Results.Ok(new { message = $"نوتیفیکیشن همگانی با موفقیت به {result.Value} دستگاه ارسال شد", totalSent = result.Value });
+}).WithName("BroadcastPushNotification");
+
 app.Run();
 
 // DTO records
@@ -6292,5 +6426,13 @@ public sealed record BookStudioRentalDto(string StudioName, string RenterName, i
 public sealed record SpinRaffleDto(Guid StudentPersonId, int CurrentCoins);
 public sealed record SwitchSmsGatewayDto(string GatewayName);
 public sealed record SignExcursionConsentDto(Guid StudentPersonId, string GuardianFullName, string EmergencyContactPhone, string SignatureBase64);
+public sealed record RegisterDeviceTokenRequest(string FcmToken, string? DeviceType, string? DeviceId);
+public sealed record SendPushNotificationRequest(Guid? TargetUserId, List<Guid>? TargetUserIds, string? TargetFcmToken, string Title, string Body, Dictionary<string, string>? Data);
+public sealed record BroadcastPushNotificationRequest(string Title, string Body, Dictionary<string, string>? Data);
 
 public partial class Program { }
+
+public partial class Program { }
+
+
+

@@ -30,8 +30,10 @@ class ApiEndpoints {
   static const String initiatePayment = '/api/v1/finance/payments/initiate';
   static const String wallet = '/api/v1/finance/wallet';
 
-  // Messaging & Safety
+  // Messaging & Safety & Push Notifications
   static const String sendMessage = '/api/v1/messaging/send';
+  static const String registerDeviceToken = '/api/v1/notifications/device-token';
+  static const String sendPushNotification = '/api/v1/notifications/send';
 
   // Online Classrooms
   static const String onlineSessions = '/api/v1/online-classrooms/sessions';

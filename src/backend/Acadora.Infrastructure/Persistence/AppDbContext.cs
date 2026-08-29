@@ -195,6 +195,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<SmsCampaign> SmsCampaigns => Set<SmsCampaign>();
     public DbSet<NotificationMessage> NotificationMessages => Set<NotificationMessage>();
     public DbSet<NotificationTemplate> NotificationTemplates => Set<NotificationTemplate>();
+    public DbSet<UserDeviceToken> UserDeviceTokens => Set<UserDeviceToken>();
     public DbSet<StudentSelfServiceRequest> StudentSelfServiceRequests => Set<StudentSelfServiceRequest>();
     public DbSet<CorporateOrganization> CorporateOrganizations => Set<CorporateOrganization>();
 
@@ -1120,3 +1121,4 @@ public sealed class AppDbContext : DbContext
         return await base.SaveChangesAsync(cancellationToken);
     }
 }
+

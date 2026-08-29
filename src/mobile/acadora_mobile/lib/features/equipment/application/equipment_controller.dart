@@ -5,7 +5,10 @@ import '../../../core/result.dart';
 class EquipmentState {
   final List<AssetModel> assets;
   final String selectedCategory;
+  final String selectedLocation;
   final String searchQuery;
+  final List<String> customCategories;
+  final List<String> customLocations;
   final bool isLoading;
   final bool isLoanSuccess;
   final bool isReturnSuccess;
@@ -14,17 +17,46 @@ class EquipmentState {
   const EquipmentState({
     this.assets = const [],
     this.selectedCategory = 'همه',
+    this.selectedLocation = 'همه',
     this.searchQuery = '',
+    this.customCategories = const [],
+    this.customLocations = const [],
     this.isLoading = false,
     this.isLoanSuccess = false,
     this.isReturnSuccess = false,
     this.errorMessage,
   });
 
+  List<String> get categories {
+    final set = <String>{
+      'ابزارهای دیجیتال',
+      'سازهای موسیقی',
+      'تجهیزات عکاسی',
+      ...customCategories,
+      ...assets.map((a) => a.category).where((c) => c.isNotEmpty),
+    };
+    return ['همه', ...set];
+  }
+
+  List<String> get locations {
+    final set = <String>{
+      'انبار مرکزی',
+      'آتلیه انیمیشن و کامپیوتر',
+      'کلاس موسیقی ۱',
+      'آتلیه عکاسی و نورپردازی',
+      ...customLocations,
+      ...assets.map((a) => a.location).where((l) => l.isNotEmpty),
+    };
+    return ['همه', ...set];
+  }
+
   EquipmentState copyWith({
     List<AssetModel>? assets,
     String? selectedCategory,
+    String? selectedLocation,
     String? searchQuery,
+    List<String>? customCategories,
+    List<String>? customLocations,
     bool? isLoading,
     bool? isLoanSuccess,
     bool? isReturnSuccess,
@@ -33,7 +65,10 @@ class EquipmentState {
     return EquipmentState(
       assets: assets ?? this.assets,
       selectedCategory: selectedCategory ?? this.selectedCategory,
+      selectedLocation: selectedLocation ?? this.selectedLocation,
       searchQuery: searchQuery ?? this.searchQuery,
+      customCategories: customCategories ?? this.customCategories,
+      customLocations: customLocations ?? this.customLocations,
       isLoading: isLoading ?? this.isLoading,
       isLoanSuccess: isLoanSuccess ?? this.isLoanSuccess,
       isReturnSuccess: isReturnSuccess ?? this.isReturnSuccess,
@@ -69,8 +104,134 @@ class EquipmentController extends StateNotifier<EquipmentState> {
     state = state.copyWith(selectedCategory: category);
   }
 
+  void setLocation(String location) {
+    state = state.copyWith(selectedLocation: location);
+  }
+
   void setSearchQuery(String query) {
     state = state.copyWith(searchQuery: query);
+  }
+
+  Result<bool> addCategory(String categoryName) {
+    final clean = categoryName.trim();
+    if (clean.isEmpty) {
+      return Result.failure(const AppError(code: 'validation.empty', message: 'نام دسته‌بندی نمی‌تواند خالی باشد'));
+    }
+    if (state.categories.contains(clean)) {
+      return Result.failure(const AppError(code: 'validation.exists', message: 'این دسته‌بندی از قبل وجود دارد'));
+    }
+    state = state.copyWith(customCategories: [...state.customCategories, clean]);
+    return Result.success(true);
+  }
+
+  Result<bool> editCategory(String oldName, String newName) {
+    final clean = newName.trim();
+    if (clean.isEmpty) {
+      return Result.failure(const AppError(code: 'validation.empty', message: 'نام دسته‌بندی نمی‌تواند خالی باشد'));
+    }
+
+    final updatedCategories = state.customCategories.map((c) => c == oldName ? clean : c).toList();
+    final updatedAssets = state.assets.map((a) {
+      if (a.category == oldName) {
+        return a.copyWith(category: clean);
+      }
+      return a;
+    }).toList();
+
+    String newSelectedCat = state.selectedCategory;
+    if (state.selectedCategory == oldName) {
+      newSelectedCat = clean;
+    }
+
+    state = state.copyWith(
+      customCategories: updatedCategories,
+      assets: updatedAssets,
+      selectedCategory: newSelectedCat,
+    );
+    return Result.success(true);
+  }
+
+  Result<bool> deleteCategory(String categoryName) {
+    final isUsed = state.assets.any((a) => a.category == categoryName);
+    if (isUsed) {
+      return Result.failure(const AppError(
+        code: 'category.in_use',
+        message: 'امکان حذف این دسته‌بندی وجود ندارد؛ زیرا اموالی با این دسته‌بندی ثبت شده‌اند.',
+      ));
+    }
+
+    final updatedCategories = state.customCategories.where((c) => c != categoryName).toList();
+    String newSelectedCat = state.selectedCategory;
+    if (state.selectedCategory == categoryName) {
+      newSelectedCat = 'همه';
+    }
+
+    state = state.copyWith(
+      customCategories: updatedCategories,
+      selectedCategory: newSelectedCat,
+    );
+    return Result.success(true);
+  }
+
+  Result<bool> addLocation(String locationName) {
+    final clean = locationName.trim();
+    if (clean.isEmpty) {
+      return Result.failure(const AppError(code: 'validation.empty', message: 'نام انبار/محل استقرار نمی‌تواند خالی باشد'));
+    }
+    if (state.locations.contains(clean)) {
+      return Result.failure(const AppError(code: 'validation.exists', message: 'این انبار/محل استقرار از قبل وجود دارد'));
+    }
+    state = state.copyWith(customLocations: [...state.customLocations, clean]);
+    return Result.success(true);
+  }
+
+  Result<bool> editLocation(String oldName, String newName) {
+    final clean = newName.trim();
+    if (clean.isEmpty) {
+      return Result.failure(const AppError(code: 'validation.empty', message: 'نام انبار/محل استقرار نمی‌تواند خالی باشد'));
+    }
+
+    final updatedLocations = state.customLocations.map((l) => l == oldName ? clean : l).toList();
+    final updatedAssets = state.assets.map((a) {
+      if (a.location == oldName) {
+        return a.copyWith(location: clean);
+      }
+      return a;
+    }).toList();
+
+    String newSelectedLoc = state.selectedLocation;
+    if (state.selectedLocation == oldName) {
+      newSelectedLoc = clean;
+    }
+
+    state = state.copyWith(
+      customLocations: updatedLocations,
+      assets: updatedAssets,
+      selectedLocation: newSelectedLoc,
+    );
+    return Result.success(true);
+  }
+
+  Result<bool> deleteLocation(String locationName) {
+    final isUsed = state.assets.any((a) => a.location == locationName);
+    if (isUsed) {
+      return Result.failure(const AppError(
+        code: 'location.in_use',
+        message: 'امکان حذف این انبار وجود ندارد؛ زیرا اموالی در این انبار ثبت شده‌اند.',
+      ));
+    }
+
+    final updatedLocations = state.customLocations.where((l) => l != locationName).toList();
+    String newSelectedLoc = state.selectedLocation;
+    if (state.selectedLocation == locationName) {
+      newSelectedLoc = 'همه';
+    }
+
+    state = state.copyWith(
+      customLocations: updatedLocations,
+      selectedLocation: newSelectedLoc,
+    );
+    return Result.success(true);
   }
 
   Future<Result<AssetModel>> loanAsset({
