@@ -83,12 +83,143 @@ class LocalUsers extends Table {
   List<Set<Column>> get uniqueKeys => [{username}];
 }
 
-@DriftDatabase(tables: [LocalSyncOutbox, LocalClassSessions, LocalAttendanceRecords, LocalKeyValueCache, LocalUsers])
-class AppDatabase extends _$AppDatabase {
-  AppDatabase([QueryExecutor? executor]) : super(executor ?? driftDatabase(name: 'acadora_local'));
+/// جدول اموال و تجهیزات کارگاهی در دیتابیس محلی (Drift SQLite)
+@DataClassName('LocalEquipmentAssetData')
+class LocalEquipmentAssets extends Table {
+  TextColumn get assetId => text()();
+  TextColumn get assetName => text()();
+  TextColumn get category => text()();
+  TextColumn get serialNumber => text()();
+  TextColumn get condition => text().withDefault(const Constant('عالی'))();
+  TextColumn get location => text()();
+  TextColumn get status => text().withDefault(const Constant('available'))();
+  TextColumn get currentBorrowerName => text().nullable()();
+  TextColumn get borrowedJalaliDate => text().nullable()();
+  TextColumn get dueJalaliDate => text().nullable()();
+  DateTimeColumn get createdAtUtc => dateTime()();
+  DateTimeColumn get updatedAtUtc => dateTime()();
 
   @override
-  int get schemaVersion => 1;
+  Set<Column> get primaryKey => {assetId};
+}
+
+@DriftDatabase(tables: [LocalSyncOutbox, LocalClassSessions, LocalAttendanceRecords, LocalKeyValueCache, LocalUsers, LocalEquipmentAssets])
+class AppDatabase extends _$AppDatabase {
+  AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
+
+  static QueryExecutor _openConnection() {
+    return driftDatabase(
+      name: 'acadora_local',
+      web: DriftWebOptions(
+        sqlite3Wasm: Uri.parse('sqlite3.wasm'),
+        driftWorker: Uri.parse('drift_worker.js'),
+      ),
+    );
+  }
+
+  @override
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) async {
+          await m.createAll();
+        },
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.createTable(localEquipmentAssets);
+          }
+        },
+        beforeOpen: (details) async {
+          final m = createMigrator();
+          try {
+            await m.createTable(localEquipmentAssets);
+          } catch (_) {
+            // Table already exists or created by migrator
+          }
+        },
+      );
+
+  // ─── Equipment Assets DAO ──────────────────────────────────────────────────
+  Future<void> seedInitialEquipmentIfNeeded() async {
+    final count = await select(localEquipmentAssets).get();
+    if (count.isNotEmpty) return;
+
+    final now = DateTime.now().toUtc();
+    final initialAssets = [
+      LocalEquipmentAssetsCompanion.insert(
+        assetId: 'ast-01',
+        assetName: 'قلم نوری Wacom Intuos Pro M',
+        category: 'ابزارهای دیجیتال',
+        serialNumber: 'WCM-9942-881',
+        condition: const Value('عالی'),
+        location: 'آتلیه انیمیشن و کامپیوتر (میز ۴)',
+        status: const Value('available'),
+        createdAtUtc: now,
+        updatedAtUtc: now,
+      ),
+      LocalEquipmentAssetsCompanion.insert(
+        assetId: 'ast-02',
+        assetName: 'گیتار کلاسیک یاماها C40',
+        category: 'سازهای موسیقی',
+        serialNumber: 'YMH-C40-773',
+        condition: const Value('سالم'),
+        location: 'کلاس موسیقی ۱ (کمد سازها)',
+        status: const Value('loaned'),
+        currentBorrowerName: const Value('آوا کاظمی (هنرجو)'),
+        borrowedJalaliDate: const Value('۱۴۰۳/۰۶/۰۱'),
+        dueJalaliDate: const Value('۱۴۰۳/۰۶/۱۵'),
+        createdAtUtc: now,
+        updatedAtUtc: now,
+      ),
+      LocalEquipmentAssetsCompanion.insert(
+        assetId: 'ast-03',
+        assetName: 'دوربین عکاسی Canon EOS 850D + لنز ۱۸-۵۵',
+        category: 'تجهیزات عکاسی',
+        serialNumber: 'CAN-850D-102',
+        condition: const Value('عالی'),
+        location: 'آتلیه عکاسی و نورپردازی',
+        status: const Value('available'),
+        createdAtUtc: now,
+        updatedAtUtc: now,
+      ),
+      LocalEquipmentAssetsCompanion.insert(
+        assetId: 'ast-04',
+        assetName: 'ویولن آماتی سایز ۴/۴',
+        category: 'سازهای موسیقی',
+        serialNumber: 'AMT-VL-552',
+        condition: const Value('نیازمند سرویس'),
+        location: 'انبار مرکزی',
+        status: const Value('maintenance'),
+        createdAtUtc: now,
+        updatedAtUtc: now,
+      ),
+    ];
+
+    for (final asset in initialAssets) {
+      await into(localEquipmentAssets).insertOnConflictUpdate(asset);
+    }
+  }
+
+  Future<List<LocalEquipmentAssetData>> getAllEquipment() async {
+    await seedInitialEquipmentIfNeeded();
+    return (select(localEquipmentAssets)..orderBy([(tbl) => OrderingTerm.desc(tbl.createdAtUtc)])).get();
+  }
+
+  Future<void> upsertEquipment(LocalEquipmentAssetsCompanion asset) async {
+    await into(localEquipmentAssets).insertOnConflictUpdate(asset);
+  }
+
+  Future<bool> deleteEquipment(String assetId) async {
+    final rowsAffected = await (delete(localEquipmentAssets)..where((tbl) => tbl.assetId.equals(assetId))).go();
+    return rowsAffected > 0;
+  }
+
+  Future<bool> isEquipmentInUse(String assetId) async {
+    final asset = await (select(localEquipmentAssets)..where((tbl) => tbl.assetId.equals(assetId))).getSingleOrNull();
+    if (asset == null) return false;
+    return asset.status == 'loaned';
+  }
 
   // ─── User Management & Authentication DAO ──────────────────────────────────
   Future<void> seedInitialUsersIfNeeded() async {

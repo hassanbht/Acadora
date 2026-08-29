@@ -112,6 +112,90 @@ class EquipmentController extends StateNotifier<EquipmentState> {
     }
   }
 
+  Future<Result<AssetModel>> createAsset({
+    required String assetName,
+    required String category,
+    required String serialNumber,
+    required String condition,
+    required String location,
+  }) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+
+    final result = await _repository.createAsset(
+      assetName: assetName,
+      category: category,
+      serialNumber: serialNumber,
+      condition: condition,
+      location: location,
+    );
+
+    if (result.isSuccess) {
+      final updatedList = [result.value, ...state.assets];
+      state = state.copyWith(isLoading: false, assets: updatedList);
+      return Result.success(result.value);
+    } else {
+      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+      return Result.failure(result.error);
+    }
+  }
+
+  Future<Result<AssetModel>> updateAsset({
+    required String assetId,
+    required String assetName,
+    required String category,
+    required String serialNumber,
+    required String condition,
+    required String location,
+    required String status,
+    String? currentBorrowerName,
+    String? borrowedJalaliDate,
+    String? dueJalaliDate,
+  }) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+
+    final result = await _repository.updateAsset(
+      assetId: assetId,
+      assetName: assetName,
+      category: category,
+      serialNumber: serialNumber,
+      condition: condition,
+      location: location,
+      status: status,
+      currentBorrowerName: currentBorrowerName,
+      borrowedJalaliDate: borrowedJalaliDate,
+      dueJalaliDate: dueJalaliDate,
+    );
+
+    if (result.isSuccess) {
+      final updatedList = state.assets.map((a) {
+        if (a.assetId == assetId) {
+          return result.value;
+        }
+        return a;
+      }).toList();
+      state = state.copyWith(isLoading: false, assets: updatedList);
+      return Result.success(result.value);
+    } else {
+      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+      return Result.failure(result.error);
+    }
+  }
+
+  Future<Result<bool>> deleteAsset(String assetId) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+
+    final result = await _repository.deleteAsset(assetId);
+
+    if (result.isSuccess) {
+      final updatedList = state.assets.where((a) => a.assetId != assetId).toList();
+      state = state.copyWith(isLoading: false, assets: updatedList);
+      return Result.success(true);
+    } else {
+      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+      return Result.failure(result.error);
+    }
+  }
+
   Future<Result<AssetModel>> returnAsset({
     required String assetId,
     required String conditionOnReturn,

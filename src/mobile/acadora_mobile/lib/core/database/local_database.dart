@@ -224,6 +224,22 @@ class LocalAppDatabase {
     return _driftDb.deleteUser(userId);
   }
 
+  // ─── Equipment Operations ────────────────────────────────────────────────
+  Future<List<LocalEquipmentAssetData>> getAllEquipment() async {
+    return _driftDb.getAllEquipment();
+  }
+
+  Future<void> upsertEquipment(LocalEquipmentAssetsCompanion asset) async {
+    await _driftDb.upsertEquipment(asset);
+  }
+
+  Future<bool> deleteEquipment(String assetId) async {
+    return _driftDb.deleteEquipment(assetId);
+  }
+
+  Future<bool> isEquipmentInUse(String assetId) async {
+    return _driftDb.isEquipmentInUse(assetId);
+  }
 
   static String commandTypeToString(dynamic type) => type.toString();
 }

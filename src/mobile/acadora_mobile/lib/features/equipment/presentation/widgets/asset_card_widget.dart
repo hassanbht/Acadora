@@ -5,12 +5,16 @@ class AssetCardWidget extends StatelessWidget {
   final AssetModel asset;
   final VoidCallback onLoan;
   final VoidCallback onReturn;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   const AssetCardWidget({
     super.key,
     required this.asset,
     required this.onLoan,
     required this.onReturn,
+    this.onEdit,
+    this.onDelete,
   });
 
   @override
@@ -35,22 +39,47 @@ class AssetCardWidget extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Top Row: Category & Status Badge
+            // Top Row: Category, Status Badge & Actions
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0D9488).withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    asset.category,
-                    style: const TextStyle(color: Color(0xFF0D9488), fontSize: 11, fontWeight: FontWeight.bold),
-                  ),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0D9488).withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        asset.category,
+                        style: const TextStyle(color: Color(0xFF0D9488), fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _buildStatusBadge(),
+                  ],
                 ),
-                _buildStatusBadge(),
+                Row(
+                  children: [
+                    if (onEdit != null)
+                      IconButton(
+                        icon: const Icon(Icons.edit_outlined, size: 18, color: Color(0xFF0D9488)),
+                        tooltip: 'ویرایش کالا',
+                        constraints: const BoxConstraints(),
+                        padding: const EdgeInsets.all(4),
+                        onPressed: onEdit,
+                      ),
+                    if (onDelete != null)
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                        tooltip: 'حذف کالا',
+                        constraints: const BoxConstraints(),
+                        padding: const EdgeInsets.all(4),
+                        onPressed: onDelete,
+                      ),
+                  ],
+                ),
               ],
             ),
 

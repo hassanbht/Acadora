@@ -2172,6 +2172,639 @@ class LocalUsersCompanion extends UpdateCompanion<LocalUserData> {
   }
 }
 
+class $LocalEquipmentAssetsTable extends LocalEquipmentAssets
+    with TableInfo<$LocalEquipmentAssetsTable, LocalEquipmentAssetData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalEquipmentAssetsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _assetIdMeta =
+      const VerificationMeta('assetId');
+  @override
+  late final GeneratedColumn<String> assetId = GeneratedColumn<String>(
+      'asset_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _assetNameMeta =
+      const VerificationMeta('assetName');
+  @override
+  late final GeneratedColumn<String> assetName = GeneratedColumn<String>(
+      'asset_name', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _categoryMeta =
+      const VerificationMeta('category');
+  @override
+  late final GeneratedColumn<String> category = GeneratedColumn<String>(
+      'category', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _serialNumberMeta =
+      const VerificationMeta('serialNumber');
+  @override
+  late final GeneratedColumn<String> serialNumber = GeneratedColumn<String>(
+      'serial_number', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _conditionMeta =
+      const VerificationMeta('condition');
+  @override
+  late final GeneratedColumn<String> condition = GeneratedColumn<String>(
+      'condition', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('عالی'));
+  static const VerificationMeta _locationMeta =
+      const VerificationMeta('location');
+  @override
+  late final GeneratedColumn<String> location = GeneratedColumn<String>(
+      'location', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+      'status', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('available'));
+  static const VerificationMeta _currentBorrowerNameMeta =
+      const VerificationMeta('currentBorrowerName');
+  @override
+  late final GeneratedColumn<String> currentBorrowerName =
+      GeneratedColumn<String>('current_borrower_name', aliasedName, true,
+          type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _borrowedJalaliDateMeta =
+      const VerificationMeta('borrowedJalaliDate');
+  @override
+  late final GeneratedColumn<String> borrowedJalaliDate =
+      GeneratedColumn<String>('borrowed_jalali_date', aliasedName, true,
+          type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _dueJalaliDateMeta =
+      const VerificationMeta('dueJalaliDate');
+  @override
+  late final GeneratedColumn<String> dueJalaliDate = GeneratedColumn<String>(
+      'due_jalali_date', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _createdAtUtcMeta =
+      const VerificationMeta('createdAtUtc');
+  @override
+  late final GeneratedColumn<DateTime> createdAtUtc = GeneratedColumn<DateTime>(
+      'created_at_utc', aliasedName, false,
+      type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  static const VerificationMeta _updatedAtUtcMeta =
+      const VerificationMeta('updatedAtUtc');
+  @override
+  late final GeneratedColumn<DateTime> updatedAtUtc = GeneratedColumn<DateTime>(
+      'updated_at_utc', aliasedName, false,
+      type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [
+        assetId,
+        assetName,
+        category,
+        serialNumber,
+        condition,
+        location,
+        status,
+        currentBorrowerName,
+        borrowedJalaliDate,
+        dueJalaliDate,
+        createdAtUtc,
+        updatedAtUtc
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_equipment_assets';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<LocalEquipmentAssetData> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('asset_id')) {
+      context.handle(_assetIdMeta,
+          assetId.isAcceptableOrUnknown(data['asset_id']!, _assetIdMeta));
+    } else if (isInserting) {
+      context.missing(_assetIdMeta);
+    }
+    if (data.containsKey('asset_name')) {
+      context.handle(_assetNameMeta,
+          assetName.isAcceptableOrUnknown(data['asset_name']!, _assetNameMeta));
+    } else if (isInserting) {
+      context.missing(_assetNameMeta);
+    }
+    if (data.containsKey('category')) {
+      context.handle(_categoryMeta,
+          category.isAcceptableOrUnknown(data['category']!, _categoryMeta));
+    } else if (isInserting) {
+      context.missing(_categoryMeta);
+    }
+    if (data.containsKey('serial_number')) {
+      context.handle(
+          _serialNumberMeta,
+          serialNumber.isAcceptableOrUnknown(
+              data['serial_number']!, _serialNumberMeta));
+    } else if (isInserting) {
+      context.missing(_serialNumberMeta);
+    }
+    if (data.containsKey('condition')) {
+      context.handle(_conditionMeta,
+          condition.isAcceptableOrUnknown(data['condition']!, _conditionMeta));
+    }
+    if (data.containsKey('location')) {
+      context.handle(_locationMeta,
+          location.isAcceptableOrUnknown(data['location']!, _locationMeta));
+    } else if (isInserting) {
+      context.missing(_locationMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(_statusMeta,
+          status.isAcceptableOrUnknown(data['status']!, _statusMeta));
+    }
+    if (data.containsKey('current_borrower_name')) {
+      context.handle(
+          _currentBorrowerNameMeta,
+          currentBorrowerName.isAcceptableOrUnknown(
+              data['current_borrower_name']!, _currentBorrowerNameMeta));
+    }
+    if (data.containsKey('borrowed_jalali_date')) {
+      context.handle(
+          _borrowedJalaliDateMeta,
+          borrowedJalaliDate.isAcceptableOrUnknown(
+              data['borrowed_jalali_date']!, _borrowedJalaliDateMeta));
+    }
+    if (data.containsKey('due_jalali_date')) {
+      context.handle(
+          _dueJalaliDateMeta,
+          dueJalaliDate.isAcceptableOrUnknown(
+              data['due_jalali_date']!, _dueJalaliDateMeta));
+    }
+    if (data.containsKey('created_at_utc')) {
+      context.handle(
+          _createdAtUtcMeta,
+          createdAtUtc.isAcceptableOrUnknown(
+              data['created_at_utc']!, _createdAtUtcMeta));
+    } else if (isInserting) {
+      context.missing(_createdAtUtcMeta);
+    }
+    if (data.containsKey('updated_at_utc')) {
+      context.handle(
+          _updatedAtUtcMeta,
+          updatedAtUtc.isAcceptableOrUnknown(
+              data['updated_at_utc']!, _updatedAtUtcMeta));
+    } else if (isInserting) {
+      context.missing(_updatedAtUtcMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {assetId};
+  @override
+  LocalEquipmentAssetData map(Map<String, dynamic> data,
+      {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalEquipmentAssetData(
+      assetId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}asset_id'])!,
+      assetName: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}asset_name'])!,
+      category: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}category'])!,
+      serialNumber: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}serial_number'])!,
+      condition: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}condition'])!,
+      location: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}location'])!,
+      status: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}status'])!,
+      currentBorrowerName: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}current_borrower_name']),
+      borrowedJalaliDate: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}borrowed_jalali_date']),
+      dueJalaliDate: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}due_jalali_date']),
+      createdAtUtc: attachedDatabase.typeMapping.read(
+          DriftSqlType.dateTime, data['${effectivePrefix}created_at_utc'])!,
+      updatedAtUtc: attachedDatabase.typeMapping.read(
+          DriftSqlType.dateTime, data['${effectivePrefix}updated_at_utc'])!,
+    );
+  }
+
+  @override
+  $LocalEquipmentAssetsTable createAlias(String alias) {
+    return $LocalEquipmentAssetsTable(attachedDatabase, alias);
+  }
+}
+
+class LocalEquipmentAssetData extends DataClass
+    implements Insertable<LocalEquipmentAssetData> {
+  final String assetId;
+  final String assetName;
+  final String category;
+  final String serialNumber;
+  final String condition;
+  final String location;
+  final String status;
+  final String? currentBorrowerName;
+  final String? borrowedJalaliDate;
+  final String? dueJalaliDate;
+  final DateTime createdAtUtc;
+  final DateTime updatedAtUtc;
+  const LocalEquipmentAssetData(
+      {required this.assetId,
+      required this.assetName,
+      required this.category,
+      required this.serialNumber,
+      required this.condition,
+      required this.location,
+      required this.status,
+      this.currentBorrowerName,
+      this.borrowedJalaliDate,
+      this.dueJalaliDate,
+      required this.createdAtUtc,
+      required this.updatedAtUtc});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['asset_id'] = Variable<String>(assetId);
+    map['asset_name'] = Variable<String>(assetName);
+    map['category'] = Variable<String>(category);
+    map['serial_number'] = Variable<String>(serialNumber);
+    map['condition'] = Variable<String>(condition);
+    map['location'] = Variable<String>(location);
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || currentBorrowerName != null) {
+      map['current_borrower_name'] = Variable<String>(currentBorrowerName);
+    }
+    if (!nullToAbsent || borrowedJalaliDate != null) {
+      map['borrowed_jalali_date'] = Variable<String>(borrowedJalaliDate);
+    }
+    if (!nullToAbsent || dueJalaliDate != null) {
+      map['due_jalali_date'] = Variable<String>(dueJalaliDate);
+    }
+    map['created_at_utc'] = Variable<DateTime>(createdAtUtc);
+    map['updated_at_utc'] = Variable<DateTime>(updatedAtUtc);
+    return map;
+  }
+
+  LocalEquipmentAssetsCompanion toCompanion(bool nullToAbsent) {
+    return LocalEquipmentAssetsCompanion(
+      assetId: Value(assetId),
+      assetName: Value(assetName),
+      category: Value(category),
+      serialNumber: Value(serialNumber),
+      condition: Value(condition),
+      location: Value(location),
+      status: Value(status),
+      currentBorrowerName: currentBorrowerName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(currentBorrowerName),
+      borrowedJalaliDate: borrowedJalaliDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(borrowedJalaliDate),
+      dueJalaliDate: dueJalaliDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dueJalaliDate),
+      createdAtUtc: Value(createdAtUtc),
+      updatedAtUtc: Value(updatedAtUtc),
+    );
+  }
+
+  factory LocalEquipmentAssetData.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalEquipmentAssetData(
+      assetId: serializer.fromJson<String>(json['assetId']),
+      assetName: serializer.fromJson<String>(json['assetName']),
+      category: serializer.fromJson<String>(json['category']),
+      serialNumber: serializer.fromJson<String>(json['serialNumber']),
+      condition: serializer.fromJson<String>(json['condition']),
+      location: serializer.fromJson<String>(json['location']),
+      status: serializer.fromJson<String>(json['status']),
+      currentBorrowerName:
+          serializer.fromJson<String?>(json['currentBorrowerName']),
+      borrowedJalaliDate:
+          serializer.fromJson<String?>(json['borrowedJalaliDate']),
+      dueJalaliDate: serializer.fromJson<String?>(json['dueJalaliDate']),
+      createdAtUtc: serializer.fromJson<DateTime>(json['createdAtUtc']),
+      updatedAtUtc: serializer.fromJson<DateTime>(json['updatedAtUtc']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'assetId': serializer.toJson<String>(assetId),
+      'assetName': serializer.toJson<String>(assetName),
+      'category': serializer.toJson<String>(category),
+      'serialNumber': serializer.toJson<String>(serialNumber),
+      'condition': serializer.toJson<String>(condition),
+      'location': serializer.toJson<String>(location),
+      'status': serializer.toJson<String>(status),
+      'currentBorrowerName': serializer.toJson<String?>(currentBorrowerName),
+      'borrowedJalaliDate': serializer.toJson<String?>(borrowedJalaliDate),
+      'dueJalaliDate': serializer.toJson<String?>(dueJalaliDate),
+      'createdAtUtc': serializer.toJson<DateTime>(createdAtUtc),
+      'updatedAtUtc': serializer.toJson<DateTime>(updatedAtUtc),
+    };
+  }
+
+  LocalEquipmentAssetData copyWith(
+          {String? assetId,
+          String? assetName,
+          String? category,
+          String? serialNumber,
+          String? condition,
+          String? location,
+          String? status,
+          Value<String?> currentBorrowerName = const Value.absent(),
+          Value<String?> borrowedJalaliDate = const Value.absent(),
+          Value<String?> dueJalaliDate = const Value.absent(),
+          DateTime? createdAtUtc,
+          DateTime? updatedAtUtc}) =>
+      LocalEquipmentAssetData(
+        assetId: assetId ?? this.assetId,
+        assetName: assetName ?? this.assetName,
+        category: category ?? this.category,
+        serialNumber: serialNumber ?? this.serialNumber,
+        condition: condition ?? this.condition,
+        location: location ?? this.location,
+        status: status ?? this.status,
+        currentBorrowerName: currentBorrowerName.present
+            ? currentBorrowerName.value
+            : this.currentBorrowerName,
+        borrowedJalaliDate: borrowedJalaliDate.present
+            ? borrowedJalaliDate.value
+            : this.borrowedJalaliDate,
+        dueJalaliDate:
+            dueJalaliDate.present ? dueJalaliDate.value : this.dueJalaliDate,
+        createdAtUtc: createdAtUtc ?? this.createdAtUtc,
+        updatedAtUtc: updatedAtUtc ?? this.updatedAtUtc,
+      );
+  LocalEquipmentAssetData copyWithCompanion(
+      LocalEquipmentAssetsCompanion data) {
+    return LocalEquipmentAssetData(
+      assetId: data.assetId.present ? data.assetId.value : this.assetId,
+      assetName: data.assetName.present ? data.assetName.value : this.assetName,
+      category: data.category.present ? data.category.value : this.category,
+      serialNumber: data.serialNumber.present
+          ? data.serialNumber.value
+          : this.serialNumber,
+      condition: data.condition.present ? data.condition.value : this.condition,
+      location: data.location.present ? data.location.value : this.location,
+      status: data.status.present ? data.status.value : this.status,
+      currentBorrowerName: data.currentBorrowerName.present
+          ? data.currentBorrowerName.value
+          : this.currentBorrowerName,
+      borrowedJalaliDate: data.borrowedJalaliDate.present
+          ? data.borrowedJalaliDate.value
+          : this.borrowedJalaliDate,
+      dueJalaliDate: data.dueJalaliDate.present
+          ? data.dueJalaliDate.value
+          : this.dueJalaliDate,
+      createdAtUtc: data.createdAtUtc.present
+          ? data.createdAtUtc.value
+          : this.createdAtUtc,
+      updatedAtUtc: data.updatedAtUtc.present
+          ? data.updatedAtUtc.value
+          : this.updatedAtUtc,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalEquipmentAssetData(')
+          ..write('assetId: $assetId, ')
+          ..write('assetName: $assetName, ')
+          ..write('category: $category, ')
+          ..write('serialNumber: $serialNumber, ')
+          ..write('condition: $condition, ')
+          ..write('location: $location, ')
+          ..write('status: $status, ')
+          ..write('currentBorrowerName: $currentBorrowerName, ')
+          ..write('borrowedJalaliDate: $borrowedJalaliDate, ')
+          ..write('dueJalaliDate: $dueJalaliDate, ')
+          ..write('createdAtUtc: $createdAtUtc, ')
+          ..write('updatedAtUtc: $updatedAtUtc')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      assetId,
+      assetName,
+      category,
+      serialNumber,
+      condition,
+      location,
+      status,
+      currentBorrowerName,
+      borrowedJalaliDate,
+      dueJalaliDate,
+      createdAtUtc,
+      updatedAtUtc);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalEquipmentAssetData &&
+          other.assetId == this.assetId &&
+          other.assetName == this.assetName &&
+          other.category == this.category &&
+          other.serialNumber == this.serialNumber &&
+          other.condition == this.condition &&
+          other.location == this.location &&
+          other.status == this.status &&
+          other.currentBorrowerName == this.currentBorrowerName &&
+          other.borrowedJalaliDate == this.borrowedJalaliDate &&
+          other.dueJalaliDate == this.dueJalaliDate &&
+          other.createdAtUtc == this.createdAtUtc &&
+          other.updatedAtUtc == this.updatedAtUtc);
+}
+
+class LocalEquipmentAssetsCompanion
+    extends UpdateCompanion<LocalEquipmentAssetData> {
+  final Value<String> assetId;
+  final Value<String> assetName;
+  final Value<String> category;
+  final Value<String> serialNumber;
+  final Value<String> condition;
+  final Value<String> location;
+  final Value<String> status;
+  final Value<String?> currentBorrowerName;
+  final Value<String?> borrowedJalaliDate;
+  final Value<String?> dueJalaliDate;
+  final Value<DateTime> createdAtUtc;
+  final Value<DateTime> updatedAtUtc;
+  final Value<int> rowid;
+  const LocalEquipmentAssetsCompanion({
+    this.assetId = const Value.absent(),
+    this.assetName = const Value.absent(),
+    this.category = const Value.absent(),
+    this.serialNumber = const Value.absent(),
+    this.condition = const Value.absent(),
+    this.location = const Value.absent(),
+    this.status = const Value.absent(),
+    this.currentBorrowerName = const Value.absent(),
+    this.borrowedJalaliDate = const Value.absent(),
+    this.dueJalaliDate = const Value.absent(),
+    this.createdAtUtc = const Value.absent(),
+    this.updatedAtUtc = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalEquipmentAssetsCompanion.insert({
+    required String assetId,
+    required String assetName,
+    required String category,
+    required String serialNumber,
+    this.condition = const Value.absent(),
+    required String location,
+    this.status = const Value.absent(),
+    this.currentBorrowerName = const Value.absent(),
+    this.borrowedJalaliDate = const Value.absent(),
+    this.dueJalaliDate = const Value.absent(),
+    required DateTime createdAtUtc,
+    required DateTime updatedAtUtc,
+    this.rowid = const Value.absent(),
+  })  : assetId = Value(assetId),
+        assetName = Value(assetName),
+        category = Value(category),
+        serialNumber = Value(serialNumber),
+        location = Value(location),
+        createdAtUtc = Value(createdAtUtc),
+        updatedAtUtc = Value(updatedAtUtc);
+  static Insertable<LocalEquipmentAssetData> custom({
+    Expression<String>? assetId,
+    Expression<String>? assetName,
+    Expression<String>? category,
+    Expression<String>? serialNumber,
+    Expression<String>? condition,
+    Expression<String>? location,
+    Expression<String>? status,
+    Expression<String>? currentBorrowerName,
+    Expression<String>? borrowedJalaliDate,
+    Expression<String>? dueJalaliDate,
+    Expression<DateTime>? createdAtUtc,
+    Expression<DateTime>? updatedAtUtc,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (assetId != null) 'asset_id': assetId,
+      if (assetName != null) 'asset_name': assetName,
+      if (category != null) 'category': category,
+      if (serialNumber != null) 'serial_number': serialNumber,
+      if (condition != null) 'condition': condition,
+      if (location != null) 'location': location,
+      if (status != null) 'status': status,
+      if (currentBorrowerName != null)
+        'current_borrower_name': currentBorrowerName,
+      if (borrowedJalaliDate != null)
+        'borrowed_jalali_date': borrowedJalaliDate,
+      if (dueJalaliDate != null) 'due_jalali_date': dueJalaliDate,
+      if (createdAtUtc != null) 'created_at_utc': createdAtUtc,
+      if (updatedAtUtc != null) 'updated_at_utc': updatedAtUtc,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalEquipmentAssetsCompanion copyWith(
+      {Value<String>? assetId,
+      Value<String>? assetName,
+      Value<String>? category,
+      Value<String>? serialNumber,
+      Value<String>? condition,
+      Value<String>? location,
+      Value<String>? status,
+      Value<String?>? currentBorrowerName,
+      Value<String?>? borrowedJalaliDate,
+      Value<String?>? dueJalaliDate,
+      Value<DateTime>? createdAtUtc,
+      Value<DateTime>? updatedAtUtc,
+      Value<int>? rowid}) {
+    return LocalEquipmentAssetsCompanion(
+      assetId: assetId ?? this.assetId,
+      assetName: assetName ?? this.assetName,
+      category: category ?? this.category,
+      serialNumber: serialNumber ?? this.serialNumber,
+      condition: condition ?? this.condition,
+      location: location ?? this.location,
+      status: status ?? this.status,
+      currentBorrowerName: currentBorrowerName ?? this.currentBorrowerName,
+      borrowedJalaliDate: borrowedJalaliDate ?? this.borrowedJalaliDate,
+      dueJalaliDate: dueJalaliDate ?? this.dueJalaliDate,
+      createdAtUtc: createdAtUtc ?? this.createdAtUtc,
+      updatedAtUtc: updatedAtUtc ?? this.updatedAtUtc,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (assetId.present) {
+      map['asset_id'] = Variable<String>(assetId.value);
+    }
+    if (assetName.present) {
+      map['asset_name'] = Variable<String>(assetName.value);
+    }
+    if (category.present) {
+      map['category'] = Variable<String>(category.value);
+    }
+    if (serialNumber.present) {
+      map['serial_number'] = Variable<String>(serialNumber.value);
+    }
+    if (condition.present) {
+      map['condition'] = Variable<String>(condition.value);
+    }
+    if (location.present) {
+      map['location'] = Variable<String>(location.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (currentBorrowerName.present) {
+      map['current_borrower_name'] =
+          Variable<String>(currentBorrowerName.value);
+    }
+    if (borrowedJalaliDate.present) {
+      map['borrowed_jalali_date'] = Variable<String>(borrowedJalaliDate.value);
+    }
+    if (dueJalaliDate.present) {
+      map['due_jalali_date'] = Variable<String>(dueJalaliDate.value);
+    }
+    if (createdAtUtc.present) {
+      map['created_at_utc'] = Variable<DateTime>(createdAtUtc.value);
+    }
+    if (updatedAtUtc.present) {
+      map['updated_at_utc'] = Variable<DateTime>(updatedAtUtc.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalEquipmentAssetsCompanion(')
+          ..write('assetId: $assetId, ')
+          ..write('assetName: $assetName, ')
+          ..write('category: $category, ')
+          ..write('serialNumber: $serialNumber, ')
+          ..write('condition: $condition, ')
+          ..write('location: $location, ')
+          ..write('status: $status, ')
+          ..write('currentBorrowerName: $currentBorrowerName, ')
+          ..write('borrowedJalaliDate: $borrowedJalaliDate, ')
+          ..write('dueJalaliDate: $dueJalaliDate, ')
+          ..write('createdAtUtc: $createdAtUtc, ')
+          ..write('updatedAtUtc: $updatedAtUtc, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2184,6 +2817,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $LocalKeyValueCacheTable localKeyValueCache =
       $LocalKeyValueCacheTable(this);
   late final $LocalUsersTable localUsers = $LocalUsersTable(this);
+  late final $LocalEquipmentAssetsTable localEquipmentAssets =
+      $LocalEquipmentAssetsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2193,7 +2828,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         localClassSessions,
         localAttendanceRecords,
         localKeyValueCache,
-        localUsers
+        localUsers,
+        localEquipmentAssets
       ];
 }
 
@@ -3283,6 +3919,298 @@ typedef $$LocalUsersTableProcessedTableManager = ProcessedTableManager<
     ),
     LocalUserData,
     PrefetchHooks Function()>;
+typedef $$LocalEquipmentAssetsTableCreateCompanionBuilder
+    = LocalEquipmentAssetsCompanion Function({
+  required String assetId,
+  required String assetName,
+  required String category,
+  required String serialNumber,
+  Value<String> condition,
+  required String location,
+  Value<String> status,
+  Value<String?> currentBorrowerName,
+  Value<String?> borrowedJalaliDate,
+  Value<String?> dueJalaliDate,
+  required DateTime createdAtUtc,
+  required DateTime updatedAtUtc,
+  Value<int> rowid,
+});
+typedef $$LocalEquipmentAssetsTableUpdateCompanionBuilder
+    = LocalEquipmentAssetsCompanion Function({
+  Value<String> assetId,
+  Value<String> assetName,
+  Value<String> category,
+  Value<String> serialNumber,
+  Value<String> condition,
+  Value<String> location,
+  Value<String> status,
+  Value<String?> currentBorrowerName,
+  Value<String?> borrowedJalaliDate,
+  Value<String?> dueJalaliDate,
+  Value<DateTime> createdAtUtc,
+  Value<DateTime> updatedAtUtc,
+  Value<int> rowid,
+});
+
+class $$LocalEquipmentAssetsTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalEquipmentAssetsTable> {
+  $$LocalEquipmentAssetsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get assetId => $composableBuilder(
+      column: $table.assetId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get assetName => $composableBuilder(
+      column: $table.assetName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get category => $composableBuilder(
+      column: $table.category, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get serialNumber => $composableBuilder(
+      column: $table.serialNumber, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get condition => $composableBuilder(
+      column: $table.condition, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get location => $composableBuilder(
+      column: $table.location, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get currentBorrowerName => $composableBuilder(
+      column: $table.currentBorrowerName,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get borrowedJalaliDate => $composableBuilder(
+      column: $table.borrowedJalaliDate,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get dueJalaliDate => $composableBuilder(
+      column: $table.dueJalaliDate, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get createdAtUtc => $composableBuilder(
+      column: $table.createdAtUtc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get updatedAtUtc => $composableBuilder(
+      column: $table.updatedAtUtc, builder: (column) => ColumnFilters(column));
+}
+
+class $$LocalEquipmentAssetsTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalEquipmentAssetsTable> {
+  $$LocalEquipmentAssetsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get assetId => $composableBuilder(
+      column: $table.assetId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get assetName => $composableBuilder(
+      column: $table.assetName, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get category => $composableBuilder(
+      column: $table.category, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get serialNumber => $composableBuilder(
+      column: $table.serialNumber,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get condition => $composableBuilder(
+      column: $table.condition, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get location => $composableBuilder(
+      column: $table.location, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get currentBorrowerName => $composableBuilder(
+      column: $table.currentBorrowerName,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get borrowedJalaliDate => $composableBuilder(
+      column: $table.borrowedJalaliDate,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get dueJalaliDate => $composableBuilder(
+      column: $table.dueJalaliDate,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get createdAtUtc => $composableBuilder(
+      column: $table.createdAtUtc,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get updatedAtUtc => $composableBuilder(
+      column: $table.updatedAtUtc,
+      builder: (column) => ColumnOrderings(column));
+}
+
+class $$LocalEquipmentAssetsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalEquipmentAssetsTable> {
+  $$LocalEquipmentAssetsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get assetId =>
+      $composableBuilder(column: $table.assetId, builder: (column) => column);
+
+  GeneratedColumn<String> get assetName =>
+      $composableBuilder(column: $table.assetName, builder: (column) => column);
+
+  GeneratedColumn<String> get category =>
+      $composableBuilder(column: $table.category, builder: (column) => column);
+
+  GeneratedColumn<String> get serialNumber => $composableBuilder(
+      column: $table.serialNumber, builder: (column) => column);
+
+  GeneratedColumn<String> get condition =>
+      $composableBuilder(column: $table.condition, builder: (column) => column);
+
+  GeneratedColumn<String> get location =>
+      $composableBuilder(column: $table.location, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get currentBorrowerName => $composableBuilder(
+      column: $table.currentBorrowerName, builder: (column) => column);
+
+  GeneratedColumn<String> get borrowedJalaliDate => $composableBuilder(
+      column: $table.borrowedJalaliDate, builder: (column) => column);
+
+  GeneratedColumn<String> get dueJalaliDate => $composableBuilder(
+      column: $table.dueJalaliDate, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAtUtc => $composableBuilder(
+      column: $table.createdAtUtc, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAtUtc => $composableBuilder(
+      column: $table.updatedAtUtc, builder: (column) => column);
+}
+
+class $$LocalEquipmentAssetsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $LocalEquipmentAssetsTable,
+    LocalEquipmentAssetData,
+    $$LocalEquipmentAssetsTableFilterComposer,
+    $$LocalEquipmentAssetsTableOrderingComposer,
+    $$LocalEquipmentAssetsTableAnnotationComposer,
+    $$LocalEquipmentAssetsTableCreateCompanionBuilder,
+    $$LocalEquipmentAssetsTableUpdateCompanionBuilder,
+    (
+      LocalEquipmentAssetData,
+      BaseReferences<_$AppDatabase, $LocalEquipmentAssetsTable,
+          LocalEquipmentAssetData>
+    ),
+    LocalEquipmentAssetData,
+    PrefetchHooks Function()> {
+  $$LocalEquipmentAssetsTableTableManager(
+      _$AppDatabase db, $LocalEquipmentAssetsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalEquipmentAssetsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalEquipmentAssetsTableOrderingComposer(
+                  $db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalEquipmentAssetsTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> assetId = const Value.absent(),
+            Value<String> assetName = const Value.absent(),
+            Value<String> category = const Value.absent(),
+            Value<String> serialNumber = const Value.absent(),
+            Value<String> condition = const Value.absent(),
+            Value<String> location = const Value.absent(),
+            Value<String> status = const Value.absent(),
+            Value<String?> currentBorrowerName = const Value.absent(),
+            Value<String?> borrowedJalaliDate = const Value.absent(),
+            Value<String?> dueJalaliDate = const Value.absent(),
+            Value<DateTime> createdAtUtc = const Value.absent(),
+            Value<DateTime> updatedAtUtc = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              LocalEquipmentAssetsCompanion(
+            assetId: assetId,
+            assetName: assetName,
+            category: category,
+            serialNumber: serialNumber,
+            condition: condition,
+            location: location,
+            status: status,
+            currentBorrowerName: currentBorrowerName,
+            borrowedJalaliDate: borrowedJalaliDate,
+            dueJalaliDate: dueJalaliDate,
+            createdAtUtc: createdAtUtc,
+            updatedAtUtc: updatedAtUtc,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String assetId,
+            required String assetName,
+            required String category,
+            required String serialNumber,
+            Value<String> condition = const Value.absent(),
+            required String location,
+            Value<String> status = const Value.absent(),
+            Value<String?> currentBorrowerName = const Value.absent(),
+            Value<String?> borrowedJalaliDate = const Value.absent(),
+            Value<String?> dueJalaliDate = const Value.absent(),
+            required DateTime createdAtUtc,
+            required DateTime updatedAtUtc,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              LocalEquipmentAssetsCompanion.insert(
+            assetId: assetId,
+            assetName: assetName,
+            category: category,
+            serialNumber: serialNumber,
+            condition: condition,
+            location: location,
+            status: status,
+            currentBorrowerName: currentBorrowerName,
+            borrowedJalaliDate: borrowedJalaliDate,
+            dueJalaliDate: dueJalaliDate,
+            createdAtUtc: createdAtUtc,
+            updatedAtUtc: updatedAtUtc,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$LocalEquipmentAssetsTableProcessedTableManager
+    = ProcessedTableManager<
+        _$AppDatabase,
+        $LocalEquipmentAssetsTable,
+        LocalEquipmentAssetData,
+        $$LocalEquipmentAssetsTableFilterComposer,
+        $$LocalEquipmentAssetsTableOrderingComposer,
+        $$LocalEquipmentAssetsTableAnnotationComposer,
+        $$LocalEquipmentAssetsTableCreateCompanionBuilder,
+        $$LocalEquipmentAssetsTableUpdateCompanionBuilder,
+        (
+          LocalEquipmentAssetData,
+          BaseReferences<_$AppDatabase, $LocalEquipmentAssetsTable,
+              LocalEquipmentAssetData>
+        ),
+        LocalEquipmentAssetData,
+        PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -3298,4 +4226,6 @@ class $AppDatabaseManager {
       $$LocalKeyValueCacheTableTableManager(_db, _db.localKeyValueCache);
   $$LocalUsersTableTableManager get localUsers =>
       $$LocalUsersTableTableManager(_db, _db.localUsers);
+  $$LocalEquipmentAssetsTableTableManager get localEquipmentAssets =>
+      $$LocalEquipmentAssetsTableTableManager(_db, _db.localEquipmentAssets);
 }

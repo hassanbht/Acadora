@@ -1,18 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:drift/native.dart';
+import 'package:acadora_mobile/core/database/app_database.dart';
+import 'package:acadora_mobile/core/database/local_database.dart';
+import 'package:acadora_mobile/core/result.dart';
 import 'package:acadora_mobile/features/equipment/presentation/equipment_inventory_screen.dart';
 import 'package:acadora_mobile/features/equipment/presentation/widgets/quick_loan_dialog.dart';
 import 'package:acadora_mobile/features/equipment/application/equipment_controller.dart';
 import 'package:acadora_mobile/features/equipment/data/equipment_repository.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 
+class MockApiClientForEquipment extends ApiClient {
+  @override
+  Future<Result<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    T Function(dynamic json)? fromJson,
+  }) async {
+    return Result.failure(const AppError(code: 'network_offline', message: 'آفلاین'));
+  }
+}
+
 void main() {
   group('App Phase 14 — Equipment & Asset Loan Management Tests', () {
     testWidgets('EquipmentInventoryScreen renders assets and category filters', (tester) async {
+      final db = LocalAppDatabase(AppDatabase(NativeDatabase.memory()));
+      await db.getAllEquipment();
+
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            apiClientProvider.overrideWithValue(MockApiClientForEquipment()),
+            localDatabaseProvider.overrideWithValue(db),
+          ],
+          child: const MaterialApp(
             home: EquipmentInventoryScreen(),
           ),
         ),
@@ -76,7 +98,8 @@ void main() {
 
     test('EquipmentController returns asset and restores inventory availability', () async {
       final client = ApiClient();
-      final repository = EquipmentRepository(client);
+      final database = LocalAppDatabase(AppDatabase(NativeDatabase.memory()));
+      final repository = EquipmentRepository(client, database);
       final controller = EquipmentController(repository);
 
       await controller.loadAssets();

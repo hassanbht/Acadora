@@ -42,4 +42,8 @@ class ApiEndpoints {
   static const String redeemReward = '/api/v1/gamification/redeem-reward';
   static String verifyCertificate(String code) =>
       '/api/v1/certificates/verify/$code';
+
+  // Equipment & Inventory Assets
+  static const String equipment = '/api/v1/equipment';
+  static String equipmentItem(String id) => '/api/v1/equipment/$id';
 }
