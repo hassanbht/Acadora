@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/jalali_utils.dart';
 import '../data/academic_repository.dart';
 import 'widgets/teacher_management_dialog.dart';
+import 'weekly_schedule_report_screen.dart';
 
 class CourseDetailsScreen extends StatefulWidget {
   final String? preselectedCourseId;
@@ -397,6 +398,16 @@ class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
       appBar: AppBar(
         title: const Text('جزئیات و مشخصات دوره — آکادورا'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.calendar_month),
+            tooltip: 'برنامه هفتگی و کلاس‌ها',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const WeeklyScheduleReportScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.add_task),
             onPressed: () => _showAddOrEditOfferingDialog(),

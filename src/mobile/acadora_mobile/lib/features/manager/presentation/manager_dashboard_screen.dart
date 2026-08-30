@@ -4,6 +4,7 @@ import '../application/manager_controller.dart';
 import 'widgets/kpi_metric_card.dart';
 import 'expense_logger_screen.dart';
 import 'pos_cash_reconciliation_screen.dart';
+import '../../academic/presentation/weekly_schedule_report_screen.dart';
 import '../../../../core/jalali_utils.dart';
 
 class ManagerDashboardScreen extends ConsumerWidget {
@@ -19,6 +20,16 @@ class ManagerDashboardScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('داشبورد عملیاتی و مالی مدیریت'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.calendar_month_outlined),
+            tooltip: 'برنامه هفتگی و مدیریت کلاس‌ها',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const WeeklyScheduleReportScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.receipt_long_outlined),
             tooltip: 'ثبت هزینه‌ها',

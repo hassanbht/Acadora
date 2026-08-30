@@ -62,6 +62,73 @@ class CourseOfferingDetailItem {
   });
 }
 
+class ClassSchedulePatternModel {
+  final String id;
+  int dayOfWeek; // 0 = Saturday (شنبه), 1 = Sunday (یکشنبه), ..., 6 = Friday (جمعه)
+  String dayName; // "شنبه", "یکشنبه", ...
+  String startTime; // "16:00"
+  String endTime; // "18:00"
+  String roomName; // "آتلیه ۱ (دیجیتال)"
+
+  ClassSchedulePatternModel({
+    required this.id,
+    required this.dayOfWeek,
+    required this.dayName,
+    required this.startTime,
+    required this.endTime,
+    required this.roomName,
+  });
+}
+
+class ClassGroupItem {
+  final String id;
+  final String courseId;
+  String courseTitle;
+  String courseCode;
+  String teacherId;
+  String teacherName;
+  String title; // e.g. "کلاس A - ترم تابستان"
+  String code; // e.g. "CLS-101"
+  int capacity;
+  int enrolledCount;
+  String startDateJalali;
+  int durationHours; // e.g. 36
+  String roomName;
+  String syllabus;
+  List<ClassSchedulePatternModel> schedulePatterns;
+  bool hasEnrollments;
+
+  ClassGroupItem({
+    required this.id,
+    required this.courseId,
+    required this.courseTitle,
+    required this.courseCode,
+    required this.teacherId,
+    required this.teacherName,
+    required this.title,
+    required this.code,
+    required this.capacity,
+    this.enrolledCount = 0,
+    required this.startDateJalali,
+    required this.durationHours,
+    required this.roomName,
+    required this.syllabus,
+    required this.schedulePatterns,
+    this.hasEnrollments = false,
+  });
+
+  String get scheduleDaysFormatted {
+    if (schedulePatterns.isEmpty) return 'تعریف نشده';
+    return schedulePatterns.map((p) => p.dayName).join(' و ');
+  }
+
+  String get scheduleTimeFormatted {
+    if (schedulePatterns.isEmpty) return 'تعریف نشده';
+    final p = schedulePatterns.first;
+    return '${p.startTime} الی ${p.endTime} (${p.roomName})';
+  }
+}
+
 class AcademicRepository extends ChangeNotifier {
   static final AcademicRepository instance = AcademicRepository._();
   AcademicRepository._();
@@ -70,6 +137,7 @@ class AcademicRepository extends ChangeNotifier {
     TeacherItem(id: 'tch-01', fullName: 'استاد علیرضا کاظمی', mobile: '09121112233', skills: 'انیمیشن و تصویرسازی'),
     TeacherItem(id: 'tch-02', fullName: 'استاد مریم شریفی', mobile: '09122223344', skills: 'طراحی دیجیتال و Procreate'),
     TeacherItem(id: 'tch-03', fullName: 'استاد محمد حسینی', mobile: '09123334455', skills: 'پایتون و بازی‌سازی'),
+    TeacherItem(id: 'tch-04', fullName: 'استاد نیلوفر حسینی', mobile: '09124445566', skills: 'سفال‌گری و لعاب'),
   ];
 
   final List<CourseItem> _courses = [
@@ -87,7 +155,7 @@ class AcademicRepository extends ChangeNotifier {
       code: 'ANIM-201',
       description: 'آموزش مفاهیم ۱۲ قانون انیمیشن و متحرک‌سازی فریم به فریم',
       syllabus: 'طراحی کلیدها (Keys)، این‌بین (Inbetweens)، صداگذاری و خروجی ویدیو',
-      hasEnrollments: true, // Example: has active students
+      hasEnrollments: true,
     ),
     CourseItem(
       id: 'crs-03',
@@ -132,13 +200,141 @@ class AcademicRepository extends ChangeNotifier {
       syllabus: 'اصل استرچ و اسكواش، استوری‌بورد تصویری، کار با Animate و انیمیت کاراکتر',
       startDateJalali: '۱۴۰۳/۰۶/۲۰',
       capacity: 10,
-      hasEnrollments: true, // Example: cannot delete because students enrolled
+      hasEnrollments: true,
+    ),
+  ];
+
+  final List<ClassGroupItem> _classGroups = [
+    ClassGroupItem(
+      id: 'cls-101',
+      courseId: 'crs-01',
+      courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
+      courseCode: 'ART-101',
+      teacherId: 'tch-01',
+      teacherName: 'استاد علیرضا کاظمی',
+      title: 'کلاس تصویرسازی دیجیتال - گروه ۱',
+      code: 'CLS-ART-01',
+      capacity: 12,
+      enrolledCount: 10,
+      startDateJalali: '۱۴۰۳/۰۶/۱۵',
+      durationHours: 36,
+      roomName: 'آتلیه دیجیتال ۱',
+      syllabus: 'طراحی فیگور، رنگ‌شناسی و پروژه‌های پورتفولیو',
+      schedulePatterns: [
+        ClassSchedulePatternModel(
+          id: 'pat-1',
+          dayOfWeek: 0, // شنبه
+          dayName: 'شنبه',
+          startTime: '16:00',
+          endTime: '18:00',
+          roomName: 'آتلیه دیجیتال ۱',
+        ),
+        ClassSchedulePatternModel(
+          id: 'pat-2',
+          dayOfWeek: 4, // چهارشنبه
+          dayName: 'چهارشنبه',
+          startTime: '16:00',
+          endTime: '18:00',
+          roomName: 'آتلیه دیجیتال ۱',
+        ),
+      ],
+      hasEnrollments: false,
+    ),
+    ClassGroupItem(
+      id: 'cls-102',
+      courseId: 'crs-02',
+      courseTitle: 'کارگاه ساخت انیمیشن دوبعدی کودکان',
+      courseCode: 'ANIM-201',
+      teacherId: 'tch-02',
+      teacherName: 'استاد مریم شریفی',
+      title: 'کارگاه انیمیشن - گروه پیشرفته',
+      code: 'CLS-ANIM-02',
+      capacity: 10,
+      enrolledCount: 8,
+      startDateJalali: '۱۴۰۳/۰۶/۲۰',
+      durationHours: 48,
+      roomName: 'آتلیه انیمیشن ۲',
+      syllabus: 'استوری‌بورد و متحرک‌سازی فریم به فریم کاراکتر',
+      schedulePatterns: [
+        ClassSchedulePatternModel(
+          id: 'pat-3',
+          dayOfWeek: 1, // یکشنبه
+          dayName: 'یکشنبه',
+          startTime: '17:00',
+          endTime: '19:00',
+          roomName: 'آتلیه انیمیشن ۲',
+        ),
+        ClassSchedulePatternModel(
+          id: 'pat-4',
+          dayOfWeek: 3, // سه‌شنبه
+          dayName: 'سه‌شنبه',
+          startTime: '17:00',
+          endTime: '19:00',
+          roomName: 'آتلیه انیمیشن ۲',
+        ),
+      ],
+      hasEnrollments: true,
+    ),
+    ClassGroupItem(
+      id: 'cls-103',
+      courseId: 'crs-03',
+      courseTitle: 'دوره برنامه‌نویسی پایتون و توسعه بازی برای نوجوانان',
+      courseCode: 'CS-301',
+      teacherId: 'tch-03',
+      teacherName: 'استاد محمد حسینی',
+      title: 'کلاس پایتون و بازی‌سازی - کد ۱۰۳',
+      code: 'CLS-PY-03',
+      capacity: 15,
+      enrolledCount: 12,
+      startDateJalali: '۱۴۰۳/۰۷/۰۱',
+      durationHours: 40,
+      roomName: 'سایت کامپیوتر غرب',
+      syllabus: 'الگوریتم، پایتون پایه و توسعه بازی با Pygame',
+      schedulePatterns: [
+        ClassSchedulePatternModel(
+          id: 'pat-5',
+          dayOfWeek: 5, // پنج‌شنبه
+          dayName: 'پنج‌شنبه',
+          startTime: '10:00',
+          endTime: '12:30',
+          roomName: 'سایت کامپیوتر غرب',
+        ),
+      ],
+      hasEnrollments: false,
+    ),
+    ClassGroupItem(
+      id: 'cls-104',
+      courseId: 'crs-04',
+      courseTitle: 'دوره مجسمه‌سازی و سفال‌گری خلاق',
+      courseCode: 'CLAY-102',
+      teacherId: 'tch-04',
+      teacherName: 'استاد نیلوفر حسینی',
+      title: 'کارگاه سفال‌گری و لعاب خلاق',
+      code: 'CLS-CLAY-04',
+      capacity: 8,
+      enrolledCount: 5,
+      startDateJalali: '۱۴۰۳/۰۶/۲۵',
+      durationHours: 24,
+      roomName: 'کارگاه هنر و لعاب',
+      syllabus: 'احجام هندسی، فرم‌دهی و تکنیک‌های رنگ‌آمیزی لعاب',
+      schedulePatterns: [
+        ClassSchedulePatternModel(
+          id: 'pat-6',
+          dayOfWeek: 2, // دوشنبه
+          dayName: 'دوشنبه',
+          startTime: '14:30',
+          endTime: '16:30',
+          roomName: 'کارگاه هنر و لعاب',
+        ),
+      ],
+      hasEnrollments: false,
     ),
   ];
 
   List<TeacherItem> get teachers => List.unmodifiable(_teachers);
   List<CourseItem> get courses => List.unmodifiable(_courses);
   List<CourseOfferingDetailItem> get offerings => List.unmodifiable(_offerings);
+  List<ClassGroupItem> get classGroups => List.unmodifiable(_classGroups);
 
   List<String> get courseTitles => _courses.map((c) => c.title).toList();
 
@@ -189,11 +385,17 @@ class AcademicRepository extends ChangeNotifier {
       _courses[index].description = description?.trim();
       _courses[index].syllabus = syllabus?.trim();
 
-      // Sync offering titles if updated
+      // Sync offering and class group titles if updated
       for (var off in _offerings) {
         if (off.courseId == courseId) {
           off.courseTitle = title.trim();
           off.courseCode = code.trim().toUpperCase();
+        }
+      }
+      for (var cls in _classGroups) {
+        if (cls.courseId == courseId) {
+          cls.courseTitle = title.trim();
+          cls.courseCode = code.trim().toUpperCase();
         }
       }
 
@@ -201,25 +403,22 @@ class AcademicRepository extends ChangeNotifier {
     }
   }
 
-  /// Deletes course ONLY if no course details exist and no students enrolled.
-  /// Returns null if successful, or error message string if blocked.
   String? deleteCourse(String courseId) {
     final course = _courses.firstWhere((c) => c.id == courseId);
 
-    // Rule 1: Check if details/offerings exist
     final hasOfferingDetails = _offerings.any((o) => o.courseId == courseId);
-    if (hasOfferingDetails) {
-      return 'امکان حذف دوره‌ای که دارای جزئیات اجرایی تعریف‌شده است وجود ندارد. ابتدا جزئیات دوره را حذف کنید.';
+    final hasClasses = _classGroups.any((c) => c.courseId == courseId);
+    if (hasOfferingDetails || hasClasses) {
+      return 'امکان حذف دوره‌ای که دارای جزئیات اجرایی یا کلاس‌های فعال تعریف‌شده است وجود ندارد.';
     }
 
-    // Rule 2: Check if any student is enrolled
     if (course.hasEnrollments) {
       return 'امکان حذف دوره‌ای که دارای هنرجوی ثبت‌نام‌شده است وجود ندارد.';
     }
 
     _courses.removeWhere((c) => c.id == courseId);
     notifyListeners();
-    return null; // Success
+    return null;
   }
 
   void addOfferingDetail({
@@ -274,8 +473,6 @@ class AcademicRepository extends ChangeNotifier {
     }
   }
 
-  /// Deletes offering detail ONLY if no student is enrolled.
-  /// Returns null if successful, or error message string if blocked.
   String? deleteOfferingDetail(String offeringId) {
     final offering = _offerings.firstWhere((o) => o.id == offeringId);
     if (offering.hasEnrollments) {
@@ -283,6 +480,89 @@ class AcademicRepository extends ChangeNotifier {
     }
 
     _offerings.removeWhere((o) => o.id == offeringId);
+    notifyListeners();
+    return null;
+  }
+
+  // --- Class Group CRUD Methods ---
+  ClassGroupItem addClassGroup({
+    required String courseId,
+    required String teacherId,
+    required String teacherName,
+    required String title,
+    required String code,
+    required int capacity,
+    required String startDateJalali,
+    required int durationHours,
+    required String roomName,
+    required String syllabus,
+    required List<ClassSchedulePatternModel> schedulePatterns,
+  }) {
+    final course = _courses.firstWhere(
+      (c) => c.id == courseId,
+      orElse: () => _courses.first,
+    );
+
+    final newClass = ClassGroupItem(
+      id: 'cls-${DateTime.now().millisecondsSinceEpoch}',
+      courseId: course.id,
+      courseTitle: course.title,
+      courseCode: course.code,
+      teacherId: teacherId,
+      teacherName: teacherName.trim(),
+      title: title.trim(),
+      code: code.trim().toUpperCase(),
+      capacity: capacity,
+      enrolledCount: 0,
+      startDateJalali: startDateJalali.trim(),
+      durationHours: durationHours,
+      roomName: roomName.trim(),
+      syllabus: syllabus.trim(),
+      schedulePatterns: schedulePatterns,
+      hasEnrollments: false,
+    );
+
+    _classGroups.insert(0, newClass);
+    notifyListeners();
+    return newClass;
+  }
+
+  void updateClassGroup({
+    required String classId,
+    required String teacherId,
+    required String teacherName,
+    required String title,
+    required String code,
+    required int capacity,
+    required String startDateJalali,
+    required int durationHours,
+    required String roomName,
+    required String syllabus,
+    required List<ClassSchedulePatternModel> schedulePatterns,
+  }) {
+    final index = _classGroups.indexWhere((c) => c.id == classId);
+    if (index != -1) {
+      _classGroups[index].teacherId = teacherId;
+      _classGroups[index].teacherName = teacherName.trim();
+      _classGroups[index].title = title.trim();
+      _classGroups[index].code = code.trim().toUpperCase();
+      _classGroups[index].capacity = capacity;
+      _classGroups[index].startDateJalali = startDateJalali.trim();
+      _classGroups[index].durationHours = durationHours;
+      _classGroups[index].roomName = roomName.trim();
+      _classGroups[index].syllabus = syllabus.trim();
+      _classGroups[index].schedulePatterns = schedulePatterns;
+      notifyListeners();
+    }
+  }
+
+  String? deleteClassGroup(String classId) {
+    final classItem = _classGroups.firstWhere((c) => c.id == classId);
+    if (classItem.hasEnrollments) {
+      return 'امکان حذف کلاسی که دارای هنرجوی ثبت‌نام‌شده است وجود ندارد.';
+    }
+
+    _classGroups.removeWhere((c) => c.id == classId);
     notifyListeners();
     return null; // Success
   }

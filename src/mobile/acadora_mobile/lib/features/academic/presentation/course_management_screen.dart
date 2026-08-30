@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/academic_repository.dart';
 import 'course_details_screen.dart';
+import 'weekly_schedule_report_screen.dart';
 
 class CourseManagementScreen extends StatefulWidget {
   const CourseManagementScreen({super.key});
@@ -183,7 +184,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
               Text('حذف دوره «${item.title}»', style: const TextStyle(fontSize: 16)),
             ],
           ),
-          content: Text('آیا از حذف این دوره اطمینان دارید؟\nدر صورت وجود جزئیات اجرایی یا هنرجوی ثبت‌نامی، سیستم از حذف آن جلوگیری خواهد کرد.'),
+          content: const Text('آیا از حذف این دوره اطمینان دارید؟\nدر صورت وجود جزئیات اجرایی یا هنرجوی ثبت‌نامی، سیستم از حذف آن جلوگیری خواهد کرد.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
@@ -240,6 +241,16 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
       appBar: AppBar(
         title: const Text('تعریف و مدیریت دوره‌ها — آکادورا'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.calendar_month),
+            tooltip: 'برنامه هفتگی و گزارش کلاس‌ها',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const WeeklyScheduleReportScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.playlist_add_check),
             tooltip: 'تعریف جزئیات دوره (استاد، ساعت، سرفصل)',
@@ -409,11 +420,11 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
         onPressed: () {
           Navigator.push(
             context,
-            MaterialPageRoute(builder: (context) => const CourseDetailsScreen()),
+            MaterialPageRoute(builder: (context) => const WeeklyScheduleReportScreen()),
           );
         },
-        icon: const Icon(Icons.tune),
-        label: const Text('مشخص کردن جزئیات اجرایی دوره'),
+        icon: const Icon(Icons.calendar_month),
+        label: const Text('مشاهده برنامه هفتگی و کلاس‌ها'),
         backgroundColor: const Color(0xFF0D9488),
         foregroundColor: Colors.white,
       ),

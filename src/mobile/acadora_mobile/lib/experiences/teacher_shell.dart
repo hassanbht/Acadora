@@ -3,6 +3,7 @@ import '../core/theme.dart';
 import '../core/jalali_utils.dart';
 import '../features/auth/presentation/widgets/profile_switcher_widget.dart';
 import '../features/attendance/presentation/teacher_attendance_screen.dart';
+import '../features/academic/presentation/weekly_schedule_report_screen.dart';
 
 class TeacherShell extends StatefulWidget {
   const TeacherShell({super.key});
@@ -26,7 +27,7 @@ class _TeacherShellState extends State<TeacherShell> {
       ),
       body: switch (_selectedNavIndex) {
         0 => const TeacherAttendanceScreen(),
-        1 => _buildScheduleView(),
+        1 => const WeeklyScheduleReportScreen(),
         _ => _buildProfileView(),
       },
       bottomNavigationBar: NavigationBar(

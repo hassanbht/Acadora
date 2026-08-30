@@ -16,6 +16,7 @@ class FlavorConfig {
   final String defaultDomain;
   final String watermarkText;
   final String logoAssetPath;
+  final String baseUrl; // Added flavor‑specific API base URL
 
   const FlavorConfig({
     required this.flavor,
@@ -28,6 +29,7 @@ class FlavorConfig {
     required this.defaultDomain,
     required this.watermarkText,
     required this.logoAssetPath,
+    required this.baseUrl,
   });
 
   /// طعم مشتری اول: آموزشگاه هنرهای تجسمی سیب
@@ -40,8 +42,10 @@ class FlavorConfig {
     secondaryColorHex: '#BE123C',
     defaultTenantId: 'tenant-seeb-art',
     defaultDomain: 'portal.seebacademy.ir',
-    watermarkText: 'آموزشگاه هنرهای تجسمی سیب — دارای مجوز رسمی از اداره کل فرهنگ و ارشاد اسلامی',
+    watermarkText:
+        'آموزشگاه هنرهای تجسمی سیب — دارای مجوز رسمی از اداره کل فرهنگ و ارشاد اسلامی',
     logoAssetPath: 'assets/flavors/seeb_logo.png',
+    baseUrl: 'http://192.168.110.199:8512', // flavor‑specific API endpoint
   );
 
   /// طعم پایه و مستر: آکادورا
@@ -56,6 +60,7 @@ class FlavorConfig {
     defaultDomain: 'portal.acadora.ir',
     watermarkText: 'سامانه ابری مدیریت آموزشگاه آکادورا',
     logoAssetPath: 'assets/logo.png',
+    baseUrl: 'https://192.168.110.199:8512', // flavor‑specific API endpoint
   );
 
   static FlavorConfig _instance = seeb;
@@ -71,8 +76,9 @@ class FlavorConfig {
 
   /// مقداردهی هوشمند از طریق پارامتر --flavor فلاتر در زمان اجرا
   static void initializeFromEnvironment() {
-    final flavorName = appFlavor?.toLowerCase() ??
-        const String.fromEnvironment('FLAVOR', defaultValue: 'seeb').toLowerCase();
+    final flavorName =
+        const String.fromEnvironment('FLAVOR', defaultValue: 'seeb')
+            .toLowerCase();
 
     if (flavorName.contains('acadora')) {
       _instance = acadora;

@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../error_mapper.dart';
 import '../result.dart';
 import 'api_endpoints.dart';
+import '../flavor_config.dart';
 
 // ─── Secure Token Storage ─────────────────────────────────────────────────────
 // اصلاح M3: توکن در flutter_secure_storage ذخیره می‌شود (نه in-memory)
@@ -64,10 +65,11 @@ class ApiClient {
   String? _cachedToken;
   String? _cachedTenantId;
 
-  ApiClient({String baseUrl = ApiEndpoints.baseUrl}) {
+  ApiClient({String? baseUrl}) {
+    final effectiveBaseUrl = baseUrl ?? FlavorConfig.current.baseUrl;
     _dio = Dio(
       BaseOptions(
-        baseUrl: baseUrl,
+        baseUrl: effectiveBaseUrl,
         connectTimeout: const Duration(seconds: 10),
         receiveTimeout: const Duration(seconds: 15),
         headers: {

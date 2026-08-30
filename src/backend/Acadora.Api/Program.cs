@@ -933,6 +933,66 @@ classes.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext 
     return Results.Ok(new { message = "جزئیات اجرایی دوره با موفقیت حذف گردید" });
 });
 
+classes.MapPost("/{id:guid}/patterns", async (Guid id, AddSchedulePatternDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var classGroup = await db.ClassGroups
+        .Include(c => c.SchedulePatterns)
+        .FirstOrDefaultAsync(c => c.Id == id && c.DeletedAtUtc == null);
+    if (classGroup == null)
+        return Results.NotFound(new { error = "کلاس مورد نظر یافت نشد" });
+
+    var patternResult = classGroup.AddSchedulePattern(dto.DayOfWeek, dto.StartTime, dto.EndTime, dto.RoomId);
+    if (patternResult.IsFailure)
+        return Results.BadRequest(new { error = patternResult.Error });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new
+    {
+        id = patternResult.Value.Id,
+        classGroupId = classGroup.Id,
+        dayOfWeek = patternResult.Value.DayOfWeek.ToString(),
+        startTime = patternResult.Value.StartTime.ToString(@"hh\:mm"),
+        endTime = patternResult.Value.EndTime.ToString(@"hh\:mm"),
+        message = "الگوی زمانی با موفقیت به کلاس اضافه گردید"
+    });
+});
+
+classes.MapGet("/weekly-schedule", async (Guid? branchId, Guid? teacherId, Guid? courseId, AppDbContext db, ITenantContext tenant) =>
+{
+    var query = db.ClassGroups
+        .Include(c => c.SchedulePatterns)
+        .Where(c => c.DeletedAtUtc == null);
+
+    if (branchId.HasValue) query = query.Where(c => c.BranchId == branchId.Value);
+    if (teacherId.HasValue) query = query.Where(c => c.TeacherPersonId == teacherId.Value);
+
+    var list = await query.ToListAsync();
+
+    var scheduleList = list.SelectMany(c => c.SchedulePatterns.Select(p => new
+    {
+        classId = c.Id,
+        classTitle = c.Title,
+        classCode = c.Code,
+        courseLevelId = c.CourseLevelId,
+        teacherPersonId = c.TeacherPersonId,
+        branchId = c.BranchId,
+        roomId = p.RoomId ?? c.RoomId,
+        dayOfWeek = (int)p.DayOfWeek,
+        dayOfWeekName = p.DayOfWeek.ToString(),
+        startTime = p.StartTime.ToString(@"hh\:mm"),
+        endTime = p.EndTime.ToString(@"hh\:mm"),
+        maxCapacity = c.MaxCapacity,
+        status = c.Status.ToString()
+    })).ToList();
+
+    return Results.Ok(new
+    {
+        totalClasses = list.Count,
+        totalPatterns = scheduleList.Count,
+        schedule = scheduleList
+    });
+});
+
 // --- Phase 5: Placement & Enrollment Endpoints ---
 var placements = app.MapGroup("/api/v1/academic/placements").WithTags("Placement Tests");
 

@@ -110,7 +110,7 @@ class BrandingController extends StateNotifier<BrandingState> {
     } else {
       state = state.copyWith(
         isSaving: false,
-        errorMessage: result.error,
+        errorMessage: result.error.message,
       );
     }
     return result;
