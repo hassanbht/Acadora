@@ -118,7 +118,7 @@ class FormsRepository {
             fieldId: 'national_code',
             label: 'کد ملی هنرجو (۱۰ رقم)',
             type: FormFieldType.text,
-            placeholder: '۰۰۱۲۳۴۵۶۷۸',
+            placeholder: '۰۰۱۰۳۴۵۶۷۱',
           ),
           FormFieldDefinition(
             fieldId: 'birth_date',

@@ -148,6 +148,16 @@ class _DynamicFormScreenState extends ConsumerState<DynamicFormScreen> {
                             onPressed: state.isSubmitting
                                 ? null
                                 : () async {
+                                    if (_formKey.currentState?.validate() == false) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          backgroundColor: Colors.red,
+                                          content: Text('لطفاً خطاهای موجود در فرم را برطرف نمایید.'),
+                                        ),
+                                      );
+                                      return;
+                                    }
+
                                     final res = await ref.read(formsControllerProvider.notifier).submitCurrentForm(
                                           submitterName: 'علیرضا کاظمی (ولی آوا کاظمی)',
                                         );
@@ -185,6 +195,18 @@ class _DynamicFormScreenState extends ConsumerState<DynamicFormScreen> {
     switch (field.type) {
       case FormFieldType.text:
       case FormFieldType.number:
+        String? Function(String?)? validator;
+        final idLower = field.fieldId.toLowerCase();
+        final labelLower = field.label.toLowerCase();
+
+        if (idLower.contains('national') || idLower.contains('melli') || labelLower.contains('ملی')) {
+          validator = (val) => JalaliUtils.validateIranianNationalCode(val, isRequired: field.isRequired);
+        } else if (idLower.contains('mobile') || idLower.contains('phone') || idLower.contains('tel') || labelLower.contains('همراه') || labelLower.contains('تماس') || labelLower.contains('موبایل')) {
+          validator = (val) => JalaliUtils.validateIranianMobile(val, isRequired: field.isRequired);
+        } else if (field.isRequired) {
+          validator = (val) => (val == null || val.trim().isEmpty) ? '${field.label} الزامی است' : null;
+        }
+
         return Padding(
           padding: const EdgeInsets.only(bottom: 16),
           child: Column(
@@ -198,6 +220,7 @@ class _DynamicFormScreenState extends ConsumerState<DynamicFormScreen> {
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 ),
+                validator: validator,
                 onChanged: (val) {
                   ref.read(formsControllerProvider.notifier).setFieldValue(field.fieldId, val);
                 },

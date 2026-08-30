@@ -82,7 +82,7 @@ class _ComprehensiveEnrollmentScreenState
       _firstNameController.text = 'آوا';
       _lastNameController.text = 'کاظمی';
       _fatherNameController.text = 'علیرضا';
-      _nationalCodeController.text = '۰۰۱۲۳۴۵۶۷۸';
+      _nationalCodeController.text = '۰۰۱۰۳۴۵۶۷۱';
       _addressController.text =
           'تهران، خیابان ولیعصر، بالاتر از میدان ونک، کوچه شادمان، پلاک ۱۲';
       _landlinePhoneController.text = '۰۲۱۸۸۷۷۶۶۵۵';
@@ -92,7 +92,7 @@ class _ComprehensiveEnrollmentScreenState
           'علاقه‌مندی به فراگیری تخصصی طراحی کاراکتر و نقاشی دیجیتال';
       _healthAllergiesController.text = 'عدم حساسیت، سلامت کامل جسمانی';
       _parentNameController.text = 'علیرضا کاظمی';
-      _parentNationalCodeController.text = '۰۰۱۴۴۵۵۶۶۷';
+      _parentNationalCodeController.text = '۰۰۸۰۰۰۰۰۰۲';
     }
 
     // Load available classes
@@ -271,6 +271,7 @@ class _ComprehensiveEnrollmentScreenState
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
+                validator: (v) => JalaliUtils.validateIranianNationalCode(v, isRequired: true),
               ),
             ),
           ],
@@ -342,6 +343,7 @@ class _ComprehensiveEnrollmentScreenState
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
+                validator: (v) => JalaliUtils.validateIranianMobile(v, isRequired: true),
               ),
             ),
           ],
@@ -732,6 +734,7 @@ class _ComprehensiveEnrollmentScreenState
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
+                validator: (v) => JalaliUtils.validateIranianNationalCode(v, isRequired: true),
               ),
             ),
           ],
@@ -993,6 +996,38 @@ class _ComprehensiveEnrollmentScreenState
                       const SnackBar(
                           content: Text(
                               'لطفاً نام و نام خانوادگی هنرجو را وارد فرمایید')),
+                    );
+                    return;
+                  }
+                  final studentNc = _nationalCodeController.text.trim();
+                  if (studentNc.isNotEmpty && !JalaliUtils.isValidIranianNationalCode(studentNc)) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('کد ملی هنرجو نامعتبر است (باید ۱۰ رقم و مطابق الگوریتم ثبت احوال باشد)'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                    return;
+                  }
+                  final mobile = _mobilePhoneController.text.trim();
+                  if (mobile.isNotEmpty && !JalaliUtils.isValidIranianMobile(mobile)) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('شماره همراه هنرجو نامعتبر است (مثال: ۰۹۱۲۳۴۵۶۷۸۹)'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                    return;
+                  }
+                }
+                if (_tabController.index == 2) {
+                  final parentNc = _parentNationalCodeController.text.trim();
+                  if (parentNc.isNotEmpty && !JalaliUtils.isValidIranianNationalCode(parentNc)) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('کد ملی ولی قانونی نامعتبر است (باید ۱۰ رقم و مطابق الگوریتم ثبت احوال باشد)'),
+                        backgroundColor: Colors.red,
+                      ),
                     );
                     return;
                   }

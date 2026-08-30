@@ -47,6 +47,7 @@ public sealed class PayPingGateway : IPaymentGateway
         string authority,
         Money expectedAmount,
         string apiKey,
+        string? refId = null,
         bool isSandbox = false,
         CancellationToken ct = default)
     {
@@ -55,12 +56,12 @@ public sealed class PayPingGateway : IPaymentGateway
 
         var expectedTomans = ConvertRialsToTomans(expectedAmount);
         var trackingCode = $"TRK-{DateTime.UtcNow.Ticks % 100000000:D8}";
-        var refId = $"REF-{Guid.NewGuid():N}";
+        var referenceId = !string.IsNullOrWhiteSpace(refId) ? refId : $"REF-{Guid.NewGuid():N}";
 
         return Task.FromResult(Result<PaymentVerificationResult>.Success(new PaymentVerificationResult(
             IsSuccess: true,
             TrackingCode: trackingCode,
-            ReferenceId: refId,
+            ReferenceId: referenceId,
             PaidAmount: expectedAmount)));
     }
 

@@ -5,14 +5,16 @@ namespace Acadora.Modules.Finance.Domain.Gateways;
 public sealed record PaymentIntentResult(
     string Authority,
     string RedirectUrl,
-    string GatewayProvider);
+    string GatewayProvider,
+    string? PaymentCode = null);
 
 public sealed record PaymentVerificationResult(
     bool IsSuccess,
     string TrackingCode,
     string? ReferenceId,
     Money PaidAmount,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null,
+    string? CardNumberMasked = null);
 
 public sealed record PaymentMetadata(
     Guid InvoiceId,
@@ -37,6 +39,7 @@ public interface IPaymentGateway
         string authority,
         Money expectedAmount,
         string apiKey,
+        string? refId = null,
         bool isSandbox = false,
         CancellationToken ct = default);
 

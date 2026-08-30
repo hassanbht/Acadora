@@ -4565,6 +4565,12 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<long>("Amount")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("Authority")
+                        .HasColumnType("text");
+
+                    b.Property<string>("CardNumberMasked")
+                        .HasColumnType("text");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -4584,6 +4590,9 @@ namespace Acadora.Infrastructure.Migrations
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("PaymentCode")
+                        .HasColumnType("text");
 
                     b.Property<string>("ReferenceId")
                         .HasColumnType("text");

@@ -510,8 +510,11 @@ public sealed class PaymentTransaction : AggregateRoot<Guid>
     public Guid InvoiceId { get; private set; }
     public Money Amount { get; private set; }
     public string GatewayProvider { get; private set; } = "PayPing";
+    public string? Authority { get; private set; }
+    public string? PaymentCode { get; private set; }
     public string? TrackingCode { get; private set; }
     public string? ReferenceId { get; private set; }
+    public string? CardNumberMasked { get; private set; }
     public PaymentStatus Status { get; private set; } = PaymentStatus.Pending;
     public string IdempotencyKey { get; private set; } = string.Empty;
 
@@ -522,7 +525,9 @@ public sealed class PaymentTransaction : AggregateRoot<Guid>
         Guid invoiceId,
         Money amount,
         string idempotencyKey,
-        string gateway = "PayPing")
+        string gateway = "PayPing",
+        string? authority = null,
+        string? paymentCode = null)
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey))
             return Error.Validation("payment.idempotency_required", "کلید یکتایی (Idempotency-Key) الزامی است");
@@ -535,16 +540,26 @@ public sealed class PaymentTransaction : AggregateRoot<Guid>
             Amount = amount,
             IdempotencyKey = idempotencyKey.Trim(),
             GatewayProvider = gateway,
+            Authority = authority,
+            PaymentCode = paymentCode ?? authority,
             Status = PaymentStatus.Pending,
             CreatedAtUtc = DateTime.UtcNow
         };
     }
 
-    public void Verify(string trackingCode, string? referenceId)
+    public void SetAuthority(string authority, string? paymentCode = null)
+    {
+        Authority = authority;
+        PaymentCode = paymentCode ?? authority;
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+
+    public void Verify(string trackingCode, string? referenceId, string? cardNumberMasked = null)
     {
         Status = PaymentStatus.Verified;
         TrackingCode = trackingCode;
         ReferenceId = referenceId;
+        CardNumberMasked = cardNumberMasked;
         UpdatedAtUtc = DateTime.UtcNow;
     }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/flavor_config.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
@@ -88,6 +89,7 @@ class BrandingRepository {
   BrandingRepository(this._apiClient);
 
   static const List<ColorPreset> presets = [
+    ColorPreset(name: 'قرمز یاقوتی سیب', primaryHex: '#E11D48', secondaryHex: '#BE123C', color: Color(0xFFE11D48)),
     ColorPreset(name: 'فیروزه‌ای آکادورا', primaryHex: '#0D9488', secondaryHex: '#0F766E', color: Color(0xFF0D9488)),
     ColorPreset(name: 'لاجوردی سلطنتی', primaryHex: '#1E40AF', secondaryHex: '#1E3A8A', color: Color(0xFF1E40AF)),
     ColorPreset(name: 'سبز زمردی', primaryHex: '#059669', secondaryHex: '#047857', color: Color(0xFF059669)),
@@ -96,19 +98,20 @@ class BrandingRepository {
   ];
 
   Future<Result<AcademyBrandingModel>> getTenantBranding() async {
+    final flavor = FlavorConfig.current;
     return Result.success(
       AcademyBrandingModel(
-        tenantId: 'tenant-demo-academy',
-        academyNamePersian: 'آکادمی تخصصی هنر و انیمیشن آکادورا',
-        academyNameEnglish: 'Acadora Art & Animation Academy',
-        logoUrlOrPlaceholder: 'assets/branding/logo.png',
-        primaryColorHex: '#0D9488',
-        secondaryColorHex: '#0F766E',
-        customSubdomain: 'demo',
-        customDomain: 'portal.acadora.ir',
+        tenantId: flavor.defaultTenantId,
+        academyNamePersian: flavor.appName,
+        academyNameEnglish: flavor.appNameEn,
+        logoUrlOrPlaceholder: flavor.logoAssetPath,
+        primaryColorHex: flavor.primaryColorHex,
+        secondaryColorHex: flavor.secondaryColorHex,
+        customSubdomain: flavor.flavor.name,
+        customDomain: flavor.defaultDomain,
         sslActive: true,
-        smsSenderPatternName: 'ACADORA',
-        receiptWatermarkText: 'آموزشگاه آزاد هنرهای تجسمی آکادورا — دارای مجوز رسمی از وزارت فرهنگ و ارشاد اسلامی',
+        smsSenderPatternName: flavor.flavor.name.toUpperCase(),
+        receiptWatermarkText: flavor.watermarkText,
         isDarkModeAllowed: true,
       ),
     );

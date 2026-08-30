@@ -92,7 +92,7 @@ class _TeacherManagementDialogState extends State<TeacherManagementDialog> {
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty) ? 'شماره همراه الزامی است' : null,
+                  validator: (v) => JalaliUtils.validateIranianMobile(v, isRequired: true),
                 ),
                 const SizedBox(height: 12),
 

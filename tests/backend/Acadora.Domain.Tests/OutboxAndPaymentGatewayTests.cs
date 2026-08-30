@@ -111,4 +111,123 @@ public class OutboxAndPaymentGatewayTests
         Assert.True(missingKeyResult.IsFailure);
         Assert.Equal("payping.missing_token", missingKeyResult.Error.Code);
     }
+
+    private sealed class MockHttpMessageHandler : HttpMessageHandler
+    {
+        private readonly Func<HttpRequestMessage, HttpResponseMessage> _handler;
+
+        public MockHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler)
+        {
+            _handler = handler;
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(_handler(request));
+        }
+    }
+
+    [Fact]
+    public async Task PayPingGateway_V3_CreatePaymentIntent_BuildsCorrectPayloadAndParsesResponse()
+    {
+        HttpRequestMessage? capturedRequest = null;
+        string? capturedBody = null;
+
+        var handler = new MockHttpMessageHandler(req =>
+        {
+            capturedRequest = req;
+            capturedBody = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+
+            var responseJson = "{\"paymentCode\":\"PAYPING-V3-CODE-001\",\"url\":\"https://api.payping.ir/v3/pay/start/PAYPING-V3-CODE-001\",\"amount\":15000}";
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(responseJson, System.Text.Encoding.UTF8, "application/json")
+            };
+        });
+
+        var httpClient = new HttpClient(handler);
+        var gateway = new PayPingPaymentGateway(httpClient);
+
+        var amountRials = Money.FromTomans(15000); // 15,000 Tomans
+        var meta = new PaymentMetadata(Guid.NewGuid(), Guid.NewGuid(), "09121112233", "پرداخت کارگاه انیمیشن", "CLIENT-REF-99");
+
+        var result = await gateway.CreatePaymentIntentAsync(amountRials, "https://acadora.ir/cb", meta, "TEST-TOKEN-V3");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("PAYPING-V3-CODE-001", result.Value.Authority);
+        Assert.Equal("https://api.payping.ir/v3/pay/start/PAYPING-V3-CODE-001", result.Value.RedirectUrl);
+        Assert.Equal("PayPing", result.Value.GatewayProvider);
+
+        Assert.NotNull(capturedRequest);
+        Assert.Equal("https://api.payping.ir/v3/pay", capturedRequest!.RequestUri!.ToString());
+        Assert.Equal("Bearer", capturedRequest.Headers.Authorization!.Scheme);
+        Assert.Equal("TEST-TOKEN-V3", capturedRequest.Headers.Authorization!.Parameter);
+
+        Assert.NotNull(capturedBody);
+        Assert.Contains("\"amount\":15000", capturedBody);
+        Assert.Contains("09121112233", capturedBody);
+        Assert.Contains("CLIENT-REF-99", capturedBody);
+    }
+
+    [Fact]
+    public async Task PayPingGateway_V3_VerifyPayment_BuildsCorrectPayloadAndExtractsCard()
+    {
+        HttpRequestMessage? capturedRequest = null;
+        string? capturedBody = null;
+
+        var handler = new MockHttpMessageHandler(req =>
+        {
+            capturedRequest = req;
+            capturedBody = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+
+            var responseJson = "{\"amount\":15000,\"cardNumber\":\"603799******1234\",\"cardHashPan\":\"abcdef123\",\"payedDate\":\"2026-08-30T10:00:00Z\"}";
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(responseJson, System.Text.Encoding.UTF8, "application/json")
+            };
+        });
+
+        var httpClient = new HttpClient(handler);
+        var gateway = new PayPingPaymentGateway(httpClient);
+
+        var amountRials = Money.FromTomans(15000);
+        var result = await gateway.VerifyPaymentAsync("PAYPING-V3-CODE-001", amountRials, "TEST-TOKEN-V3", refId: "TRK-100200");
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value.IsSuccess);
+        Assert.Equal("TRK-100200", result.Value.TrackingCode);
+        Assert.Equal("603799******1234", result.Value.CardNumberMasked);
+        Assert.Equal(15000, result.Value.PaidAmount.ToTomans());
+
+        Assert.NotNull(capturedRequest);
+        Assert.Equal("https://api.payping.ir/v3/pay/verify", capturedRequest!.RequestUri!.ToString());
+        Assert.NotNull(capturedBody);
+        Assert.Contains("\"paymentCode\":\"PAYPING-V3-CODE-001\"", capturedBody);
+        Assert.Contains("\"refId\":\"TRK-100200\"", capturedBody);
+        Assert.Contains("\"amount\":15000", capturedBody);
+    }
+
+    [Fact]
+    public async Task PayPingGateway_V3_VerifyPayment_Handles409Code110AlreadyVerified()
+    {
+        var handler = new MockHttpMessageHandler(req =>
+        {
+            var conflictJson = "{\"status\":409,\"metaData\":{\"code\":110,\"message\":{\"Amount\":15000,\"CardNumber\":\"502229******4321\",\"PaymentRefId\":998877}}}";
+            return new HttpResponseMessage(System.Net.HttpStatusCode.Conflict)
+            {
+                Content = new StringContent(conflictJson, System.Text.Encoding.UTF8, "application/json")
+            };
+        });
+
+        var httpClient = new HttpClient(handler);
+        var gateway = new PayPingPaymentGateway(httpClient);
+
+        var amountRials = Money.FromTomans(15000);
+        var result = await gateway.VerifyPaymentAsync("PAYPING-V3-CODE-001", amountRials, "TEST-TOKEN-V3", refId: "998877");
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value.IsSuccess);
+        Assert.Equal("502229******4321", result.Value.CardNumberMasked);
+        Assert.Equal("998877", result.Value.TrackingCode);
+    }
 }

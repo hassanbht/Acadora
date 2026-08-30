@@ -1,3 +1,5 @@
+using Acadora.SharedKernel;
+using Acadora.SharedKernel.IranLocale;
 using Acadora.Modules.Academic.Domain;
 using Acadora.Modules.Core.Domain;
 using FluentValidation;
@@ -413,8 +415,10 @@ public sealed class ComprehensiveRegistrationValidator : AbstractValidator<Compr
         RuleFor(x => x.FirstName).NotEmpty().WithMessage("نام هنرجو الزامی است");
         RuleFor(x => x.LastName).NotEmpty().WithMessage("نام خانوادگی هنرجو الزامی است");
         RuleFor(x => x.FatherName).NotEmpty().WithMessage("نام پدر / ولی الزامی است");
-        RuleFor(x => x.NationalCode).NotEmpty().WithMessage("کد ملی هنرجو الزامی است");
-        RuleFor(x => x.MobilePhone).NotEmpty().WithMessage("شماره تلفن همراه الزامی است");
+        RuleFor(x => x.NationalCode).NotEmpty().WithMessage("کد ملی هنرجو الزامی است")
+            .Must(nc => IranIdentityValidators.IsValidNationalCode(nc)).WithMessage("کد ملی هنرجو نامعتبر است (۱۰ رقم و بر مبنای الگوریتم ثبت احوال)");
+        RuleFor(x => x.MobilePhone).NotEmpty().WithMessage("شماره تلفن همراه الزامی است")
+            .Must(m => PhoneNumber.Create(m).IsSuccess).WithMessage("شماره همراه هنرجو نامعتبر است");
         RuleFor(x => x.CourseTitle).NotEmpty().WithMessage("انتخاب دوره یا کلاس الزامی است");
         RuleFor(x => x.TeacherName).NotEmpty().WithMessage("انتخاب نام استاد الزامی است");
         RuleFor(x => x.FinalPayableRials).GreaterThanOrEqualTo(0).WithMessage("مبلغ نهایی قابل پرداخت نامعتبر است");

@@ -80,4 +80,54 @@ class AcadoraTheme {
       ),
     ),
   );
+
+  /// تولید پویای تم بر اساس رنگ‌های سازمانی برند یا تنظیمات تم کاربر
+  static ThemeData createDynamicTheme({
+    required Color primaryColor,
+    Color? secondaryColor,
+    Brightness brightness = Brightness.light,
+  }) {
+    final sec = secondaryColor ?? secondary;
+    final isDark = brightness == Brightness.dark;
+    final surf = isDark ? surfaceDark : surfaceLight;
+    final bg = isDark ? backgroundDark : backgroundLight;
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      fontFamily: fontFamily,
+      colorScheme: ColorScheme(
+        brightness: brightness,
+        primary: primaryColor,
+        onPrimary: Colors.white,
+        secondary: sec,
+        onSecondary: Colors.white,
+        error: errorColor,
+        onError: Colors.white,
+        surface: surf,
+        onSurface: isDark ? Colors.white : const Color(0xFF1E293B),
+      ),
+      scaffoldBackgroundColor: bg,
+      appBarTheme: AppBarTheme(
+        backgroundColor: isDark ? surfaceDark : Colors.white,
+        foregroundColor: isDark ? Colors.white : const Color(0xFF1E293B),
+        elevation: 0,
+        centerTitle: true,
+      ),
+      cardTheme: CardThemeData(
+        color: isDark ? surfaceDark : Colors.white,
+        elevation: isDark ? 4 : 2,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: primaryColor,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          textStyle: const TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.bold, fontSize: 15),
+        ),
+      ),
+    );
+  }
 }

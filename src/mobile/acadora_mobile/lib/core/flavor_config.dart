@@ -1,0 +1,83 @@
+import 'package:flutter/services.dart';
+
+enum AppFlavor {
+  acadora,
+  seeb,
+}
+
+class FlavorConfig {
+  final AppFlavor flavor;
+  final String appName;
+  final String appNameEn;
+  final String applicationId;
+  final String primaryColorHex;
+  final String secondaryColorHex;
+  final String defaultTenantId;
+  final String defaultDomain;
+  final String watermarkText;
+  final String logoAssetPath;
+
+  const FlavorConfig({
+    required this.flavor,
+    required this.appName,
+    required this.appNameEn,
+    required this.applicationId,
+    required this.primaryColorHex,
+    required this.secondaryColorHex,
+    required this.defaultTenantId,
+    required this.defaultDomain,
+    required this.watermarkText,
+    required this.logoAssetPath,
+  });
+
+  /// طعم مشتری اول: آموزشگاه هنرهای تجسمی سیب
+  static const FlavorConfig seeb = FlavorConfig(
+    flavor: AppFlavor.seeb,
+    appName: 'آموزشگاه هنرهای تجسمی سیب',
+    appNameEn: 'Seeb Visual Arts Academy',
+    applicationId: 'ir.seebacademy.app',
+    primaryColorHex: '#E11D48', // قرمز یاقوتی سیب (Rose Crimson)
+    secondaryColorHex: '#BE123C',
+    defaultTenantId: 'tenant-seeb-art',
+    defaultDomain: 'portal.seebacademy.ir',
+    watermarkText: 'آموزشگاه هنرهای تجسمی سیب — دارای مجوز رسمی از اداره کل فرهنگ و ارشاد اسلامی',
+    logoAssetPath: 'assets/flavors/seeb_logo.png',
+  );
+
+  /// طعم پایه و مستر: آکادورا
+  static const FlavorConfig acadora = FlavorConfig(
+    flavor: AppFlavor.acadora,
+    appName: 'آکادورا',
+    appNameEn: 'Acadora Academy',
+    applicationId: 'com.acadora.app',
+    primaryColorHex: '#0D9488', // فیروزه‌ای / سبز زمردی
+    secondaryColorHex: '#0F766E',
+    defaultTenantId: 'tenant-acadora-main',
+    defaultDomain: 'portal.acadora.ir',
+    watermarkText: 'سامانه ابری مدیریت آموزشگاه آکادورا',
+    logoAssetPath: 'assets/logo.png',
+  );
+
+  static FlavorConfig _instance = seeb;
+
+  static FlavorConfig get current => _instance;
+
+  static bool get isSeeb => _instance.flavor == AppFlavor.seeb;
+  static bool get isAcadora => _instance.flavor == AppFlavor.acadora;
+
+  static void initialize(FlavorConfig config) {
+    _instance = config;
+  }
+
+  /// مقداردهی هوشمند از طریق پارامتر --flavor فلاتر در زمان اجرا
+  static void initializeFromEnvironment() {
+    final flavorName = appFlavor?.toLowerCase() ??
+        const String.fromEnvironment('FLAVOR', defaultValue: 'seeb').toLowerCase();
+
+    if (flavorName.contains('acadora')) {
+      _instance = acadora;
+    } else {
+      _instance = seeb;
+    }
+  }
+}

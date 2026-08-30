@@ -30,6 +30,7 @@ public sealed class PayPingSandboxGateway : IPaymentGateway
         string authority,
         Money expectedAmount,
         string apiKey,
+        string? refId = null,
         bool isSandbox = true,
         CancellationToken ct = default)
     {
@@ -37,12 +38,12 @@ public sealed class PayPingSandboxGateway : IPaymentGateway
             return Task.FromResult(Result<PaymentVerificationResult>.Failure(Error.Validation("sandbox.authority_empty", "شناسه تراکنش الزامی است")));
 
         var tracking = $"SB-TRK-{Guid.NewGuid():N}"[..16].ToUpperInvariant();
-        var refId = $"SB-REF-{Guid.NewGuid():N}"[..16].ToUpperInvariant();
+        var referenceId = !string.IsNullOrWhiteSpace(refId) ? refId : $"SB-REF-{Guid.NewGuid():N}"[..16].ToUpperInvariant();
 
         return Task.FromResult(Result<PaymentVerificationResult>.Success(new PaymentVerificationResult(
             IsSuccess: true,
             TrackingCode: tracking,
-            ReferenceId: refId,
+            ReferenceId: referenceId,
             PaidAmount: expectedAmount)));
     }
 

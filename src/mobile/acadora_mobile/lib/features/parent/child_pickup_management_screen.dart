@@ -119,6 +119,15 @@ class _ChildPickupManagementScreenState extends State<ChildPickupManagementScree
                 );
                 return;
               }
+              if (nationalCtrl.text.trim().isNotEmpty && !JalaliUtils.isValidIranianNationalCode(nationalCtrl.text)) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('کد ملی وارد شده نامعتبر است (باید ۱۰ رقم و بر مبنای الگوریتم ثبت احوال باشد)'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+                return;
+              }
               final newPerson = AuthorizedPickupModel(
                 id: 'p-${DateTime.now().millisecondsSinceEpoch}',
                 fullName: nameCtrl.text.trim(),

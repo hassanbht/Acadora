@@ -5,9 +5,25 @@ plugins {
 }
 
 android {
-    namespace = "com.acadora.acadora_mobile"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+
+    // Define flavor dimension
+    flavorDimensions += "default"
+
+    // Product flavors
+    productFlavors {
+        create("acadora") {
+            dimension = "default"
+            applicationId = "com.acadora.app"
+            resValue("string", "app_name", "آکادورا")
+        }
+        create("seeb") {
+            dimension = "default"
+            applicationId = "ir.seebacademy.app"
+            resValue("string", "app_name", "آموزشگاه هنرهای تجسمی سیب")
+        }
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -16,9 +32,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.acadora.acadora_mobile"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        // The applicationId will be overridden by each flavor.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
+import 'presentation/widgets/payping_payment_sheet.dart';
 
 enum InstallmentMobileStatus { paid, pending, overdue }
 
@@ -259,12 +260,20 @@ class _InstallmentsScreenState extends State<InstallmentsScreen> {
               const SizedBox(height: 12),
               ElevatedButton.icon(
                 onPressed: () {
-                  widget.onPay?.call(inst);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('پرداخت قسط شماره ${JalaliUtils.toPersianDigits(inst.installmentNumber.toString())} با موفقیت انجام شد.'),
-                      backgroundColor: AcadoraTheme.successColor,
-                    ),
+                  PayPingPaymentSheet.show(
+                    context,
+                    amountTomans: inst.amountTomans + inst.penaltyTomans,
+                    title: 'پرداخت قسط شماره ${JalaliUtils.toPersianDigits(inst.installmentNumber.toString())}',
+                    invoiceId: inst.id,
+                    onPaymentSuccess: () {
+                      widget.onPay?.call(inst);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('پرداخت قسط شماره ${JalaliUtils.toPersianDigits(inst.installmentNumber.toString())} با موفقیت در درگاه پی‌پینگ انجام شد.'),
+                          backgroundColor: AcadoraTheme.successColor,
+                        ),
+                      );
+                    },
                   );
                 },
                 icon: const Icon(Icons.payment, size: 16),

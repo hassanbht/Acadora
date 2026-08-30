@@ -5,11 +5,17 @@ import '../../../../core/jalali_utils.dart';
 class EventCardWidget extends StatelessWidget {
   final EventModel event;
   final VoidCallback onBook;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+  final bool canManage;
 
   const EventCardWidget({
     super.key,
     required this.event,
     required this.onBook,
+    this.onEdit,
+    this.onDelete,
+    this.canManage = false,
   });
 
   @override
@@ -48,6 +54,26 @@ class EventCardWidget extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
+                if (canManage) ...[
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined, color: Colors.white, size: 18),
+                    tooltip: 'ویرایش رویداد',
+                    onPressed: onEdit,
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                  const SizedBox(width: 10),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline, color: Colors.white, size: 18),
+                    tooltip: 'حذف رویداد',
+                    onPressed: onDelete,
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                  const SizedBox(width: 10),
+                ],
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(

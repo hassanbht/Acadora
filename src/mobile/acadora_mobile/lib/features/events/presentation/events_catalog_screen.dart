@@ -6,6 +6,8 @@ import 'widgets/event_card_widget.dart';
 import 'event_ticket_wallet_screen.dart';
 import 'events_management_screen.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../../core/jalali_utils.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 
 class EventsCatalogScreen extends ConsumerStatefulWidget {
   const EventsCatalogScreen({super.key});
@@ -35,7 +37,12 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
       appBar: AppBar(
         title: const Text('رویدادها و کارگاه‌های ویژه'),
         actions: [
-          if (canManageEvents)
+          if (canManageEvents) ...[
+            IconButton(
+              icon: const Icon(Icons.add_circle_outline),
+              tooltip: 'تعریف رویداد جدید',
+              onPressed: () => _showCreateEditDialog(context),
+            ),
             IconButton(
               icon: const Icon(Icons.admin_panel_settings_outlined),
               tooltip: 'مدیریت و تعریف رویدادها',
@@ -46,6 +53,7 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                 );
               },
             ),
+          ],
           IconButton(
             icon: const Icon(Icons.confirmation_number_outlined),
             tooltip: 'کیف بلیت‌های من',
@@ -58,6 +66,14 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
           ),
         ],
       ),
+      floatingActionButton: canManageEvents
+          ? FloatingActionButton.extended(
+              onPressed: () => _showCreateEditDialog(context),
+              icon: const Icon(Icons.add),
+              label: const Text('تعریف رویداد / کارگاه جدید'),
+              backgroundColor: const Color(0xFF0D9488),
+            )
+          : null,
       body: Column(
         children: [
           // Category Choice Chips Row
@@ -103,7 +119,10 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                           final event = filteredEvents[index];
                           return EventCardWidget(
                             event: event,
+                            canManage: canManageEvents,
                             onBook: () => _showBookingModal(context, event),
+                            onEdit: canManageEvents ? () => _showCreateEditDialog(context, eventToEdit: event) : null,
+                            onDelete: canManageEvents ? () => _confirmDelete(context, event) : null,
                           );
                         },
                       ),
@@ -199,7 +218,7 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                           ),
-                          validator: (v) => (v == null || v.trim().isEmpty) ? 'شماره همراه الزامی است' : null,
+                          validator: (v) => JalaliUtils.validateIranianMobile(v, isRequired: true),
                         ),
                         const SizedBox(height: 16),
 
@@ -315,6 +334,309 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
           },
         );
       },
+    );
+  }
+
+  void _showCreateEditDialog(BuildContext context, {EventModel? eventToEdit}) {
+    final isEditing = eventToEdit != null;
+    final titleController = TextEditingController(text: eventToEdit?.title ?? '');
+    final descriptionController = TextEditingController(text: eventToEdit?.description ?? '');
+    final instructorController = TextEditingController(text: eventToEdit?.instructorNames ?? '');
+    final locationController = TextEditingController(text: eventToEdit?.locationDetails ?? '');
+    final capacityController = TextEditingController(text: (eventToEdit?.capacity ?? 20).toString());
+    final durationController = TextEditingController(text: (eventToEdit?.durationHours ?? 4.0).toString());
+    final priceController = TextEditingController(text: (eventToEdit?.ticketPriceTomans ?? 450000).toString());
+    final dateController = TextEditingController(
+      text: eventToEdit != null
+          ? JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(eventToEdit.startDateTimeUtc))
+          : JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(DateTime.now().add(const Duration(days: 4)))),
+    );
+
+    int selectedTypeInt = 1; // Workshop = 1, Seminar = 2, Exhibition = 3, Competition = 4
+    if (eventToEdit != null) {
+      if (eventToEdit.type == 'Seminar' || eventToEdit.type == '2') {
+        selectedTypeInt = 2;
+      } else if (eventToEdit.type == 'Exhibition' || eventToEdit.type == '3') {
+        selectedTypeInt = 3;
+      } else if (eventToEdit.type == 'Competition' || eventToEdit.type == '4') {
+        selectedTypeInt = 4;
+      }
+    }
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              title: Row(
+                children: [
+                  Icon(
+                    isEditing ? Icons.edit_note : Icons.add_circle,
+                    color: const Color(0xFF0D9488),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    isEditing ? 'ویرایش مشخصات کارگاه / رویداد' : 'تعریف رویداد / کارگاه جدید',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: SizedBox(
+                  width: 460,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        controller: titleController,
+                        decoration: const InputDecoration(
+                          labelText: 'عنوان کارگاه / رویداد *',
+                          prefixIcon: Icon(Icons.title),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<int>(
+                        value: selectedTypeInt,
+                        decoration: const InputDecoration(
+                          labelText: 'نوع رویداد',
+                          prefixIcon: Icon(Icons.category_outlined),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 1, child: Text('ورکشاپ آموزشی')),
+                          DropdownMenuItem(value: 2, child: Text('سمینار تخصصی')),
+                          DropdownMenuItem(value: 3, child: Text('نمایشگاه اثر')),
+                          DropdownMenuItem(value: 4, child: Text('مسابقه و رقابت')),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) setDialogState(() => selectedTypeInt = val);
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: capacityController,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'تعداد نفرات (ظرفیت) *',
+                                prefixIcon: Icon(Icons.people_outline),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextField(
+                              controller: durationController,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: const InputDecoration(
+                                labelText: 'مدت زمان (ساعت) *',
+                                prefixIcon: Icon(Icons.timer_outlined),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: priceController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'شهریه / قیمت بلیت (تومان) *',
+                          prefixIcon: Icon(Icons.monetization_on_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: dateController,
+                        decoration: InputDecoration(
+                          labelText: 'تاریخ برگزاری رویداد (شمسی) *',
+                          hintText: 'مثال: ۱۴۰۵/۰۲/۱۵',
+                          prefixIcon: const Icon(Icons.calendar_today, size: 20),
+                          suffixIcon: IconButton(
+                            icon: const Icon(Icons.calendar_month, color: Color(0xFF0D9488)),
+                            tooltip: 'انتخاب از تقویم شمسی',
+                            onPressed: () async {
+                              final picked = await JalaliUtils.showJalaliDatePicker(
+                                context,
+                                initialDate: dateController.text,
+                              );
+                              if (picked != null) {
+                                setDialogState(() => dateController.text = picked);
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: instructorController,
+                        decoration: const InputDecoration(
+                          labelText: 'نام اساتید / مدرسان *',
+                          prefixIcon: Icon(Icons.person_pin_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: locationController,
+                        decoration: const InputDecoration(
+                          labelText: 'محل برگزاری (آتلیه / شعبه / لینک)',
+                          prefixIcon: Icon(Icons.place_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: descriptionController,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'توضیحات و سرفصل‌ها',
+                          alignLabelWithHint: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogCtx),
+                  child: const Text('انصراف'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0D9488),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: () async {
+                    final title = titleController.text.trim();
+                    if (title.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('عنوان کارگاه الزامی است')),
+                      );
+                      return;
+                    }
+
+                    final capacity = int.tryParse(capacityController.text.trim()) ?? 20;
+                    final durationHours = double.tryParse(durationController.text.trim()) ?? 4.0;
+                    final priceTomans = int.tryParse(priceController.text.trim()) ?? 0;
+                    final instructors = instructorController.text.trim();
+                    final location = locationController.text.trim();
+                    final description = descriptionController.text.trim();
+
+                    DateTime start;
+                    try {
+                      final clean = JalaliUtils.toEnglishDigits(dateController.text.trim());
+                      final parts = clean.split(RegExp(r'[/\\-]'));
+                      if (parts.length == 3) {
+                        final y = int.parse(parts[0]);
+                        final m = int.parse(parts[1]);
+                        final d = int.parse(parts[2]);
+                        start = Jalali(y, m, d, 16, 0).toDateTime();
+                      } else {
+                        start = DateTime.now().add(const Duration(days: 4));
+                      }
+                    } catch (_) {
+                      start = DateTime.now().add(const Duration(days: 4));
+                    }
+                    final end = start.add(Duration(minutes: (durationHours * 60).round()));
+
+                    Navigator.pop(dialogCtx);
+
+                    if (isEditing) {
+                      final res = await ref.read(eventsControllerProvider.notifier).updateEvent(
+                            id: eventToEdit.id,
+                            title: title,
+                            description: description,
+                            typeInt: selectedTypeInt,
+                            startDateTimeUtc: start,
+                            endDateTimeUtc: end,
+                            capacity: capacity,
+                            ticketPriceTomans: priceTomans,
+                            instructorNames: instructors,
+                            locationDetails: location,
+                          );
+
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(res.isSuccess ? 'کارگاه با موفقیت به‌روزرسانی شد' : 'خطا: ${res.error.message}'),
+                            backgroundColor: res.isSuccess ? const Color(0xFF10B981) : Colors.red,
+                          ),
+                        );
+                      }
+                    } else {
+                      final res = await ref.read(eventsControllerProvider.notifier).createEvent(
+                            title: title,
+                            description: description,
+                            typeInt: selectedTypeInt,
+                            startDateTimeUtc: start,
+                            endDateTimeUtc: end,
+                            capacity: capacity,
+                            ticketPriceTomans: priceTomans,
+                            instructorNames: instructors,
+                            locationDetails: location,
+                          );
+
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(res.isSuccess ? 'کارگاه جدید با موفقیت ایجاد شد' : 'خطا: ${res.error.message}'),
+                            backgroundColor: res.isSuccess ? const Color(0xFF10B981) : Colors.red,
+                          ),
+                        );
+                      }
+                    }
+                  },
+                  child: Text(isEditing ? 'ذخیره تغییرات' : 'ایجاد کارگاه'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _confirmDelete(BuildContext context, EventModel ev) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.red),
+            SizedBox(width: 8),
+            Text('حذف رویداد / کارگاه', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: Text('آیا از حذف کارگاه «${ev.title}» اطمینان دارید؟ این عملیات قابل بازگشت نیست.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final res = await ref.read(eventsControllerProvider.notifier).deleteEvent(ev.id);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(res.isSuccess ? 'کارگاه با موفقیت حذف گردید' : 'خطا در حذف کارگاه'),
+                    backgroundColor: res.isSuccess ? const Color(0xFF10B981) : Colors.red,
+                  ),
+                );
+              }
+            },
+            child: const Text('حذف نهایی'),
+          ),
+        ],
+      ),
     );
   }
 

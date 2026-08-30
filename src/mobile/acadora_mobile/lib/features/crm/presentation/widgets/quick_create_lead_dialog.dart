@@ -121,6 +121,7 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
 
                 DropdownButtonFormField<LeadSource>(
                   value: _selectedSource,
+                  isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'منبع ورودی لید',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -142,6 +143,7 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
 
                 DropdownButtonFormField<String>(
                   value: _selectedCourseTitle,
+                  isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'دوره مورد علاقه (انتخاب از دوره‌ها) *',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -166,6 +168,7 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
 
                 DropdownButtonFormField<String>(
                   value: _assignedStaff,
+                  isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'کارشناس پیگیری',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),

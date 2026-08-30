@@ -1,3 +1,5 @@
+using Acadora.SharedKernel;
+using Acadora.SharedKernel.IranLocale;
 using Acadora.Modules.Core.Domain;
 using FluentValidation;
 
@@ -203,6 +205,8 @@ public sealed class CreateStudentValidator : AbstractValidator<CreateStudentDto>
         RuleFor(x => x.FirstName).NotEmpty().WithMessage("نام هنرجو الزامی است").MaximumLength(64);
         RuleFor(x => x.LastName).NotEmpty().WithMessage("نام خانوادگی هنرجو الزامی است").MaximumLength(64);
         RuleFor(x => x.Email).EmailAddress().When(x => !string.IsNullOrEmpty(x.Email)).WithMessage("فرمت ایمیل نامعتبر است");
+        RuleFor(x => x.Mobile).Must(m => PhoneNumber.Create(m).IsSuccess).When(x => !string.IsNullOrWhiteSpace(x.Mobile)).WithMessage("شماره همراه هنرجو نامعتبر است");
+        RuleFor(x => x.NationalCode).Must(nc => IranIdentityValidators.IsValidNationalCode(nc)).When(x => !string.IsNullOrWhiteSpace(x.NationalCode)).WithMessage("کد ملی هنرجو نامعتبر است");
     }
 }
 
@@ -212,6 +216,7 @@ public sealed class CreateTeacherValidator : AbstractValidator<CreateTeacherDto>
     {
         RuleFor(x => x.FirstName).NotEmpty().WithMessage("نام استاد الزامی است").MaximumLength(64);
         RuleFor(x => x.LastName).NotEmpty().WithMessage("نام خانوادگی استاد الزامی است").MaximumLength(64);
+        RuleFor(x => x.Mobile).Must(m => PhoneNumber.Create(m).IsSuccess).When(x => !string.IsNullOrWhiteSpace(x.Mobile)).WithMessage("شماره همراه استاد نامعتبر است");
         RuleFor(x => x.RevenueSharePercentage).InclusiveBetween(0.0m, 1.0m).WithMessage("درصد سهم از درآمد باید بین ۰ تا ۱ (۰ تا ۱۰۰٪) باشد");
         RuleFor(x => x.BaseSalaryRials).GreaterThanOrEqualTo(0).WithMessage("حقوق پایه نمی‌تواند منفی باشد");
         RuleFor(x => x.PerSessionRateRials).GreaterThanOrEqualTo(0).WithMessage("نرخ جلسه نمی‌تواند منفی باشد");
@@ -224,6 +229,8 @@ public sealed class CreateGuardianValidator : AbstractValidator<CreateGuardianDt
     {
         RuleFor(x => x.FirstName).NotEmpty().WithMessage("نام ولی الزامی است").MaximumLength(64);
         RuleFor(x => x.LastName).NotEmpty().WithMessage("نام خانوادگی ولی الزامی است").MaximumLength(64);
+        RuleFor(x => x.Mobile).Must(m => PhoneNumber.Create(m).IsSuccess).When(x => !string.IsNullOrWhiteSpace(x.Mobile)).WithMessage("شماره همراه ولی نامعتبر است");
+        RuleFor(x => x.NationalCode).Must(nc => IranIdentityValidators.IsValidNationalCode(nc)).When(x => !string.IsNullOrWhiteSpace(x.NationalCode)).WithMessage("کد ملی ولی نامعتبر است");
     }
 }
 
@@ -233,5 +240,7 @@ public sealed class CreatePickupAuthorizationValidator : AbstractValidator<Creat
     {
         RuleFor(x => x.AuthorizedPersonName).NotEmpty().WithMessage("نام فرد مجاز الزامی است").MaximumLength(128);
         RuleFor(x => x.Relationship).NotEmpty().WithMessage("نسبت فرد با کودک الزامی است").MaximumLength(64);
+        RuleFor(x => x.Phone).Must(m => PhoneNumber.Create(m).IsSuccess).When(x => !string.IsNullOrWhiteSpace(x.Phone)).WithMessage("شماره همراه فرد مجاز نامعتبر است");
+        RuleFor(x => x.NationalCode).Must(nc => IranIdentityValidators.IsValidNationalCode(nc)).When(x => !string.IsNullOrWhiteSpace(x.NationalCode)).WithMessage("کد ملی فرد مجاز نامعتبر است");
     }
 }

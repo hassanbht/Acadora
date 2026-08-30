@@ -47,21 +47,60 @@ class JalaliUtils {
     return result;
   }
 
-  /// بررسی معتبر بودن شماره همراه ایران (مثال: 09123456789، +989123456789)
+  /// بررسی معتبر بودن شماره همراه ایران (مثال: 09123456789، +989123456789، 989123456789)
   static bool isValidIranianMobile(String? input) {
     if (input == null || input.trim().isEmpty) return false;
     final clean = toEnglishDigits(input.trim()).replaceAll(RegExp(r'[\s\-]'), '');
-    final regex = RegExp(r'^(?:\+98|0098|0)?9\d{9}$');
+    final regex = RegExp(r'^(?:\+98|0098|98|0)?9\d{9}$');
     return regex.hasMatch(clean);
   }
 
   /// اعتبارسنجی فیلد ورودی شماره همراه برای Form / TextFormField
-  static String? validateIranianMobile(String? val) {
+  static String? validateIranianMobile(String? val, {bool isRequired = true}) {
     if (val == null || val.trim().isEmpty) {
-      return 'لطفاً شماره همراه را وارد نمایید';
+      return isRequired ? 'لطفاً شماره همراه را وارد نمایید' : null;
     }
     if (!isValidIranianMobile(val)) {
       return 'شماره همراه وارد شده نامعتبر است (مثال: ۰۹۱۲۳۴۵۶۷۸۹)';
+    }
+    return null;
+  }
+
+  /// بررسی معتبر بودن کد ملی ۱۰ رقمی بر اساس الگوریتم استاندارد سازمان ثبت احوال (Mod 11)
+  static bool isValidIranianNationalCode(String? input) {
+    if (input == null || input.trim().isEmpty) return false;
+    final clean = toEnglishDigits(input.trim()).replaceAll(RegExp(r'[\s\-]'), '');
+
+    // الزام ۱۰ رقم بودن
+    if (!RegExp(r'^\d{10}$').hasMatch(clean)) return false;
+
+    // رد کردن کدهای با ۱۰ رقم تکراری و یکسان (مانند 0000000000 یا 1111111111)
+    final firstChar = clean[0];
+    if (clean.split('').every((char) => char == firstChar)) return false;
+
+    // الگوریتم استاندارد مبنای ۱۱
+    int sum = 0;
+    for (int i = 0; i < 9; i++) {
+      sum += int.parse(clean[i]) * (10 - i);
+    }
+
+    final remainder = sum % 11;
+    final controlDigit = int.parse(clean[9]);
+
+    if (remainder < 2) {
+      return controlDigit == remainder;
+    } else {
+      return controlDigit == (11 - remainder);
+    }
+  }
+
+  /// اعتبارسنجی فیلد کد ملی ۱۰ رقمی برای Form / TextFormField
+  static String? validateIranianNationalCode(String? val, {bool isRequired = true}) {
+    if (val == null || val.trim().isEmpty) {
+      return isRequired ? 'لطفاً کد ملی را وارد نمایید' : null;
+    }
+    if (!isValidIranianNationalCode(val)) {
+      return 'کد ملی ۱۰ رقمی وارد شده نامعتبر است';
     }
     return null;
   }

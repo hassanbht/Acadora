@@ -6,6 +6,15 @@ import 'package:acadora_mobile/features/events/presentation/event_ticket_wallet_
 import 'package:acadora_mobile/features/events/application/events_controller.dart';
 import 'package:acadora_mobile/features/events/data/events_repository.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
+import 'package:acadora_mobile/features/auth/application/auth_controller.dart';
+import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
+import 'package:acadora_mobile/core/database/local_database.dart';
+
+class _MockStaffAuthController extends AuthController {
+  _MockStaffAuthController() : super(AuthRepository(ApiClient(), LocalAppDatabase())) {
+    state = const AuthState(activeExperience: 'staff');
+  }
+}
 
 void main() {
   group('App Phase 12 — Workshops & Masterclass Events Hub Tests', () {
@@ -80,6 +89,37 @@ void main() {
       // Parents / non-staff must NOT see admin management icon
       expect(find.byIcon(Icons.admin_panel_settings_outlined), findsNothing);
       expect(find.byTooltip('کیف بلیت‌های من'), findsOneWidget);
+    });
+
+    testWidgets('EventsCatalogScreen allows staff to define, edit and delete events', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith(
+              (ref) => _MockStaffAuthController(),
+            ),
+          ],
+          child: const MaterialApp(
+            home: EventsCatalogScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Staff sees Add buttons, admin panel, and edit/delete on cards
+      expect(find.byIcon(Icons.add_circle_outline), findsOneWidget);
+      expect(find.byIcon(Icons.admin_panel_settings_outlined), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      expect(find.byIcon(Icons.edit_outlined), findsWidgets);
+      expect(find.byIcon(Icons.delete_outline), findsWidgets);
+
+      // Tap on Add button to open dialog
+      await tester.tap(find.byIcon(Icons.add_circle_outline));
+      await tester.pumpAndSettle();
+
+      expect(find.text('تعریف رویداد / کارگاه جدید'), findsWidgets);
+      expect(find.text('عنوان کارگاه / رویداد *'), findsOneWidget);
     });
   });
 }

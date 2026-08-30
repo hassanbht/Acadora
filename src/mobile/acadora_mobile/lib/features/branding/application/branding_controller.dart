@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/flavor_config.dart';
 import '../data/branding_repository.dart';
 import '../../../core/result.dart';
 
@@ -14,8 +15,8 @@ class BrandingState {
 
   const BrandingState({
     this.branding,
-    this.selectedPrimaryHex = '#0D9488',
-    this.selectedSecondaryHex = '#0F766E',
+    this.selectedPrimaryHex = '#E11D48',
+    this.selectedSecondaryHex = '#BE123C',
     this.isLoading = false,
     this.isSaving = false,
     this.isSuccess = false,
@@ -54,7 +55,11 @@ final brandingControllerProvider = StateNotifierProvider<BrandingController, Bra
 class BrandingController extends StateNotifier<BrandingState> {
   final BrandingRepository _repository;
 
-  BrandingController(this._repository) : super(const BrandingState()) {
+  BrandingController(this._repository)
+      : super(BrandingState(
+          selectedPrimaryHex: FlavorConfig.current.primaryColorHex,
+          selectedSecondaryHex: FlavorConfig.current.secondaryColorHex,
+        )) {
     loadBranding();
   }
 
@@ -77,6 +82,38 @@ class BrandingController extends StateNotifier<BrandingState> {
       selectedPrimaryHex: preset.primaryHex,
       selectedSecondaryHex: preset.secondaryHex,
     );
+  }
+
+  Future<Result<AcademyBrandingModel>> saveThemeColors({
+    required String primaryHex,
+    required String secondaryHex,
+  }) async {
+    state = state.copyWith(
+      isSaving: true,
+      selectedPrimaryHex: primaryHex,
+      selectedSecondaryHex: secondaryHex,
+    );
+
+    final current = state.branding ?? (await _repository.getTenantBranding()).value;
+    final updated = current.copyWith(
+      primaryColorHex: primaryHex,
+      secondaryColorHex: secondaryHex,
+    );
+
+    final result = await _repository.updateBranding(updated);
+    if (result.isSuccess) {
+      state = state.copyWith(
+        isSaving: false,
+        isSuccess: true,
+        branding: updated,
+      );
+    } else {
+      state = state.copyWith(
+        isSaving: false,
+        errorMessage: result.error,
+      );
+    }
+    return result;
   }
 
   Future<Result<AcademyBrandingModel>> saveBranding({

@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Acadora.Api.Middleware;
 using Acadora.Infrastructure.Adapters;
+using Acadora.Infrastructure.Services;
 using Acadora.Infrastructure.Persistence;
 using Acadora.Modules.Academic.Domain;
 using Acadora.Modules.Academic.Validation;
@@ -102,7 +103,12 @@ builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 });
 
 // Adapters
+builder.Services.AddHttpClient<PayPingPaymentGateway>();
 builder.Services.AddScoped<Acadora.Infrastructure.Adapters.IPaymentGateway, PayPingSandboxPaymentGateway>();
+builder.Services.AddScoped<Acadora.Modules.Finance.Domain.Gateways.IPaymentGateway, PayPingPaymentGateway>();
+builder.Services.AddScoped<PayPingPaymentGateway>();
+builder.Services.AddScoped<PayPingGateway>();
+builder.Services.AddScoped<PayPingSandboxGateway>();
 builder.Services.AddScoped<ISmsProvider, SandboxSmsProvider>();
 
 // Authentication & JWT
@@ -1738,6 +1744,268 @@ finance.MapPost("/gateways/test", async (PayPingGateway payping, PayPingSandboxG
         verifiedAtUtc = DateTime.UtcNow,
         message = "ارتباط با سرور درگاه با موفقیت برقرار و تأیید گردید"
     });
+});
+
+// --- PayPing API v3: Online Payment Initiation ---
+finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, AppDbContext db, PayPingPaymentGateway paypingGateway, PayPingSandboxGateway sandboxGateway, ITenantContext tenant) =>
+{
+    // Invariant Rule #8: Idempotency check
+    if (string.IsNullOrWhiteSpace(dto.IdempotencyKey))
+    {
+        return Results.BadRequest(new { error = "payment.idempotency_required", message = "ارسال کلید یکتایی (Idempotency-Key) برای تراکنش‌های مالی الزامی است" });
+    }
+
+    var existingRecord = await db.IdempotencyRecords
+        .FirstOrDefaultAsync(r => r.TenantId == tenant.TenantId && r.IdempotencyKey == dto.IdempotencyKey);
+    if (existingRecord != null)
+    {
+        return Results.Content(existingRecord.ResponseBody, "application/json", statusCode: existingRecord.StatusCode);
+    }
+
+    Invoice? invoice = null;
+    if (dto.InvoiceId.HasValue && dto.InvoiceId.Value != Guid.Empty)
+    {
+        invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == dto.InvoiceId.Value);
+    }
+
+    var amountRials = dto.AmountRials > 0
+        ? dto.AmountRials
+        : (invoice != null ? invoice.RemainingAmount.Rials : (dto.AmountTomans > 0 ? dto.AmountTomans * 10 : 0));
+
+    if (amountRials <= 0)
+    {
+        return Results.BadRequest(new { error = "payment.invalid_amount", message = "مبلغ پرداخت باید بزرگتر از صفر باشد" });
+    }
+
+    var amount = Money.FromRials(amountRials);
+    var isSandbox = string.Equals(dto.Gateway, "SANDBOX", StringComparison.OrdinalIgnoreCase) ||
+                    string.IsNullOrWhiteSpace(dto.ApiKey) ||
+                    dto.ApiKey.StartsWith("SANDBOX", StringComparison.OrdinalIgnoreCase);
+
+    var callback = !string.IsNullOrWhiteSpace(dto.CallbackUrl)
+        ? dto.CallbackUrl
+        : "/api/v1/finance/payments/callback";
+
+    var meta = new PaymentMetadata(
+        invoice?.Id ?? Guid.Empty,
+        invoice?.StudentPersonId ?? Guid.Empty,
+        dto.PayerMobile,
+        dto.Description ?? (invoice != null ? $"پرداخت فاکتور {invoice.InvoiceNumber}" : "پرداخت آنلاین آکادورا"),
+        dto.IdempotencyKey);
+
+    string paymentCode;
+    string redirectUrl;
+
+    if (isSandbox)
+    {
+        var sandboxRes = await sandboxGateway.CreatePaymentIntentAsync(amount, callback, meta, dto.ApiKey ?? "SANDBOX", isSandbox: true);
+        if (sandboxRes.IsFailure)
+        {
+            return Results.BadRequest(new { error = sandboxRes.Error.Code, message = sandboxRes.Error.Message });
+        }
+        paymentCode = sandboxRes.Value.Authority;
+        redirectUrl = sandboxRes.Value.RedirectUrl;
+    }
+    else
+    {
+        var intentRes = await paypingGateway.CreatePaymentIntentAsync(amount, callback, meta, dto.ApiKey!, isSandbox: false);
+        if (intentRes.IsFailure)
+        {
+            return Results.BadRequest(new { error = intentRes.Error.Code, message = intentRes.Error.Message });
+        }
+        paymentCode = intentRes.Value.PaymentCode ?? intentRes.Value.Authority;
+        redirectUrl = intentRes.Value.RedirectUrl;
+    }
+
+    var paymentTx = PaymentTransaction.Initiate(
+        tenant.TenantId,
+        invoice?.Id ?? Guid.Empty,
+        amount,
+        dto.IdempotencyKey,
+        gateway: isSandbox ? "PayPingSandbox" : "PayPing",
+        authority: paymentCode,
+        paymentCode: paymentCode);
+
+    if (paymentTx.IsSuccess)
+    {
+        db.PaymentTransactions.Add(paymentTx.Value);
+        await db.SaveChangesAsync();
+    }
+
+    var resObj = new
+    {
+        paymentCode = paymentCode,
+        authority = paymentCode,
+        redirectUrl = redirectUrl,
+        amountTomans = amount.ToTomans(),
+        amountRials = amount.Rials,
+        gateway = isSandbox ? "PayPingSandbox" : "PayPing",
+        idempotencyKey = dto.IdempotencyKey,
+        message = "شناسه پرداخت PayPing v3 با موفقیت ایجاد شد"
+    };
+
+    var jsonRes = JsonSerializer.Serialize(resObj);
+    db.IdempotencyRecords.Add(new IdempotencyRecord
+    {
+        TenantId = tenant.TenantId,
+        IdempotencyKey = dto.IdempotencyKey,
+        RequestPath = "/api/v1/finance/payments/initiate",
+        StatusCode = 200,
+        ResponseBody = jsonRes,
+        CreatedAtUtc = DateTime.UtcNow
+    });
+    await db.SaveChangesAsync();
+
+    return Results.Ok(resObj);
+});
+
+// --- PayPing API v3: Payment Verification & Settlement ---
+finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbContext db, PayPingPaymentGateway paypingGateway, PayPingSandboxGateway sandboxGateway, IClock clock, ITenantContext tenant) =>
+{
+    if (string.IsNullOrWhiteSpace(dto.PaymentCode))
+    {
+        return Results.BadRequest(new { error = "payment.missing_code", message = "شناسه یا کد پرداخت PayPing الزامی است" });
+    }
+
+    if (!string.IsNullOrWhiteSpace(dto.IdempotencyKey))
+    {
+        var existingRecord = await db.IdempotencyRecords
+            .FirstOrDefaultAsync(r => r.TenantId == tenant.TenantId && r.IdempotencyKey == dto.IdempotencyKey);
+        if (existingRecord != null)
+        {
+            return Results.Content(existingRecord.ResponseBody, "application/json", statusCode: existingRecord.StatusCode);
+        }
+    }
+
+    var tx = await db.PaymentTransactions
+        .FirstOrDefaultAsync(t => t.PaymentCode == dto.PaymentCode || t.Authority == dto.PaymentCode);
+
+    if (tx != null && tx.Status == PaymentStatus.Verified)
+    {
+        return Results.Ok(new
+        {
+            isSuccess = true,
+            trackingCode = tx.TrackingCode ?? "",
+            referenceId = tx.ReferenceId,
+            cardNumberMasked = tx.CardNumberMasked,
+            paidAmountTomans = tx.Amount.ToTomans(),
+            status = "Verified",
+            message = "این تراکنش قبلاً با موفقیت تایید و تسویه شده است"
+        });
+    }
+
+    var expectedAmount = tx != null && tx.Amount.Rials > 0
+        ? tx.Amount
+        : Money.FromTomans(dto.AmountTomans > 0 ? dto.AmountTomans : (dto.AmountRials > 0 ? dto.AmountRials / 10 : 1000));
+
+    var isSandbox = (tx != null && tx.GatewayProvider == "PayPingSandbox") ||
+                    string.IsNullOrWhiteSpace(dto.ApiKey) ||
+                    dto.ApiKey.StartsWith("SANDBOX", StringComparison.OrdinalIgnoreCase);
+
+    Result<Acadora.Modules.Finance.Domain.Gateways.PaymentVerificationResult> verifyResult;
+    if (isSandbox)
+    {
+        verifyResult = await sandboxGateway.VerifyPaymentAsync(dto.PaymentCode, expectedAmount, dto.ApiKey ?? "SANDBOX", refId: dto.RefId, isSandbox: true);
+    }
+    else
+    {
+        verifyResult = await paypingGateway.VerifyPaymentAsync(dto.PaymentCode, expectedAmount, dto.ApiKey!, refId: dto.RefId, isSandbox: false);
+    }
+
+    if (verifyResult.IsFailure || !verifyResult.Value.IsSuccess)
+    {
+        tx?.MarkFailed(verifyResult.Error?.Message ?? verifyResult.Value?.ErrorMessage ?? "پرداخت تایید نشد");
+        await db.SaveChangesAsync();
+        return Results.BadRequest(new
+        {
+            isSuccess = false,
+            error = verifyResult.Error?.Code ?? "payment.verification_failed",
+            message = verifyResult.Error?.Message ?? verifyResult.Value?.ErrorMessage ?? "تأییدیه تراکنش توسط پی‌پینگ صادر نگردید"
+        });
+    }
+
+    var trackingCode = verifyResult.Value.TrackingCode;
+    var refId = verifyResult.Value.ReferenceId;
+    var cardMasked = verifyResult.Value.CardNumberMasked;
+
+    Invoice? invoice = null;
+    if (tx != null)
+    {
+        tx.Verify(trackingCode, refId, cardMasked);
+        if (tx.InvoiceId != Guid.Empty)
+        {
+            invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == tx.InvoiceId);
+            if (invoice != null)
+            {
+                invoice.RecordPayment(tx.Amount, clock.UtcNow);
+                var account = await db.BillingAccounts.FirstOrDefaultAsync(a => a.Id == invoice.BillingAccountId);
+                account?.RecordTransaction(LedgerEntryType.Credit, tx.Amount, LedgerCategory.Payment, $"پرداخت آنلاین درگاه PayPing (کد رهگیری: {trackingCode})");
+            }
+        }
+        await db.SaveChangesAsync();
+    }
+
+    var resObj = new
+    {
+        isSuccess = true,
+        trackingCode = trackingCode,
+        referenceId = refId,
+        cardNumberMasked = cardMasked,
+        paidAmountTomans = expectedAmount.ToTomans(),
+        status = "Verified",
+        invoiceStatus = invoice?.Status.ToString() ?? "Settled",
+        message = "تراکنش پی‌پینگ با موفقیت تأیید گردید و در حسابداری تسویه شد"
+    };
+
+    if (!string.IsNullOrWhiteSpace(dto.IdempotencyKey))
+    {
+        var jsonRes = JsonSerializer.Serialize(resObj);
+        db.IdempotencyRecords.Add(new IdempotencyRecord
+        {
+            TenantId = tenant.TenantId,
+            IdempotencyKey = dto.IdempotencyKey,
+            RequestPath = "/api/v1/finance/payments/verify",
+            StatusCode = 200,
+            ResponseBody = jsonRes,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+    }
+
+    return Results.Ok(resObj);
+});
+
+// --- PayPing API v3: Web Callback Landing ---
+finance.MapGet("/payments/callback", (string? code, string? paymentCode, string? refId, string? clientRefId) =>
+{
+    var resolvedCode = !string.IsNullOrWhiteSpace(paymentCode) ? paymentCode : code;
+    var html = $@"<!DOCTYPE html>
+<html lang=""fa"" dir=""rtl"">
+<head>
+    <meta charset=""utf-8"">
+    <title>نتیجه پرداخت — آکادورا</title>
+    <meta name=""viewport"" content=""width=device-width, initial-scale=1"">
+    <style>
+        body {{ font-family: Tahoma, Vazirmatn, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #f3f4f6; }}
+        .card {{ background: #fff; padding: 2.5rem; border-radius: 1.5rem; box-shadow: 0 10px 25px rgba(0,0,0,0.05); text-align: center; max-width: 420px; width: 90%; }}
+        .icon {{ width: 64px; height: 64px; border-radius: 50%; background: #dcfce7; color: #16a34a; display: inline-flex; align-items: center; justify-content: center; font-size: 32px; margin-bottom: 1rem; }}
+        h2 {{ color: #1f2937; margin-bottom: 0.5rem; }}
+        p {{ color: #4b5563; font-size: 14px; margin: 0.25rem 0; }}
+        .code-box {{ background: #f9fafb; border: 1px dashed #d1d5db; padding: 0.75rem; border-radius: 0.75rem; margin: 1.25rem 0; font-family: monospace; font-size: 15px; color: #111827; }}
+        .btn {{ display: inline-block; background: #0d9488; color: #fff; text-decoration: none; padding: 0.75rem 1.5rem; border-radius: 0.75rem; font-weight: bold; margin-top: 1rem; }}
+    </style>
+</head>
+<body>
+    <div class=""card"">
+        <div class=""icon"">✓</div>
+        <h2>تراکنش درگاه پی‌پینگ انجام شد</h2>
+        <p>عملیات پرداخت با موفقیت ثبت گردید. لطفاً به اپلیکیشن بازگردید.</p>
+        <div class=""code-box"">کد پرداخت: {resolvedCode ?? "—"}</div>
+        <a class=""btn"" href=""acadora://payment/result?paymentCode={resolvedCode}&refId={refId}"">بازگشت به اپلیکیشن آکادورا</a>
+    </div>
+</body>
+</html>";
+    return Results.Content(html, "text/html; charset=utf-8");
 });
 
 finance.MapPost("/payments/receipts", (SubmitManualReceiptDto dto, IValidator<SubmitManualReceiptDto> validator, ITenantContext tenant) =>
@@ -6872,3 +7140,22 @@ public partial class Program { }
 
 
 
+
+public sealed record InitiateOnlinePaymentDto(
+    Guid? InvoiceId,
+    long AmountRials,
+    long AmountTomans,
+    string? Gateway,
+    string? CallbackUrl,
+    string? PayerMobile,
+    string? Description,
+    string? ApiKey,
+    string? IdempotencyKey);
+
+public sealed record VerifyOnlinePaymentDto(
+    string PaymentCode,
+    string? RefId,
+    long AmountRials,
+    long AmountTomans,
+    string? ApiKey,
+    string? IdempotencyKey);

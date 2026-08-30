@@ -28,6 +28,7 @@ class ApiEndpoints {
   // Finance & Invoices
   static const String invoices = '/api/v1/finance/invoices';
   static const String initiatePayment = '/api/v1/finance/payments/initiate';
+  static const String verifyPayment = '/api/v1/finance/payments/verify';
   static const String wallet = '/api/v1/finance/wallet';
 
   // Messaging & Safety & Push Notifications

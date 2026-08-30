@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/jalali_utils.dart';
+import 'widgets/payping_payment_sheet.dart';
 
 class InvoicesAndWalletScreen extends StatefulWidget {
   const InvoicesAndWalletScreen({super.key});
@@ -227,11 +228,22 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
   }
 
   void _payOnline(Map<String, dynamic> invoice) {
-    setState(() {
-      invoice['status'] = 'Paid';
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('تراکنش با موفقیت در درگاه بانکی تایید شد (کد پیگیری: ۱۲۸۴۹۱)')),
+    PayPingPaymentSheet.show(
+      context,
+      amountTomans: invoice['amountTomans'] as int,
+      title: invoice['title'] as String,
+      invoiceId: invoice['id'] as String,
+      onPaymentSuccess: () {
+        setState(() {
+          invoice['status'] = 'Paid';
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تراکنش با موفقیت در درگاه PayPing v3 تایید و ثبت شد'),
+            backgroundColor: Color(0xFF059669),
+          ),
+        );
+      },
     );
   }
 
@@ -239,7 +251,7 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
     final amountController = TextEditingController(text: '1000000');
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogCtx) {
         return AlertDialog(
           title: const Text('شارژ کیف پول'),
           content: TextField(
@@ -252,17 +264,27 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+            TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('انصراف')),
             ElevatedButton(
               onPressed: () {
                 final topUp = int.tryParse(amountController.text) ?? 0;
                 if (topUp > 0) {
-                  setState(() {
-                    _walletBalanceTomans += topUp;
-                  });
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('کیف پول با موفقیت شارژ شد')),
+                  Navigator.pop(dialogCtx);
+                  PayPingPaymentSheet.show(
+                    context,
+                    amountTomans: topUp,
+                    title: 'شارژ کیف پول کاربری آکادورا',
+                    onPaymentSuccess: () {
+                      setState(() {
+                        _walletBalanceTomans += topUp;
+                      });
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('کیف پول با موفقیت از طریق درگاه PayPing شارژ شد'),
+                          backgroundColor: Color(0xFF059669),
+                        ),
+                      );
+                    },
                   );
                 }
               },

@@ -110,4 +110,62 @@ public class FinancialAndIdempotencyIntegrationTests : IClassFixture<AcadoraApiT
         Assert.NotNull(idempotencyRecord);
         Assert.Equal(200, idempotencyRecord.StatusCode);
     }
+
+    [Fact]
+    public async Task InitiateAndVerifyOnlinePayment_PayPingV3Flow_CreatesAndSettlesSuccessfully()
+    {
+        var token = await GetAdminTokenAsync();
+        var idempotencyInitiate = "INIT-V3-" + Guid.NewGuid();
+        var idempotencyVerify = "VERF-V3-" + Guid.NewGuid();
+
+        // 1. Initiate Online Payment
+        var initiatePayload = new
+        {
+            amountTomans = 120000,
+            gateway = "SANDBOX",
+            payerMobile = "09129876543",
+            description = "شهریه ترم پاییز - آوا رضایی",
+            idempotencyKey = idempotencyInitiate
+        };
+
+        using var initReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/finance/payments/initiate")
+        {
+            Content = JsonContent.Create(initiatePayload)
+        };
+        initReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var initRes = await _client.SendAsync(initReq);
+        Assert.Equal(HttpStatusCode.OK, initRes.StatusCode);
+
+        var initJson = await initRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(initJson.TryGetProperty("paymentCode", out var codeProp));
+        var paymentCode = codeProp.GetString()!;
+        Assert.False(string.IsNullOrEmpty(paymentCode));
+        Assert.True(initJson.TryGetProperty("redirectUrl", out var redProp));
+        Assert.Contains(paymentCode, redProp.GetString()!);
+        Assert.Equal(120000, initJson.GetProperty("amountTomans").GetInt64());
+
+        // 2. Verify Online Payment
+        var verifyPayload = new
+        {
+            paymentCode = paymentCode,
+            refId = "TRK-SIM-9988",
+            amountTomans = 120000,
+            idempotencyKey = idempotencyVerify
+        };
+
+        using var verfReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/finance/payments/verify")
+        {
+            Content = JsonContent.Create(verifyPayload)
+        };
+        verfReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var verfRes = await _client.SendAsync(verfReq);
+        Assert.Equal(HttpStatusCode.OK, verfRes.StatusCode);
+
+        var verfJson = await verfRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(verfJson.GetProperty("isSuccess").GetBoolean());
+        Assert.Equal("Verified", verfJson.GetProperty("status").GetString());
+        Assert.Equal(120000, verfJson.GetProperty("paidAmountTomans").GetInt64());
+    }
 }

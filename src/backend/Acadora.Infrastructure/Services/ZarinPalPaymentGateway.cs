@@ -97,6 +97,7 @@ public sealed class ZarinPalPaymentGateway : IPaymentGateway
         string authority,
         Money expectedAmount,
         string apiKey,
+        string? refId = null,
         bool isSandbox = false,
         CancellationToken ct = default)
     {
@@ -127,17 +128,17 @@ public sealed class ZarinPalPaymentGateway : IPaymentGateway
             var json = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
 
             int status = -1;
-            string refId = string.Empty;
+            string referenceId = string.Empty;
 
             if (json.TryGetProperty("data", out var dataProp))
             {
                 status = dataProp.GetProperty("code").GetInt32();
-                refId = dataProp.GetProperty("ref_id").GetInt64().ToString();
+                referenceId = dataProp.GetProperty("ref_id").GetInt64().ToString();
             }
             else if (json.TryGetProperty("Status", out var stProp))
             {
                 status = stProp.GetInt32();
-                refId = json.GetProperty("RefID").GetString() ?? "";
+                referenceId = json.GetProperty("RefID").GetString() ?? "";
             }
 
             if (status == 100 || status == 101)

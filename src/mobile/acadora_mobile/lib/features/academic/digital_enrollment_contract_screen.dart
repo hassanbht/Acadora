@@ -40,7 +40,7 @@ class DigitalEnrollmentContractScreen extends StatefulWidget {
 
 class _DigitalEnrollmentContractScreenState extends State<DigitalEnrollmentContractScreen> {
   late EnrollmentContractModel _contract;
-  final _nationalCodeController = TextEditingController(text: '0012345678');
+  final _nationalCodeController = TextEditingController(text: '0010345671');
   bool _acceptedTerms = false;
 
   @override
@@ -64,9 +64,20 @@ class _DigitalEnrollmentContractScreenState extends State<DigitalEnrollmentContr
   }
 
   void _signContract() {
-    if (_nationalCodeController.text.trim().isEmpty) {
+    final nc = _nationalCodeController.text.trim();
+    if (nc.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('لطفاً کد ملی ولی امضاکننده را وارد فرمایید.')),
+      );
+      return;
+    }
+
+    if (!JalaliUtils.isValidIranianNationalCode(nc)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('کد ملی ۱۰ رقمی وارد شده نامعتبر است (الگوریتم ثبت احوال).'),
+          backgroundColor: Colors.red,
+        ),
       );
       return;
     }
