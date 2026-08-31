@@ -84,6 +84,7 @@ class PaymentRepository {
   PaymentRepository(this._apiClient);
 
   /// فراخوانی متد آغاز تراکنش با درگاه PayPing v3
+  /// کلید درگاه (ApiKey) به صورت امن از تنظیمات سرور (appsettings) واکشی می‌شود
   Future<Result<PaymentInitiationModel>> initiateOnlinePayment({
     required int amountTomans,
     String? invoiceId,
@@ -91,6 +92,7 @@ class PaymentRepository {
     String? description,
     String gateway = 'PayPing',
     String? callbackUrl,
+    String? apiKey,
     String? idempotencyKey,
   }) async {
     final key = idempotencyKey ?? 'IDEMP-PAY-${DateTime.now().millisecondsSinceEpoch}';
@@ -102,6 +104,7 @@ class PaymentRepository {
       'description': description ?? 'پرداخت آنلاین از طریق درگاه پی‌پینگ',
       'gateway': gateway,
       if (callbackUrl != null) 'callbackUrl': callbackUrl,
+      if (apiKey != null && apiKey.isNotEmpty) 'apiKey': apiKey,
       'idempotencyKey': key,
     };
 
@@ -124,10 +127,12 @@ class PaymentRepository {
   }
 
   /// تایید نهایی و وریفای تراکنش درگاه PayPing v3
+  /// کلید درگاه به صورت پیش‌فرض از تنظیمات سمت سرور (appsettings) خوانده می‌شود
   Future<Result<PaymentVerificationModel>> verifyOnlinePayment({
     required String paymentCode,
     required String refId,
     required int amountTomans,
+    String? apiKey,
     String? idempotencyKey,
   }) async {
     final key = idempotencyKey ?? 'IDEMP-VERF-${DateTime.now().millisecondsSinceEpoch}';
@@ -136,6 +141,7 @@ class PaymentRepository {
       'refId': refId,
       'amountTomans': amountTomans,
       'amountRials': amountTomans * 10,
+      if (apiKey != null && apiKey.isNotEmpty) 'apiKey': apiKey,
       'idempotencyKey': key,
     };
 

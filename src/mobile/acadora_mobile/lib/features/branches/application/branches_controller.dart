@@ -50,7 +50,12 @@ final branchesControllerProvider = StateNotifierProvider<BranchesController, Bra
 class BranchesController extends StateNotifier<BranchesState> {
   final BranchesRepository _repository;
 
-  BranchesController(this._repository) : super(const BranchesState()) {
+  BranchesController(this._repository)
+      : super(BranchesState(
+          branches: BranchesRepository.sampleBranches,
+          currentBranch: BranchesRepository.sampleBranches.firstWhere((b) => b.isCurrent, orElse: () => BranchesRepository.sampleBranches.first),
+          roomSchedules: BranchesRepository.sampleRoomSchedules,
+        )) {
     loadInitialData();
   }
 

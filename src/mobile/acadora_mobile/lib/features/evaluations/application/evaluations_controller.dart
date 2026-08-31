@@ -38,7 +38,8 @@ class EvaluationsState {
   }
 }
 
-final evaluationsControllerProvider = StateNotifierProvider<EvaluationsController, EvaluationsState>((ref) {
+final evaluationsControllerProvider =
+    StateNotifierProvider<EvaluationsController, EvaluationsState>((ref) {
   final repository = ref.watch(evaluationsRepositoryProvider);
   return EvaluationsController(repository);
 });
@@ -47,7 +48,28 @@ class EvaluationsController extends StateNotifier<EvaluationsState> {
   final EvaluationsRepository _repository;
 
   EvaluationsController(this._repository) : super(const EvaluationsState()) {
-    loadStudentReportCards('std-01');
+    _repository.addListener(_onRepositoryChanged);
+    loadAllReportCards();
+  }
+
+  @override
+  void dispose() {
+    _repository.removeListener(_onRepositoryChanged);
+    super.dispose();
+  }
+
+  void _onRepositoryChanged() {
+    loadAllReportCards();
+  }
+
+  Future<void> loadAllReportCards({String? teacherName, String? classId}) async {
+    state = state.copyWith(isLoading: true);
+    final list = _repository.getAllReportCards(teacherName: teacherName, classId: classId);
+    state = state.copyWith(
+      isLoading: false,
+      reportCards: list,
+      selectedReportCard: list.isNotEmpty ? list.first : null,
+    );
   }
 
   Future<void> loadStudentReportCards(String studentId) async {
@@ -64,18 +86,24 @@ class EvaluationsController extends StateNotifier<EvaluationsState> {
   }
 
   void selectReportCard(String reportCardId) {
-    final found = state.reportCards.firstWhere((rc) => rc.reportCardId == reportCardId);
+    final found = state.reportCards.firstWhere(
+      (rc) => rc.reportCardId == reportCardId,
+      orElse: () => state.reportCards.first,
+    );
     state = state.copyWith(selectedReportCard: found);
   }
 
   Future<Result<ReportCardModel>> submitEvaluation({
     required String studentId,
     required String studentName,
+    String classId = 'cls-101',
     required String courseTitle,
     required String instructorName,
     required String termJalali,
     required String overallGrade,
     required List<SkillMetricModel> skills,
+    List<String> strengths = const [],
+    List<String> areasToImprove = const [],
     required String overallFeedback,
     required bool publishDirectly,
   }) async {
@@ -84,11 +112,14 @@ class EvaluationsController extends StateNotifier<EvaluationsState> {
     final result = await _repository.submitReportCard(
       studentId: studentId,
       studentName: studentName,
+      classId: classId,
       courseTitle: courseTitle,
       instructorName: instructorName,
       termJalali: termJalali,
       overallGrade: overallGrade,
       skills: skills,
+      strengths: strengths,
+      areasToImprove: areasToImprove,
       overallFeedback: overallFeedback,
       publishDirectly: publishDirectly,
     );
@@ -98,16 +129,34 @@ class EvaluationsController extends StateNotifier<EvaluationsState> {
       state = state.copyWith(
         isSubmitting: false,
         isSuccess: true,
-        reportCards: [newCard, ...state.reportCards],
         selectedReportCard: newCard,
       );
       return Result.success(newCard);
     } else {
+      state = state.copyWith(isSubmitting: false, errorMessage: result.error.message);
+      return Result.failure(result.error);
+    }
+  }
+
+  Future<Result<ReportCardModel>> updateEvaluation(ReportCardModel card) async {
+    state = state.copyWith(isSubmitting: true);
+    final result = await _repository.updateReportCard(card);
+    if (result.isSuccess) {
       state = state.copyWith(
         isSubmitting: false,
-        errorMessage: result.error.message,
+        selectedReportCard: result.value,
       );
-      return result;
+      return Result.success(result.value);
+    } else {
+      state = state.copyWith(isSubmitting: false, errorMessage: result.error.message);
+      return Result.failure(result.error);
     }
+  }
+
+  Future<Result<bool>> deleteEvaluation(String reportCardId) async {
+    state = state.copyWith(isSubmitting: true);
+    final result = await _repository.deleteReportCard(reportCardId);
+    state = state.copyWith(isSubmitting: false);
+    return result;
   }
 }

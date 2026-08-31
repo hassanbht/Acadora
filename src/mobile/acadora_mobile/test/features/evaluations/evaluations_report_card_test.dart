@@ -2,14 +2,43 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:acadora_mobile/features/evaluations/presentation/student_report_card_screen.dart';
-import 'package:acadora_mobile/features/evaluations/presentation/teacher_gradebook_screen.dart';
+import 'package:acadora_mobile/features/evaluations/presentation/teacher_report_cards_management_screen.dart';
+import 'package:acadora_mobile/features/evaluations/presentation/widgets/create_edit_report_card_dialog.dart';
 import 'package:acadora_mobile/features/evaluations/application/evaluations_controller.dart';
 import 'package:acadora_mobile/features/evaluations/data/evaluations_repository.dart';
+import 'package:acadora_mobile/features/auth/application/auth_controller.dart';
+import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
+import 'package:acadora_mobile/data/models/api_response.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
+import 'package:acadora_mobile/core/database/local_database.dart';
+
+class _MockTeacherAlirezaAuthController extends AuthController {
+  _MockTeacherAlirezaAuthController()
+      : super(AuthRepository(ApiClient(), LocalAppDatabase())) {
+    state = AuthState(
+      activeExperience: 'teacher',
+      session: AuthSessionResult(
+        accessToken: 'mock_token',
+        refreshToken: 'mock_refresh',
+        tenant: TenantContextModel(
+          tenantId: 'tenant-1',
+          brandName: 'آکادمی هنر آکادورا',
+        ),
+        user: SessionUserModel(
+          userId: 'tch-01',
+          fullName: 'استاد علیرضا کاظمی',
+          phoneNumber: '09121112233',
+          role: 'teacher',
+          capabilities: ['attendance.mark', 'evaluations.create'],
+        ),
+      ),
+    );
+  }
+}
 
 void main() {
-  group('App Phase 15 — Student Progress Reports & Skill Evaluation Tests', () {
-    testWidgets('StudentReportCardScreen renders skills breakdown and overall grade', (tester) async {
+  group('Teacher Report Cards Management & Grading Tests', () {
+    testWidgets('StudentReportCardScreen renders skills breakdown and official certificate', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -22,67 +51,191 @@ void main() {
 
       expect(find.text('کارنامه توصیفی و رشد مهارتی هنرجو'), findsOneWidget);
       expect(find.text('کارنامه رسمی ارزیابی مهارتی و شایستگی'), findsOneWidget);
-      expect(find.text('عالی (رتبه ممتاز)'), findsOneWidget);
       expect(find.text('تکنیک و تسلط بر قلم‌نوری'), findsOneWidget);
       expect(find.text('چاپ و دریافت گواهی سطح (PDF)'), findsOneWidget);
     });
 
-    testWidgets('TeacherGradebookScreen submits evaluation with skill scores', (tester) async {
+    testWidgets('TeacherReportCardsManagementScreen renders students and class selector', (tester) async {
+      tester.view.physicalSize = const Size(900, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
-            home: TeacherGradebookScreen(
-              studentId: 'std-02',
-              studentName: 'امیرعلی کاظمی',
-              courseTitle: 'طراحی مقدماتی و سیاه قلم',
-            ),
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith((ref) => _MockTeacherAlirezaAuthController()),
+          ],
+          child: const MaterialApp(
+            home: TeacherReportCardsManagementScreen(),
           ),
         ),
       );
 
       await tester.pumpAndSettle();
 
-      expect(find.text('میز ارزیابی مهارتی و ثبت کارنامه'), findsOneWidget);
-      expect(find.text('امیرعلی کاظمی'), findsOneWidget);
-      expect(find.text('تکنیک و تسلط بر ابزار'), findsOneWidget);
-      expect(find.text('خلاقیت و ایده‌پردازی'), findsOneWidget);
-
-      await tester.ensureVisible(find.text('ثبت و تایید نهایی کارنامه مهارتی'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('ثبت و تایید نهایی کارنامه مهارتی'));
-      await tester.pumpAndSettle();
+      expect(find.text('ثبت و صدور کارنامه توصیفی شاگردان'), findsOneWidget);
+      expect(find.text('استاد علیرضا کاظمی'), findsOneWidget);
+      expect(find.text('آوا کاظمی'), findsOneWidget);
+      expect(find.text('پرهام رضایی'), findsOneWidget);
+      expect(find.text('صدور کارنامه جدید'), findsOneWidget);
     });
 
-    test('EvaluationsController submits and publishes report card to parent portal', () async {
+    testWidgets('Creates and submits new descriptive report card via dialog', (tester) async {
+      tester.view.physicalSize = const Size(900, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith((ref) => _MockTeacherAlirezaAuthController()),
+          ],
+          child: const MaterialApp(
+            home: TeacherReportCardsManagementScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Find "صدور و نمره‌دهی کارنامه" button
+      final issueBtn = find.text('صدور و نمره‌دهی کارنامه').first;
+      expect(issueBtn, findsOneWidget);
+
+      await tester.ensureVisible(issueBtn);
+      await tester.tap(issueBtn);
+      await tester.pumpAndSettle();
+
+      // Dialog opens
+      expect(find.text('ثبت و صدور کارنامه توصیفی جدید'), findsOneWidget);
+      expect(find.text('صدور و ثبت کارنامه رسمی'), findsOneWidget);
+
+      // Submit
+      await tester.tap(find.text('صدور و ثبت کارنامه رسمی'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('با موفقیت صادر و ثبت شد'), findsOneWidget);
+    });
+
+    testWidgets('Edits an existing report card and updates grades and feedback', (tester) async {
+      tester.view.physicalSize = const Size(900, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith((ref) => _MockTeacherAlirezaAuthController()),
+          ],
+          child: const MaterialApp(
+            home: TeacherReportCardsManagementScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Find "ویرایش نمرات" on existing report card
+      final editBtn = find.text('ویرایش نمرات').first;
+      expect(editBtn, findsOneWidget);
+
+      await tester.ensureVisible(editBtn);
+      await tester.tap(editBtn);
+      await tester.pumpAndSettle();
+
+      // Dialog opens in edit mode
+      expect(find.text('ویرایش کارنامه توصیفی و نمرات'), findsOneWidget);
+      expect(find.text('ذخیره تغییرات کارنامه'), findsOneWidget);
+
+      // Save
+      await tester.tap(find.text('ذخیره تغییرات کارنامه'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('با موفقیت ویرایش گردید'), findsOneWidget);
+    });
+
+    testWidgets('Deletes a report card with confirmation dialog', (tester) async {
+      tester.view.physicalSize = const Size(900, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith((ref) => _MockTeacherAlirezaAuthController()),
+          ],
+          child: const MaterialApp(
+            home: TeacherReportCardsManagementScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Find delete icon button
+      final deleteIcon = find.byIcon(Icons.delete_outline).first;
+      expect(deleteIcon, findsOneWidget);
+
+      await tester.ensureVisible(deleteIcon);
+      await tester.tap(deleteIcon);
+      await tester.pumpAndSettle();
+
+      // Confirmation dialog
+      expect(find.text('حذف کارنامه توصیفی'), findsOneWidget);
+      expect(find.text('تایید حذف'), findsOneWidget);
+
+      await tester.tap(find.text('تایید حذف'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('با موفقیت حذف گردید'), findsOneWidget);
+    });
+
+    test('EvaluationsController full CRUD operations test', () async {
       final client = ApiClient();
       final repository = EvaluationsRepository(client);
       final controller = EvaluationsController(repository);
 
-      await controller.loadStudentReportCards('std-01');
+      await controller.loadAllReportCards();
+      final initialCount = controller.state.reportCards.length;
 
-      final initialCardsCount = controller.state.reportCards.length;
-
-      final result = await controller.submitEvaluation(
+      // 1. Create
+      final createRes = await controller.submitEvaluation(
         studentId: 'std-03',
         studentName: 'باران موسوی',
+        classId: 'cls-101',
         courseTitle: 'انیمیشن دو بعدی ۲D',
-        instructorName: 'استاد رضایی',
-        termJalali: 'ترم پاییز ۱۴۰۳',
-        overallGrade: 'خیلی خوب',
+        instructorName: 'استاد علیرضا کاظمی',
+        termJalali: 'ترم پاییز ۱۴۰۵',
+        overallGrade: 'خیلی خوب (ارتقا به سطح بعد)',
         skills: [
-          SkillMetricModel(skillId: 's1', skillName: 'طراحی فریم‌های کلیدی (Keyframes)', scoreOutOf10: 9),
+          SkillMetricModel(skillId: 's1', skillName: 'طراحی فریم‌های کلیدی', scoreOutOf10: 9),
           SkillMetricModel(skillId: 's2', skillName: 'قوانین ۱۲ گانه دیزنی', scoreOutOf10: 8),
         ],
-        overallFeedback: 'پیشرفت عالی در درک اصل فشردگی و کشیدگی (Squash & Stretch).',
+        strengths: ['خلاقیت داستانی'],
+        areasToImprove: ['تایمینگ'],
+        overallFeedback: 'پیشرفت عالی در درک اصل فشردگی و کشیدگی.',
         publishDirectly: true,
       );
 
-      expect(result.isSuccess, true);
-      expect(controller.state.isSuccess, true);
-      expect(controller.state.reportCards.length, initialCardsCount + 1);
-      expect(controller.state.selectedReportCard!.studentName, 'باران موسوی');
-      expect(controller.state.selectedReportCard!.isPublishedToParents, true);
+      expect(createRes.isSuccess, true);
+      expect(controller.state.reportCards.length, initialCount + 1);
+
+      final createdCard = createRes.value;
+      expect(createdCard.studentName, 'باران موسوی');
+
+      // 2. Update
+      final updatedCard = createdCard.copyWith(
+        overallFeedback: 'توضیحات ویرایش‌شده استاد پس از آزمون عملی.',
+        overallGrade: 'عالی (رتبه ممتاز - ارتقا به سطح پیشرفته)',
+      );
+      final updateRes = await controller.updateEvaluation(updatedCard);
+      expect(updateRes.isSuccess, true);
+      expect(updateRes.value.overallFeedback, 'توضیحات ویرایش‌شده استاد پس از آزمون عملی.');
+
+      // 3. Delete
+      final deleteRes = await controller.deleteEvaluation(createdCard.reportCardId);
+      expect(deleteRes.isSuccess, true);
+      expect(controller.state.reportCards.length, initialCount);
     });
   });
 }

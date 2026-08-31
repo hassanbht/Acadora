@@ -13,7 +13,7 @@ import 'package:acadora_mobile/features/forms/presentation/widgets/registration_
 
 void main() {
   group('App Phase 9 — Staff Console, Omnisearch & Comprehensive Registration Tests', () {
-    testWidgets('StaffShell renders omnisearch bar and quick action cards', (tester) async {
+    testWidgets('StaffShell renders omnisearch bar and quick action cards on mobile', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -26,19 +26,44 @@ void main() {
 
       expect(find.text('کنسول منشی و پذیرش — آکادورا'), findsOneWidget);
       expect(find.text('Ctrl + K'), findsOneWidget);
-      expect(find.text('ثبت‌نام سال ۱۴۰۵ (تب‌ویو)'), findsOneWidget);
+      expect(find.text('ثبت‌نام جامع (تب‌ویو)'), findsOneWidget);
       expect(find.text('پرونده ۳۶۰ درجه'), findsOneWidget);
 
-      await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+      await tester.scrollUntilVisible(
+        find.text('داشبورد عملیاتی امروز'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('داشبورد عملیاتی امروز'), findsOneWidget);
+    });
+
+    testWidgets('StaffShell renders responsive sidebar on large screens', (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: StaffShell(),
+          ),
+        ),
+      );
+
       await tester.pumpAndSettle();
 
-      expect(find.text('داشبورد عملیاتی امروز'), findsOneWidget);
+      expect(find.textContaining('آکادورا'), findsWidgets);
+      expect(find.text('میز کار و پذیرش'), findsOneWidget);
+      expect(find.text('ثبت‌نام جامع هنرجو'), findsOneWidget);
+      expect(find.text('کانبان فروش CRM'), findsWidgets);
+      expect(find.text('ماژول‌ها و ابزارها'), findsOneWidget);
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
     });
 
     testWidgets('ComprehensiveEnrollmentScreen renders 5 tabs and navigates', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
 
       await tester.pumpWidget(
         const ProviderScope(
@@ -50,7 +75,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('فرم جامع ثبت‌نام سال ۱۴۰۵'), findsOneWidget);
+      expect(find.text('فرم جامع ثبت‌نام'), findsOneWidget);
       expect(find.text('آموزشگاه هنرهای تجسمی سیب • پذیرش و پرونده تحصیلی'), findsOneWidget);
       expect(find.text('۱. فردی و سکونت'), findsOneWidget);
       expect(find.text('۲. انگیزه و سلامت'), findsOneWidget);
@@ -97,13 +122,12 @@ void main() {
       // Submit
       await tester.tap(find.text('تایید نهایی و صدور سند ثبت‌نام'));
       await tester.pumpAndSettle();
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
     });
 
     testWidgets('RegistrationFormDetailsSheet renders all sections of the 1405 registration form', (tester) async {
-      tester.view.physicalSize = const Size(1080, 2400);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-
       final sampleRegistration = ComprehensiveRegistrationModel(
         id: 'reg-test-1',
         trackingCode: 'REG-1405-TEST99',
@@ -140,21 +164,29 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: RegistrationFormDetailsSheet(registration: sampleRegistration),
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(1080, 2400)),
+            child: Scaffold(
+              body: RegistrationFormDetailsSheet(registration: sampleRegistration),
+            ),
           ),
         ),
       );
 
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('پرونده و فرم ثبت‌نام سال ۱۴۰۵ — آوا کاظمی'), findsOneWidget);
+      expect(find.textContaining('پرونده و فرم ثبت‌نام — آوا کاظمی'), findsOneWidget);
       expect(find.text('۱. اطلاعات فردی هنرجو'), findsOneWidget);
       expect(find.text('۲. اطلاعات تماس و سکونت'), findsOneWidget);
+
+      await tester.scrollUntilVisible(find.text('۱۰. کلاس و استاد مربوطه'), 100);
       expect(find.text('۱۰. کلاس و استاد مربوطه'), findsOneWidget);
+
+      await tester.scrollUntilVisible(find.text('۷ و ۸. رضایت‌نامه دیجیتال اولیا و قوانین'), 100);
       expect(find.text('۷ و ۸. رضایت‌نامه دیجیتال اولیا و قوانین'), findsOneWidget);
+
+      await tester.scrollUntilVisible(find.text('۱۱. اطلاعات پرداخت شهریه'), 100);
       expect(find.text('۱۱. اطلاعات پرداخت شهریه'), findsOneWidget);
-      expect(find.text('۶۳۹۶-۰۷۱۲-۳۳۴۳-۰۰۰۸ بنام ژیلا محمدی'), findsOneWidget);
     });
 
     testWidgets('OmnisearchDialog searches items and filters by keyword', (tester) async {

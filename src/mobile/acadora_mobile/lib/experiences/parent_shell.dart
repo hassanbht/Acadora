@@ -10,6 +10,7 @@ import '../features/finance/presentation/invoices_and_wallet_screen.dart';
 import '../features/forms/presentation/dynamic_form_screen.dart';
 import '../features/evaluations/presentation/student_report_card_screen.dart';
 import '../features/events/presentation/events_catalog_screen.dart';
+import '../features/requests/presentation/parent_requests_screen.dart';
 
 class ParentShell extends ConsumerStatefulWidget {
   const ParentShell({super.key});
@@ -24,27 +25,29 @@ class _ParentShellState extends ConsumerState<ParentShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('پرتال اولیا و خانواده — آکادورا'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.event_seat_outlined),
-            tooltip: 'کارگاه‌ها و رویدادها',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const EventsCatalogScreen()),
-              );
-            },
-          ),
-          const ProfileSwitcherWidget(),
-          const SizedBox(width: 8),
-        ],
-      ),
+      appBar: _selectedNavIndex == 2
+          ? null // ParentRequestsScreen has its own rich AppBar with Tabs
+          : AppBar(
+              title: const Text('پرتال اولیا و خانواده — آکادورا'),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.event_seat_outlined),
+                  tooltip: 'کارگاه‌ها و رویدادها',
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const EventsCatalogScreen()),
+                    );
+                  },
+                ),
+                const ProfileSwitcherWidget(),
+                const SizedBox(width: 8),
+              ],
+            ),
       body: switch (_selectedNavIndex) {
         0 => _buildHomeView(),
         1 => const InvoicesAndWalletScreen(),
-        2 => _buildRequestsView(),
+        2 => const ParentRequestsScreen(),
         _ => const StudentReportCardScreen(),
       },
       bottomNavigationBar: NavigationBar(
@@ -205,44 +208,6 @@ class _ParentShellState extends ConsumerState<ParentShell> {
             ),
           );
         }),
-      ],
-    );
-  }
-
-  Widget _buildRequestsView() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: ListTile(
-            leading: const Icon(Icons.event_busy, color: Colors.amber),
-            title: const Text('ثبت درخواست مرخصی / غیبت موجه'),
-            subtitle: const Text('اطلاع‌رسانی به استاد و بررسی تعلق اعتبار جبرانی'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('درخواست مرخصی ثبت شد و به اطلاع مربی دوره رسید')),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: ListTile(
-            leading: const Icon(Icons.bookmark_added, color: Color(0xFF0D9488)),
-            title: const Text('رزرو جلسه جبرانی با اعتبار Makeup Credit'),
-            subtitle: const Text('انتخاب از بین کلاس‌های هم‌سطح موازی'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () {
-              ref.read(parentControllerProvider.notifier).bookMakeupSession('c1', '1405/05/28');
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('جلسه جبرانی با موفقیت رزرو گردید')),
-              );
-            },
-          ),
-        ),
       ],
     );
   }

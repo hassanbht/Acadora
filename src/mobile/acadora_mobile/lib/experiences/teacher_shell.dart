@@ -6,6 +6,10 @@ import '../features/auth/application/auth_controller.dart';
 import '../features/auth/presentation/widgets/profile_switcher_widget.dart';
 import '../features/attendance/presentation/teacher_attendance_screen.dart';
 import '../features/academic/presentation/weekly_schedule_report_screen.dart';
+import '../features/requests/presentation/requests_approval_center_screen.dart';
+import '../features/requests/data/requests_repository.dart';
+import '../features/evaluations/presentation/teacher_report_cards_management_screen.dart';
+import '../features/assignments/presentation/teacher_assignments_screen.dart';
 
 class TeacherShell extends ConsumerStatefulWidget {
   const TeacherShell({super.key});
@@ -19,17 +23,49 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
 
   @override
   Widget build(BuildContext context) {
+    final authState = ref.watch(authControllerProvider);
+    final user = authState.session?.user;
+    final teacherName = user?.fullName;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('میز کار استاد — آکادورا'),
-        actions: const [
-          ProfileSwitcherWidget(),
-          SizedBox(width: 8),
-        ],
-      ),
+      appBar: (_selectedNavIndex == 2 || _selectedNavIndex == 3)
+          ? null // Those screens have their own rich AppBars
+          : AppBar(
+              title: const Text('میز کار استاد — آکادورا'),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.assignment_outlined),
+                  tooltip: 'تکالیف و تمرین‌ها',
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const TeacherAssignmentsScreen()),
+                    );
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.workspace_premium_outlined),
+                  tooltip: 'کارنامه توصیفی و نمرات',
+                  onPressed: () {
+                    setState(() => _selectedNavIndex = 2);
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.rule_folder_outlined),
+                  tooltip: 'کارتابل مرخصی و جبرانی',
+                  onPressed: () {
+                    setState(() => _selectedNavIndex = 3);
+                  },
+                ),
+                const ProfileSwitcherWidget(),
+                const SizedBox(width: 8),
+              ],
+            ),
       body: switch (_selectedNavIndex) {
         0 => const TeacherAttendanceScreen(),
         1 => const WeeklyScheduleReportScreen(),
+        2 => const TeacherReportCardsManagementScreen(),
+        3 => RequestsApprovalCenterScreen(filterTeacherName: teacherName),
         _ => _buildProfileView(),
       },
       bottomNavigationBar: NavigationBar(
@@ -40,12 +76,22 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
           NavigationDestination(
             icon: Icon(Icons.check_circle_outline),
             selectedIcon: Icon(Icons.check_circle),
-            label: 'حضور و غیاب سریع',
+            label: 'حضور و غیاب',
           ),
           NavigationDestination(
             icon: Icon(Icons.calendar_today_outlined),
             selectedIcon: Icon(Icons.calendar_today),
             label: 'برنامه هفتگی',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.workspace_premium_outlined),
+            selectedIcon: Icon(Icons.workspace_premium),
+            label: 'کارنامه توصیفی',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.rule_folder_outlined),
+            selectedIcon: Icon(Icons.rule_folder),
+            label: 'مرخصی و جبرانی',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
@@ -94,14 +140,47 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           child: Column(
-            children: const [
+            children: [
               ListTile(
+                leading: const Icon(Icons.assignment_outlined, color: Color(0xFF0D9488)),
+                title: const Text('مدیریت و صدور تکالیف کلاسی'),
+                subtitle: const Text('تعریف، ویرایش، حذف و نمره‌دهی تمرین‌های شاگردان'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const TeacherAssignmentsScreen()),
+                  );
+                },
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.workspace_premium_outlined, color: Color(0xFFD97706)),
+                title: const Text('ثبت و صدور کارنامه توصیفی شاگردان'),
+                subtitle: const Text('نمره‌دهی مهارت‌ها، سرفصل‌ها و بازخورد کیفی دوره'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () {
+                  setState(() => _selectedNavIndex = 2);
+                },
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.rule_folder_outlined, color: Color(0xFF0D9488)),
+                title: const Text('کارتابل تایید مرخصی و جلسات جبرانی'),
+                subtitle: const Text('مشاهده غیبت‌ها و موافقت با درخواست‌های اولیا'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () {
+                  setState(() => _selectedNavIndex = 3);
+                },
+              ),
+              const Divider(height: 1),
+              const ListTile(
                 leading: Icon(Icons.receipt_long),
                 title: Text('فیش‌های حقوقی و کارکرد ماهانه'),
                 trailing: Icon(Icons.chevron_left),
               ),
-              Divider(height: 1),
-              ListTile(
+              const Divider(height: 1),
+              const ListTile(
                 leading: Icon(Icons.lock_reset),
                 title: Text('تنظیمات امنیت و ورود بیومتریک'),
                 trailing: Icon(Icons.chevron_left),

@@ -83,86 +83,90 @@ class BranchesRepository {
 
   BranchesRepository(this._apiClient);
 
+  static List<BranchModel> get sampleBranches => [
+    BranchModel(
+      branchId: 'br-01',
+      name: 'شعبه مرکزی ونک',
+      address: 'تهران، میدان ونک، خیابان ملاصدرا، پلاک ۴۲',
+      phone: '۰۲۱-۸۸۸۸۱۰۰۰',
+      roomsCount: 6,
+      activeClassesCount: 14,
+      isCurrent: true,
+    ),
+    BranchModel(
+      branchId: 'br-02',
+      name: 'شعبه سعادت‌آباد',
+      address: 'تهران، سعادت‌آباد، میدان کاج، نبش خیابان نهم',
+      phone: '۰۲۱-۲۲۰۰۵۵۰۰',
+      roomsCount: 4,
+      activeClassesCount: 9,
+      isCurrent: false,
+    ),
+    BranchModel(
+      branchId: 'br-03',
+      name: 'شعبه نیاوران',
+      address: 'تهران، نیاوران، خیابان باهنر، مجتمع آموزشی آکادورا',
+      phone: '۰۲۱-۲۶۱۱۸۸۰۰',
+      roomsCount: 5,
+      activeClassesCount: 11,
+      isCurrent: false,
+    ),
+    BranchModel(
+      branchId: 'br-04',
+      name: 'شعبه آموزش آنلاین و مجازی',
+      address: 'پلتفرم آموزش آنلاین اختصاصی آکادورا (WebRTC)',
+      phone: '۰۲۱-۸۸۸۸۱۰۹۹',
+      roomsCount: 10,
+      activeClassesCount: 22,
+      isCurrent: false,
+    ),
+  ];
+
+  static List<RoomScheduleModel> get sampleRoomSchedules => [
+    RoomScheduleModel(
+      roomId: 'rm-01',
+      roomName: 'آتلیه طراحی و نقاشی ۱',
+      capacity: 12,
+      currentClassTitle: 'طراحی پایه و آناتومی نوجوانان',
+      instructorName: 'استاد سحر علیزاده',
+      timeSlotJalali: '۱۵:۰۰ الی ۱۷:۰۰',
+      status: 'in_session',
+    ),
+    RoomScheduleModel(
+      roomId: 'rm-02',
+      roomName: 'سایت انیمیشن و کامپیوتر (Wacom)',
+      capacity: 15,
+      currentClassTitle: 'متحرک‌سازی ۲D و کانسپت آرت دیجیتال',
+      instructorName: 'استاد علیرضا کاظمی',
+      timeSlotJalali: '۱۷:۳۰ الی ۱۹:۳۰',
+      status: 'in_session',
+    ),
+    RoomScheduleModel(
+      roomId: 'rm-03',
+      roomName: 'کارگاه سفال و مجسمه‌سازی',
+      capacity: 10,
+      currentClassTitle: null,
+      instructorName: null,
+      timeSlotJalali: 'سانس آزاد جهت تمرین هنرجویان',
+      status: 'available',
+    ),
+    RoomScheduleModel(
+      roomId: 'rm-04',
+      roomName: 'استودیو صدا و دوبلاژ انیمیشن',
+      capacity: 6,
+      currentClassTitle: null,
+      instructorName: null,
+      timeSlotJalali: 'در حال ضدعفونی و نظافت تجهیزات',
+      status: 'cleaning',
+    ),
+  ];
+
   Future<Result<List<BranchModel>>> getBranches() async {
-    return Result.success([
-      BranchModel(
-        branchId: 'br-01',
-        name: 'شعبه مرکزی ونک',
-        address: 'تهران، میدان ونک، خیابان ملاصدرا، پلاک ۴۲',
-        phone: '۰۲۱-۸۸۸۸۱۰۰۰',
-        roomsCount: 6,
-        activeClassesCount: 14,
-        isCurrent: true,
-      ),
-      BranchModel(
-        branchId: 'br-02',
-        name: 'شعبه سعادت‌آباد',
-        address: 'تهران، سعادت‌آباد، میدان کاج، نبش خیابان نهم',
-        phone: '۰۲۱-۲۲۰۰۵۵۰۰',
-        roomsCount: 4,
-        activeClassesCount: 9,
-        isCurrent: false,
-      ),
-      BranchModel(
-        branchId: 'br-03',
-        name: 'شعبه نیاوران',
-        address: 'تهران، نیاوران، خیابان باهنر، مجتمع آموزشی آکادورا',
-        phone: '۰۲۱-۲۶۱۱۸۸۰۰',
-        roomsCount: 5,
-        activeClassesCount: 11,
-        isCurrent: false,
-      ),
-      BranchModel(
-        branchId: 'br-04',
-        name: 'شعبه آموزش آنلاین و مجازی',
-        address: 'پلتفرم آموزش آنلاین اختصاصی آکادورا (WebRTC)',
-        phone: '۰۲۱-۸۸۸۸۱۰۹۹',
-        roomsCount: 10,
-        activeClassesCount: 22,
-        isCurrent: false,
-      ),
-    ]);
+    return Result.success(sampleBranches);
   }
 
   Future<Result<List<RoomScheduleModel>>> getRoomSchedules(String branchId) async {
-    return Result.success([
-      RoomScheduleModel(
-        roomId: 'rm-01',
-        roomName: 'آتلیه طراحی و نقاشی ۱',
-        capacity: 12,
-        currentClassTitle: 'طراحی پایه و آناتومی نوجوانان',
-        instructorName: 'استاد سحر علیزاده',
-        timeSlotJalali: '۱۵:۰۰ الی ۱۷:۰۰',
-        status: 'in_session',
-      ),
-      RoomScheduleModel(
-        roomId: 'rm-02',
-        roomName: 'سایت انیمیشن و کامپیوتر (Wacom)',
-        capacity: 15,
-        currentClassTitle: 'متحرک‌سازی ۲D و کانسپت آرت دیجیتال',
-        instructorName: 'استاد علیرضا کاظمی',
-        timeSlotJalali: '۱۷:۳۰ الی ۱۹:۳۰',
-        status: 'in_session',
-      ),
-      RoomScheduleModel(
-        roomId: 'rm-03',
-        roomName: 'کارگاه سفال و مجسمه‌سازی',
-        capacity: 10,
-        currentClassTitle: null,
-        instructorName: null,
-        timeSlotJalali: 'سانس آزاد جهت تمرین هنرجویان',
-        status: 'available',
-      ),
-      RoomScheduleModel(
-        roomId: 'rm-04',
-        roomName: 'استودیو صدا و دوبلاژ انیمیشن',
-        capacity: 6,
-        currentClassTitle: null,
-        instructorName: null,
-        timeSlotJalali: 'در حال ضدعفونی و نظافت تجهیزات',
-        status: 'cleaning',
-      ),
-    ]);
+    return Result.success(sampleRoomSchedules);
   }
 
   Future<Result<List<TeacherDispatchModel>>> getTeacherDispatches() async {

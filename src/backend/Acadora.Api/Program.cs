@@ -1850,7 +1850,7 @@ finance.MapPost("/gateways/test", async (PayPingGateway payping, PayPingSandboxG
 });
 
 // --- PayPing API v3: Online Payment Initiation ---
-finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, AppDbContext db, PayPingPaymentGateway paypingGateway, PayPingSandboxGateway sandboxGateway, ITenantContext tenant) =>
+finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, AppDbContext db, PayPingPaymentGateway paypingGateway, PayPingSandboxGateway sandboxGateway, IConfiguration config, ITenantContext tenant) =>
 {
     // Invariant Rule #8: Idempotency check
     if (string.IsNullOrWhiteSpace(dto.IdempotencyKey))
@@ -1881,9 +1881,16 @@ finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, AppDb
     }
 
     var amount = Money.FromRials(amountRials);
+
+    // دریافت ApiKey و IsSandbox از appsettings (IConfiguration) در صورت عدم ارسال در DTO
+    var configApiKey = config["PayPing:ApiKey"] ?? config["PaymentGateway:PayPing:ApiKey"];
+    var configIsSandbox = config.GetValue<bool?>("PayPing:IsSandbox") ?? config.GetValue<bool?>("PaymentGateway:PayPing:IsSandbox") ?? false;
+    var effectiveApiKey = !string.IsNullOrWhiteSpace(dto.ApiKey) ? dto.ApiKey : configApiKey;
+
     var isSandbox = string.Equals(dto.Gateway, "SANDBOX", StringComparison.OrdinalIgnoreCase) ||
-                    string.IsNullOrWhiteSpace(dto.ApiKey) ||
-                    dto.ApiKey.StartsWith("SANDBOX", StringComparison.OrdinalIgnoreCase);
+                    configIsSandbox ||
+                    string.IsNullOrWhiteSpace(effectiveApiKey) ||
+                    effectiveApiKey.StartsWith("SANDBOX", StringComparison.OrdinalIgnoreCase);
 
     var callback = !string.IsNullOrWhiteSpace(dto.CallbackUrl)
         ? dto.CallbackUrl
@@ -1901,7 +1908,7 @@ finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, AppDb
 
     if (isSandbox)
     {
-        var sandboxRes = await sandboxGateway.CreatePaymentIntentAsync(amount, callback, meta, dto.ApiKey ?? "SANDBOX", isSandbox: true);
+        var sandboxRes = await sandboxGateway.CreatePaymentIntentAsync(amount, callback, meta, effectiveApiKey ?? "SANDBOX", isSandbox: true);
         if (sandboxRes.IsFailure)
         {
             return Results.BadRequest(new { error = sandboxRes.Error.Code, message = sandboxRes.Error.Message });
@@ -1911,7 +1918,7 @@ finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, AppDb
     }
     else
     {
-        var intentRes = await paypingGateway.CreatePaymentIntentAsync(amount, callback, meta, dto.ApiKey!, isSandbox: false);
+        var intentRes = await paypingGateway.CreatePaymentIntentAsync(amount, callback, meta, effectiveApiKey!, isSandbox: false);
         if (intentRes.IsFailure)
         {
             return Results.BadRequest(new { error = intentRes.Error.Code, message = intentRes.Error.Message });
@@ -1963,7 +1970,7 @@ finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, AppDb
 });
 
 // --- PayPing API v3: Payment Verification & Settlement ---
-finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbContext db, PayPingPaymentGateway paypingGateway, PayPingSandboxGateway sandboxGateway, IClock clock, ITenantContext tenant) =>
+finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbContext db, PayPingPaymentGateway paypingGateway, PayPingSandboxGateway sandboxGateway, IConfiguration config, IClock clock, ITenantContext tenant) =>
 {
     if (string.IsNullOrWhiteSpace(dto.PaymentCode))
     {
@@ -2001,18 +2008,24 @@ finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbCont
         ? tx.Amount
         : Money.FromTomans(dto.AmountTomans > 0 ? dto.AmountTomans : (dto.AmountRials > 0 ? dto.AmountRials / 10 : 1000));
 
+    // دریافت ApiKey و IsSandbox از appsettings (IConfiguration) در صورت عدم ارسال در DTO
+    var configApiKey = config["PayPing:ApiKey"] ?? config["PaymentGateway:PayPing:ApiKey"];
+    var configIsSandbox = config.GetValue<bool?>("PayPing:IsSandbox") ?? config.GetValue<bool?>("PaymentGateway:PayPing:IsSandbox") ?? false;
+    var effectiveApiKey = !string.IsNullOrWhiteSpace(dto.ApiKey) ? dto.ApiKey : configApiKey;
+
     var isSandbox = (tx != null && tx.GatewayProvider == "PayPingSandbox") ||
-                    string.IsNullOrWhiteSpace(dto.ApiKey) ||
-                    dto.ApiKey.StartsWith("SANDBOX", StringComparison.OrdinalIgnoreCase);
+                    configIsSandbox ||
+                    string.IsNullOrWhiteSpace(effectiveApiKey) ||
+                    effectiveApiKey.StartsWith("SANDBOX", StringComparison.OrdinalIgnoreCase);
 
     Result<Acadora.Modules.Finance.Domain.Gateways.PaymentVerificationResult> verifyResult;
     if (isSandbox)
     {
-        verifyResult = await sandboxGateway.VerifyPaymentAsync(dto.PaymentCode, expectedAmount, dto.ApiKey ?? "SANDBOX", refId: dto.RefId, isSandbox: true);
+        verifyResult = await sandboxGateway.VerifyPaymentAsync(dto.PaymentCode, expectedAmount, effectiveApiKey ?? "SANDBOX", refId: dto.RefId, isSandbox: true);
     }
     else
     {
-        verifyResult = await paypingGateway.VerifyPaymentAsync(dto.PaymentCode, expectedAmount, dto.ApiKey!, refId: dto.RefId, isSandbox: false);
+        verifyResult = await paypingGateway.VerifyPaymentAsync(dto.PaymentCode, expectedAmount, effectiveApiKey!, refId: dto.RefId, isSandbox: false);
     }
 
     if (verifyResult.IsFailure || !verifyResult.Value.IsSuccess)

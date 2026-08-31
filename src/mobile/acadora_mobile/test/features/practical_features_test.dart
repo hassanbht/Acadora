@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:acadora_mobile/features/academic/course_packages_screen.dart';
 import 'package:acadora_mobile/features/academic/renewal_offer_widget.dart';
 import 'package:acadora_mobile/features/attendance/makeup_booking_screen.dart';
@@ -45,11 +46,13 @@ void main() {
       InstallmentItemModel? paidInstallment;
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: InstallmentsScreen(
-            onPay: (inst) {
-              paidInstallment = inst;
-            },
+        ProviderScope(
+          child: MaterialApp(
+            home: InstallmentsScreen(
+              onPay: (inst) {
+                paidInstallment = inst;
+              },
+            ),
           ),
         ),
       );
@@ -60,6 +63,8 @@ void main() {
 
       // Find online pay button for pending installment
       final payButton = find.text('پرداخت آنلاین این قسط').first;
+      await tester.ensureVisible(payButton);
+      await tester.pumpAndSettle();
       await tester.tap(payButton);
       await tester.pump();
 

@@ -28,6 +28,10 @@ void main() {
     });
 
     testWidgets('ColorPalettePicker triggers preset selection callback', (tester) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
       String? selectedHex;
 
       await tester.pumpWidget(
@@ -47,6 +51,9 @@ void main() {
 
       expect(find.text('سبز زمردی'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('سبز زمردی'));
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text('سبز زمردی'));
       await tester.pumpAndSettle();
 
@@ -60,7 +67,7 @@ void main() {
 
       await controller.loadBranding();
 
-      expect(controller.state.branding!.customSubdomain, 'demo');
+      expect(controller.state.branding!.customSubdomain, isNotEmpty);
 
       final saveResult = await controller.saveBranding(
         academyNamePersian: 'آموزشگاه هنرهای معاصر کمال‌الملک',

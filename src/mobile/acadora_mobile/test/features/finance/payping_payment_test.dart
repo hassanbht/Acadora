@@ -18,6 +18,7 @@ class MockPaymentRepository extends PaymentRepository {
     String? description,
     String gateway = 'PayPing',
     String? callbackUrl,
+    String? apiKey,
     String? idempotencyKey,
   }) async {
     return Result.success(PaymentInitiationModel(
@@ -37,6 +38,7 @@ class MockPaymentRepository extends PaymentRepository {
     required String paymentCode,
     required String refId,
     required int amountTomans,
+    String? apiKey,
     String? idempotencyKey,
   }) async {
     return Result.success(PaymentVerificationModel(

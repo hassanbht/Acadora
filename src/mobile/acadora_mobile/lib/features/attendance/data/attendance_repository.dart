@@ -68,6 +68,7 @@ class StudentAttendanceItem {
 
 class ClassSessionModel {
   final String sessionId;
+  final String? classId;
   final String courseTitle;
   final String roomName;
   final String timeString;
@@ -79,6 +80,7 @@ class ClassSessionModel {
 
   ClassSessionModel({
     required this.sessionId,
+    this.classId,
     required this.courseTitle,
     required this.roomName,
     required this.timeString,
@@ -92,6 +94,7 @@ class ClassSessionModel {
   factory ClassSessionModel.fromJson(Map<String, dynamic> json) {
     return ClassSessionModel(
       sessionId: json['sessionId'] as String? ?? '',
+      classId: json['classId'] as String?,
       courseTitle: json['courseTitle'] as String? ?? '',
       roomName: json['roomName'] as String? ?? '',
       timeString: json['timeString'] as String? ?? '',

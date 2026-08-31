@@ -12,7 +12,6 @@ import '../features/gamification/presentation/gamification_badges_screen.dart';
 import '../features/portfolio/presentation/art_portfolio_screen.dart';
 import '../features/auth/presentation/widgets/profile_switcher_widget.dart';
 import '../features/staff/presentation/widgets/omnisearch_dialog.dart';
-import '../features/staff/presentation/widgets/quick_enrollment_wizard_dialog.dart';
 import '../features/staff/presentation/screens/comprehensive_enrollment_screen.dart';
 import '../features/crm/presentation/crm_kanban_board_screen.dart';
 import '../features/events/presentation/events_catalog_screen.dart';
@@ -28,7 +27,14 @@ import '../features/staff/presentation/teacher_dispatch_management_screen.dart';
 import '../features/users/presentation/user_management_screen.dart';
 import '../features/academic/presentation/course_management_screen.dart';
 import '../features/forms/presentation/dynamic_form_screen.dart';
+import '../features/requests/presentation/requests_approval_center_screen.dart';
+import '../features/evaluations/presentation/teacher_report_cards_management_screen.dart';
+import '../features/assignments/presentation/teacher_assignments_screen.dart';
+import '../features/certificates/presentation/course_certificates_management_screen.dart';
 
+// =========================================================================
+// 1. STUDENT SHELL (پرتال هنرجو)
+// =========================================================================
 class StudentShell extends ConsumerStatefulWidget {
   const StudentShell({super.key});
 
@@ -41,6 +47,98 @@ class _StudentShellState extends ConsumerState<StudentShell> {
 
   @override
   Widget build(BuildContext context) {
+    final isLargeScreen = MediaQuery.of(context).size.width >= 800;
+
+    final destinations = const [
+      NavigationDestination(
+        icon: Icon(Icons.home_outlined),
+        selectedIcon: Icon(Icons.home),
+        label: 'دوره‌های من',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.videocam_outlined),
+        selectedIcon: Icon(Icons.videocam),
+        label: 'کلاس آنلاین',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.assignment_outlined),
+        selectedIcon: Icon(Icons.assignment),
+        label: 'تکالیف',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.stars_outlined),
+        selectedIcon: Icon(Icons.stars),
+        label: 'باشگاه مهارت',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.palette_outlined),
+        selectedIcon: Icon(Icons.palette),
+        label: 'پورتفولیو',
+      ),
+    ];
+
+    final bodyWidget = switch (_selectedIndex) {
+      0 => _buildHomeTab(context),
+      1 => const OnlineClassroomScreen(),
+      2 => const AssignmentSubmissionScreen(),
+      3 => const GamificationBadgesScreen(),
+      _ => const ArtPortfolioScreen(),
+    };
+
+    if (isLargeScreen) {
+      return Scaffold(
+        body: Row(
+          children: [
+            NavigationRail(
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+              labelType: NavigationRailLabelType.all,
+              leading: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: CircleAvatar(
+                  backgroundColor: AcadoraTheme.primary,
+                  child: Icon(Icons.palette, color: Colors.white, size: 20),
+                ),
+              ),
+              trailing: const Padding(
+                padding: EdgeInsets.only(bottom: 16),
+                child: ProfileSwitcherWidget(),
+              ),
+              destinations: const [
+                NavigationRailDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: Text('دوره‌های من')),
+                NavigationRailDestination(icon: Icon(Icons.videocam_outlined), selectedIcon: Icon(Icons.videocam), label: Text('کلاس آنلاین')),
+                NavigationRailDestination(icon: Icon(Icons.assignment_outlined), selectedIcon: Icon(Icons.assignment), label: Text('تکالیف')),
+                NavigationRailDestination(icon: Icon(Icons.stars_outlined), selectedIcon: Icon(Icons.stars), label: Text('باشگاه مهارت')),
+                NavigationRailDestination(icon: Icon(Icons.palette_outlined), selectedIcon: Icon(Icons.palette), label: Text('پورتفولیو')),
+              ],
+            ),
+            const VerticalDivider(thickness: 1, width: 1),
+            Expanded(
+              child: Scaffold(
+                appBar: AppBar(
+                  title: const Text('پرتال هنرجو — آکادورا'),
+                  actions: [
+                    IconButton(
+                      icon: const Icon(Icons.event_seat_outlined),
+                      tooltip: 'کارگاه‌ها و بلیت‌ها',
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (context) => const EventsCatalogScreen()),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ),
+                body: bodyWidget,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('پرتال هنرجو — آکادورا'),
@@ -51,8 +149,7 @@ class _StudentShellState extends ConsumerState<StudentShell> {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(
-                    builder: (context) => const EventsCatalogScreen()),
+                MaterialPageRoute(builder: (context) => const EventsCatalogScreen()),
               );
             },
           ),
@@ -60,480 +157,985 @@ class _StudentShellState extends ConsumerState<StudentShell> {
           const SizedBox(width: 8),
         ],
       ),
-      body: switch (_selectedIndex) {
-        0 => _buildHomeTab(context),
-        1 => const OnlineClassroomScreen(),
-        2 => const AssignmentSubmissionScreen(),
-        3 => const GamificationBadgesScreen(),
-        _ => const ArtPortfolioScreen(),
-      },
+      body: bodyWidget,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) =>
-            setState(() => _selectedIndex = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'دوره‌های من',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.videocam_outlined),
-            selectedIcon: Icon(Icons.videocam),
-            label: 'کلاس آنلاین',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.assignment_outlined),
-            selectedIcon: Icon(Icons.assignment),
-            label: 'تکالیف',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.stars_outlined),
-            selectedIcon: Icon(Icons.stars),
-            label: 'باشگاه مهارت',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.palette_outlined),
-            selectedIcon: Icon(Icons.palette),
-            label: 'پورتفولیو',
-          ),
-        ],
+        onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+        destinations: destinations,
       ),
     );
   }
 
   Widget _buildHomeTab(BuildContext context) {
-    final authState = ref.watch(authControllerProvider);
-    final user = authState.session?.user;
-    final studentName = user?.fullName ?? 'هنرجوی گرامی';
     final academicRepo = ref.watch(academicRepositoryProvider);
     final classGroups = academicRepo.classGroups;
+    final authState = ref.watch(authControllerProvider);
+    final studentName = authState.session?.user.fullName ?? 'آوا کاظمی';
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Card(
-          color: AcadoraTheme.primary,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'خوش آمدید، $studentName',
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'جلسات و کلاس‌های فعال شما در تقویم آموزشی ثبت شده است.',
-                  style: TextStyle(color: Colors.white70),
-                ),
-              ],
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [AcadoraTheme.primary, Color(0xFF0F766E)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'خوش آمدید، $studentName',
+                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'هنرجوی فعال ترم تابستان ۱۴۰۳ • دوره تصویرسازی و انیمیشن',
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 16),
-        const Text('دوره‌ها و کلاس‌های فعال من',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        const Text('دوره‌ها و کلاس‌های فعال من', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         if (classGroups.isEmpty)
           const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
+            padding: EdgeInsets.all(16),
             child: Center(
-              child: Text('در حال حاضر در کلاسی عضو نیستید',
-                  style: TextStyle(color: Colors.grey)),
+              child: Text('در حال حاضر در کلاسی عضو نیستید', style: TextStyle(color: Colors.grey)),
             ),
           )
         else
-          ...classGroups.take(4).map(
-                (cls) => Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                  child: ListTile(
-                    leading: const Icon(Icons.palette_outlined,
-                        color: AcadoraTheme.primary),
-                    title: Text(cls.title),
-                    subtitle: Text(
-                        'استاد: ${cls.teacherName} • روزهای ${cls.scheduleDaysFormatted} (${cls.scheduleTimeFormatted})'),
-                    trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                  ),
-                ),
+          ...classGroups.map(
+            (cls) => Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              child: ListTile(
+                leading: const Icon(Icons.palette_outlined, color: AcadoraTheme.primary),
+                title: Text(cls.title),
+                subtitle: Text('استاد: ${cls.teacherName} • روزهای ${cls.scheduleDaysFormatted} (${cls.scheduleTimeFormatted})'),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
               ),
+            ),
+          ),
       ],
     );
   }
 }
 
-class StaffShell extends ConsumerWidget {
+// =========================================================================
+// 2. STAFF SHELL (کنسول منشی، پذیرش و مدیریت — با ناوبری واکنش‌گرا و مدرن)
+// =========================================================================
+class StaffShell extends ConsumerStatefulWidget {
   const StaffShell({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<StaffShell> createState() => _StaffShellState();
+}
+
+class _StaffShellState extends ConsumerState<StaffShell> {
+  int _selectedIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
     final user = authState.session?.user;
     final caps = user?.capabilities ?? [];
     final role = user?.role ?? 'staff';
 
-    // Granular Capability & Role Checks:
-    // 1. Executive financial reports (مدیر و ادمین فقط دسترسی دارند؛ منشی دسترسی ندارد)
+    // Granular Capability & Role Checks
     final canViewFinancialReports = authState.isAdmin ||
         caps.contains('reports.finance') ||
         caps.contains('finance.report.executive') ||
         role == 'manager' ||
         role == 'owner';
 
-    // 2. User and Role Management (فقط ادمین و مالک آموزشگاه)
-    final canManageUsers =
-        authState.isAdmin || caps.contains('users.manage') || role == 'owner';
-
-    // 3. Visual Branding & Whitelabel (فقط ادمین و مدیر ارشد)
-    final canManageBranding = authState.isAdmin ||
-        caps.contains('branding.manage') ||
-        caps.contains('academy.manage');
-
-    // 4. Branch Management
-    final canManageBranches = authState.isAdmin ||
-        caps.contains('branches.manage') ||
-        caps.contains('branch.manage') ||
-        role == 'manager';
-
-    // 5. Course Management
-    final canManageCourses = authState.isAdmin ||
-        caps.contains('course.manage') ||
-        caps.contains('academic.manage') ||
-        role == 'manager' ||
-        role == 'staff';
-
-    // 6. Events & Workshop Management (منشی و مدیر دسترسی دارند؛ معلم ندارد)
-    final canManageEvents = authState.isAdmin ||
-        caps.contains('events.manage') ||
-        role == 'staff' ||
-        role == 'manager';
-
-    // 7. POS & Cashier Management
-    final canManagePOS = authState.isAdmin ||
-        caps.contains('finance.collect') ||
-        caps.contains('finance.manage') ||
-        role == 'staff';
-
-    // 8. Dynamic Forms & Registration Fields (مدیریت و منشی)
-    final canManageForms = authState.isAdmin ||
-        caps.contains('forms.manage') ||
-        caps.contains('academy.manage') ||
-        role == 'staff' ||
-        role == 'manager';
+    final canManageUsers = authState.isAdmin || caps.contains('users.manage') || role == 'owner';
+    final canManageBranding = authState.isAdmin || caps.contains('branding.manage') || caps.contains('academy.manage');
+    final canManageBranches = authState.isAdmin || caps.contains('branches.manage') || caps.contains('branch.manage') || role == 'manager';
+    final canManageCourses = authState.isAdmin || caps.contains('course.manage') || caps.contains('academic.manage') || role == 'manager' || role == 'staff';
+    final canManageEvents = authState.isAdmin || caps.contains('events.manage') || role == 'staff' || role == 'manager';
+    final canManagePOS = authState.isAdmin || caps.contains('finance.collect') || caps.contains('finance.manage') || role == 'staff';
+    final canManageForms = authState.isAdmin || caps.contains('forms.manage') || caps.contains('academy.manage') || role == 'staff' || role == 'manager';
+    final canDispatchTeachers = authState.isAdmin || role == 'manager';
 
     final academicRepo = ref.watch(academicRepositoryProvider);
     final totalClassesCount = academicRepo.classGroups.length;
 
+    final isLargeScreen = MediaQuery.of(context).size.width >= 850;
+
+    // Body content by active tab
+    final Widget currentBody = switch (_selectedIndex) {
+      0 => _buildConsoleDashboardTab(context, totalClassesCount),
+      1 => const ComprehensiveEnrollmentScreen(initialStudentName: 'هنرجوی جدید'),
+      2 => const CrmKanbanBoardScreen(),
+      _ => _buildModulesHubView(
+          context,
+          canManageForms: canManageForms,
+          canManageEvents: canManageEvents,
+          canManageCourses: canManageCourses,
+          canManageBranches: canManageBranches,
+          canManagePOS: canManagePOS,
+          canViewFinancialReports: canViewFinancialReports,
+          canManageBranding: canManageBranding,
+          canManageUsers: canManageUsers,
+          canDispatchTeachers: canDispatchTeachers,
+        ),
+    };
+
+    // -------------------------------------------------------------
+    // LARGE SCREENS (Desktop & Tablet): Side Navigation Panel
+    // -------------------------------------------------------------
+    if (isLargeScreen) {
+      return Scaffold(
+        body: Row(
+          children: [
+            // Modern Desktop Sidebar
+            Container(
+              width: 270,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border(left: BorderSide(color: Colors.grey.shade200)),
+              ),
+              child: Column(
+                children: [
+                  // Sidebar Header with Brand & Branch
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0D9488).withOpacity(0.04),
+                      border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0D9488),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(Icons.school, color: Colors.white, size: 20),
+                            ),
+                            const SizedBox(width: 10),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('آکادورا', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F766E))),
+                                  Text('کنسول پذیرش و مدیریت', style: TextStyle(fontSize: 11, color: Colors.grey), overflow: TextOverflow.ellipsis),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        const BranchSwitcherDropdown(),
+                      ],
+                    ),
+                  ),
+
+                  // Sidebar Nav Links
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                      children: [
+                        _buildSidebarNavItem(
+                          index: 0,
+                          icon: Icons.dashboard_outlined,
+                          activeIcon: Icons.dashboard,
+                          title: 'میز کار و پذیرش',
+                        ),
+                        _buildSidebarNavItem(
+                          index: 1,
+                          icon: Icons.person_add_outlined,
+                          activeIcon: Icons.person_add,
+                          title: 'ثبت‌نام جامع هنرجو',
+                        ),
+                        _buildSidebarNavItem(
+                          index: 2,
+                          icon: Icons.view_kanban_outlined,
+                          activeIcon: Icons.view_kanban,
+                          title: 'کانبان فروش CRM',
+                        ),
+                        _buildSidebarNavItem(
+                          index: 3,
+                          icon: Icons.grid_view_outlined,
+                          activeIcon: Icons.grid_view_rounded,
+                          title: 'ماژول‌ها و ابزارها',
+                        ),
+
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          child: Divider(),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                          child: Text('دسترسی‌های سریع', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey)),
+                        ),
+
+                        if (canManageCourses)
+                          _buildSidebarDirectLink(
+                            icon: Icons.school_outlined,
+                            title: 'دوره‌ها و کلاس‌ها',
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CourseManagementScreen())),
+                          ),
+                        _buildSidebarDirectLink(
+                          icon: Icons.rule_folder_outlined,
+                          title: 'کارتابل مرخصی و جبرانی',
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RequestsApprovalCenterScreen())),
+                        ),
+                        _buildSidebarDirectLink(
+                          icon: Icons.workspace_premium_outlined,
+                          title: 'کارنامه توصیفی و نمرات',
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeacherReportCardsManagementScreen())),
+                        ),
+                        _buildSidebarDirectLink(
+                          icon: Icons.assignment_outlined,
+                          title: 'تکالیف و تمرین‌های کلاسی',
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeacherAssignmentsScreen())),
+                        ),
+                        _buildSidebarDirectLink(
+                          icon: Icons.workspace_premium,
+                          title: 'گواهی‌نامه‌های پایان دوره',
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CourseCertificatesManagementScreen())),
+                        ),
+                        if (canManageEvents)
+                          _buildSidebarDirectLink(
+                            icon: Icons.celebration_outlined,
+                            title: 'رویدادها و کارگاه‌ها',
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EventsManagementScreen())),
+                          ),
+                        if (canManageForms)
+                          _buildSidebarDirectLink(
+                            icon: Icons.dynamic_form_outlined,
+                            title: 'فرم‌های ثبت‌نام دیجیتال',
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DynamicFormScreen())),
+                          ),
+                        if (canManagePOS)
+                          _buildSidebarDirectLink(
+                            icon: Icons.point_of_sale_outlined,
+                            title: 'کارت‌خوان و پایانه‌های POS',
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PosTerminalManagementScreen())),
+                          ),
+                        if (canManagePOS)
+                          _buildSidebarDirectLink(
+                            icon: Icons.receipt_long_outlined,
+                            title: 'تسویه شیفت صندوق',
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CashierSettlementReportScreen())),
+                          ),
+                        if (canViewFinancialReports)
+                          _buildSidebarDirectLink(
+                            icon: Icons.analytics_outlined,
+                            title: 'داشبورد مدیریتی و مالی',
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ManagerDashboardScreen())),
+                          ),
+                        if (canManageBranches)
+                          _buildSidebarDirectLink(
+                            icon: Icons.domain_outlined,
+                            title: 'مدیریت شعب و آتلیه‌ها',
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BranchManagementScreen())),
+                          ),
+                        if (canManageUsers)
+                          _buildSidebarDirectLink(
+                            icon: Icons.manage_accounts_outlined,
+                            title: 'مدیریت کاربران و دسترسی',
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UserManagementScreen())),
+                          ),
+                        if (canManageBranding)
+                          _buildSidebarDirectLink(
+                            icon: Icons.palette_outlined,
+                            title: 'هویت بصری و وایت‌لیبل',
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AcademyBrandingScreen())),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                  // Bottom Profile Area
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade50,
+                      border: Border(top: BorderSide(color: Colors.grey.shade200)),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 16,
+                              backgroundColor: Color(0xFF0D9488),
+                              child: Icon(Icons.person, color: Colors.white, size: 18),
+                            ),
+                            SizedBox(width: 8),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('کاربر فعال', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                Text('پرتال سازمانی', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                              ],
+                            ),
+                          ],
+                        ),
+                        ProfileSwitcherWidget(),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Main View Area
+            Expanded(
+              child: Scaffold(
+                appBar: AppBar(
+                  title: Text(_getTabTitle(_selectedIndex)),
+                  actions: [
+                    IconButton(
+                      icon: const Icon(Icons.search),
+                      tooltip: 'جستجوی سریع پرونده ۳۶۰ (Ctrl+K)',
+                      onPressed: () => showDialog(context: context, builder: (_) => const OmnisearchDialog()),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.grid_view_rounded),
+                      tooltip: 'منوی ماژول‌ها و ابزارها',
+                      onPressed: () => setState(() => _selectedIndex = 3),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ),
+                body: currentBody,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // -------------------------------------------------------------
+    // MOBILE SCREENS (< 850px): Clean AppBar + Modern Navigation Bar
+    // -------------------------------------------------------------
     return Scaffold(
       appBar: AppBar(
         title: const Text('کنسول منشی و پذیرش — آکادورا'),
         actions: [
-          if (canManageForms)
-            IconButton(
-              icon: const Icon(Icons.dynamic_form_outlined),
-              tooltip: 'فرم‌ها و تنظیمات فرم ثبت‌نام',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const DynamicFormScreen()),
-                );
-              },
-            ),
-          if (canManageEvents)
-            IconButton(
-              icon: const Icon(Icons.celebration_outlined),
-              tooltip: 'مدیریت رویدادها و کارگاه‌ها',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const EventsManagementScreen()),
-                );
-              },
-            ),
-          if (canManageCourses)
-            IconButton(
-              icon: const Icon(Icons.school_outlined),
-              tooltip: 'تعریف و مدیریت دوره‌ها',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const CourseManagementScreen()),
-                );
-              },
-            ),
-          if (canManageBranches)
-            IconButton(
-              icon: const Icon(Icons.domain_outlined),
-              tooltip: 'مدیریت شعب و آتلیه‌ها',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const BranchManagementScreen()),
-                );
-              },
-            ),
-          if (canManagePOS)
-            IconButton(
-              icon: const Icon(Icons.point_of_sale_outlined),
-              tooltip: 'تعریف و مدیریت کارتخوان (POS)',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) =>
-                          const PosTerminalManagementScreen()),
-                );
-              },
-            ),
-          if (canManagePOS)
-            IconButton(
-              icon: const Icon(Icons.receipt_long_outlined),
-              tooltip: 'گزارش و تسویه صندوق‌داران',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) =>
-                          const CashierSettlementReportScreen()),
-                );
-              },
-            ),
-          if (authState.isAdmin || role == 'manager')
-            IconButton(
-              icon: const Icon(Icons.badge_outlined),
-              tooltip: 'استقرار و اعزام اساتید',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) =>
-                          const TeacherDispatchManagementScreen()),
-                );
-              },
-            ),
+          // 1. Omnisearch Trigger
           IconButton(
-            icon: const Icon(Icons.inventory_2_outlined),
-            tooltip: 'انبار اموال و تجهیزات',
+            icon: const Icon(Icons.search),
+            tooltip: 'جستجوی سریع (Ctrl+K)',
             onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (context) => const EquipmentInventoryScreen()),
-              );
-            },
-          ),
-          // Financial Report / Executive Dashboard (مخفی برای منشی و فقط برای مدیر/ادمین)
-          if (canViewFinancialReports)
-            IconButton(
-              icon: const Icon(Icons.analytics_outlined),
-              tooltip: 'داشبورد مدیریتی و مالی',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const ManagerDashboardScreen()),
-                );
-              },
-            ),
-          if (canManageBranding)
-            IconButton(
-              icon: const Icon(Icons.palette_outlined),
-              tooltip: 'هویت بصری و وایت‌لیبل',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const AcademyBrandingScreen()),
-                );
-              },
-            ),
-          if (canManageUsers)
-            IconButton(
-              icon: const Icon(Icons.manage_accounts_outlined),
-              tooltip: 'مدیریت کاربران و دسترسی‌ها',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => const UserManagementScreen()),
-                );
-              },
-            ),
-          const ProfileSwitcherWidget(),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          // Omnisearch Trigger Bar (Ctrl+K)
-          InkWell(
-            onTap: () {
               showDialog(
                 context: context,
                 builder: (context) => const OmnisearchDialog(),
               );
             },
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFF0D9488), width: 1.5),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF0D9488).withOpacity(0.08),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.search, color: Color(0xFF0D9488)),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Text(
-                      'جستجوی سریع پرونده ۳۶۰ هنرجو، ولی، استاد... (Ctrl+K)',
-                      style: TextStyle(color: Colors.grey, fontSize: 13),
-                    ),
-                  ),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.grey.shade300),
-                    ),
-                    child: const Text(
-                      'Ctrl + K',
-                      style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.grey),
-                    ),
-                  ),
-                ],
-              ),
+          ),
+
+          // 2. Modern Quick Modules Hub Drawer/Sheet Trigger
+          IconButton(
+            icon: const Icon(Icons.grid_view_rounded),
+            tooltip: 'ماژول‌ها و ابزارها',
+            onPressed: () => _showQuickModulesModal(
+              context,
+              canManageForms: canManageForms,
+              canManageEvents: canManageEvents,
+              canManageCourses: canManageCourses,
+              canManageBranches: canManageBranches,
+              canManagePOS: canManagePOS,
+              canViewFinancialReports: canViewFinancialReports,
+              canManageBranding: canManageBranding,
+              canManageUsers: canManageUsers,
+              canDispatchTeachers: canDispatchTeachers,
             ),
           ),
 
-          const SizedBox(height: 20),
-
-          const Text('عملیات سریع پذیرش (Quick Actions)',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 12),
-
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 1.15,
-            children: [
-              _buildActionCard(
-                context,
-                Icons.person_add,
-                'ثبت‌نام  (تب‌ویو)',
-                const Color(0xFF0D9488),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const ComprehensiveEnrollmentScreen(
-                          initialStudentName: 'هنرجوی جدید'),
-                    ),
-                  );
-                },
-              ),
-              _buildActionCard(
-                context,
-                Icons.search,
-                'پرونده ۳۶۰ درجه',
-                Colors.indigo,
-                onTap: () {
-                  showDialog(
-                    context: context,
-                    builder: (context) => const OmnisearchDialog(),
-                  );
-                },
-              ),
-              _buildActionCard(
-                context,
-                Icons.receipt_long,
-                'صدور فاکتور و POS',
-                Colors.amber.shade800,
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const ComprehensiveEnrollmentScreen(
-                          initialStudentName: 'پذیرش و صدور فاکتور'),
-                    ),
-                  );
-                },
-              ),
-              _buildActionCard(
-                context,
-                Icons.view_kanban_outlined,
-                'کانبان فروش CRM',
-                Colors.teal,
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (context) => const CrmKanbanBoardScreen()),
-                  );
-                },
-              ),
-            ],
+          // 3. Profile Switcher
+          const ProfileSwitcherWidget(),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: currentBody,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard),
+            label: 'میز کار',
           ),
-
-          const SizedBox(height: 24),
-          const Text('داشبورد عملیاتی امروز',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          Card(
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  _buildDashboardRow('کلاس‌های تعریف‌شده در سیستم',
-                      '${JalaliUtils.toPersianDigits(totalClassesCount.toString())} کلاس فعال'),
-                  const Divider(),
-                  _buildDashboardRow(
-                      'غیبت‌های نیازمند پیگیری تلفنی', 'ثبت‌شده در کارتابل',
-                      isWarning: false),
-                  const Divider(),
-                  _buildDashboardRow('وضعیت صندوق و کارتخوان', 'متصل و فعال',
-                      isWarning: false),
-                ],
-              ),
-            ),
+          NavigationDestination(
+            icon: Icon(Icons.person_add_outlined),
+            selectedIcon: Icon(Icons.person_add),
+            label: 'ثبت‌نام',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.view_kanban_outlined),
+            selectedIcon: Icon(Icons.view_kanban),
+            label: 'کانبان CRM',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.grid_view_outlined),
+            selectedIcon: Icon(Icons.grid_view_rounded),
+            label: 'ماژول‌ها',
           ),
         ],
       ),
     );
   }
 
-  Widget _buildActionCard(
-      BuildContext context, IconData icon, String title, Color color,
-      {required VoidCallback onTap}) {
+  String _getTabTitle(int index) {
+    switch (index) {
+      case 0:
+        return 'کنسول منشی و پذیرش — آکادورا';
+      case 1:
+        return 'ثبت‌نام جامع هنرجو و پذیرش';
+      case 2:
+        return 'کانبان فروش و فرصت‌های CRM';
+      default:
+        return 'ماژول‌ها و ابزارهای سیستم آکادورا';
+    }
+  }
+
+  Widget _buildSidebarNavItem({
+    required int index,
+    required IconData icon,
+    required IconData activeIcon,
+    required String title,
+  }) {
+    final isSelected = _selectedIndex == index;
+    return InkWell(
+      onTap: () => setState(() => _selectedIndex = index),
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        margin: const EdgeInsets.only(bottom: 4),
+        decoration: BoxDecoration(
+          color: isSelected ? const Color(0xFF0D9488).withOpacity(0.12) : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              isSelected ? activeIcon : icon,
+              color: isSelected ? const Color(0xFF0D9488) : Colors.grey.shade700,
+              size: 20,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                  color: isSelected ? const Color(0xFF0D9488) : Colors.black87,
+                  fontSize: 13,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSidebarDirectLink({
+    required IconData icon,
+    required String title,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          children: [
+            Icon(icon, color: Colors.grey.shade700, size: 18),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(fontSize: 12, color: Colors.black87),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const Icon(Icons.chevron_left, size: 14, color: Colors.grey),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------
+  // TAB 0: CONSOLE DASHBOARD VIEW
+  // -------------------------------------------------------------
+  Widget _buildConsoleDashboardTab(BuildContext context, int totalClassesCount) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // Omnisearch Trigger Bar (Ctrl+K)
+        InkWell(
+          onTap: () {
+            showDialog(
+              context: context,
+              builder: (context) => const OmnisearchDialog(),
+            );
+          },
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFF0D9488), width: 1.5),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF0D9488).withOpacity(0.08),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.search, color: Color(0xFF0D9488)),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'جستجوی سریع پرونده ۳۶۰ هنرجو، ولی، استاد... (Ctrl+K)',
+                    style: TextStyle(color: Colors.grey, fontSize: 13),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: const Text(
+                    'Ctrl + K',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 20),
+        const Text('عملیات سریع پذیرش (Quick Actions)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 12),
+
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          childAspectRatio: 1.15,
+          children: [
+            _buildActionCard(
+              context,
+              Icons.person_add,
+              'ثبت‌نام جامع (تب‌ویو)',
+              const Color(0xFF0D9488),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const ComprehensiveEnrollmentScreen(initialStudentName: 'هنرجوی جدید'),
+                  ),
+                );
+              },
+            ),
+            _buildActionCard(
+              context,
+              Icons.search,
+              'پرونده ۳۶۰ درجه',
+              Colors.indigo,
+              onTap: () {
+                showDialog(
+                  context: context,
+                  builder: (context) => const OmnisearchDialog(),
+                );
+              },
+            ),
+            _buildActionCard(
+              context,
+              Icons.receipt_long,
+              'صدور فاکتور و POS',
+              Colors.amber.shade800,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const ComprehensiveEnrollmentScreen(initialStudentName: 'پذیرش و صدور فاکتور'),
+                  ),
+                );
+              },
+            ),
+            _buildActionCard(
+              context,
+              Icons.view_kanban_outlined,
+              'کانبان فروش CRM',
+              Colors.teal,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const CrmKanbanBoardScreen()),
+                );
+              },
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 24),
+        const Text('داشبورد عملیاتی امروز', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                _buildDashboardRow('کلاس‌های تعریف‌شده در سیستم', '${JalaliUtils.toPersianDigits(totalClassesCount.toString())} کلاس فعال'),
+                const Divider(),
+                _buildDashboardRow('غیبت‌های نیازمند پیگیری تلفنی', 'ثبت‌شده در کارتابل', isWarning: false),
+                const Divider(),
+                _buildDashboardRow('وضعیت صندوق و کارتخوان', 'متصل و فعال', isWarning: false),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // -------------------------------------------------------------
+  // TAB 3: SYSTEM MODULES & TOOLS HUB VIEW
+  // -------------------------------------------------------------
+  Widget _buildModulesHubView(
+    BuildContext context, {
+    required bool canManageForms,
+    required bool canManageEvents,
+    required bool canManageCourses,
+    required bool canManageBranches,
+    required bool canManagePOS,
+    required bool canViewFinancialReports,
+    required bool canManageBranding,
+    required bool canManageUsers,
+    required bool canDispatchTeachers,
+  }) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // Section 1: Academic & Offerings
+        _buildSectionTitle('آموزش، دوره‌ها و کارگاه‌ها', Icons.school),
+        const SizedBox(height: 8),
+        _buildModuleGrid(context, [
+          if (canManageCourses)
+            _ModuleItem(
+              title: 'دوره‌ها و کلاس‌ها',
+              subtitle: 'تعریف دروس، ظرفیت و برنامه کلاسی',
+              icon: Icons.auto_stories_outlined,
+              color: const Color(0xFF0D9488),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CourseManagementScreen())),
+            ),
+          _ModuleItem(
+            title: 'کارتابل مرخصی و جبرانی',
+            subtitle: 'بررسی و تایید درخواست‌های اولیا',
+            icon: Icons.rule_folder_outlined,
+            color: const Color(0xFF0F766E),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RequestsApprovalCenterScreen())),
+          ),
+          _ModuleItem(
+            title: 'کارنامه توصیفی و نمرات',
+            subtitle: 'نمره‌دهی مهارت‌ها و صدور کارنامه',
+            icon: Icons.workspace_premium_outlined,
+            color: const Color(0xFFD97706),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeacherReportCardsManagementScreen())),
+          ),
+          _ModuleItem(
+            title: 'تکالیف و تمرین‌های کلاسی',
+            subtitle: 'تعریف تمرین، مهلت و ثبت بازخورد',
+            icon: Icons.assignment_outlined,
+            color: const Color(0xFF0D9488),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeacherAssignmentsScreen())),
+          ),
+          _ModuleItem(
+            title: 'گواهی‌نامه‌های پایان دوره',
+            subtitle: 'صدور، مهر اصالت و استعلام مدرک',
+            icon: Icons.workspace_premium,
+            color: const Color(0xFFB45309),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CourseCertificatesManagementScreen())),
+          ),
+          if (canManageEvents)
+            _ModuleItem(
+              title: 'رویدادها و کارگاه‌ها',
+              subtitle: 'مسترکلاس‌ها، وبینارها و بلیت‌فروشی',
+              icon: Icons.celebration_outlined,
+              color: Colors.purple,
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EventsManagementScreen())),
+            ),
+          if (canManageForms)
+            _ModuleItem(
+              title: 'فرم‌های ثبت‌نام دیجیتال',
+              subtitle: 'طراحی فرم، فیلدها و کارتابل امضا',
+              icon: Icons.dynamic_form_outlined,
+              color: Colors.blue.shade700,
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DynamicFormScreen())),
+            ),
+          if (canDispatchTeachers)
+            _ModuleItem(
+              title: 'استقرار و اعزام اساتید',
+              subtitle: 'تقسیم کار و اعزام به شعب',
+              icon: Icons.badge_outlined,
+              color: Colors.indigo,
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeacherDispatchManagementScreen())),
+            ),
+        ]),
+
+        const SizedBox(height: 20),
+
+        // Section 2: Finance & Cashier
+        _buildSectionTitle('مالی، صندوق و انبارداری', Icons.account_balance_wallet_outlined),
+        const SizedBox(height: 8),
+        _buildModuleGrid(context, [
+          if (canManagePOS)
+            _ModuleItem(
+              title: 'کارت‌خوان و POS',
+              subtitle: 'پیکربندی پایانه‌ها و دستگاه‌ها',
+              icon: Icons.point_of_sale_outlined,
+              color: Colors.green.shade700,
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PosTerminalManagementScreen())),
+            ),
+          if (canManagePOS)
+            _ModuleItem(
+              title: 'تسویه شیفت صندوق',
+              subtitle: 'گزارش پایان شیفت و بستن صندوق',
+              icon: Icons.receipt_long_outlined,
+              color: Colors.amber.shade800,
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CashierSettlementReportScreen())),
+            ),
+          _ModuleItem(
+            title: 'انبار اموال و تجهیزات',
+            subtitle: 'اموال آتلیه‌ها، تجهیزات و استهلاک',
+            icon: Icons.inventory_2_outlined,
+            color: Colors.blueGrey,
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EquipmentInventoryScreen())),
+          ),
+          if (canViewFinancialReports)
+            _ModuleItem(
+              title: 'داشبورد مدیریتی و مالی',
+              subtitle: 'شاخص‌های کلیدی، درآمد و وصولی',
+              icon: Icons.analytics_outlined,
+              color: const Color(0xFF0F766E),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ManagerDashboardScreen())),
+            ),
+        ]),
+
+        const SizedBox(height: 20),
+
+        // Section 3: Settings & Multi-tenancy
+        _buildSectionTitle('مدیریت، شعب و زیرساخت', Icons.settings_outlined),
+        const SizedBox(height: 8),
+        _buildModuleGrid(context, [
+          if (canManageBranches)
+            _ModuleItem(
+              title: 'مدیریت شعب و آتلیه‌ها',
+              subtitle: 'تعریف شعب، اتاق‌ها و ظرفیت‌ها',
+              icon: Icons.domain_outlined,
+              color: Colors.teal.shade800,
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BranchManagementScreen())),
+            ),
+          if (canManageUsers)
+            _ModuleItem(
+              title: 'مدیریت کاربران و دسترسی',
+              subtitle: 'نقش‌ها، منشی‌ها، اساتید و اولیا',
+              icon: Icons.manage_accounts_outlined,
+              color: Colors.indigo.shade800,
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UserManagementScreen())),
+            ),
+          if (canManageBranding)
+            _ModuleItem(
+              title: 'هویت بصری و برندینگ',
+              subtitle: 'وایت‌لیبل، لوگو و پالت رنگی آموزشگاه',
+              icon: Icons.palette_outlined,
+              color: Colors.pink.shade700,
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AcademyBrandingScreen())),
+            ),
+        ]),
+      ],
+    );
+  }
+
+  Widget _buildSectionTitle(String title, IconData icon) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: const Color(0xFF0D9488)),
+        const SizedBox(width: 8),
+        Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+      ],
+    );
+  }
+
+  Widget _buildModuleGrid(BuildContext context, List<_ModuleItem> items) {
+    if (items.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final crossAxisCount = MediaQuery.of(context).size.width >= 600 ? 3 : 2;
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: crossAxisCount,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 1.25,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        return Card(
+          elevation: 1.5,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          child: InkWell(
+            onTap: item.onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: item.color.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(item.icon, color: item.color, size: 22),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        item.subtitle,
+                        style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showQuickModulesModal(
+    BuildContext context, {
+    required bool canManageForms,
+    required bool canManageEvents,
+    required bool canManageCourses,
+    required bool canManageBranches,
+    required bool canManagePOS,
+    required bool canViewFinancialReports,
+    required bool canManageBranding,
+    required bool canManageUsers,
+    required bool canDispatchTeachers,
+  }) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.7,
+          maxChildSize: 0.9,
+          minChildSize: 0.4,
+          builder: (_, controller) {
+            return Column(
+              children: [
+                Container(
+                  margin: const EdgeInsets.symmetric(vertical: 10),
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.grid_view_rounded, color: Color(0xFF0D9488)),
+                          SizedBox(width: 8),
+                          Text('ماژول‌ها و ابزارهای سیستم', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                        ],
+                      ),
+                      IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView(
+                    controller: controller,
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      _buildModulesHubView(
+                        ctx,
+                        canManageForms: canManageForms,
+                        canManageEvents: canManageEvents,
+                        canManageCourses: canManageCourses,
+                        canManageBranches: canManageBranches,
+                        canManagePOS: canManagePOS,
+                        canViewFinancialReports: canViewFinancialReports,
+                        canManageBranding: canManageBranding,
+                        canManageUsers: canManageUsers,
+                        canDispatchTeachers: canDispatchTeachers,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildActionCard(BuildContext context, IconData icon, String title, Color color, {required VoidCallback onTap}) {
     return Card(
       elevation: 1,
       margin: EdgeInsets.zero,
@@ -557,8 +1159,7 @@ class StaffShell extends ConsumerWidget {
               const Spacer(),
               Text(
                 title,
-                style:
-                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -569,14 +1170,20 @@ class StaffShell extends ConsumerWidget {
     );
   }
 
-  Widget _buildDashboardRow(String title, String value,
-      {bool isWarning = false}) {
+  Widget _buildDashboardRow(String title, String value, {bool isWarning = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(title, style: const TextStyle(fontSize: 13)),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(fontSize: 13),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
@@ -598,6 +1205,25 @@ class StaffShell extends ConsumerWidget {
   }
 }
 
+class _ModuleItem {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  _ModuleItem({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+}
+
+// =========================================================================
+// 3. KIOSK SHELL
+// =========================================================================
 class KioskShell extends StatelessWidget {
   const KioskShell({super.key});
 

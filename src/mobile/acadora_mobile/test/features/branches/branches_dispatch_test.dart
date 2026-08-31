@@ -35,7 +35,7 @@ void main() {
             home: Scaffold(
               appBar: AppBar(
                 actions: const [
-                  BranchSwitcherDropdown(),
+                  BranchSwitcherDropdown(width: 180),
                 ],
               ),
             ),

@@ -6,14 +6,47 @@ import 'package:acadora_mobile/features/forms/presentation/forms_inbox_screen.da
 import 'package:acadora_mobile/features/forms/presentation/widgets/signature_pad_canvas.dart';
 import 'package:acadora_mobile/features/forms/application/forms_controller.dart';
 import 'package:acadora_mobile/features/forms/data/forms_repository.dart';
+import 'package:acadora_mobile/features/auth/application/auth_controller.dart';
+import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
+import 'package:acadora_mobile/data/models/api_response.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
+import 'package:acadora_mobile/core/database/local_database.dart';
+
+class _MockStaffAuthController extends AuthController {
+  _MockStaffAuthController()
+      : super(AuthRepository(ApiClient(), LocalAppDatabase())) {
+    state = AuthState(
+      activeExperience: 'staff',
+      session: AuthSessionResult(
+        accessToken: 'tok-staff',
+        refreshToken: 'ref-staff',
+        tenant: TenantContextModel(
+          tenantId: 'ten-default',
+          brandName: 'آموزشگاه هنرهای تجسمی سیب',
+        ),
+        user: SessionUserModel(
+          userId: 'staff-01',
+          fullName: 'سارا احمدی (منشی)',
+          phoneNumber: '09121112233',
+          role: 'staff',
+          capabilities: ['student.manage', 'forms.manage'],
+        ),
+      ),
+    );
+  }
+}
 
 void main() {
   group('App Phase 10 — Dynamic Digital Forms & Signature Tests', () {
-    testWidgets('DynamicFormScreen renders template selector and dynamic fields', (tester) async {
+    testWidgets('DynamicFormScreen renders template selector and dynamic fields for staff', (tester) async {
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith(
+              (ref) => _MockStaffAuthController(),
+            ),
+          ],
+          child: const MaterialApp(
             home: DynamicFormScreen(),
           ),
         ),
@@ -69,8 +102,13 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
 
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith(
+              (ref) => _MockStaffAuthController(),
+            ),
+          ],
+          child: const MaterialApp(
             home: FormsInboxScreen(),
           ),
         ),

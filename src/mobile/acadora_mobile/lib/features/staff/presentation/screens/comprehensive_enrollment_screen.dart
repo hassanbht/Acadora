@@ -152,7 +152,7 @@ class _ComprehensiveEnrollmentScreenState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'فرم جامع ثبت‌نام ',
+              'فرم جامع ثبت‌نام',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             Text(

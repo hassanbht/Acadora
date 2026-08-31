@@ -104,7 +104,7 @@ void main() {
       await tester.tap(signBtn);
       await tester.pumpAndSettle();
 
-      expect(signedNationalCode, equals('0012345678'));
+      expect(signedNationalCode, equals('0010345671'));
       expect(find.text('این سند با موفقیت به صورت الکترونیکی امضا شد'), findsOneWidget);
     });
   });

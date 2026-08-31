@@ -142,6 +142,12 @@ class AcademicRepository extends ChangeNotifier {
   static final AcademicRepository instance = AcademicRepository._();
   AcademicRepository._();
 
+  @override
+  // ignore: must_call_super
+  void dispose() {
+    // Singleton remains reusable across widget and test lifecycles
+  }
+
   final List<TeacherItem> _teachers = [
     TeacherItem(id: 'tch-01', fullName: 'استاد علیرضا کاظمی', mobile: '09121112233', skills: 'انیمیشن و تصویرسازی'),
     TeacherItem(id: 'tch-02', fullName: 'استاد مریم شریفی', mobile: '09122223344', skills: 'طراحی دیجیتال و Procreate'),

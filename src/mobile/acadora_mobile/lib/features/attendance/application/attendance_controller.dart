@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/attendance_repository.dart';
 import '../../../core/result.dart';
+import '../../academic/data/academic_repository.dart';
 
 class AttendanceState {
   final bool isLoading;
@@ -55,6 +56,7 @@ class AttendanceController extends StateNotifier<AttendanceState> {
   // ─── Default Session (Speed-First & Offline Fallback) ─────────────────────────
   static final ClassSessionModel _defaultInitialSession = ClassSessionModel(
     sessionId: 'session-live-001',
+    classId: 'cls-101',
     courseTitle: 'تصویرسازی و نقاشی دیجیتال پیشرفته',
     roomName: 'کارگاه دیجیتال ۲ - آتلیه هنر',
     timeString: '۱۶:۰۰ - ۱۷:۳۰',
@@ -93,6 +95,80 @@ class AttendanceController extends StateNotifier<AttendanceState> {
     'دلسا عباسی',
     'آرتین اکبری',
   ];
+
+  static List<StudentAttendanceItem> getStudentsForClass(String classId) {
+    if (classId == 'cls-102') {
+      return [
+        StudentAttendanceItem(studentId: 'std-201', studentName: 'امیرعلی کاظمی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-202', studentName: 'سوگل مرادی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-203', studentName: 'رادین رحیمی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-204', studentName: 'ملیکا میرزایی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-205', studentName: 'سامان پاشایی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-206', studentName: 'یاسمین خانی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-207', studentName: 'مانی یوسفی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-208', studentName: 'دلسا عباسی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-209', studentName: 'آرتین اکبری', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-210', studentName: 'ترنم حسینی', status: StudentAttendanceStatus.present),
+      ];
+    } else if (classId == 'cls-103') {
+      return [
+        StudentAttendanceItem(studentId: 'std-301', studentName: 'آراد رضایی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-302', studentName: 'امیرمهدی نوری', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-303', studentName: 'پارسا شجاعی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-304', studentName: 'غزل طاهری', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-305', studentName: 'بردیا احمدی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-306', studentName: 'آروین سعیدی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-307', studentName: 'مهتا اکبری', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-308', studentName: 'سهراب مرادی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-309', studentName: 'کیارش رحمانی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-310', studentName: 'فربد جلالی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-311', studentName: 'مهراد کریمی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-312', studentName: 'الینا صادقی', status: StudentAttendanceStatus.present),
+      ];
+    } else if (classId == 'cls-104') {
+      return [
+        StudentAttendanceItem(studentId: 'std-401', studentName: 'بهار کاظمی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-402', studentName: 'امیررضا پاشا', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-403', studentName: 'نیلا صابری', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-404', studentName: 'هیراد موسوی', status: StudentAttendanceStatus.present),
+        StudentAttendanceItem(studentId: 'std-405', studentName: 'ترانه فراهانی', status: StudentAttendanceStatus.present),
+      ];
+    }
+    return List.generate(
+      20,
+      (index) => StudentAttendanceItem(
+        studentId: 'std-${index + 1}',
+        studentName: _sampleNames[index % _sampleNames.length],
+        status: StudentAttendanceStatus.present,
+        lateMinutes: 0,
+      ),
+    );
+  }
+
+  void setActiveSession(ClassSessionModel session) {
+    state = state.copyWith(activeSession: session);
+  }
+
+  void loadSessionForClass(ClassGroupItem classGroup, [ClassSchedulePatternModel? pattern]) {
+    final students = getStudentsForClass(classGroup.id);
+    final timeStr = pattern != null
+        ? '${pattern.startTime} - ${pattern.endTime}'
+        : classGroup.scheduleTimeFormatted;
+    final roomStr = pattern != null ? pattern.roomName : classGroup.roomName;
+
+    final session = ClassSessionModel(
+      sessionId: 'session-${classGroup.id}-${DateTime.now().millisecondsSinceEpoch}',
+      classId: classGroup.id,
+      courseTitle: classGroup.courseTitle.isNotEmpty ? classGroup.courseTitle : classGroup.title,
+      roomName: roomStr,
+      timeString: timeStr,
+      sessionNumber: 4,
+      totalSessions: (classGroup.durationHours / 3).round().clamp(8, 24),
+      students: students,
+    );
+
+    state = state.copyWith(activeSession: session);
+  }
 
   // فراخوانی API سرور جهت همگام‌سازی لیست جلسات زنده
   Future<void> loadTodaySessions() async {

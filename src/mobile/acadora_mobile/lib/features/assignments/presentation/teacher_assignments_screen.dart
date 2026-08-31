@@ -1,0 +1,496 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/jalali_utils.dart';
+import '../../auth/application/auth_controller.dart';
+import '../data/assignments_repository.dart';
+import '../application/assignments_controller.dart';
+import 'widgets/create_edit_assignment_dialog.dart';
+import 'widgets/assignment_submissions_sheet.dart';
+
+class TeacherAssignmentsScreen extends ConsumerStatefulWidget {
+  final String? initialClassId;
+
+  const TeacherAssignmentsScreen({
+    super.key,
+    this.initialClassId,
+  });
+
+  @override
+  ConsumerState<TeacherAssignmentsScreen> createState() =>
+      _TeacherAssignmentsScreenState();
+}
+
+class _TeacherAssignmentsScreenState
+    extends ConsumerState<TeacherAssignmentsScreen> {
+  late String _selectedClassId;
+  String _selectedFilter = 'all'; // 'all', 'active', 'closed'
+  String _searchQuery = '';
+
+  final Map<String, String> _classesMap = {
+    'cls-101': 'تصویرسازی دیجیتال (گروه A)',
+    'cls-102': 'انیمیشن ۲D کودکان',
+    'cls-103': 'پایتون و بازی‌سازی',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedClassId = widget.initialClassId ?? 'cls-101';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authState = ref.watch(authControllerProvider);
+    final user = authState.session?.user;
+    final teacherName = user?.fullName ?? 'استاد علیرضا کاظمی';
+
+    final assignmentsState = ref.watch(assignmentsControllerProvider);
+    final assignments = assignmentsState.assignments.where((a) {
+      if (a.classId != _selectedClassId) return false;
+      if (_selectedFilter == 'active' && a.isClosed) return false;
+      if (_selectedFilter == 'closed' && !a.isClosed) return false;
+      if (_searchQuery.isNotEmpty &&
+          !a.title.toLowerCase().contains(_searchQuery.toLowerCase()) &&
+          !a.description.toLowerCase().contains(_searchQuery.toLowerCase())) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('مدیریت و صدور تکالیف کلاسی'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.help_outline),
+            tooltip: 'راهنمای تکالیف',
+            onPressed: () => _showHelpDialog(context),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openCreateDialog(teacherName),
+        icon: const Icon(Icons.assignment_add),
+        label: const Text('تعریف تکلیف جدید'),
+        backgroundColor: const Color(0xFF0D9488),
+      ),
+      body: Column(
+        children: [
+          // ۱. سربرگ استاد و فیلتر کلاس‌ها
+          _buildHeader(teacherName, assignmentsState.assignments.length),
+
+          // ۲. نوار جستجو و فیلتر وضعیت
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                    decoration: InputDecoration(
+                      hintText: 'جستجوی عنوان تکلیف یا جلسه...',
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      isDense: true,
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                PopupMenuButton<String>(
+                  initialValue: _selectedFilter,
+                  onSelected: (val) => setState(() => _selectedFilter = val),
+                  itemBuilder: (ctx) => [
+                    const PopupMenuItem(value: 'all', child: Text('همه تکالیف')),
+                    const PopupMenuItem(value: 'active', child: Text('در جریان (فعال)')),
+                    const PopupMenuItem(value: 'closed', child: Text('بسته شده')),
+                  ],
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.filter_list, size: 18, color: Color(0xFF0D9488)),
+                        const SizedBox(width: 4),
+                        Text(
+                          _selectedFilter == 'active'
+                              ? 'در جریان'
+                              : (_selectedFilter == 'closed' ? 'بسته شده' : 'همه'),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // ۳. لیست تکالیف کلاسی
+          Expanded(
+            child: assignments.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.assignment_outlined, size: 54, color: Colors.grey.shade400),
+                        const SizedBox(height: 12),
+                        const Text('تکلیفی برای این کلاس ثبت نشده است', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                        const SizedBox(height: 12),
+                        ElevatedButton.icon(
+                          onPressed: () => _openCreateDialog(teacherName),
+                          icon: const Icon(Icons.add),
+                          label: const Text('تعریف اولین تکلیف'),
+                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488), foregroundColor: Colors.white),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
+                    itemCount: assignments.length,
+                    itemBuilder: (context, index) {
+                      final asg = assignments[index];
+                      return _buildAssignmentCard(asg, teacherName);
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeader(String teacherName, int totalAssignments) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: const Color(0xFF0D9488).withOpacity(0.12),
+                child: const Icon(Icons.edit_note, color: Color(0xFF0D9488), size: 20),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      teacherName,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                    const Text(
+                      'سامانه مدیریت و صدور تکالیف و تمرین‌های کلاسی',
+                      style: TextStyle(fontSize: 11, color: Colors.grey),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0D9488).withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '${JalaliUtils.toPersianDigits(totalAssignments.toString())} تکلیف فعال',
+                  style: const TextStyle(color: Color(0xFF0F766E), fontSize: 11, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // انتخاب کلاس
+          Row(
+            children: [
+              const Text('کلاس:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: _classesMap.entries.map((e) {
+                      final isSelected = _selectedClassId == e.key;
+                      return Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: ChoiceChip(
+                          label: Text(e.value, style: TextStyle(fontSize: 11, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+                          selected: isSelected,
+                          selectedColor: const Color(0xFF0D9488).withOpacity(0.15),
+                          labelStyle: TextStyle(
+                            color: isSelected ? const Color(0xFF0F766E) : Colors.black87,
+                          ),
+                          onSelected: (val) {
+                            if (val) setState(() => _selectedClassId = e.key);
+                          },
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAssignmentCard(AssignmentModel asg, String teacherName) {
+    final progress = asg.totalStudentsCount > 0
+        ? (asg.submissionsCount / asg.totalStudentsCount).clamp(0.0, 1.0)
+        : 0.0;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 14),
+      elevation: 2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: asg.isClosed ? Colors.grey.shade300 : const Color(0xFF0D9488).withOpacity(0.3),
+          width: 1.2,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Row 1: Session Badge, Due Date & Status
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0D9488).withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'جلسه ${JalaliUtils.toPersianDigits(asg.sessionNumber.toString())}',
+                    style: const TextStyle(
+                      color: Color(0xFF0F766E),
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'مهلت: ${asg.dueDateJalali} ساعت ${asg.dueTime}',
+                    style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: asg.isClosed ? Colors.grey.shade100 : const Color(0xFF10B981).withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    asg.isClosed ? 'بسته شده' : 'در جریان',
+                    style: TextStyle(
+                      color: asg.isClosed ? Colors.grey.shade700 : const Color(0xFF065F46),
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+
+            // Title
+            Text(
+              asg.title,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+            ),
+            const SizedBox(height: 6),
+
+            // Description
+            Text(
+              asg.description,
+              style: TextStyle(fontSize: 12, height: 1.4, color: Colors.grey.shade800),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 10),
+
+            // Attachment badge
+            if (asg.attachmentFileName != null)
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.attach_file, size: 14, color: Color(0xFF0D9488)),
+                    const SizedBox(width: 4),
+                    Text(
+                      asg.attachmentFileName!,
+                      style: TextStyle(fontSize: 10, color: Colors.grey.shade800),
+                    ),
+                  ],
+                ),
+              ),
+
+            // Submissions Progress Bar
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'میزان تحویل تمرین:',
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                ),
+                Text(
+                  '${JalaliUtils.toPersianDigits(asg.submissionsCount.toString())} از ${JalaliUtils.toPersianDigits(asg.totalStudentsCount.toString())} هنرجو',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: progress,
+                backgroundColor: Colors.grey.shade200,
+                color: const Color(0xFF0D9488),
+                minHeight: 6,
+              ),
+            ),
+
+            const Divider(height: 24),
+
+            // Actions
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                  tooltip: 'حذف تکلیف',
+                  onPressed: () => _confirmDeleteAssignment(asg),
+                ),
+                const SizedBox(width: 4),
+                OutlinedButton.icon(
+                  onPressed: () => _openEditDialog(asg, teacherName),
+                  icon: const Icon(Icons.edit, size: 15),
+                  label: const Text('ویرایش', style: TextStyle(fontSize: 12)),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton.icon(
+                  onPressed: () => _openSubmissionsSheet(asg),
+                  icon: const Icon(Icons.inbox, size: 15),
+                  label: Text('ارسال‌ها (${JalaliUtils.toPersianDigits(asg.submissionsCount.toString())})', style: const TextStyle(fontSize: 12)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0D9488),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openCreateDialog(String teacherName) {
+    showDialog(
+      context: context,
+      builder: (ctx) => CreateEditAssignmentDialog(
+        defaultClassId: _selectedClassId,
+        instructorName: teacherName,
+      ),
+    );
+  }
+
+  void _openEditDialog(AssignmentModel asg, String teacherName) {
+    showDialog(
+      context: context,
+      builder: (ctx) => CreateEditAssignmentDialog(
+        existingAssignment: asg,
+        instructorName: teacherName,
+      ),
+    );
+  }
+
+  void _openSubmissionsSheet(AssignmentModel asg) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => AssignmentSubmissionsSheet(assignment: asg),
+    );
+  }
+
+  void _confirmDeleteAssignment(AssignmentModel asg) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف تکلیف کلاسی'),
+        content: Text('آیا از حذف تکلیف «${asg.title}» در جلسه ${asg.sessionNumber} اطمینان دارید؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('انصراف'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              await ref.read(assignmentsControllerProvider.notifier).deleteAssignment(asg.id);
+              Navigator.pop(ctx);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('تکلیف کلاسی با موفقیت حذف گردید')),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            child: const Text('تایید حذف'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showHelpDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('راهنمای مدیریت تکالیف کلاسی'),
+        content: const Text(
+          'اساتید محترم می‌توانند برای هر جلسه از دوره‌های آموزشی، تکالیف عملی، صورت پروژه‌ها و فایل‌های راهنما را تعریف نمایند. شاگردان در پرتال خود تمرین را تحویل داده و استاد می‌تواند نمره و بازخورد اختصاصی را ثبت کند.',
+        ),
+        actions: [
+          ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('متوجه شدم')),
+        ],
+      ),
+    );
+  }
+}

@@ -260,13 +260,13 @@ class _InstallmentsScreenState extends State<InstallmentsScreen> {
               const SizedBox(height: 12),
               ElevatedButton.icon(
                 onPressed: () {
+                  widget.onPay?.call(inst);
                   PayPingPaymentSheet.show(
                     context,
                     amountTomans: inst.amountTomans + inst.penaltyTomans,
                     title: 'پرداخت قسط شماره ${JalaliUtils.toPersianDigits(inst.installmentNumber.toString())}',
                     invoiceId: inst.id,
                     onPaymentSuccess: () {
-                      widget.onPay?.call(inst);
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text('پرداخت قسط شماره ${JalaliUtils.toPersianDigits(inst.installmentNumber.toString())} با موفقیت در درگاه پی‌پینگ انجام شد.'),

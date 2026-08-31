@@ -7,13 +7,31 @@ import 'package:acadora_mobile/features/manager/presentation/pos_cash_reconcilia
 import 'package:acadora_mobile/features/manager/application/manager_controller.dart';
 import 'package:acadora_mobile/features/manager/data/manager_repository.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
+import 'package:acadora_mobile/features/auth/application/auth_controller.dart';
+import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
+import 'package:acadora_mobile/core/database/local_database.dart';
+
+class _MockManagerAuthController extends AuthController {
+  _MockManagerAuthController() : super(AuthRepository(ApiClient(), LocalAppDatabase())) {
+    state = const AuthState(activeExperience: 'manager');
+  }
+}
+
+class _MockStaffAuthController extends AuthController {
+  _MockStaffAuthController() : super(AuthRepository(ApiClient(), LocalAppDatabase())) {
+    state = const AuthState(activeExperience: 'staff');
+  }
+}
 
 void main() {
   group('App Phase 13 — Operational Manager Dashboard & Financial Reports Tests', () {
-    testWidgets('ManagerDashboardScreen renders operational KPI metrics and alerts', (tester) async {
+    testWidgets('ManagerDashboardScreen renders financial revenue for manager/admin', (tester) async {
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith((ref) => _MockManagerAuthController()),
+          ],
+          child: const MaterialApp(
             home: ManagerDashboardScreen(),
           ),
         ),
@@ -23,9 +41,32 @@ void main() {
 
       expect(find.text('داشبورد عملیاتی و مالی مدیریت'), findsOneWidget);
       expect(find.text('وصولی امروز آموزشگاه'), findsOneWidget);
-      expect(find.text('کلاس‌های امروز'), findsOneWidget);
+      expect(find.text('درآمد ماه جاری (شهریه)'), findsOneWidget);
+      expect(find.text('کلاس‌های فعال امروز'), findsOneWidget);
       expect(find.text('غیبت‌های پیگیری‌نشده'), findsOneWidget);
-      expect(find.text('ضریب اشغال آتلیه‌ها و سیستم‌ها'), findsOneWidget);
+      expect(find.text('ضریب اشغال آتلیه‌ها و صندلی‌ها'), findsOneWidget);
+    });
+
+    testWidgets('ManagerDashboardScreen hides collection and revenue from staff/secretary profile', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith((ref) => _MockStaffAuthController()),
+          ],
+          child: const MaterialApp(
+            home: ManagerDashboardScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Secretary / Staff must NOT see revenue or collection figures
+      expect(find.text('وصولی امروز آموزشگاه'), findsNothing);
+      expect(find.text('درآمد ماه جاری (شهریه)'), findsNothing);
+      expect(find.text('کلاس‌های فعال نوبت امروز'), findsOneWidget);
+      expect(find.text('اساتید حاضر در شیفت'), findsOneWidget);
+      expect(find.textContaining('گزارشات وصولی و درآمد مالی کل آموزشگاه در دسترسی مدیریت قرار دارد'), findsOneWidget);
     });
 
     testWidgets('ExpenseLoggerScreen validates and registers expense document', (tester) async {
