@@ -4,6 +4,7 @@ import '../../../core/result.dart';
 
 class EventsState {
   final List<EventModel> events;
+  final List<EventTypeModel> eventTypes;
   final String selectedCategory;
   final List<EventTicketModel> myTickets;
   final bool isBooking;
@@ -14,6 +15,7 @@ class EventsState {
 
   const EventsState({
     this.events = const [],
+    this.eventTypes = const [],
     this.selectedCategory = 'همه',
     this.myTickets = const [],
     this.isBooking = false,
@@ -25,6 +27,7 @@ class EventsState {
 
   EventsState copyWith({
     List<EventModel>? events,
+    List<EventTypeModel>? eventTypes,
     String? selectedCategory,
     List<EventTicketModel>? myTickets,
     bool? isBooking,
@@ -35,6 +38,7 @@ class EventsState {
   }) {
     return EventsState(
       events: events ?? this.events,
+      eventTypes: eventTypes ?? this.eventTypes,
       selectedCategory: selectedCategory ?? this.selectedCategory,
       myTickets: myTickets ?? this.myTickets,
       isBooking: isBooking ?? this.isBooking,
@@ -55,8 +59,12 @@ class EventsController extends StateNotifier<EventsState> {
   final EventsRepository _repository;
 
   EventsController(this._repository)
-      : super(EventsState(events: EventsRepository.defaultSampleEvents)) {
+      : super(EventsState(
+          events: EventsRepository.defaultSampleEvents,
+          eventTypes: EventsRepository.defaultEventTypes,
+        )) {
     loadEvents();
+    loadEventTypes();
     loadMyTickets();
   }
 
@@ -67,6 +75,82 @@ class EventsController extends StateNotifier<EventsState> {
       state = state.copyWith(events: result.value, isLoading: false);
     } else {
       state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+    }
+  }
+
+  Future<void> loadEventTypes() async {
+    final result = await _repository.getEventTypes();
+    if (result.isSuccess) {
+      state = state.copyWith(eventTypes: result.value);
+    }
+  }
+
+  Future<Result<EventTypeModel>> createEventType({
+    required String name,
+    required String code,
+    String? description,
+    String? colorHex,
+    String? iconName,
+  }) async {
+    state = state.copyWith(isLoading: true);
+    final res = await _repository.createEventType(
+      name: name,
+      code: code,
+      description: description,
+      colorHex: colorHex,
+      iconName: iconName,
+    );
+    if (res.isSuccess) {
+      state = state.copyWith(
+        eventTypes: [res.value, ...state.eventTypes.where((t) => t.id != res.value.id)],
+        isLoading: false,
+      );
+      return res;
+    } else {
+      state = state.copyWith(isLoading: false, errorMessage: res.error.message);
+      return res;
+    }
+  }
+
+  Future<Result<EventTypeModel>> updateEventType({
+    required String id,
+    required String name,
+    required String code,
+    String? description,
+    String? colorHex,
+    String? iconName,
+    bool? isActive,
+  }) async {
+    state = state.copyWith(isLoading: true);
+    final res = await _repository.updateEventType(
+      id: id,
+      name: name,
+      code: code,
+      description: description,
+      colorHex: colorHex,
+      iconName: iconName,
+      isActive: isActive,
+    );
+    if (res.isSuccess) {
+      final updatedList = state.eventTypes.map((t) => t.id == id ? res.value : t).toList();
+      state = state.copyWith(eventTypes: updatedList, isLoading: false);
+      return res;
+    } else {
+      state = state.copyWith(isLoading: false, errorMessage: res.error.message);
+      return res;
+    }
+  }
+
+  Future<Result<bool>> deleteEventType(String id) async {
+    state = state.copyWith(isLoading: true);
+    final res = await _repository.deleteEventType(id, currentEvents: state.events);
+    if (res.isSuccess) {
+      final updatedList = state.eventTypes.where((t) => t.id != id).toList();
+      state = state.copyWith(eventTypes: updatedList, isLoading: false);
+      return Result.success(true);
+    } else {
+      state = state.copyWith(isLoading: false, errorMessage: res.error.message);
+      return res;
     }
   }
 
@@ -84,7 +168,8 @@ class EventsController extends StateNotifier<EventsState> {
   Future<Result<EventModel>> createEvent({
     required String title,
     required String description,
-    required int typeInt,
+    int? typeInt,
+    String? type,
     required DateTime startDateTimeUtc,
     required DateTime endDateTimeUtc,
     required int capacity,
@@ -98,6 +183,7 @@ class EventsController extends StateNotifier<EventsState> {
       title: title,
       description: description,
       typeInt: typeInt,
+      type: type,
       startDateTimeUtc: startDateTimeUtc,
       endDateTimeUtc: endDateTimeUtc,
       capacity: capacity,
@@ -122,7 +208,8 @@ class EventsController extends StateNotifier<EventsState> {
     required String id,
     required String title,
     required String description,
-    required int typeInt,
+    int? typeInt,
+    String? type,
     required DateTime startDateTimeUtc,
     required DateTime endDateTimeUtc,
     required int capacity,
@@ -137,6 +224,7 @@ class EventsController extends StateNotifier<EventsState> {
       title: title,
       description: description,
       typeInt: typeInt,
+      type: type,
       startDateTimeUtc: startDateTimeUtc,
       endDateTimeUtc: endDateTimeUtc,
       capacity: capacity,

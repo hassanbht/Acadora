@@ -48,8 +48,10 @@ class ApiEndpoints {
 
   // Events & Workshops
   static const String events = '/api/v1/academic/events';
-  static String eventDetail(String id) => '/api/v1/academic/events/';
-  static String registerEvent(String id) => '/api/v1/academic/events//register';
+  static String eventDetail(String id) => '/api/v1/academic/events/$id';
+  static String registerEvent(String id) => '/api/v1/academic/events/$id/register';
+  static const String eventTypes = '/api/v1/academic/event-types';
+  static String eventTypeDetail(String id) => '/api/v1/academic/event-types/$id';
 
   // Equipment & Inventory Assets
   static const String equipment = '/api/v1/equipment';

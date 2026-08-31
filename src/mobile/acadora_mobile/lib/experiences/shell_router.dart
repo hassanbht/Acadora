@@ -6,6 +6,7 @@ import '../features/auth/presentation/change_password_screen.dart';
 import '../features/auth/presentation/otp_login_screen.dart';
 import '../features/users/presentation/user_management_screen.dart';
 import '../features/events/presentation/events_management_screen.dart';
+import '../features/manager/presentation/manager_dashboard_screen.dart';
 import 'parent_shell.dart';
 import 'shells.dart';
 import 'teacher_shell.dart';
@@ -122,10 +123,23 @@ class ShellRouter extends ConsumerWidget {
                 },
               ),
 
-            const Divider(),
+            // Executive Financial Reports Link (Managers / Admins only — Hidden for Receptionist & Teacher)
+            if (authState.isAdmin || (user?.capabilities.contains('reports.finance') ?? false) || user?.role == 'manager' || user?.role == 'owner')
+              ListTile(
+                leading: const Icon(Icons.analytics, color: Color(0xFF0D9488)),
+                title: const Text('داشبورد مدیریتی و گزارش مالی'),
+                subtitle: const Text('سود و زیان، عملکرد شعب و تحلیل درآمدها', style: TextStyle(fontSize: 11)),
+                onTap: () {
+                  Navigator.pop(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const ManagerDashboardScreen()),
+                  );
+                },
+              ),
 
-            // Admin User Management Link
-            if (authState.isAdmin || (user?.capabilities.contains('academy.manage') ?? false))
+            // Admin User Management Link (Admin / Owner only)
+            if (authState.isAdmin || (user?.capabilities.contains('users.manage') ?? false) || user?.role == 'owner')
               ListTile(
                 leading: const Icon(Icons.manage_accounts, color: Color(0xFF0D9488)),
                 title: const Text('مدیریت کاربران و نقش‌ها'),
@@ -139,8 +153,8 @@ class ShellRouter extends ConsumerWidget {
                 },
               ),
 
-            // Events & Workshops Screen Link (Staff and Management only)
-            if (allowedExperiences.contains('staff') || authState.isAdmin || (user?.capabilities.contains('academy.manage') ?? false))
+            // Events & Workshops Screen Link (Staff and Management only — Teacher does NOT have access)
+            if (authState.isAdmin || (user?.capabilities.contains('events.manage') ?? false) || user?.role == 'staff' || user?.role == 'manager')
               ListTile(
                 leading: const Icon(Icons.celebration, color: Color(0xFF0D9488)),
                 title: const Text('مدیریت رویدادها و کارگاه‌ها'),

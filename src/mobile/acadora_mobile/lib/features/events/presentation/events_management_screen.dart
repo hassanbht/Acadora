@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/events_controller.dart';
 import '../data/events_repository.dart';
+import 'event_types_management_screen.dart';
+import '../../auth/application/auth_controller.dart';
 import '../../../core/theme.dart';
 import '../../../core/jalali_utils.dart';
 import 'package:shamsi_date/shamsi_date.dart';
@@ -16,20 +18,55 @@ class EventsManagementScreen extends ConsumerStatefulWidget {
 class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen> {
   String _selectedCategory = 'همه';
 
+  Color _parseColor(String hex) {
+    try {
+      final clean = hex.replaceAll('#', '').trim();
+      return Color(int.parse('FF$clean', radix: 16));
+    } catch (_) {
+      return AcadoraTheme.primary;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(eventsControllerProvider);
     final controller = ref.read(eventsControllerProvider.notifier);
+    final authState = ref.watch(authControllerProvider);
+    final user = authState.session?.user;
+
+    final canCreateOrEditEvents = authState.isAdmin ||
+        authState.activeExperience == 'staff' ||
+        authState.activeExperience == 'manager' ||
+        (user?.capabilities.contains('events.manage') ?? false) ||
+        user?.role == 'staff' ||
+        user?.role == 'manager' ||
+        user?.role == 'owner';
 
     final filteredEvents = state.events.where((e) {
       if (_selectedCategory == 'همه') return true;
-      return e.typePersian == _selectedCategory || e.category == _selectedCategory;
+      return e.typePersian == _selectedCategory || e.category == _selectedCategory || e.type == _selectedCategory;
     }).toList();
+
+    final activeCategories = [
+      'همه',
+      ...state.eventTypes.where((t) => t.isActive).map((t) => t.name),
+    ];
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('مدیریت رویدادها و کارگاه‌ها'),
         actions: [
+          if (canCreateOrEditEvents)
+            IconButton(
+              icon: const Icon(Icons.style_outlined),
+              tooltip: 'تعریف و مدیریت انواع رویداد',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const EventTypesManagementScreen()),
+                );
+              },
+            ),
           IconButton(
             icon: const Icon(Icons.analytics_outlined),
             tooltip: 'گزارش تجمیعی کارگاه‌ها',
@@ -42,12 +79,14 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showCreateEditDialog(context),
-        icon: const Icon(Icons.add),
-        label: const Text('تعریف رویداد / کارگاه جدید'),
-        backgroundColor: AcadoraTheme.primary,
-      ),
+      floatingActionButton: canCreateOrEditEvents
+          ? FloatingActionButton.extended(
+              onPressed: () => _showCreateEditDialog(context),
+              icon: const Icon(Icons.add),
+              label: const Text('تعریف رویداد / کارگاه جدید'),
+              backgroundColor: AcadoraTheme.primary,
+            )
+          : null,
       body: Column(
         children: [
           // Filter Chips Row
@@ -57,13 +96,7 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
-                children: [
-                  'همه',
-                  'ورکشاپ آموزشی',
-                  'سمینار تخصصی',
-                  'نمایشگاه اثر',
-                  'مسابقه و رقابت',
-                ].map((cat) {
+                children: activeCategories.map((cat) {
                   final isSelected = _selectedCategory == cat;
                   return Padding(
                     padding: const EdgeInsets.only(left: 8),
@@ -115,7 +148,7 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                           itemCount: filteredEvents.length,
                           itemBuilder: (context, index) {
                             final ev = filteredEvents[index];
-                            return _buildEventCard(context, ev);
+                            return _buildEventCard(context, ev, canManage: canCreateOrEditEvents);
                           },
                         ),
                       ),
@@ -125,7 +158,7 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
     );
   }
 
-  Widget _buildEventCard(BuildContext context, EventModel ev) {
+  Widget _buildEventCard(BuildContext context, EventModel ev, {required bool canManage}) {
     final controller = ref.read(eventsControllerProvider.notifier);
 
     return Card(
@@ -240,26 +273,28 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                   ),
                 ),
                 const Spacer(),
-                OutlinedButton.icon(
-                  onPressed: () => _showCreateEditDialog(context, eventToEdit: ev),
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('ویرایش'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AcadoraTheme.primaryDark,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                if (canManage) ...[
+                  OutlinedButton.icon(
+                    onPressed: () => _showCreateEditDialog(context, eventToEdit: ev),
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: const Text('ویرایش'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AcadoraTheme.primaryDark,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                OutlinedButton.icon(
-                  onPressed: () => _confirmDelete(context, ev),
-                  icon: const Icon(Icons.delete_outline, size: 16),
-                  label: const Text('حذف'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.red[700],
-                    side: BorderSide(color: Colors.red.shade300),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  const SizedBox(width: 6),
+                  OutlinedButton.icon(
+                    onPressed: () => _confirmDelete(context, ev),
+                    icon: const Icon(Icons.delete_outline, size: 16),
+                    label: const Text('حذف'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.red[700],
+                      side: BorderSide(color: Colors.red.shade300),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ],
@@ -305,15 +340,18 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
           : JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(DateTime.now().add(const Duration(days: 4)))),
     );
 
-    int selectedTypeInt = 1; // Workshop = 1, Seminar = 2, Exhibition = 3, Competition = 4
+    final availableEventTypes = ref.read(eventsControllerProvider).eventTypes.where((t) => t.isActive).toList();
+    String selectedTypeCode = availableEventTypes.isNotEmpty ? availableEventTypes.first.code : 'workshop';
     if (eventToEdit != null) {
-      if (eventToEdit.type == 'Seminar' || eventToEdit.type == '2') {
-        selectedTypeInt = 2;
-      } else if (eventToEdit.type == 'Exhibition' || eventToEdit.type == '3') {
-        selectedTypeInt = 3;
-      } else if (eventToEdit.type == 'Competition' || eventToEdit.type == '4') {
-        selectedTypeInt = 4;
-      }
+      final match = availableEventTypes.firstWhere(
+        (t) => t.code.toLowerCase() == eventToEdit.type.toLowerCase() ||
+               t.name == eventToEdit.type ||
+               t.name == eventToEdit.typePersian,
+        orElse: () => availableEventTypes.isNotEmpty
+            ? availableEventTypes.first
+            : EventTypeModel(id: '1', name: 'ورکشاپ آموزشی', code: 'workshop'),
+      );
+      selectedTypeCode = match.code;
     }
 
     showDialog(
@@ -337,20 +375,45 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                         ),
                       ),
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<int>(
-                        value: selectedTypeInt,
-                        decoration: const InputDecoration(
+                      DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        value: availableEventTypes.any((t) => t.code == selectedTypeCode)
+                            ? selectedTypeCode
+                            : (availableEventTypes.isNotEmpty ? availableEventTypes.first.code : null),
+                        decoration: InputDecoration(
                           labelText: 'نوع رویداد',
-                          prefixIcon: Icon(Icons.category_outlined),
+                          prefixIcon: const Icon(Icons.category_outlined),
+                          suffixIcon: IconButton(
+                            icon: const Icon(Icons.settings_outlined, size: 18),
+                            tooltip: 'مدیریت انواع رویداد',
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const EventTypesManagementScreen()),
+                              );
+                            },
+                          ),
                         ),
-                        items: const [
-                          DropdownMenuItem(value: 1, child: Text('ورکشاپ آموزشی')),
-                          DropdownMenuItem(value: 2, child: Text('سمینار تخصصی')),
-                          DropdownMenuItem(value: 3, child: Text('نمایشگاه اثر')),
-                          DropdownMenuItem(value: 4, child: Text('مسابقه و رقابت')),
-                        ],
+                        items: availableEventTypes.map((t) {
+                          final tColor = _parseColor(t.colorHex);
+                          return DropdownMenuItem<String>(
+                            value: t.code,
+                            child: Row(
+                              children: [
+                                CircleAvatar(radius: 5, backgroundColor: tColor),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    t.name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
                         onChanged: (val) {
-                          if (val != null) setDialogState(() => selectedTypeInt = val);
+                          if (val != null) setDialogState(() => selectedTypeCode = val);
                         },
                       ),
                       const SizedBox(height: 12),
@@ -478,6 +541,14 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                     }
                     final end = start.add(Duration(minutes: (durationHours * 60).round()));
 
+                    final typeInt = selectedTypeCode == 'seminar'
+                        ? 2
+                        : selectedTypeCode == 'exhibition'
+                            ? 3
+                            : selectedTypeCode == 'competition'
+                                ? 4
+                                : 1;
+
                     Navigator.pop(dialogCtx);
 
                     if (isEditing) {
@@ -485,7 +556,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                             id: eventToEdit.id,
                             title: title,
                             description: description,
-                            typeInt: selectedTypeInt,
+                            type: selectedTypeCode,
+                            typeInt: typeInt,
                             startDateTimeUtc: start,
                             endDateTimeUtc: end,
                             capacity: capacity,
@@ -506,7 +578,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                       final res = await ref.read(eventsControllerProvider.notifier).createEvent(
                             title: title,
                             description: description,
-                            typeInt: selectedTypeInt,
+                            type: selectedTypeCode,
+                            typeInt: typeInt,
                             startDateTimeUtc: start,
                             endDateTimeUtc: end,
                             capacity: capacity,

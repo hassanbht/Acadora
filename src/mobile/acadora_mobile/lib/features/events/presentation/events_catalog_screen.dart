@@ -5,6 +5,7 @@ import '../data/events_repository.dart';
 import 'widgets/event_card_widget.dart';
 import 'event_ticket_wallet_screen.dart';
 import 'events_management_screen.dart';
+import 'event_types_management_screen.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../../core/jalali_utils.dart';
 import 'package:shamsi_date/shamsi_date.dart';
@@ -17,7 +18,14 @@ class EventsCatalogScreen extends ConsumerStatefulWidget {
 }
 
 class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
-  final List<String> _categories = ['همه', 'مسترکلاس', 'ورکشاپ یک‌روزه', 'کودک و خلاقیت'];
+  Color _parseColor(String hex) {
+    try {
+      final clean = hex.replaceAll('#', '').trim();
+      return Color(int.parse('FF$clean', radix: 16));
+    } catch (_) {
+      return const Color(0xFF0D9488);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,14 +38,29 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
 
     final filteredEvents = state.events.where((e) {
       if (state.selectedCategory == 'همه') return true;
-      return e.category == state.selectedCategory;
+      return e.category == state.selectedCategory || e.typePersian == state.selectedCategory || e.type == state.selectedCategory;
     }).toList();
+
+    final availableCategories = [
+      'همه',
+      ...state.eventTypes.where((t) => t.isActive).map((t) => t.name),
+    ];
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('رویدادها و کارگاه‌های ویژه'),
         actions: [
           if (canManageEvents) ...[
+            IconButton(
+              icon: const Icon(Icons.style_outlined),
+              tooltip: 'مدیریت انواع رویداد',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const EventTypesManagementScreen()),
+                );
+              },
+            ),
             IconButton(
               icon: const Icon(Icons.add_circle_outline),
               tooltip: 'تعریف رویداد جدید',
@@ -83,7 +106,7 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
-                children: _categories.map((cat) {
+                children: availableCategories.map((cat) {
                   final isSelected = state.selectedCategory == cat;
                   return Padding(
                     padding: const EdgeInsets.only(left: 8),
@@ -352,15 +375,18 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
           : JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(DateTime.now().add(const Duration(days: 4)))),
     );
 
-    int selectedTypeInt = 1; // Workshop = 1, Seminar = 2, Exhibition = 3, Competition = 4
+    final availableEventTypes = ref.read(eventsControllerProvider).eventTypes.where((t) => t.isActive).toList();
+    String selectedTypeCode = availableEventTypes.isNotEmpty ? availableEventTypes.first.code : 'workshop';
     if (eventToEdit != null) {
-      if (eventToEdit.type == 'Seminar' || eventToEdit.type == '2') {
-        selectedTypeInt = 2;
-      } else if (eventToEdit.type == 'Exhibition' || eventToEdit.type == '3') {
-        selectedTypeInt = 3;
-      } else if (eventToEdit.type == 'Competition' || eventToEdit.type == '4') {
-        selectedTypeInt = 4;
-      }
+      final match = availableEventTypes.firstWhere(
+        (t) => t.code.toLowerCase() == eventToEdit.type.toLowerCase() ||
+               t.name == eventToEdit.type ||
+               t.name == eventToEdit.typePersian,
+        orElse: () => availableEventTypes.isNotEmpty
+            ? availableEventTypes.first
+            : EventTypeModel(id: '1', name: 'ورکشاپ آموزشی', code: 'workshop'),
+      );
+      selectedTypeCode = match.code;
     }
 
     showDialog(
@@ -397,20 +423,45 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<int>(
-                        value: selectedTypeInt,
-                        decoration: const InputDecoration(
+                      DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        value: availableEventTypes.any((t) => t.code == selectedTypeCode)
+                            ? selectedTypeCode
+                            : (availableEventTypes.isNotEmpty ? availableEventTypes.first.code : null),
+                        decoration: InputDecoration(
                           labelText: 'نوع رویداد',
-                          prefixIcon: Icon(Icons.category_outlined),
+                          prefixIcon: const Icon(Icons.category_outlined),
+                          suffixIcon: IconButton(
+                            icon: const Icon(Icons.settings_outlined, size: 18),
+                            tooltip: 'مدیریت انواع رویداد',
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const EventTypesManagementScreen()),
+                              );
+                            },
+                          ),
                         ),
-                        items: const [
-                          DropdownMenuItem(value: 1, child: Text('ورکشاپ آموزشی')),
-                          DropdownMenuItem(value: 2, child: Text('سمینار تخصصی')),
-                          DropdownMenuItem(value: 3, child: Text('نمایشگاه اثر')),
-                          DropdownMenuItem(value: 4, child: Text('مسابقه و رقابت')),
-                        ],
+                        items: availableEventTypes.map((t) {
+                          final tColor = _parseColor(t.colorHex);
+                          return DropdownMenuItem<String>(
+                            value: t.code,
+                            child: Row(
+                              children: [
+                                CircleAvatar(radius: 5, backgroundColor: tColor),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    t.name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
                         onChanged: (val) {
-                          if (val != null) setDialogState(() => selectedTypeInt = val);
+                          if (val != null) setDialogState(() => selectedTypeCode = val);
                         },
                       ),
                       const SizedBox(height: 12),
@@ -543,6 +594,14 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                     }
                     final end = start.add(Duration(minutes: (durationHours * 60).round()));
 
+                    final typeInt = selectedTypeCode == 'seminar'
+                        ? 2
+                        : selectedTypeCode == 'exhibition'
+                            ? 3
+                            : selectedTypeCode == 'competition'
+                                ? 4
+                                : 1;
+
                     Navigator.pop(dialogCtx);
 
                     if (isEditing) {
@@ -550,7 +609,8 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                             id: eventToEdit.id,
                             title: title,
                             description: description,
-                            typeInt: selectedTypeInt,
+                            type: selectedTypeCode,
+                            typeInt: typeInt,
                             startDateTimeUtc: start,
                             endDateTimeUtc: end,
                             capacity: capacity,
@@ -571,7 +631,8 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                       final res = await ref.read(eventsControllerProvider.notifier).createEvent(
                             title: title,
                             description: description,
-                            typeInt: selectedTypeInt,
+                            type: selectedTypeCode,
+                            typeInt: typeInt,
                             startDateTimeUtc: start,
                             endDateTimeUtc: end,
                             capacity: capacity,

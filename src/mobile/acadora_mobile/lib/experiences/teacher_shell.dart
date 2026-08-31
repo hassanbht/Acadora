@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
 import '../core/jalali_utils.dart';
+import '../features/auth/application/auth_controller.dart';
 import '../features/auth/presentation/widgets/profile_switcher_widget.dart';
 import '../features/attendance/presentation/teacher_attendance_screen.dart';
 import '../features/academic/presentation/weekly_schedule_report_screen.dart';
 
-class TeacherShell extends StatefulWidget {
+class TeacherShell extends ConsumerStatefulWidget {
   const TeacherShell({super.key});
 
   @override
-  State<TeacherShell> createState() => _TeacherShellState();
+  ConsumerState<TeacherShell> createState() => _TeacherShellState();
 }
 
-class _TeacherShellState extends State<TeacherShell> {
+class _TeacherShellState extends ConsumerState<TeacherShell> {
   int _selectedNavIndex = 0;
 
   @override
@@ -56,6 +58,11 @@ class _TeacherShellState extends State<TeacherShell> {
   }
 
   Widget _buildProfileView() {
+    final authState = ref.watch(authControllerProvider);
+    final user = authState.session?.user;
+    final teacherName = user?.fullName ?? 'استاد گرامی';
+    final phoneNumber = user?.phoneNumber ?? '';
+
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -67,14 +74,21 @@ class _TeacherShellState extends State<TeacherShell> {
           ),
         ),
         const SizedBox(height: 12),
-        const Center(
-          child: Text('استاد علیرضا کاظمی',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+        Center(
+          child: Text(
+            teacherName,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
         ),
-        const Center(
-          child: Text('مدرس ارشد انیمیشن و هنر دیجیتال',
-              style: TextStyle(color: Colors.grey, fontSize: 13)),
-        ),
+        if (phoneNumber.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Center(
+            child: Text(
+              JalaliUtils.toPersianDigits(phoneNumber),
+              style: const TextStyle(color: Colors.grey, fontSize: 13),
+            ),
+          ),
+        ],
         const SizedBox(height: 24),
         Card(
           shape:

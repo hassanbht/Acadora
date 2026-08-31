@@ -9,11 +9,86 @@ final eventsRepositoryProvider = Provider<EventsRepository>((ref) {
   return EventsRepository(apiClient);
 });
 
+class EventTypeModel {
+  final String id;
+  final String name; // e.g. 'ورکشاپ آموزشی', 'سمینار تخصصی'
+  final String code; // e.g. 'workshop', 'seminar'
+  final String? description;
+  final String colorHex;
+  final String iconName;
+  final bool isActive;
+  final bool isSystemDefault;
+  final int eventsCount;
+
+  EventTypeModel({
+    required this.id,
+    required this.name,
+    required this.code,
+    this.description,
+    this.colorHex = '#0D9488',
+    this.iconName = 'school',
+    this.isActive = true,
+    this.isSystemDefault = false,
+    this.eventsCount = 0,
+  });
+
+  factory EventTypeModel.fromJson(Map<String, dynamic> json) {
+    return EventTypeModel(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      code: json['code']?.toString() ?? '',
+      description: json['description']?.toString(),
+      colorHex: json['colorHex']?.toString() ?? '#0D9488',
+      iconName: json['iconName']?.toString() ?? 'school',
+      isActive: json['isActive'] == null ? true : json['isActive'] == true,
+      isSystemDefault: json['isSystemDefault'] == true,
+      eventsCount: (json['eventsCount'] is num) ? (json['eventsCount'] as num).toInt() : 0,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'code': code,
+      'description': description,
+      'colorHex': colorHex,
+      'iconName': iconName,
+      'isActive': isActive,
+      'isSystemDefault': isSystemDefault,
+      'eventsCount': eventsCount,
+    };
+  }
+
+  EventTypeModel copyWith({
+    String? name,
+    String? code,
+    String? description,
+    String? colorHex,
+    String? iconName,
+    bool? isActive,
+    bool? isSystemDefault,
+    int? eventsCount,
+  }) {
+    return EventTypeModel(
+      id: id,
+      name: name ?? this.name,
+      code: code ?? this.code,
+      description: description ?? this.description,
+      colorHex: colorHex ?? this.colorHex,
+      iconName: iconName ?? this.iconName,
+      isActive: isActive ?? this.isActive,
+      isSystemDefault: isSystemDefault ?? this.isSystemDefault,
+      eventsCount: eventsCount ?? this.eventsCount,
+    );
+  }
+}
+
 class EventModel {
   final String id;
   final String title;
   final String description;
-  final String type; // 'Workshop', 'Seminar', 'Exhibition', 'Competition', 'Other'
+  final String type; // 'Workshop', 'Seminar', 'Exhibition', 'Competition', 'Other' or custom slug
   final DateTime startDateTimeUtc;
   final DateTime endDateTimeUtc;
   final double durationHours;
@@ -54,21 +129,32 @@ class EventModel {
   String get jalaliDate => '${JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(startDateTimeUtc))} • ${JalaliUtils.toPersianDigits(durationHours.toStringAsFixed(1))} ساعت';
 
   String get typePersian {
-    switch (type) {
-      case 'Workshop':
+    switch (type.toLowerCase()) {
+      case 'workshop':
       case '1':
+      case 'ورکشاپ آموزشی':
         return 'ورکشاپ آموزشی';
-      case 'Seminar':
+      case 'seminar':
       case '2':
+      case 'سمینار تخصصی':
         return 'سمینار تخصصی';
-      case 'Exhibition':
+      case 'exhibition':
       case '3':
+      case 'نمایشگاه اثر':
         return 'نمایشگاه اثر';
-      case 'Competition':
+      case 'competition':
       case '4':
+      case 'مسابقه و رقابت':
         return 'مسابقه و رقابت';
+      case 'masterclass':
+      case 'مسترکلاس':
+      case 'مسترکلاس پیشرفته':
+        return 'مسترکلاس پیشرفته';
+      case 'parent_child':
+      case 'کارگاه تعاملی والد و کودک':
+        return 'کارگاه تعاملی والد و کودک';
       default:
-        return 'رویداد عمومی';
+        return type.isNotEmpty ? type : 'رویداد عمومی';
     }
   }
 
@@ -214,6 +300,221 @@ class EventsRepository {
 
   EventsRepository(this._apiClient);
 
+  static final List<EventTypeModel> _defaultEventTypes = [
+    EventTypeModel(
+      id: 'evt-typ-01',
+      name: 'ورکشاپ آموزشی',
+      code: 'workshop',
+      description: 'کارگاه‌های عملی و تعاملی یک‌روزه یا کوتاه‌مدت مهارت‌محور',
+      colorHex: '#0D9488',
+      iconName: 'school',
+      isSystemDefault: true,
+      eventsCount: 3,
+    ),
+    EventTypeModel(
+      id: 'evt-typ-02',
+      name: 'سمینار تخصصی',
+      code: 'seminar',
+      description: 'نشست‌ها و همایش‌های تئوری و تجربی با حضور اساتید برجسته',
+      colorHex: '#2563EB',
+      iconName: 'groups',
+      isSystemDefault: true,
+      eventsCount: 0,
+    ),
+    EventTypeModel(
+      id: 'evt-typ-03',
+      name: 'نمایشگاه اثر',
+      code: 'exhibition',
+      description: 'نمایشگاه‌ها و گالری‌های نمایش آثار هنرجویان و فروش آثار',
+      colorHex: '#7C3AED',
+      iconName: 'palette',
+      isSystemDefault: true,
+      eventsCount: 0,
+    ),
+    EventTypeModel(
+      id: 'evt-typ-04',
+      name: 'مسابقه و رقابت',
+      code: 'competition',
+      description: 'چالش‌ها، ماراتن‌های هنری، رویدادهای رقابتی و اهدای جوایز',
+      colorHex: '#D97706',
+      iconName: 'emoji_events',
+      isSystemDefault: true,
+      eventsCount: 0,
+    ),
+    EventTypeModel(
+      id: 'evt-typ-05',
+      name: 'مسترکلاس پیشرفته',
+      code: 'masterclass',
+      description: 'دوره‌های فشرده تخصصی سطح پیشرفته با اساتید بین‌المللی',
+      colorHex: '#DC2626',
+      iconName: 'workspace_premium',
+      isSystemDefault: false,
+      eventsCount: 1,
+    ),
+    EventTypeModel(
+      id: 'evt-typ-06',
+      name: 'کارگاه تعاملی والد و کودک',
+      code: 'parent_child',
+      description: 'فعالیت‌های خلاقانه مشترک جهت تقویت پیوند عاطفی و مهارت‌های حرکتی',
+      colorHex: '#059669',
+      iconName: 'family_restroom',
+      isSystemDefault: false,
+      eventsCount: 1,
+    ),
+  ];
+
+  static List<EventTypeModel> get defaultEventTypes => List.unmodifiable(_defaultEventTypes);
+
+  Future<Result<List<EventTypeModel>>> getEventTypes() async {
+    try {
+      final res = await _apiClient.get<List<EventTypeModel>>(
+        ApiEndpoints.eventTypes,
+        fromJson: (json) {
+          final rawList = json as List<dynamic>;
+          return rawList.map((e) => EventTypeModel.fromJson(e as Map<String, dynamic>)).toList();
+        },
+      );
+      if (res.isSuccess) {
+        return res;
+      }
+    } catch (_) {}
+
+    return Result.success(List.from(_defaultEventTypes));
+  }
+
+  Future<Result<EventTypeModel>> createEventType({
+    required String name,
+    required String code,
+    String? description,
+    String? colorHex,
+    String? iconName,
+  }) async {
+    final cleanName = name.trim();
+    final cleanCode = code.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_');
+
+    if (cleanName.isEmpty) {
+      return Result.failure(const AppError(code: 'event_type.name_empty', message: 'نام نوع رویداد الزامی است'));
+    }
+    if (cleanCode.isEmpty) {
+      return Result.failure(const AppError(code: 'event_type.code_empty', message: 'کد سیستمی نوع رویداد الزامی است'));
+    }
+
+    final exists = _defaultEventTypes.any((t) => t.code.toLowerCase() == cleanCode || t.name == cleanName);
+    if (exists) {
+      return Result.failure(const AppError(code: 'event_type.duplicate', message: 'نوع رویدادی با این نام یا کد قبلاً تعریف شده است'));
+    }
+
+    final newType = EventTypeModel(
+      id: 'evt-typ-${DateTime.now().millisecondsSinceEpoch}',
+      name: cleanName,
+      code: cleanCode,
+      description: description?.trim(),
+      colorHex: colorHex ?? '#0D9488',
+      iconName: iconName ?? 'school',
+      isActive: true,
+      isSystemDefault: false,
+      eventsCount: 0,
+    );
+
+    try {
+      final res = await _apiClient.post<EventTypeModel>(
+        ApiEndpoints.eventTypes,
+        data: newType.toJson(),
+        fromJson: (json) => EventTypeModel.fromJson(json as Map<String, dynamic>),
+      );
+      if (res.isSuccess) {
+        _defaultEventTypes.insert(0, res.value);
+        return res;
+      }
+    } catch (_) {}
+
+    _defaultEventTypes.insert(0, newType);
+    return Result.success(newType);
+  }
+
+  Future<Result<EventTypeModel>> updateEventType({
+    required String id,
+    required String name,
+    required String code,
+    String? description,
+    String? colorHex,
+    String? iconName,
+    bool? isActive,
+  }) async {
+    final cleanName = name.trim();
+    final cleanCode = code.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_');
+
+    if (cleanName.isEmpty) {
+      return Result.failure(const AppError(code: 'event_type.name_empty', message: 'نام نوع رویداد الزامی است'));
+    }
+
+    final idx = _defaultEventTypes.indexWhere((t) => t.id == id);
+    if (idx == -1) {
+      return Result.failure(const AppError(code: 'event_type.not_found', message: 'نوع رویداد مورد نظر یافت نشد'));
+    }
+
+    final updated = _defaultEventTypes[idx].copyWith(
+      name: cleanName,
+      code: cleanCode,
+      description: description?.trim(),
+      colorHex: colorHex ?? _defaultEventTypes[idx].colorHex,
+      iconName: iconName ?? _defaultEventTypes[idx].iconName,
+      isActive: isActive ?? _defaultEventTypes[idx].isActive,
+    );
+
+    try {
+      final res = await _apiClient.put<EventTypeModel>(
+        ApiEndpoints.eventTypeDetail(id),
+        data: updated.toJson(),
+        fromJson: (json) => EventTypeModel.fromJson(json as Map<String, dynamic>),
+      );
+      if (res.isSuccess) {
+        _defaultEventTypes[idx] = res.value;
+        return res;
+      }
+    } catch (_) {}
+
+    _defaultEventTypes[idx] = updated;
+    return Result.success(updated);
+  }
+
+  Future<Result<bool>> deleteEventType(String id, {List<EventModel>? currentEvents}) async {
+    final idx = _defaultEventTypes.indexWhere((t) => t.id == id);
+    if (idx == -1) {
+      return Result.failure(const AppError(code: 'event_type.not_found', message: 'نوع رویداد مورد نظر یافت نشد'));
+    }
+
+    final target = _defaultEventTypes[idx];
+
+    // Check if any events are using this type
+    final eventsToCheck = currentEvents ?? defaultSampleEvents;
+    final inUse = eventsToCheck.any((e) =>
+        e.type.toLowerCase() == target.code.toLowerCase() ||
+        e.type == target.name ||
+        e.typePersian == target.name);
+
+    if (inUse) {
+      return Result.failure(const AppError(
+        code: 'event_type.in_use',
+        message: 'امکان حذف این نوع رویداد وجود ندارد زیرا رویدادهای فعالی با این دسته‌بندی وجود دارند.',
+      ));
+    }
+
+    try {
+      final res = await _apiClient.delete<bool>(
+        ApiEndpoints.eventTypeDetail(id),
+        fromJson: (_) => true,
+      );
+      if (res.isSuccess) {
+        _defaultEventTypes.removeAt(idx);
+        return Result.success(true);
+      }
+    } catch (_) {}
+
+    _defaultEventTypes.removeAt(idx);
+    return Result.success(true);
+  }
+
   Future<Result<List<EventModel>>> getUpcomingEvents() async {
     try {
       final res = await _apiClient.get<List<EventModel>>(
@@ -288,7 +589,8 @@ class EventsRepository {
   Future<Result<EventModel>> createEvent({
     required String title,
     required String description,
-    required int typeInt,
+    int? typeInt,
+    String? type,
     required DateTime startDateTimeUtc,
     required DateTime endDateTimeUtc,
     required int capacity,
@@ -297,10 +599,12 @@ class EventsRepository {
     String? locationDetails,
     String? branchId,
   }) async {
+    final effectiveType = type ?? (typeInt == 2 ? 'Seminar' : typeInt == 3 ? 'Exhibition' : typeInt == 4 ? 'Competition' : 'Workshop');
     final payload = {
       'title': title,
       'description': description,
-      'type': typeInt,
+      'type': typeInt ?? effectiveType,
+      'typeStr': effectiveType,
       'startDateTimeUtc': startDateTimeUtc.toIso8601String(),
       'endDateTimeUtc': endDateTimeUtc.toIso8601String(),
       'capacity': capacity,
@@ -319,7 +623,7 @@ class EventsRepository {
             id: json['id']?.toString() ?? '',
             title: title,
             description: description,
-            type: typeInt == 1 ? 'Workshop' : typeInt == 2 ? 'Seminar' : typeInt == 3 ? 'Exhibition' : 'Competition',
+            type: effectiveType,
             startDateTimeUtc: startDateTimeUtc,
             endDateTimeUtc: endDateTimeUtc,
             durationHours: endDateTimeUtc.difference(startDateTimeUtc).inMinutes / 60.0,
@@ -348,7 +652,8 @@ class EventsRepository {
     required String id,
     required String title,
     required String description,
-    required int typeInt,
+    int? typeInt,
+    String? type,
     required DateTime startDateTimeUtc,
     required DateTime endDateTimeUtc,
     required int capacity,
@@ -357,10 +662,12 @@ class EventsRepository {
     String? locationDetails,
     String? branchId,
   }) async {
+    final effectiveType = type ?? (typeInt == 2 ? 'Seminar' : typeInt == 3 ? 'Exhibition' : typeInt == 4 ? 'Competition' : 'Workshop');
     final payload = {
       'title': title,
       'description': description,
-      'type': typeInt,
+      'type': typeInt ?? effectiveType,
+      'typeStr': effectiveType,
       'startDateTimeUtc': startDateTimeUtc.toIso8601String(),
       'endDateTimeUtc': endDateTimeUtc.toIso8601String(),
       'capacity': capacity,

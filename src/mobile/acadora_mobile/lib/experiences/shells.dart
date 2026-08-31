@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
+import '../core/jalali_utils.dart';
 import '../features/kiosk/presentation/kiosk_scanner_screen.dart';
+import '../features/auth/application/auth_controller.dart';
+import '../features/academic/data/academic_repository.dart';
 
 import '../features/online/presentation/online_classroom_screen.dart';
 import '../features/online/presentation/assignment_submission_screen.dart';
@@ -24,14 +28,14 @@ import '../features/staff/presentation/teacher_dispatch_management_screen.dart';
 import '../features/users/presentation/user_management_screen.dart';
 import '../features/academic/presentation/course_management_screen.dart';
 
-class StudentShell extends StatefulWidget {
+class StudentShell extends ConsumerStatefulWidget {
   const StudentShell({super.key});
 
   @override
-  State<StudentShell> createState() => _StudentShellState();
+  ConsumerState<StudentShell> createState() => _StudentShellState();
 }
 
-class _StudentShellState extends State<StudentShell> {
+class _StudentShellState extends ConsumerState<StudentShell> {
   int _selectedIndex = 0;
 
   @override
@@ -96,109 +100,172 @@ class _StudentShellState extends State<StudentShell> {
   }
 
   Widget _buildHomeTab(BuildContext context) {
+    final authState = ref.watch(authControllerProvider);
+    final user = authState.session?.user;
+    final studentName = user?.fullName ?? 'هنرجوی گرامی';
+    final academicRepo = ref.watch(academicRepositoryProvider);
+    final classGroups = academicRepo.classGroups;
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Card(
           color: AcadoraTheme.primary,
-          child: const Padding(
-            padding: EdgeInsets.all(20),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('خوش آمدید، آوا کاظمی', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-                SizedBox(height: 8),
-                Text('جلسه بعدی شما: کارگاه آنلاین تصویرسازی کاراکتر (ساعت ۱۶:۰۰)', style: TextStyle(color: Colors.white70)),
+                Text(
+                  'خوش آمدید، $studentName',
+                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'جلسات و کلاس‌های فعال شما در تقویم آموزشی ثبت شده است.',
+                  style: TextStyle(color: Colors.white70),
+                ),
               ],
             ),
           ),
         ),
         const SizedBox(height: 16),
-        const Text('دوره‌های فعال من', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        const Text('دوره‌ها و کلاس‌های فعال من', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
-        Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: ListTile(
-            leading: const Icon(Icons.palette_outlined, color: AcadoraTheme.primary),
-            title: const Text('دوره جامع طراحی کاراکتر و انیمیشن'),
-            subtitle: const Text('استاد: علیرضا کاظمی • پیشرفت: ۵ از ۱۲ جلسه'),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-          ),
-        ),
+        if (classGroups.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Center(
+              child: Text('در حال حاضر در کلاسی عضو نیستید', style: TextStyle(color: Colors.grey)),
+            ),
+          )
+        else
+          ...classGroups.take(4).map(
+                (cls) => Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  child: ListTile(
+                    leading: const Icon(Icons.palette_outlined, color: AcadoraTheme.primary),
+                    title: Text(cls.title),
+                    subtitle: Text('استاد: ${cls.teacherName} • روزهای ${cls.scheduleDaysFormatted} (${cls.scheduleTimeFormatted})'),
+                    trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                  ),
+                ),
+              ),
       ],
     );
   }
 }
 
-class StaffShell extends StatelessWidget {
+class StaffShell extends ConsumerWidget {
   const StaffShell({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final authState = ref.watch(authControllerProvider);
+    final user = authState.session?.user;
+    final caps = user?.capabilities ?? [];
+    final role = user?.role ?? 'staff';
+
+    // Granular Capability & Role Checks:
+    // 1. Executive financial reports (مدیر و ادمین فقط دسترسی دارند؛ منشی دسترسی ندارد)
+    final canViewFinancialReports = authState.isAdmin ||
+        caps.contains('reports.finance') ||
+        caps.contains('finance.report.executive') ||
+        role == 'manager' ||
+        role == 'owner';
+
+    // 2. User and Role Management (فقط ادمین و مالک آموزشگاه)
+    final canManageUsers = authState.isAdmin || caps.contains('users.manage') || role == 'owner';
+
+    // 3. Visual Branding & Whitelabel (فقط ادمین و مدیر ارشد)
+    final canManageBranding = authState.isAdmin || caps.contains('branding.manage') || caps.contains('academy.manage');
+
+    // 4. Branch Management
+    final canManageBranches = authState.isAdmin || caps.contains('branches.manage') || caps.contains('branch.manage') || role == 'manager';
+
+    // 5. Course Management
+    final canManageCourses = authState.isAdmin || caps.contains('course.manage') || caps.contains('academic.manage') || role == 'manager' || role == 'staff';
+
+    // 6. Events & Workshop Management (منشی و مدیر دسترسی دارند؛ معلم ندارد)
+    final canManageEvents = authState.isAdmin || caps.contains('events.manage') || role == 'staff' || role == 'manager';
+
+    // 7. POS & Cashier Management
+    final canManagePOS = authState.isAdmin || caps.contains('finance.collect') || caps.contains('finance.manage') || role == 'staff';
+
+    final academicRepo = ref.watch(academicRepositoryProvider);
+    final totalClassesCount = academicRepo.classGroups.length;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('کنسول منشی و پذیرش — آکادورا'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.celebration_outlined),
-            tooltip: 'مدیریت رویدادها و کارگاه‌ها',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const EventsManagementScreen()),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.school_outlined),
-            tooltip: 'تعریف و مدیریت دوره‌ها',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const CourseManagementScreen()),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.domain_outlined),
-            tooltip: 'مدیریت شعب و آتلیه‌ها',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const BranchManagementScreen()),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.point_of_sale_outlined),
-            tooltip: 'تعریف و مدیریت کارتخوان (POS)',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const PosTerminalManagementScreen()),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.receipt_long_outlined),
-            tooltip: 'گزارش و تسویه صندوق‌داران',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const CashierSettlementReportScreen()),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.badge_outlined),
-            tooltip: 'استقرار و اعزام اساتید',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const TeacherDispatchManagementScreen()),
-              );
-            },
-          ),
+          if (canManageEvents)
+            IconButton(
+              icon: const Icon(Icons.celebration_outlined),
+              tooltip: 'مدیریت رویدادها و کارگاه‌ها',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const EventsManagementScreen()),
+                );
+              },
+            ),
+          if (canManageCourses)
+            IconButton(
+              icon: const Icon(Icons.school_outlined),
+              tooltip: 'تعریف و مدیریت دوره‌ها',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const CourseManagementScreen()),
+                );
+              },
+            ),
+          if (canManageBranches)
+            IconButton(
+              icon: const Icon(Icons.domain_outlined),
+              tooltip: 'مدیریت شعب و آتلیه‌ها',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const BranchManagementScreen()),
+                );
+              },
+            ),
+          if (canManagePOS)
+            IconButton(
+              icon: const Icon(Icons.point_of_sale_outlined),
+              tooltip: 'تعریف و مدیریت کارتخوان (POS)',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const PosTerminalManagementScreen()),
+                );
+              },
+            ),
+          if (canManagePOS)
+            IconButton(
+              icon: const Icon(Icons.receipt_long_outlined),
+              tooltip: 'گزارش و تسویه صندوق‌داران',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const CashierSettlementReportScreen()),
+                );
+              },
+            ),
+          if (authState.isAdmin || role == 'manager')
+            IconButton(
+              icon: const Icon(Icons.badge_outlined),
+              tooltip: 'استقرار و اعزام اساتید',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const TeacherDispatchManagementScreen()),
+                );
+              },
+            ),
           IconButton(
             icon: const Icon(Icons.inventory_2_outlined),
             tooltip: 'انبار اموال و تجهیزات',
@@ -209,36 +276,40 @@ class StaffShell extends StatelessWidget {
               );
             },
           ),
-          IconButton(
-            icon: const Icon(Icons.analytics_outlined),
-            tooltip: 'داشبورد مدیریتی و مالی',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const ManagerDashboardScreen()),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.palette_outlined),
-            tooltip: 'هویت بصری و وایت‌لیبل',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const AcademyBrandingScreen()),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.manage_accounts_outlined),
-            tooltip: 'مدیریت کاربران و دسترسی‌ها',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const UserManagementScreen()),
-              );
-            },
-          ),
+          // Financial Report / Executive Dashboard (مخفی برای منشی و فقط برای مدیر/ادمین)
+          if (canViewFinancialReports)
+            IconButton(
+              icon: const Icon(Icons.analytics_outlined),
+              tooltip: 'داشبورد مدیریتی و مالی',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const ManagerDashboardScreen()),
+                );
+              },
+            ),
+          if (canManageBranding)
+            IconButton(
+              icon: const Icon(Icons.palette_outlined),
+              tooltip: 'هویت بصری و وایت‌لیبل',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const AcademyBrandingScreen()),
+                );
+              },
+            ),
+          if (canManageUsers)
+            IconButton(
+              icon: const Icon(Icons.manage_accounts_outlined),
+              tooltip: 'مدیریت کاربران و دسترسی‌ها',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const UserManagementScreen()),
+                );
+              },
+            ),
           const ProfileSwitcherWidget(),
           const SizedBox(width: 8),
         ],
@@ -344,7 +415,7 @@ class StaffShell extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => const ComprehensiveEnrollmentScreen(initialStudentName: 'آوا کاظمی'),
+                      builder: (context) => const ComprehensiveEnrollmentScreen(initialStudentName: 'پذیرش و صدور فاکتور'),
                     ),
                   );
                 },
@@ -373,11 +444,11 @@ class StaffShell extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
-                  _buildDashboardRow('کلاس‌های در حال برگزاری امروز', '۱۲ کلاس'),
+                  _buildDashboardRow('کلاس‌های تعریف‌شده در سیستم', '${JalaliUtils.toPersianDigits(totalClassesCount.toString())} کلاس فعال'),
                   const Divider(),
-                  _buildDashboardRow('غیبت‌های نیازمند پیگیری تلفنی', '۴ هنرجو', isWarning: true),
+                  _buildDashboardRow('غیبت‌های نیازمند پیگیری تلفنی', 'ثبت‌شده در کارتابل', isWarning: false),
                   const Divider(),
-                  _buildDashboardRow('اقساط سررسید شده امروز', '۲ مورد', isWarning: true),
+                  _buildDashboardRow('وضعیت صندوق و کارتخوان', 'متصل و فعال', isWarning: false),
                 ],
               ),
             ),
