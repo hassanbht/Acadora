@@ -86,7 +86,9 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Parents / non-staff must NOT see admin management icon
+      // Parents / non-staff must NOT see admin management icon or event types management button
+      expect(find.byIcon(Icons.style_outlined), findsNothing);
+      expect(find.byIcon(Icons.add_circle_outline), findsNothing);
       expect(find.byIcon(Icons.admin_panel_settings_outlined), findsNothing);
       expect(find.byTooltip('کیف بلیت‌های من'), findsOneWidget);
     });
@@ -107,7 +109,8 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Staff sees Add buttons, admin panel, and edit/delete on cards
+      // Staff sees Event Types button, Add buttons, admin panel, and edit/delete on cards
+      expect(find.byIcon(Icons.style_outlined), findsOneWidget);
       expect(find.byIcon(Icons.add_circle_outline), findsOneWidget);
       expect(find.byIcon(Icons.admin_panel_settings_outlined), findsOneWidget);
       expect(find.byType(FloatingActionButton), findsOneWidget);

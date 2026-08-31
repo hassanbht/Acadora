@@ -22,7 +22,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('فرم‌ها و رضایت‌نامه‌های دیجیتال'), findsOneWidget);
-      expect(find.text('فرم ثبت‌نام سال ۱۴۰۵ آموزشگاه هنرهای تجسمی سیب'), findsWidgets);
+      expect(find.text('فرم ثبت‌نام آموزشگاه هنرهای تجسمی سیب'), findsWidgets);
       expect(find.text('نام و نام خانوادگی هنرجو'), findsOneWidget);
       expect(find.text('امضای دیجیتال و رضایت‌نامه رسمی ولی'), findsOneWidget);
     });

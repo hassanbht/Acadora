@@ -527,10 +527,15 @@ class FormsRepository {
     if (idx != -1) {
       _registrationFields[idx].isEnabled = isEnabled;
       _registrationFields[idx].isRequired = isRequired;
-      if (label != null) _registrationFields[idx].label = label;
-      if (placeholder != null)
+      if (label != null) {
+        _registrationFields[idx].label = label;
+      }
+      if (placeholder != null) {
         _registrationFields[idx].placeholder = placeholder;
-      if (sortOrder != null) _registrationFields[idx].sortOrder = sortOrder;
+      }
+      if (sortOrder != null) {
+        _registrationFields[idx].sortOrder = sortOrder;
+      }
       return Result.success(true);
     }
     return Result.failure(

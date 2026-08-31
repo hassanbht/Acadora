@@ -31,9 +31,18 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(eventsControllerProvider);
     final authState = ref.watch(authControllerProvider);
-    final canManageEvents = authState.isAdmin ||
-        authState.activeExperience == 'staff' ||
-        authState.activeExperience == 'manager';
+    final user = authState.session?.user;
+    final isParentOrStudent = authState.activeExperience == 'parent' ||
+        authState.activeExperience == 'student';
+    final canManageEvents = !isParentOrStudent &&
+        (authState.isAdmin ||
+            authState.activeExperience == 'staff' ||
+            authState.activeExperience == 'manager' ||
+            (user?.capabilities.contains('events.manage') ?? false) ||
+            user?.role == 'staff' ||
+            user?.role == 'manager' ||
+            user?.role == 'owner' ||
+            user?.role == 'admin');
     final theme = Theme.of(context);
 
     final filteredEvents = state.events.where((e) {
