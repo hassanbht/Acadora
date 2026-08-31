@@ -138,6 +138,7 @@ CREATE TABLE student (
   school_name text, school_grade text,
   media_consent_scope text NOT NULL DEFAULT 'None',  -- None|InternalOnly|AcademyChannels|Public
   media_consent_at timestamptz, media_consent_by_person_id uuid REFERENCES person(id),
+  custom_fields jsonb NOT NULL DEFAULT '{}'::jsonb, -- dynamic custom fields for this student
   UNIQUE (tenant_id, student_code)
 );
 
@@ -694,6 +695,69 @@ CREATE TABLE sync_command_log (
   error text, client_created_at timestamptz,
   received_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- ---------- REGISTRATION FORM CONFIGURATION & APPLICATIONS (⭐) ------
+CREATE TABLE registration_field_definition (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES tenant(id),
+  field_key text NOT NULL,                    -- e.g. 'student.national_id', 'custom.camera_brand'
+  section_key text NOT NULL DEFAULT 'student_basic', -- student_basic|guardian_info|educational|equipment|medical|custom|documents|consent
+  field_type text NOT NULL DEFAULT 'text',    -- text|textarea|number|select|multiselect|checkbox|jalali_date|file|signature
+  label_fa text NOT NULL,
+  label_en text,
+  placeholder_fa text,
+  is_standard boolean NOT NULL DEFAULT false, -- true for built-in, false for tenant custom
+  is_enabled boolean NOT NULL DEFAULT true,   -- whether field is shown in registration form
+  is_required boolean NOT NULL DEFAULT false, -- mandatory validation rule
+  sort_order int NOT NULL DEFAULT 0,
+  options jsonb NOT NULL DEFAULT '[]'::jsonb, -- for select / multiselect choices
+  validation_rules jsonb NOT NULL DEFAULT '{}'::jsonb, -- min_len, max_len, min_val, max_val, regex, etc.
+  visibility_condition jsonb NOT NULL DEFAULT '{}'::jsonb, -- e.g. {"course_id": "xxx"}
+  created_at timestamptz NOT NULL DEFAULT now(),
+  deleted_at timestamptz,
+  UNIQUE (tenant_id, field_key)
+);
+CREATE INDEX ON registration_field_definition(tenant_id, is_enabled, sort_order);
+
+CREATE TABLE registration_application (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES tenant(id),
+  application_number text NOT NULL,
+  student_person_id uuid REFERENCES person(id),
+  branch_id uuid REFERENCES branch(id),
+  course_id uuid REFERENCES course(id),
+  class_group_id uuid REFERENCES class_group(id),
+  status text NOT NULL DEFAULT 'Draft',       -- Draft|PendingReview|PlacementRequired|Approved|Rejected|Cancelled
+  custom_values jsonb NOT NULL DEFAULT '{}'::jsonb,
+  total_amount numeric(18,0) NOT NULL DEFAULT 0,
+  discount_amount numeric(18,0) NOT NULL DEFAULT 0,
+  final_amount numeric(18,0) NOT NULL DEFAULT 0,
+  invoice_id uuid REFERENCES invoice(id),
+  signature_hash text,
+  notes text,
+  submitted_at timestamptz,
+  reviewed_by uuid,
+  reviewed_at timestamptz,
+  created_by uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  deleted_at timestamptz,
+  UNIQUE (tenant_id, application_number)
+);
+CREATE INDEX ON registration_application(tenant_id, status, created_at DESC);
+
+CREATE TABLE registration_field_value (
+  id bigserial PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES tenant(id),
+  application_id uuid NOT NULL REFERENCES registration_application(id),
+  field_id uuid NOT NULL REFERENCES registration_field_definition(id),
+  field_key text NOT NULL,
+  value_text text,
+  value_numeric numeric(18,4),
+  value_json jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ON registration_field_value(tenant_id, application_id);
+CREATE INDEX ON registration_field_value(tenant_id, field_key);
 
 -- =====================================================================
 -- ROW LEVEL SECURITY — apply to EVERY tenant-scoped table

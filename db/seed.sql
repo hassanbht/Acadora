@@ -30,6 +30,18 @@ INSERT INTO course_level (id, tenant_id, course_id, name, sort_order, session_co
 INSERT INTO room (id, tenant_id, branch_id, name, capacity) VALUES
   ('66666666-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','22222222-0000-0000-0000-000000000001','کلاس ۲۰۴',18);
 
+-- Seed Registration Form Field Definitions for Demo Tenant
+INSERT INTO registration_field_definition (id, tenant_id, field_key, section_key, field_type, label_fa, is_standard, is_enabled, is_required, sort_order) VALUES
+  ('77777777-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'student.first_name', 'student_basic', 'text', 'نام هنرجو', true, true, true, 1),
+  ('77777777-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111', 'student.last_name', 'student_basic', 'text', 'نام خانوادگی هنرجو', true, true, true, 2),
+  ('77777777-0000-0000-0000-000000000003', '11111111-1111-1111-1111-111111111111', 'student.national_id', 'student_basic', 'text', 'کد ملی هنرجو', true, true, false, 3),
+  ('77777777-0000-0000-0000-000000000004', '11111111-1111-1111-1111-111111111111', 'student.birth_date', 'student_basic', 'jalali_date', 'تاریخ تولد', true, true, false, 4),
+  ('77777777-0000-0000-0000-000000000005', '11111111-1111-1111-1111-111111111111', 'guardian.full_name', 'guardian_info', 'text', 'نام و نام خانوادگی والد/سرپرست', true, true, true, 1),
+  ('77777777-0000-0000-0000-000000000006', '11111111-1111-1111-1111-111111111111', 'guardian.mobile', 'guardian_info', 'text', 'شماره همراه سرپرست (جهت پیامک)', true, true, true, 2),
+  ('77777777-0000-0000-0000-000000000007', '11111111-1111-1111-1111-111111111111', 'custom.school_name', 'educational', 'text', 'نام مدرسه یا موسسه آموزشی قبلی', false, true, false, 1),
+  ('77777777-0000-0000-0000-000000000008', '11111111-1111-1111-1111-111111111111', 'custom.equipment_model', 'equipment', 'text', 'مدل ابزار / دوربین / ساز شخصی', false, true, true, 1),
+  ('77777777-0000-0000-0000-000000000009', '11111111-1111-1111-1111-111111111111', 'custom.referral_source', 'custom', 'select', 'نحوه آشنایی با آموزشگاه', false, true, false, 1);
+
 -- TODO for the seeding script (see BUILD-CHECKLIST P1-075):
 --   * 3 teachers, 120 students, 250 guardians (multi-guardian cases included)
 --   * 12 class_groups across the current Jalali term

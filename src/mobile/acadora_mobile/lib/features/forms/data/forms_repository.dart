@@ -18,6 +18,56 @@ enum FormFieldType {
   signature,
 }
 
+class RegistrationFieldConfigModel {
+  final String fieldId;
+  String label;
+  FormFieldType type;
+  String sectionKey;
+  final bool isStandard;
+  bool isEnabled;
+  bool isRequired;
+  List<String>? options;
+  String? placeholder;
+  int sortOrder;
+
+  RegistrationFieldConfigModel({
+    required this.fieldId,
+    required this.label,
+    required this.type,
+    required this.sectionKey,
+    this.isStandard = false,
+    this.isEnabled = true,
+    this.isRequired = false,
+    this.options,
+    this.placeholder,
+    this.sortOrder = 0,
+  });
+
+  RegistrationFieldConfigModel copyWith({
+    String? label,
+    FormFieldType? type,
+    String? sectionKey,
+    bool? isEnabled,
+    bool? isRequired,
+    List<String>? options,
+    String? placeholder,
+    int? sortOrder,
+  }) {
+    return RegistrationFieldConfigModel(
+      fieldId: fieldId,
+      label: label ?? this.label,
+      type: type ?? this.type,
+      sectionKey: sectionKey ?? this.sectionKey,
+      isStandard: isStandard,
+      isEnabled: isEnabled ?? this.isEnabled,
+      isRequired: isRequired ?? this.isRequired,
+      options: options ?? this.options,
+      placeholder: placeholder ?? this.placeholder,
+      sortOrder: sortOrder ?? this.sortOrder,
+    );
+  }
+}
+
 class FormFieldDefinition {
   final String fieldId;
   final String label;
@@ -337,5 +387,170 @@ class FormsRepository {
     required String newStatus, // 'approved', 'rejected'
   }) async {
     return Result.success(true);
+  }
+
+  // --- Registration Field Configuration Methods (⭐) ---
+  final List<RegistrationFieldConfigModel> _registrationFields = [
+    RegistrationFieldConfigModel(
+      fieldId: 'student.first_name',
+      label: 'نام هنرجو',
+      type: FormFieldType.text,
+      sectionKey: 'student_basic',
+      isStandard: true,
+      isEnabled: true,
+      isRequired: true,
+      placeholder: 'مثال: آوا',
+      sortOrder: 1,
+    ),
+    RegistrationFieldConfigModel(
+      fieldId: 'student.last_name',
+      label: 'نام خانوادگی هنرجو',
+      type: FormFieldType.text,
+      sectionKey: 'student_basic',
+      isStandard: true,
+      isEnabled: true,
+      isRequired: true,
+      placeholder: 'مثال: کاظمی',
+      sortOrder: 2,
+    ),
+    RegistrationFieldConfigModel(
+      fieldId: 'student.national_id',
+      label: 'کد ملی هنرجو (۱۰ رقم)',
+      type: FormFieldType.text,
+      sectionKey: 'student_basic',
+      isStandard: true,
+      isEnabled: true,
+      isRequired: false,
+      placeholder: '۰۰۱۲۳۴۵۶۷۸',
+      sortOrder: 3,
+    ),
+    RegistrationFieldConfigModel(
+      fieldId: 'student.birth_date',
+      label: 'تاریخ تولد هنرجو',
+      type: FormFieldType.jalaliDate,
+      sectionKey: 'student_basic',
+      isStandard: true,
+      isEnabled: true,
+      isRequired: false,
+      sortOrder: 4,
+    ),
+    RegistrationFieldConfigModel(
+      fieldId: 'guardian.full_name',
+      label: 'نام و نام خانوادگی سرپرست/ولی',
+      type: FormFieldType.text,
+      sectionKey: 'guardian_info',
+      isStandard: true,
+      isEnabled: true,
+      isRequired: true,
+      placeholder: 'مثال: علیرضا کاظمی',
+      sortOrder: 1,
+    ),
+    RegistrationFieldConfigModel(
+      fieldId: 'guardian.mobile',
+      label: 'شماره همراه سرپرست (جهت دریافت پیامک)',
+      type: FormFieldType.text,
+      sectionKey: 'guardian_info',
+      isStandard: true,
+      isEnabled: true,
+      isRequired: true,
+      placeholder: '۰۹۱۲۱۱۱۲۲۳۳',
+      sortOrder: 2,
+    ),
+    RegistrationFieldConfigModel(
+      fieldId: 'custom.school_name',
+      label: 'نام مدرسه / مقطع تحصیلی',
+      type: FormFieldType.text,
+      sectionKey: 'educational',
+      isStandard: false,
+      isEnabled: true,
+      isRequired: false,
+      placeholder: 'مثال: دبستان رشد - پایه چهارم',
+      sortOrder: 1,
+    ),
+    RegistrationFieldConfigModel(
+      fieldId: 'custom.equipment_model',
+      label: 'مدل ساز / دوربین / قلم نوری شخصی',
+      type: FormFieldType.text,
+      sectionKey: 'equipment',
+      isStandard: false,
+      isEnabled: true,
+      isRequired: true,
+      placeholder: 'مثال: تبلت Wacom One / دوربین Nikon D750',
+      sortOrder: 1,
+    ),
+    RegistrationFieldConfigModel(
+      fieldId: 'custom.referral_source',
+      label: 'نحوه آشنایی با آموزشگاه',
+      type: FormFieldType.dropdown,
+      sectionKey: 'custom',
+      isStandard: false,
+      isEnabled: true,
+      isRequired: false,
+      options: ['اینستاگرام', 'معرفی دوستان و آشنایان', 'سایت آموزشگاه', 'مراجعه حضوری'],
+      sortOrder: 2,
+    ),
+  ];
+
+  List<RegistrationFieldConfigModel> getRegistrationFieldConfigs() {
+    return List.from(_registrationFields);
+  }
+
+  Future<Result<bool>> updateRegistrationFieldConfig({
+    required String fieldId,
+    required bool isEnabled,
+    required bool isRequired,
+    String? label,
+    String? placeholder,
+    int? sortOrder,
+  }) async {
+    final idx = _registrationFields.indexWhere((f) => f.fieldId == fieldId);
+    if (idx != -1) {
+      _registrationFields[idx].isEnabled = isEnabled;
+      _registrationFields[idx].isRequired = isRequired;
+      if (label != null) _registrationFields[idx].label = label;
+      if (placeholder != null) _registrationFields[idx].placeholder = placeholder;
+      if (sortOrder != null) _registrationFields[idx].sortOrder = sortOrder;
+      return Result.success(true);
+    }
+    return Result.failure(const AppError(code: 'not_found', message: 'فیلد مورد نظر یافت نشد'));
+  }
+
+  Future<Result<RegistrationFieldConfigModel>> addCustomRegistrationField({
+    required String label,
+    required FormFieldType type,
+    required String sectionKey,
+    required bool isRequired,
+    List<String>? options,
+    String? placeholder,
+  }) async {
+    final fieldId = 'custom.${DateTime.now().millisecondsSinceEpoch}';
+    final newField = RegistrationFieldConfigModel(
+      fieldId: fieldId,
+      label: label,
+      type: type,
+      sectionKey: sectionKey,
+      isStandard: false,
+      isEnabled: true,
+      isRequired: isRequired,
+      options: options,
+      placeholder: placeholder,
+      sortOrder: _registrationFields.length + 1,
+    );
+    _registrationFields.add(newField);
+    return Result.success(newField);
+  }
+
+  Future<Result<bool>> removeCustomRegistrationField(String fieldId) async {
+    final idx = _registrationFields.indexWhere((f) => f.fieldId == fieldId);
+    if (idx != -1) {
+      if (_registrationFields[idx].isStandard) {
+        return Result.failure(const AppError(
+            code: 'invalid_operation',
+            message: 'فیلدهای استاندارد سیستمی قابل حذف نیستند؛ می‌توانید آن‌ها را غیرفعال کنید.'));
+      }
+      _registrationFields.removeAt(idx);
+      return Result.success(true);
+    }
+    return Result.failure(const AppError(code: 'not_found', message: 'فیلد مورد نظر یافت نشد'));
   }
 }

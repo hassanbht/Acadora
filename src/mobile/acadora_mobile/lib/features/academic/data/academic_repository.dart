@@ -87,11 +87,13 @@ class ClassGroupItem {
   String courseCode;
   String teacherId;
   String teacherName;
+  String? assistantTeacherName;
   String title; // e.g. "کلاس A - ترم تابستان"
   String code; // e.g. "CLS-101"
   int capacity;
   int enrolledCount;
   String startDateJalali;
+  String? endDateJalali;
   int durationHours; // e.g. 36
   String roomName;
   String syllabus;
@@ -105,11 +107,13 @@ class ClassGroupItem {
     required this.courseCode,
     required this.teacherId,
     required this.teacherName,
+    this.assistantTeacherName,
     required this.title,
     required this.code,
     required this.capacity,
     this.enrolledCount = 0,
     required this.startDateJalali,
+    this.endDateJalali,
     required this.durationHours,
     required this.roomName,
     required this.syllabus,
@@ -489,10 +493,12 @@ class AcademicRepository extends ChangeNotifier {
     required String courseId,
     required String teacherId,
     required String teacherName,
+    String? assistantTeacherName,
     required String title,
     required String code,
     required int capacity,
     required String startDateJalali,
+    String? endDateJalali,
     required int durationHours,
     required String roomName,
     required String syllabus,
@@ -510,11 +516,13 @@ class AcademicRepository extends ChangeNotifier {
       courseCode: course.code,
       teacherId: teacherId,
       teacherName: teacherName.trim(),
+      assistantTeacherName: assistantTeacherName?.trim(),
       title: title.trim(),
       code: code.trim().toUpperCase(),
       capacity: capacity,
       enrolledCount: 0,
       startDateJalali: startDateJalali.trim(),
+      endDateJalali: endDateJalali?.trim(),
       durationHours: durationHours,
       roomName: roomName.trim(),
       syllabus: syllabus.trim(),
@@ -531,10 +539,12 @@ class AcademicRepository extends ChangeNotifier {
     required String classId,
     required String teacherId,
     required String teacherName,
+    String? assistantTeacherName,
     required String title,
     required String code,
     required int capacity,
     required String startDateJalali,
+    String? endDateJalali,
     required int durationHours,
     required String roomName,
     required String syllabus,
@@ -544,10 +554,12 @@ class AcademicRepository extends ChangeNotifier {
     if (index != -1) {
       _classGroups[index].teacherId = teacherId;
       _classGroups[index].teacherName = teacherName.trim();
+      _classGroups[index].assistantTeacherName = assistantTeacherName?.trim();
       _classGroups[index].title = title.trim();
       _classGroups[index].code = code.trim().toUpperCase();
       _classGroups[index].capacity = capacity;
       _classGroups[index].startDateJalali = startDateJalali.trim();
+      _classGroups[index].endDateJalali = endDateJalali?.trim();
       _classGroups[index].durationHours = durationHours;
       _classGroups[index].roomName = roomName.trim();
       _classGroups[index].syllabus = syllabus.trim();

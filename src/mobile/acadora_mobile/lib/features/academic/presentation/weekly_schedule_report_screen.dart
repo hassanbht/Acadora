@@ -77,7 +77,11 @@ class _WeeklyScheduleReportScreenState extends State<WeeklyScheduleReportScreen>
     final roomController = TextEditingController(
         text: isEditing ? classToEdit.roomName : 'آتلیه شماره ۱');
     final startDateController = TextEditingController(
-        text: isEditing ? classToEdit.startDateJalali : '۱۴۰۳/۰۷/۰۱');
+        text: isEditing ? classToEdit.startDateJalali : '۱۴۰۵/۰۷/۰۱');
+    final endDateController = TextEditingController(
+        text: isEditing ? (classToEdit.endDateJalali ?? '۱۴۰۵/۰۹/۳۰') : '۱۴۰۵/۰۹/۳۰');
+    final assistantTeacherController = TextEditingController(
+        text: isEditing ? (classToEdit.assistantTeacherName ?? '') : '');
     final syllabusController = TextEditingController(
         text: isEditing ? classToEdit.syllabus : '');
 
@@ -221,83 +225,59 @@ class _WeeklyScheduleReportScreenState extends State<WeeklyScheduleReportScreen>
                         ),
                         const SizedBox(height: 14),
 
-                        // Teacher Dropdown
-                        DropdownButtonFormField<String>(
-                          value: currentTeachersList.any((t) => t.id == selectedTeacherId)
-                              ? selectedTeacherId
-                              : (currentTeachersList.isNotEmpty ? currentTeachersList.first.id : null),
-                          decoration: InputDecoration(
-                            labelText: 'مدرس / استاد کلاس *',
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          ),
-                          items: currentTeachersList.map((t) {
-                            return DropdownMenuItem<String>(
-                              value: t.id,
-                              child: Text('${t.fullName} (${t.skills ?? "مدرس"})'),
-                            );
-                          }).toList(),
-                          validator: (v) => (v == null || v.isEmpty) ? 'انتخاب استاد الزامی است' : null,
-                          onChanged: (val) {
-                            if (val != null) {
-                              setDialogState(() => selectedTeacherId = val);
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Capacity, Duration, Room, Start Date
+                        // Teacher and Assistant Row
                         Row(
                           children: [
                             Expanded(
-                              child: TextFormField(
-                                controller: capacityController,
-                                keyboardType: TextInputType.number,
+                              flex: 3,
+                              child: DropdownButtonFormField<String>(
+                                value: currentTeachersList.any((t) => t.id == selectedTeacherId)
+                                    ? selectedTeacherId
+                                    : (currentTeachersList.isNotEmpty ? currentTeachersList.first.id : null),
                                 decoration: InputDecoration(
-                                  labelText: 'ظرفیت (نفر) *',
+                                  labelText: 'مدرس / استاد کلاس *',
                                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                                 ),
-                                validator: (v) => (v == null || int.tryParse(v) == null) ? 'عدد معتبر وارد کنید' : null,
+                                items: currentTeachersList.map((t) {
+                                  return DropdownMenuItem<String>(
+                                    value: t.id,
+                                    child: Text('${t.fullName} (${t.skills ?? "مدرس"})', style: const TextStyle(fontSize: 12)),
+                                  );
+                                }).toList(),
+                                validator: (v) => (v == null || v.isEmpty) ? 'انتخاب استاد الزامی است' : null,
+                                onChanged: (val) {
+                                  if (val != null) {
+                                    setDialogState(() => selectedTeacherId = val);
+                                  }
+                                },
                               ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
+                              flex: 2,
                               child: TextFormField(
-                                controller: durationController,
-                                keyboardType: TextInputType.number,
+                                controller: assistantTeacherController,
                                 decoration: InputDecoration(
-                                  labelText: 'مدت کل (ساعت) *',
+                                  labelText: 'دستیار آموزشی / منتور',
+                                  hintText: 'اختیاری',
                                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                                 ),
-                                validator: (v) => (v == null || int.tryParse(v) == null) ? 'عدد معتبر وارد کنید' : null,
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 14),
 
+                        // Start Date & End Date Row
                         Row(
                           children: [
                             Expanded(
                               child: TextFormField(
-                                controller: roomController,
-                                decoration: InputDecoration(
-                                  labelText: 'نام آتلیه / اتاق *',
-                                  hintText: 'مثال: آتلیه دیجیتال ۱',
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                ),
-                                validator: (v) => (v == null || v.trim().isEmpty) ? 'نام اتاق الزامی است' : null,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: TextFormField(
                                 controller: startDateController,
                                 decoration: InputDecoration(
-                                  labelText: 'تاریخ شروع *',
+                                  labelText: 'تاریخ شروع دوره *',
                                   suffixIcon: IconButton(
                                     icon: const Icon(Icons.calendar_month, color: Color(0xFF0D9488)),
                                     onPressed: () async {
@@ -314,6 +294,78 @@ class _WeeklyScheduleReportScreenState extends State<WeeklyScheduleReportScreen>
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                                 ),
                                 validator: (v) => (v == null || v.trim().isEmpty) ? 'تاریخ شروع الزامی است' : null,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: TextFormField(
+                                controller: endDateController,
+                                decoration: InputDecoration(
+                                  labelText: 'تاریخ پایان دوره *',
+                                  suffixIcon: IconButton(
+                                    icon: const Icon(Icons.event_available, color: Color(0xFF0D9488)),
+                                    onPressed: () async {
+                                      final picked = await JalaliUtils.showJalaliDatePicker(
+                                        context,
+                                        initialDate: endDateController.text,
+                                      );
+                                      if (picked != null) {
+                                        endDateController.text = picked;
+                                      }
+                                    },
+                                  ),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                ),
+                                validator: (v) => (v == null || v.trim().isEmpty) ? 'تاریخ پایان الزامی است' : null,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Capacity, Duration, Room
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 2,
+                              child: TextFormField(
+                                controller: roomController,
+                                decoration: InputDecoration(
+                                  labelText: 'نام آتلیه / اتاق *',
+                                  hintText: 'مثال: آتلیه دیجیتال ۱',
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                ),
+                                validator: (v) => (v == null || v.trim().isEmpty) ? 'نام اتاق الزامی است' : null,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 1,
+                              child: TextFormField(
+                                controller: capacityController,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  labelText: 'ظرفیت (نفر) *',
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                ),
+                                validator: (v) => (v == null || int.tryParse(v) == null) ? 'عدد معتبر' : null,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 1,
+                              child: TextFormField(
+                                controller: durationController,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  labelText: 'مدت کل (ساعت) *',
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                ),
+                                validator: (v) => (v == null || int.tryParse(v) == null) ? 'عدد معتبر' : null,
                               ),
                             ),
                           ],
@@ -531,10 +583,12 @@ class _WeeklyScheduleReportScreenState extends State<WeeklyScheduleReportScreen>
                                       classId: classToEdit.id,
                                       teacherId: teacherObj.id,
                                       teacherName: teacherObj.fullName,
+                                      assistantTeacherName: assistantTeacherController.text.isNotEmpty ? assistantTeacherController.text : null,
                                       title: titleController.text,
                                       code: codeController.text,
                                       capacity: int.parse(capacityController.text),
                                       startDateJalali: startDateController.text,
+                                      endDateJalali: endDateController.text,
                                       durationHours: int.parse(durationController.text),
                                       roomName: roomController.text,
                                       syllabus: syllabusController.text,
@@ -545,10 +599,12 @@ class _WeeklyScheduleReportScreenState extends State<WeeklyScheduleReportScreen>
                                       courseId: selectedCourseId,
                                       teacherId: teacherObj.id,
                                       teacherName: teacherObj.fullName,
+                                      assistantTeacherName: assistantTeacherController.text.isNotEmpty ? assistantTeacherController.text : null,
                                       title: titleController.text,
                                       code: codeController.text,
                                       capacity: int.parse(capacityController.text),
                                       startDateJalali: startDateController.text,
+                                      endDateJalali: endDateController.text,
                                       durationHours: int.parse(durationController.text),
                                       roomName: roomController.text,
                                       syllabus: syllabusController.text,

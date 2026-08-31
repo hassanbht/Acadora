@@ -4,6 +4,7 @@ import '../application/forms_controller.dart';
 import '../data/forms_repository.dart';
 import 'widgets/signature_pad_canvas.dart';
 import 'forms_inbox_screen.dart';
+import 'registration_form_settings_screen.dart';
 import '../../../core/jalali_utils.dart';
 
 class DynamicFormScreen extends ConsumerStatefulWidget {
@@ -26,6 +27,17 @@ class _DynamicFormScreenState extends ConsumerState<DynamicFormScreen> {
       appBar: AppBar(
         title: const Text('فرم‌ها و رضایت‌نامه‌های دیجیتال'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.tune),
+            tooltip: 'تنظیم فیلدهای فرم ثبت‌نام',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (context) => const RegistrationFormSettingsScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.inbox_outlined),
             tooltip: 'کارتابل فرم‌های ارسال‌شده',
