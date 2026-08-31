@@ -152,7 +152,7 @@ class _ComprehensiveEnrollmentScreenState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'فرم جامع ثبت‌نام سال ۱۴۰۵',
+              'فرم جامع ثبت‌نام ',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             Text(
@@ -168,7 +168,8 @@ class _ComprehensiveEnrollmentScreenState
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const EventsCatalogScreen()),
+                MaterialPageRoute(
+                    builder: (context) => const EventsCatalogScreen()),
               );
             },
           ),
@@ -271,7 +272,8 @@ class _ComprehensiveEnrollmentScreenState
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
-                validator: (v) => JalaliUtils.validateIranianNationalCode(v, isRequired: true),
+                validator: (v) => JalaliUtils.validateIranianNationalCode(v,
+                    isRequired: true),
               ),
             ),
           ],
@@ -343,7 +345,8 @@ class _ComprehensiveEnrollmentScreenState
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
-                validator: (v) => JalaliUtils.validateIranianMobile(v, isRequired: true),
+                validator: (v) =>
+                    JalaliUtils.validateIranianMobile(v, isRequired: true),
               ),
             ),
           ],
@@ -734,7 +737,8 @@ class _ComprehensiveEnrollmentScreenState
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
-                validator: (v) => JalaliUtils.validateIranianNationalCode(v, isRequired: true),
+                validator: (v) => JalaliUtils.validateIranianNationalCode(v,
+                    isRequired: true),
               ),
             ),
           ],
@@ -1000,20 +1004,24 @@ class _ComprehensiveEnrollmentScreenState
                     return;
                   }
                   final studentNc = _nationalCodeController.text.trim();
-                  if (studentNc.isNotEmpty && !JalaliUtils.isValidIranianNationalCode(studentNc)) {
+                  if (studentNc.isNotEmpty &&
+                      !JalaliUtils.isValidIranianNationalCode(studentNc)) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('کد ملی هنرجو نامعتبر است (باید ۱۰ رقم و مطابق الگوریتم ثبت احوال باشد)'),
+                        content: Text(
+                            'کد ملی هنرجو نامعتبر است (باید ۱۰ رقم و مطابق الگوریتم ثبت احوال باشد)'),
                         backgroundColor: Colors.red,
                       ),
                     );
                     return;
                   }
                   final mobile = _mobilePhoneController.text.trim();
-                  if (mobile.isNotEmpty && !JalaliUtils.isValidIranianMobile(mobile)) {
+                  if (mobile.isNotEmpty &&
+                      !JalaliUtils.isValidIranianMobile(mobile)) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('شماره همراه هنرجو نامعتبر است (مثال: ۰۹۱۲۳۴۵۶۷۸۹)'),
+                        content: Text(
+                            'شماره همراه هنرجو نامعتبر است (مثال: ۰۹۱۲۳۴۵۶۷۸۹)'),
                         backgroundColor: Colors.red,
                       ),
                     );
@@ -1022,10 +1030,12 @@ class _ComprehensiveEnrollmentScreenState
                 }
                 if (_tabController.index == 2) {
                   final parentNc = _parentNationalCodeController.text.trim();
-                  if (parentNc.isNotEmpty && !JalaliUtils.isValidIranianNationalCode(parentNc)) {
+                  if (parentNc.isNotEmpty &&
+                      !JalaliUtils.isValidIranianNationalCode(parentNc)) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('کد ملی ولی قانونی نامعتبر است (باید ۱۰ رقم و مطابق الگوریتم ثبت احوال باشد)'),
+                        content: Text(
+                            'کد ملی ولی قانونی نامعتبر است (باید ۱۰ رقم و مطابق الگوریتم ثبت احوال باشد)'),
                         backgroundColor: Colors.red,
                       ),
                     );
@@ -1119,23 +1129,25 @@ class _ComprehensiveEnrollmentScreenState
           : (mobile.isNotEmpty
               ? JalaliUtils.toEnglishDigits(mobile)
               : 'std_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}');
-      final initialPass = nationalCode.isNotEmpty ? JalaliUtils.toEnglishDigits(nationalCode) : '123456';
+      final initialPass = nationalCode.isNotEmpty
+          ? JalaliUtils.toEnglishDigits(nationalCode)
+          : '123456';
 
       try {
         await ref.read(usersRepositoryProvider).createUser(
-              username: studentUsername,
-              fullName: studentFullName,
-              phoneNumber: mobile.isNotEmpty ? mobile : '۰۹۱۲۰۰۰۰۰۰۰',
-              role: 'student',
-              initialPassword: initialPass,
-              capabilities: const [
-                'student.view_courses',
-                'student.submit_assignment',
-                'student.view_portfolio',
-                'student.online_classroom',
-                'student.view_invoices',
-              ],
-            );
+          username: studentUsername,
+          fullName: studentFullName,
+          phoneNumber: mobile.isNotEmpty ? mobile : '۰۹۱۲۰۰۰۰۰۰۰',
+          role: 'student',
+          initialPassword: initialPass,
+          capabilities: const [
+            'student.view_courses',
+            'student.submit_assignment',
+            'student.view_portfolio',
+            'student.online_classroom',
+            'student.view_invoices',
+          ],
+        );
         // Refresh UserManagementController
         ref.read(userManagementControllerProvider.notifier).loadUsers();
       } catch (_) {}
@@ -1143,33 +1155,38 @@ class _ComprehensiveEnrollmentScreenState
       showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: const Row(
             children: [
               Icon(Icons.check_circle, color: Color(0xFF10B981), size: 26),
               SizedBox(width: 8),
-              Text('ثبت‌نام قطعی شد', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              Text('ثبت‌نام قطعی شد',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             ],
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('ثبت‌نام سال ۱۴۰۵ هنرجو «$studentFullName» با موفقیت ثبت گردید و سند ممهور صادر شد.'),
+              Text(
+                  'ثبت‌نام سال ۱۴۰۵ هنرجو «$studentFullName» با موفقیت ثبت گردید و سند ممهور صادر شد.'),
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: const Color(0xFF0D9488).withOpacity(0.08),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.2)),
+                  border: Border.all(
+                      color: const Color(0xFF0D9488).withOpacity(0.2)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Row(
                       children: [
-                        Icon(Icons.badge_outlined, size: 16, color: Color(0xFF0D9488)),
+                        Icon(Icons.badge_outlined,
+                            size: 16, color: Color(0xFF0D9488)),
                         SizedBox(width: 6),
                         Text('اطلاعات ورود هنرجو به اپلیکیشن:',
                             style: TextStyle(

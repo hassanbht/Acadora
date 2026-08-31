@@ -37,16 +37,6 @@ class _ParentShellState extends ConsumerState<ParentShell> {
               );
             },
           ),
-          IconButton(
-            icon: const Icon(Icons.workspace_premium_outlined),
-            tooltip: 'کارنامه و رشد مهارتی',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const StudentReportCardScreen()),
-              );
-            },
-          ),
           const ProfileSwitcherWidget(),
           const SizedBox(width: 8),
         ],
@@ -55,7 +45,7 @@ class _ParentShellState extends ConsumerState<ParentShell> {
         0 => _buildHomeView(),
         1 => const InvoicesAndWalletScreen(),
         2 => _buildRequestsView(),
-        _ => const DynamicFormScreen(),
+        _ => const StudentReportCardScreen(),
       },
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedNavIndex,
@@ -77,9 +67,9 @@ class _ParentShellState extends ConsumerState<ParentShell> {
             label: 'درخواست‌ها و جبرانی',
           ),
           NavigationDestination(
-            icon: Icon(Icons.description_outlined),
-            selectedIcon: Icon(Icons.description),
-            label: 'فرم‌ها و رضایت‌نامه‌ها',
+            icon: Icon(Icons.workspace_premium_outlined),
+            selectedIcon: Icon(Icons.workspace_premium),
+            label: 'کارنامه و مهارت',
           ),
         ],
       ),

@@ -13,20 +13,25 @@ void main() {
       academicRepo = AcademicRepository.instance;
     });
 
-    test('Loads initial registration field configurations with standard and custom fields', () {
+    test(
+        'Loads initial registration field configurations with standard and custom fields',
+        () {
       final fields = formsRepo.getRegistrationFieldConfigs();
       expect(fields.isNotEmpty, isTrue);
 
-      final firstNameField = fields.firstWhere((f) => f.fieldId == 'student.first_name');
+      final firstNameField =
+          fields.firstWhere((f) => f.fieldId == 'student.first_name');
       expect(firstNameField.isStandard, isTrue);
       expect(firstNameField.isRequired, isTrue);
       expect(firstNameField.isEnabled, isTrue);
 
-      final nationalIdField = fields.firstWhere((f) => f.fieldId == 'student.national_id');
+      final nationalIdField =
+          fields.firstWhere((f) => f.fieldId == 'student.national_id');
       expect(nationalIdField.isRequired, isFalse);
     });
 
-    test('Allows toggling required and enabled states of registration fields', () async {
+    test('Allows toggling required and enabled states of registration fields',
+        () async {
       final res = await formsRepo.updateRegistrationFieldConfig(
         fieldId: 'student.national_id',
         isEnabled: true,
@@ -35,11 +40,13 @@ void main() {
 
       expect(res.isSuccess, isTrue);
       final fields = formsRepo.getRegistrationFieldConfigs();
-      final nationalIdField = fields.firstWhere((f) => f.fieldId == 'student.national_id');
+      final nationalIdField =
+          fields.firstWhere((f) => f.fieldId == 'student.national_id');
       expect(nationalIdField.isRequired, isTrue);
     });
 
-    test('Allows adding custom dynamic registration fields and removing them', () async {
+    test('Allows adding custom dynamic registration fields and removing them',
+        () async {
       final addRes = await formsRepo.addCustomRegistrationField(
         label: 'مدل لپ‌تاپ یا سیستم شخصی',
         type: FormFieldType.text,
@@ -54,11 +61,14 @@ void main() {
       expect(newField.isRequired, isTrue);
       expect(newField.isStandard, isFalse);
 
-      final removeRes = await formsRepo.removeCustomRegistrationField(newField.fieldId);
+      final removeRes =
+          await formsRepo.removeCustomRegistrationField(newField.fieldId);
       expect(removeRes.isSuccess, isTrue);
     });
 
-    test('Creates and updates weekly schedule with StartDate, EndDate, Teacher, Assistant and Room', () {
+    test(
+        'Creates and updates weekly schedule with StartDate, EndDate, Teacher, Assistant and Room',
+        () {
       final newClass = academicRepo.addClassGroup(
         courseId: 'crs-01',
         teacherId: 'tch-01',

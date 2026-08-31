@@ -148,8 +148,9 @@ class FormsRepository {
     return [
       FormTemplateModel(
         templateId: 'tpl-registration-1405',
-        title: 'فرم ثبت‌نام سال ۱۴۰۵ آموزشگاه هنرهای تجسمی سیب',
-        description: 'ثبت‌نام جامع هنرجو، پرونده سلامت، رضایت‌نامه دیجیتال اولیا، تعهدات و تسویه شهریه',
+        title: 'فرم ثبت‌نام آموزشگاه هنرهای تجسمی سیب',
+        description:
+            'ثبت‌نام جامع هنرجو، پرونده سلامت، رضایت‌نامه دیجیتال اولیا، تعهدات و تسویه شهریه',
         category: 'ثبت‌نام و پذیرش',
         fields: [
           FormFieldDefinition(
@@ -205,7 +206,8 @@ class FormsRepository {
       FormTemplateModel(
         templateId: 'tpl-consent-photo',
         title: 'رضایت‌نامه انتشار عکس و ویدیوی هنرجو',
-        description: 'مجوز نمایش نمونه کارهای هنری و تصاویر کارگاهی در شبکه‌های اجتماعی آموزشگاه',
+        description:
+            'مجوز نمایش نمونه کارهای هنری و تصاویر کارگاهی در شبکه‌های اجتماعی آموزشگاه',
         category: 'رضایت‌نامه‌ها',
         fields: [
           FormFieldDefinition(
@@ -218,11 +220,16 @@ class FormsRepository {
             fieldId: 'scope',
             label: 'محدوده انتشار مجاز',
             type: FormFieldType.dropdown,
-            options: ['فقط کانال‌های رسمی آموزشگاه', 'وب‌سایت و رسانه‌های عمومی', 'بدون تصویر چهره (فقط اثر هنری)'],
+            options: [
+              'فقط کانال‌های رسمی آموزشگاه',
+              'وب‌سایت و رسانه‌های عمومی',
+              'بدون تصویر چهره (فقط اثر هنری)'
+            ],
           ),
           FormFieldDefinition(
             fieldId: 'consent_agreement',
-            label: 'اینجانب به عنوان ولی قانونی، شرایط انتشار اثر را مطالعه کرده و می‌پذیرم',
+            label:
+                'اینجانب به عنوان ولی قانونی، شرایط انتشار اثر را مطالعه کرده و می‌پذیرم',
             type: FormFieldType.checkbox,
           ),
           FormFieldDefinition(
@@ -235,7 +242,8 @@ class FormsRepository {
       FormTemplateModel(
         templateId: 'tpl-medical-allergy',
         title: 'فرم پرونده سلامت و حساسیت‌های پزشکی',
-        description: 'اطلاعات حساسیت به رنگ، ابزار کارگاهی یا بیماری‌های زمینه‌ای',
+        description:
+            'اطلاعات حساسیت به رنگ، ابزار کارگاهی یا بیماری‌های زمینه‌ای',
         category: 'سلامت و ایمنی',
         fields: [
           FormFieldDefinition(
@@ -260,7 +268,8 @@ class FormsRepository {
       FormTemplateModel(
         templateId: 'tpl-absence-makeup',
         title: 'درخواست غیبت موجه و رزرو جلسه جبرانی',
-        description: 'ثبت غیبت حداقل ۲۴ ساعت قبل از کلاس جهت صدور اعتبار جبرانی',
+        description:
+            'ثبت غیبت حداقل ۲۴ ساعت قبل از کلاس جهت صدور اعتبار جبرانی',
         category: 'آموزشی',
         fields: [
           FormFieldDefinition(
@@ -283,7 +292,8 @@ class FormsRepository {
       FormTemplateModel(
         templateId: 'tpl-refund-request',
         title: 'درخواست انصراف و استرداد شهریه',
-        description: 'محاسبه استرداد جلسات باقیمانده بر اساس قوانین انضباطی آموزشگاه',
+        description:
+            'محاسبه استرداد جلسات باقیمانده بر اساس قوانین انضباطی آموزشگاه',
         category: 'مالی',
         fields: [
           FormFieldDefinition(
@@ -323,14 +333,16 @@ class FormsRepository {
           'course_title': 'کارگاه انیمیشن دو بعدی و طراحی حرکت',
           'teacher_name': 'استاد مهدی نادری',
           'living_situation': 'پدر و مادر',
-          'motivation': 'علاقه شدید به هنر کاراکترسازی و تصویرسازی انیمیشن دو بعدی',
+          'motivation':
+              'علاقه شدید به هنر کاراکترسازی و تصویرسازی انیمیشن دو بعدی',
           'health_notes': 'عدم حساسیت به رنگ‌های پایه آب و آکریلیک، سلامت کامل',
           'mobile_phone': '۰۹۱۲۱۱۱۰۰۰۱',
           'payment_method': 'کارت‌خوان POS',
           'final_tuition': '۳،۰۰۰،۰۰۰ تومان',
           'rules_accepted': true,
         },
-        signatureHash: 'c4ca4238a0b923820dcc509a6f75849b29e083ee3026e10757a3e7a9b0c1d2e3',
+        signatureHash:
+            'c4ca4238a0b923820dcc509a6f75849b29e083ee3026e10757a3e7a9b0c1d2e3',
       ),
       FormSubmissionModel(
         submissionId: 'sub-101',
@@ -344,7 +356,8 @@ class FormsRepository {
           'scope': 'فقط کانال‌های رسمی آموزشگاه',
           'consent_agreement': true,
         },
-        signatureHash: 'a7c8e9f2b1d4c5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0',
+        signatureHash:
+            'a7c8e9f2b1d4c5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0',
       ),
       FormSubmissionModel(
         submissionId: 'sub-102',
@@ -357,7 +370,8 @@ class FormsRepository {
           'session_date': '۱۴۰۵/۰۱/۲۵',
           'absence_reason': 'تداخل با اردوی مدرسه',
         },
-        signatureHash: 'e4f5a6b7c8d9e0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5',
+        signatureHash:
+            'e4f5a6b7c8d9e0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5',
       ),
     ]);
   }
@@ -369,7 +383,8 @@ class FormsRepository {
     required String rawSignatureData,
   }) async {
     // Generate deterministic 64-hex seal for document integrity (32-bit FNV-1a compatible with Dart Web/JS)
-    final contentToHash = '$templateId:$submitterName:${jsonEncode(fieldValues)}:$rawSignatureData';
+    final contentToHash =
+        '$templateId:$submitterName:${jsonEncode(fieldValues)}:$rawSignatureData';
     final bytes = utf8.encode(contentToHash);
     var hashVal = 0x811c9dc5;
     for (final b in bytes) {
@@ -486,7 +501,12 @@ class FormsRepository {
       isStandard: false,
       isEnabled: true,
       isRequired: false,
-      options: ['اینستاگرام', 'معرفی دوستان و آشنایان', 'سایت آموزشگاه', 'مراجعه حضوری'],
+      options: [
+        'اینستاگرام',
+        'معرفی دوستان و آشنایان',
+        'سایت آموزشگاه',
+        'مراجعه حضوری'
+      ],
       sortOrder: 2,
     ),
   ];
@@ -508,11 +528,13 @@ class FormsRepository {
       _registrationFields[idx].isEnabled = isEnabled;
       _registrationFields[idx].isRequired = isRequired;
       if (label != null) _registrationFields[idx].label = label;
-      if (placeholder != null) _registrationFields[idx].placeholder = placeholder;
+      if (placeholder != null)
+        _registrationFields[idx].placeholder = placeholder;
       if (sortOrder != null) _registrationFields[idx].sortOrder = sortOrder;
       return Result.success(true);
     }
-    return Result.failure(const AppError(code: 'not_found', message: 'فیلد مورد نظر یافت نشد'));
+    return Result.failure(
+        const AppError(code: 'not_found', message: 'فیلد مورد نظر یافت نشد'));
   }
 
   Future<Result<RegistrationFieldConfigModel>> addCustomRegistrationField({
@@ -546,11 +568,13 @@ class FormsRepository {
       if (_registrationFields[idx].isStandard) {
         return Result.failure(const AppError(
             code: 'invalid_operation',
-            message: 'فیلدهای استاندارد سیستمی قابل حذف نیستند؛ می‌توانید آن‌ها را غیرفعال کنید.'));
+            message:
+                'فیلدهای استاندارد سیستمی قابل حذف نیستند؛ می‌توانید آن‌ها را غیرفعال کنید.'));
       }
       _registrationFields.removeAt(idx);
       return Result.success(true);
     }
-    return Result.failure(const AppError(code: 'not_found', message: 'فیلد مورد نظر یافت نشد'));
+    return Result.failure(
+        const AppError(code: 'not_found', message: 'فیلد مورد نظر یافت نشد'));
   }
 }

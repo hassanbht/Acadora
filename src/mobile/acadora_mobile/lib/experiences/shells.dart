@@ -27,6 +27,7 @@ import '../features/finance/presentation/cashier_settlement_report_screen.dart';
 import '../features/staff/presentation/teacher_dispatch_management_screen.dart';
 import '../features/users/presentation/user_management_screen.dart';
 import '../features/academic/presentation/course_management_screen.dart';
+import '../features/forms/presentation/dynamic_form_screen.dart';
 
 class StudentShell extends ConsumerStatefulWidget {
   const StudentShell({super.key});
@@ -50,7 +51,8 @@ class _StudentShellState extends ConsumerState<StudentShell> {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const EventsCatalogScreen()),
+                MaterialPageRoute(
+                    builder: (context) => const EventsCatalogScreen()),
               );
             },
           ),
@@ -67,7 +69,8 @@ class _StudentShellState extends ConsumerState<StudentShell> {
       },
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+        onDestinationSelected: (index) =>
+            setState(() => _selectedIndex = index),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
@@ -118,7 +121,10 @@ class _StudentShellState extends ConsumerState<StudentShell> {
               children: [
                 Text(
                   'خوش آمدید، $studentName',
-                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
                 const Text(
@@ -130,24 +136,29 @@ class _StudentShellState extends ConsumerState<StudentShell> {
           ),
         ),
         const SizedBox(height: 16),
-        const Text('دوره‌ها و کلاس‌های فعال من', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        const Text('دوره‌ها و کلاس‌های فعال من',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         if (classGroups.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
             child: Center(
-              child: Text('در حال حاضر در کلاسی عضو نیستید', style: TextStyle(color: Colors.grey)),
+              child: Text('در حال حاضر در کلاسی عضو نیستید',
+                  style: TextStyle(color: Colors.grey)),
             ),
           )
         else
           ...classGroups.take(4).map(
                 (cls) => Card(
                   margin: const EdgeInsets.only(bottom: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
                   child: ListTile(
-                    leading: const Icon(Icons.palette_outlined, color: AcadoraTheme.primary),
+                    leading: const Icon(Icons.palette_outlined,
+                        color: AcadoraTheme.primary),
                     title: Text(cls.title),
-                    subtitle: Text('استاد: ${cls.teacherName} • روزهای ${cls.scheduleDaysFormatted} (${cls.scheduleTimeFormatted})'),
+                    subtitle: Text(
+                        'استاد: ${cls.teacherName} • روزهای ${cls.scheduleDaysFormatted} (${cls.scheduleTimeFormatted})'),
                     trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                   ),
                 ),
@@ -176,22 +187,45 @@ class StaffShell extends ConsumerWidget {
         role == 'owner';
 
     // 2. User and Role Management (فقط ادمین و مالک آموزشگاه)
-    final canManageUsers = authState.isAdmin || caps.contains('users.manage') || role == 'owner';
+    final canManageUsers =
+        authState.isAdmin || caps.contains('users.manage') || role == 'owner';
 
     // 3. Visual Branding & Whitelabel (فقط ادمین و مدیر ارشد)
-    final canManageBranding = authState.isAdmin || caps.contains('branding.manage') || caps.contains('academy.manage');
+    final canManageBranding = authState.isAdmin ||
+        caps.contains('branding.manage') ||
+        caps.contains('academy.manage');
 
     // 4. Branch Management
-    final canManageBranches = authState.isAdmin || caps.contains('branches.manage') || caps.contains('branch.manage') || role == 'manager';
+    final canManageBranches = authState.isAdmin ||
+        caps.contains('branches.manage') ||
+        caps.contains('branch.manage') ||
+        role == 'manager';
 
     // 5. Course Management
-    final canManageCourses = authState.isAdmin || caps.contains('course.manage') || caps.contains('academic.manage') || role == 'manager' || role == 'staff';
+    final canManageCourses = authState.isAdmin ||
+        caps.contains('course.manage') ||
+        caps.contains('academic.manage') ||
+        role == 'manager' ||
+        role == 'staff';
 
     // 6. Events & Workshop Management (منشی و مدیر دسترسی دارند؛ معلم ندارد)
-    final canManageEvents = authState.isAdmin || caps.contains('events.manage') || role == 'staff' || role == 'manager';
+    final canManageEvents = authState.isAdmin ||
+        caps.contains('events.manage') ||
+        role == 'staff' ||
+        role == 'manager';
 
     // 7. POS & Cashier Management
-    final canManagePOS = authState.isAdmin || caps.contains('finance.collect') || caps.contains('finance.manage') || role == 'staff';
+    final canManagePOS = authState.isAdmin ||
+        caps.contains('finance.collect') ||
+        caps.contains('finance.manage') ||
+        role == 'staff';
+
+    // 8. Dynamic Forms & Registration Fields (مدیریت و منشی)
+    final canManageForms = authState.isAdmin ||
+        caps.contains('forms.manage') ||
+        caps.contains('academy.manage') ||
+        role == 'staff' ||
+        role == 'manager';
 
     final academicRepo = ref.watch(academicRepositoryProvider);
     final totalClassesCount = academicRepo.classGroups.length;
@@ -200,6 +234,18 @@ class StaffShell extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('کنسول منشی و پذیرش — آکادورا'),
         actions: [
+          if (canManageForms)
+            IconButton(
+              icon: const Icon(Icons.dynamic_form_outlined),
+              tooltip: 'فرم‌ها و تنظیمات فرم ثبت‌نام',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (context) => const DynamicFormScreen()),
+                );
+              },
+            ),
           if (canManageEvents)
             IconButton(
               icon: const Icon(Icons.celebration_outlined),
@@ -207,7 +253,8 @@ class StaffShell extends ConsumerWidget {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const EventsManagementScreen()),
+                  MaterialPageRoute(
+                      builder: (context) => const EventsManagementScreen()),
                 );
               },
             ),
@@ -218,7 +265,8 @@ class StaffShell extends ConsumerWidget {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const CourseManagementScreen()),
+                  MaterialPageRoute(
+                      builder: (context) => const CourseManagementScreen()),
                 );
               },
             ),
@@ -229,7 +277,8 @@ class StaffShell extends ConsumerWidget {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const BranchManagementScreen()),
+                  MaterialPageRoute(
+                      builder: (context) => const BranchManagementScreen()),
                 );
               },
             ),
@@ -240,7 +289,9 @@ class StaffShell extends ConsumerWidget {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const PosTerminalManagementScreen()),
+                  MaterialPageRoute(
+                      builder: (context) =>
+                          const PosTerminalManagementScreen()),
                 );
               },
             ),
@@ -251,7 +302,9 @@ class StaffShell extends ConsumerWidget {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const CashierSettlementReportScreen()),
+                  MaterialPageRoute(
+                      builder: (context) =>
+                          const CashierSettlementReportScreen()),
                 );
               },
             ),
@@ -262,7 +315,9 @@ class StaffShell extends ConsumerWidget {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const TeacherDispatchManagementScreen()),
+                  MaterialPageRoute(
+                      builder: (context) =>
+                          const TeacherDispatchManagementScreen()),
                 );
               },
             ),
@@ -272,7 +327,8 @@ class StaffShell extends ConsumerWidget {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const EquipmentInventoryScreen()),
+                MaterialPageRoute(
+                    builder: (context) => const EquipmentInventoryScreen()),
               );
             },
           ),
@@ -284,7 +340,8 @@ class StaffShell extends ConsumerWidget {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const ManagerDashboardScreen()),
+                  MaterialPageRoute(
+                      builder: (context) => const ManagerDashboardScreen()),
                 );
               },
             ),
@@ -295,7 +352,8 @@ class StaffShell extends ConsumerWidget {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const AcademyBrandingScreen()),
+                  MaterialPageRoute(
+                      builder: (context) => const AcademyBrandingScreen()),
                 );
               },
             ),
@@ -306,7 +364,8 @@ class StaffShell extends ConsumerWidget {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const UserManagementScreen()),
+                  MaterialPageRoute(
+                      builder: (context) => const UserManagementScreen()),
                 );
               },
             ),
@@ -351,7 +410,8 @@ class StaffShell extends ConsumerWidget {
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
                       color: Colors.grey.shade100,
                       borderRadius: BorderRadius.circular(8),
@@ -359,7 +419,10 @@ class StaffShell extends ConsumerWidget {
                     ),
                     child: const Text(
                       'Ctrl + K',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey),
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey),
                     ),
                   ),
                 ],
@@ -369,7 +432,8 @@ class StaffShell extends ConsumerWidget {
 
           const SizedBox(height: 20),
 
-          const Text('عملیات سریع پذیرش (Quick Actions)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          const Text('عملیات سریع پذیرش (Quick Actions)',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
 
           GridView.count(
@@ -383,13 +447,14 @@ class StaffShell extends ConsumerWidget {
               _buildActionCard(
                 context,
                 Icons.person_add,
-                'ثبت‌نام سال ۱۴۰۵ (تب‌ویو)',
+                'ثبت‌نام  (تب‌ویو)',
                 const Color(0xFF0D9488),
                 onTap: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => const ComprehensiveEnrollmentScreen(initialStudentName: 'هنرجوی جدید'),
+                      builder: (context) => const ComprehensiveEnrollmentScreen(
+                          initialStudentName: 'هنرجوی جدید'),
                     ),
                   );
                 },
@@ -415,7 +480,8 @@ class StaffShell extends ConsumerWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => const ComprehensiveEnrollmentScreen(initialStudentName: 'پذیرش و صدور فاکتور'),
+                      builder: (context) => const ComprehensiveEnrollmentScreen(
+                          initialStudentName: 'پذیرش و صدور فاکتور'),
                     ),
                   );
                 },
@@ -428,7 +494,8 @@ class StaffShell extends ConsumerWidget {
                 onTap: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (context) => const CrmKanbanBoardScreen()),
+                    MaterialPageRoute(
+                        builder: (context) => const CrmKanbanBoardScreen()),
                   );
                 },
               ),
@@ -436,19 +503,25 @@ class StaffShell extends ConsumerWidget {
           ),
 
           const SizedBox(height: 24),
-          const Text('داشبورد عملیاتی امروز', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          const Text('داشبورد عملیاتی امروز',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
-                  _buildDashboardRow('کلاس‌های تعریف‌شده در سیستم', '${JalaliUtils.toPersianDigits(totalClassesCount.toString())} کلاس فعال'),
+                  _buildDashboardRow('کلاس‌های تعریف‌شده در سیستم',
+                      '${JalaliUtils.toPersianDigits(totalClassesCount.toString())} کلاس فعال'),
                   const Divider(),
-                  _buildDashboardRow('غیبت‌های نیازمند پیگیری تلفنی', 'ثبت‌شده در کارتابل', isWarning: false),
+                  _buildDashboardRow(
+                      'غیبت‌های نیازمند پیگیری تلفنی', 'ثبت‌شده در کارتابل',
+                      isWarning: false),
                   const Divider(),
-                  _buildDashboardRow('وضعیت صندوق و کارتخوان', 'متصل و فعال', isWarning: false),
+                  _buildDashboardRow('وضعیت صندوق و کارتخوان', 'متصل و فعال',
+                      isWarning: false),
                 ],
               ),
             ),
@@ -458,7 +531,9 @@ class StaffShell extends ConsumerWidget {
     );
   }
 
-  Widget _buildActionCard(BuildContext context, IconData icon, String title, Color color, {required VoidCallback onTap}) {
+  Widget _buildActionCard(
+      BuildContext context, IconData icon, String title, Color color,
+      {required VoidCallback onTap}) {
     return Card(
       elevation: 1,
       margin: EdgeInsets.zero,
@@ -482,7 +557,8 @@ class StaffShell extends ConsumerWidget {
               const Spacer(),
               Text(
                 title,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                style:
+                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -493,7 +569,8 @@ class StaffShell extends ConsumerWidget {
     );
   }
 
-  Widget _buildDashboardRow(String title, String value, {bool isWarning = false}) {
+  Widget _buildDashboardRow(String title, String value,
+      {bool isWarning = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(

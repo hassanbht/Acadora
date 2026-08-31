@@ -5,6 +5,7 @@ import '../data/forms_repository.dart';
 import 'widgets/signature_pad_canvas.dart';
 import 'forms_inbox_screen.dart';
 import 'registration_form_settings_screen.dart';
+import '../../auth/application/auth_controller.dart';
 import '../../../core/jalali_utils.dart';
 
 class DynamicFormScreen extends ConsumerStatefulWidget {
@@ -20,6 +21,16 @@ class _DynamicFormScreenState extends ConsumerState<DynamicFormScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(formsControllerProvider);
+    final authState = ref.watch(authControllerProvider);
+    final user = authState.session?.user;
+    final canManageForms = authState.isAdmin ||
+        authState.activeExperience == 'staff' ||
+        authState.activeExperience == 'manager' ||
+        (user?.capabilities.contains('academy.manage') ?? false) ||
+        (user?.capabilities.contains('forms.manage') ?? false) ||
+        user?.role == 'staff' ||
+        user?.role == 'manager' ||
+        user?.role == 'owner';
     final theme = Theme.of(context);
     final selectedTemplate = state.selectedTemplate;
 
@@ -27,27 +38,29 @@ class _DynamicFormScreenState extends ConsumerState<DynamicFormScreen> {
       appBar: AppBar(
         title: const Text('فرم‌ها و رضایت‌نامه‌های دیجیتال'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.tune),
-            tooltip: 'تنظیم فیلدهای فرم ثبت‌نام',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (context) => const RegistrationFormSettingsScreen()),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.inbox_outlined),
-            tooltip: 'کارتابل فرم‌های ارسال‌شده',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const FormsInboxScreen()),
-              );
-            },
-          ),
+          if (canManageForms) ...[
+            IconButton(
+              icon: const Icon(Icons.tune),
+              tooltip: 'تنظیم فیلدهای فرم ثبت‌نام',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (context) => const RegistrationFormSettingsScreen()),
+                );
+              },
+            ),
+            IconButton(
+              icon: const Icon(Icons.inbox_outlined),
+              tooltip: 'کارتابل فرم‌های ارسال‌شده',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const FormsInboxScreen()),
+                );
+              },
+            ),
+          ],
         ],
       ),
       body: state.templates.isEmpty

@@ -10,12 +10,14 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
     required this.registration,
   });
 
-  static void show(BuildContext context, ComprehensiveRegistrationModel registration) {
+  static void show(
+      BuildContext context, ComprehensiveRegistrationModel registration) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => RegistrationFormDetailsSheet(registration: registration),
+      builder: (context) =>
+          RegistrationFormDetailsSheet(registration: registration),
     );
   }
 
@@ -36,7 +38,8 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             decoration: BoxDecoration(
               color: Colors.grey.shade50,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
               border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
             ),
             child: Column(
@@ -60,7 +63,8 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
                         color: const Color(0xFF0D9488).withOpacity(0.12),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(Icons.assignment, color: Color(0xFF0D9488), size: 22),
+                      child: const Icon(Icons.assignment,
+                          color: Color(0xFF0D9488), size: 22),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -68,12 +72,14 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'پرونده و فرم ثبت‌نام سال ۱۴۰۵ — ${registration.studentFullName}',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            'پرونده و فرم ثبت‌نام — ${registration.studentFullName}',
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 14),
                           ),
                           Text(
                             'کد پیگیری: ${registration.trackingCode} • آموزشگاه هنرهای تجسمی سیب',
-                            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                            style: TextStyle(
+                                fontSize: 11, color: Colors.grey.shade600),
                           ),
                         ],
                       ),
@@ -111,11 +117,17 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
                           children: [
                             const Text(
                               'سند ثبت‌نام رسمی با پلمپ امنیتی SHA-256 تایید گردید',
-                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.green),
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                  color: Colors.green),
                             ),
                             Text(
                               'کد اصالت: ${registration.sha256IntegrityHash}',
-                              style: TextStyle(fontSize: 10, fontFamily: 'monospace', color: Colors.green.shade900),
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  fontFamily: 'monospace',
+                                  color: Colors.green.shade900),
                             ),
                           ],
                         ),
@@ -128,7 +140,8 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
                 // 1. اطلاعات فردی و هویتی
                 _buildSectionHeader('۱. اطلاعات فردی هنرجو', Icons.person),
                 _buildInfoCard([
-                  _buildRow('نام و نام خانوادگی:', registration.studentFullName),
+                  _buildRow(
+                      'نام و نام خانوادگی:', registration.studentFullName),
                   _buildRow('فرزند (نام پدر / ولی):', registration.fatherName),
                   _buildRow('کد ملی هنرجو:', registration.studentNationalCode),
                   _buildRow('تاریخ تولد:', registration.studentBirthDateJalali),
@@ -139,35 +152,48 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
                 _buildSectionHeader('۲. اطلاعات تماس و سکونت', Icons.home),
                 _buildInfoCard([
                   _buildRow('نشانی منزل:', registration.homeAddress),
-                  _buildRow('تلفن ثابت:', registration.landlinePhone.isNotEmpty ? registration.landlinePhone : 'ثبت نشده'),
+                  _buildRow(
+                      'تلفن ثابت:',
+                      registration.landlinePhone.isNotEmpty
+                          ? registration.landlinePhone
+                          : 'ثبت نشده'),
                   _buildRow('تلفن همراه:', registration.mobilePhone),
                 ]),
                 const SizedBox(height: 16),
 
                 // 3 & 4. نحوه آشنایی و انگیزه
-                _buildSectionHeader('۳ و ۴. نحوه آشنایی و انگیزه هنرجو', Icons.campaign),
+                _buildSectionHeader(
+                    '۳ و ۴. نحوه آشنایی و انگیزه هنرجو', Icons.campaign),
                 _buildInfoCard([
-                  _buildRow('کانال آشنایی:', registration.referralSources.join('، ')),
-                  if (registration.referralOtherDetails != null && registration.referralOtherDetails!.isNotEmpty)
-                    _buildRow('توضیحات آشنایی:', registration.referralOtherDetails!),
+                  _buildRow(
+                      'کانال آشنایی:', registration.referralSources.join('، ')),
+                  if (registration.referralOtherDetails != null &&
+                      registration.referralOtherDetails!.isNotEmpty)
+                    _buildRow(
+                        'توضیحات آشنایی:', registration.referralOtherDetails!),
                   _buildRow('انگیزه فراگیری هنر:', registration.motivation),
                 ]),
                 const SizedBox(height: 16),
 
                 // 5 & 6. سلامت و وضعیت زندگی
-                _buildSectionHeader('۵ و ۶. اطلاعات سلامت و وضعیت زندگی', Icons.health_and_safety),
+                _buildSectionHeader('۵ و ۶. اطلاعات سلامت و وضعیت زندگی',
+                    Icons.health_and_safety),
                 _buildInfoCard([
-                  _buildRow('وضعیت سلامت و حساسیت‌ها:', registration.healthAndAllergies),
+                  _buildRow('وضعیت سلامت و حساسیت‌ها:',
+                      registration.healthAndAllergies),
                   _buildRow('زندگی با:', registration.livingSituation),
-                  if (registration.livingSituationDetails != null && registration.livingSituationDetails!.isNotEmpty)
-                    _buildRow('توضیحات سرپرستی:', registration.livingSituationDetails!),
+                  if (registration.livingSituationDetails != null &&
+                      registration.livingSituationDetails!.isNotEmpty)
+                    _buildRow('توضیحات سرپرستی:',
+                        registration.livingSituationDetails!),
                 ]),
                 const SizedBox(height: 16),
 
                 // 10. دوره و کلاس آموزشی
                 _buildSectionHeader('۱۰. کلاس و استاد مربوطه', Icons.school),
                 _buildInfoCard([
-                  _buildRow('عنوان کلاس / دوره:', registration.courseTitle, isBold: true),
+                  _buildRow('عنوان کلاس / دوره:', registration.courseTitle,
+                      isBold: true),
                   _buildRow('استاد مربوطه:', registration.teacherName),
                   _buildRow('روزهای برگزاری:', registration.scheduleDays),
                   _buildRow('ساعت برگزاری:', registration.scheduleHours),
@@ -175,13 +201,24 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
                 const SizedBox(height: 16),
 
                 // 7 & 8. رضایت‌نامه و تعهدات ولی
-                _buildSectionHeader('۷ و ۸. رضایت‌نامه دیجیتال اولیا و قوانین', Icons.assignment_turned_in),
+                _buildSectionHeader('۷ و ۸. رضایت‌نامه دیجیتال اولیا و قوانین',
+                    Icons.assignment_turned_in),
                 _buildInfoCard([
                   _buildRow('نام ولی قانونی:', registration.parentName),
                   _buildRow('کد ملی ولی:', registration.parentNationalCode),
-                  _buildRow('وضعیت رضایت‌نامه:', 'تایید و امضا شده به صورت الکترونیکی ✅', color: Colors.green.shade800),
-                  _buildRow('تعهدات آموزشگاه:', registration.rulesAccepted ? 'مورد تایید ولی قانونی' : 'تایید نشده'),
-                  _buildRow('تعهدنامه انضباطی:', registration.conductAccepted ? 'مورد تایید هنرجو/ولی' : 'تایید نشده'),
+                  _buildRow('وضعیت رضایت‌نامه:',
+                      'تایید و امضا شده به صورت الکترونیکی ✅',
+                      color: Colors.green.shade800),
+                  _buildRow(
+                      'تعهدات آموزشگاه:',
+                      registration.rulesAccepted
+                          ? 'مورد تایید ولی قانونی'
+                          : 'تایید نشده'),
+                  _buildRow(
+                      'تعهدنامه انضباطی:',
+                      registration.conductAccepted
+                          ? 'مورد تایید هنرجو/ولی'
+                          : 'تایید نشده'),
                   if (registration.parentSignatureBase64 != null) ...[
                     const SizedBox(height: 8),
                     Container(
@@ -193,11 +230,16 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.draw, size: 20, color: Color(0xFF0D9488)),
+                          const Icon(Icons.draw,
+                              size: 20, color: Color(0xFF0D9488)),
                           const SizedBox(width: 8),
-                          const Text('امضای دیجیتال ثبت‌شده ولی قانونی', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                          const Text('امضای دیجیتال ثبت‌شده ولی قانونی',
+                              style: TextStyle(
+                                  fontSize: 11, fontWeight: FontWeight.bold)),
                           const Spacer(),
-                          Text(registration.signedAtJalali ?? 'ثبت‌شده', style: const TextStyle(fontSize: 10, color: Colors.grey)),
+                          Text(registration.signedAtJalali ?? 'ثبت‌شده',
+                              style: const TextStyle(
+                                  fontSize: 10, color: Colors.grey)),
                         ],
                       ),
                     ),
@@ -208,12 +250,20 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
                 // 11. تسویه مالی و شهریه
                 _buildSectionHeader('۱۱. اطلاعات پرداخت شهریه', Icons.payments),
                 _buildInfoCard([
-                  _buildRow('شهریه مصوب دوره:', '${JalaliUtils.toPersianDigits(_formatNumber(registration.tuitionFeeTomans))} تومان'),
-                  _buildRow('تخفیف اعمال‌شده:', '${JalaliUtils.toPersianDigits(_formatNumber(registration.discountTomans))} تومان -', color: Colors.amber.shade900),
-                  _buildRow('مبلغ نهایی تسویه:', '${JalaliUtils.toPersianDigits(_formatNumber(registration.finalPayableTomans))} تومان', isBold: true, color: Colors.green.shade900),
-                  _buildRow('روش پرداخت:', _getPaymentMethodLabel(registration.paymentMethod)),
-                  _buildRow('شماره پیگیری / فیش:', registration.paymentRefNumber),
-                  _buildRow('واریز به حساب:', '۶۳۹۶-۰۷۱۲-۳۳۴۳-۰۰۰۸ بنام ژیلا محمدی'),
+                  _buildRow('شهریه مصوب دوره:',
+                      '${JalaliUtils.toPersianDigits(_formatNumber(registration.tuitionFeeTomans))} تومان'),
+                  _buildRow('تخفیف اعمال‌شده:',
+                      '${JalaliUtils.toPersianDigits(_formatNumber(registration.discountTomans))} تومان -',
+                      color: Colors.amber.shade900),
+                  _buildRow('مبلغ نهایی تسویه:',
+                      '${JalaliUtils.toPersianDigits(_formatNumber(registration.finalPayableTomans))} تومان',
+                      isBold: true, color: Colors.green.shade900),
+                  _buildRow('روش پرداخت:',
+                      _getPaymentMethodLabel(registration.paymentMethod)),
+                  _buildRow(
+                      'شماره پیگیری / فیش:', registration.paymentRefNumber),
+                  _buildRow(
+                      'واریز به حساب:', '۶۳۹۶-۰۷۱۲-۳۳۴۳-۰۰۰۸ بنام ژیلا محمدی'),
                 ]),
                 const SizedBox(height: 24),
               ],
@@ -231,7 +281,11 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
         children: [
           Icon(icon, size: 18, color: const Color(0xFF0D9488)),
           const SizedBox(width: 6),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0D9488))),
+          Text(title,
+              style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  color: Color(0xFF0D9488))),
         ],
       ),
     );
@@ -252,7 +306,8 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
     );
   }
 
-  Widget _buildRow(String label, String value, {bool isBold = false, Color? color}) {
+  Widget _buildRow(String label, String value,
+      {bool isBold = false, Color? color}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -260,7 +315,8 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
         children: [
           SizedBox(
             width: 140,
-            child: Text(label, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+            child: Text(label,
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
           ),
           Expanded(
             child: Text(
