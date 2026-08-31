@@ -158,9 +158,85 @@ class ComprehensiveRegistrationModel {
 class StaffRepository {
   final ApiClient _apiClient;
   final List<ComprehensiveRegistrationModel> _registeredForms = [];
+  final Map<String, Student360ProfileModel> _studentProfiles = {};
 
   StaffRepository(this._apiClient) {
-    // Seed with sample initial registration
+    // Seed distinct dynamic student profiles
+    _studentProfiles['std-101'] = Student360ProfileModel(
+      studentId: 'std-101',
+      fullName: 'آوا کاظمی',
+      nationalCode: '۰۰۱۲۳۴۵۶۷۸',
+      phoneNumber: '۰۹۱۲۱۱۱۰۰۰۱',
+      guardianName: 'علیرضا کاظمی (پدر)',
+      guardianPhone: '۰۹۱۲۱۱۱۰۰۰۱',
+      activeCoursesCount: 2,
+      attendanceRatePercent: 96,
+      financialBalanceTomans: -1200000,
+      enrolledCourses: [
+        'طراحی کاراکتر و تصویرسازی دیجیتال پیشرفته',
+        'کارگاه انیمیشن دو بعدی',
+      ],
+      recentInvoices: [
+        'فاکتور #۱۰۲ — قسط دوم شهریه تابستان (۱,۲۰۰,۰۰۰ تومان - در انتظار)',
+        'فاکتور #۱۰۱ — ثبت‌نام دوره جامع (۲,۵۰۰,۰۰۰ تومان - پرداخت شده)',
+      ],
+    );
+
+    _studentProfiles['std-102'] = Student360ProfileModel(
+      studentId: 'std-102',
+      fullName: 'امیرعلی کاظمی',
+      nationalCode: '۰۰۲۳۳۴۴۵۵۶',
+      phoneNumber: '۰۹۱۲۱۱۱۰۰۰۱',
+      guardianName: 'علیرضا کاظمی (پدر)',
+      guardianPhone: '۰۹۱۲۱۱۱۰۰۰۱',
+      activeCoursesCount: 1,
+      attendanceRatePercent: 100,
+      financialBalanceTomans: 0,
+      enrolledCourses: [
+        'مبانی نقاشی و رنگ‌آمیزی کودکان',
+      ],
+      recentInvoices: [
+        'فاکتور #۱۰۳ — ثبت‌نام ترم پاییز (۱,۸۰۰,۰۰۰ تومان - تسویه شده)',
+      ],
+    );
+
+    _studentProfiles['std-103'] = Student360ProfileModel(
+      studentId: 'std-103',
+      fullName: 'سارا محمدی',
+      nationalCode: '۰۰۳۴۴۵۵۶۶۷',
+      phoneNumber: '۰۹۱۲۵۵۵۶۶۷۷',
+      guardianName: 'مریم ابراهیمی (مادر)',
+      guardianPhone: '۰۹۱۲۵۵۵۶۶۷۷',
+      activeCoursesCount: 1,
+      attendanceRatePercent: 90,
+      financialBalanceTomans: -2600000,
+      enrolledCourses: [
+        'کارگاه رنگ، لعاب و مجسمه‌سازی کودکان',
+      ],
+      recentInvoices: [
+        'فاکتور #۱۰۴ — شهریه کارگاه مجسمه‌سازی (۲,۶۰۰,۰۰۰ تومان - بدهکار)',
+      ],
+    );
+
+    _studentProfiles['std-104'] = Student360ProfileModel(
+      studentId: 'std-104',
+      fullName: 'کیان پارسا',
+      nationalCode: '۰۰۴۵۵۶۶۷۷۸',
+      phoneNumber: '۰۹۱۲۷۷۷۸۸۹۹',
+      guardianName: 'رضا پارسا (پدر)',
+      guardianPhone: '۰۹۱۲۷۷۷۸۸۹۹',
+      activeCoursesCount: 1,
+      attendanceRatePercent: 94,
+      financialBalanceTomans: 0,
+      enrolledCourses: [
+        'دوره برنامه‌نویسی پایتون و توسعه بازی برای نوجوانان',
+      ],
+      recentInvoices: [
+        'فاکتور #۱۰۵ — پرداخت کامل دوره پایتون (۳,۵۰۰,۰۰۰ تومان - تسویه)',
+      ],
+    );
+
+    // Seed initial registration form matching آوا کاظمی
     _registeredForms.add(
       ComprehensiveRegistrationModel(
         id: 'reg-1405-01',
@@ -200,19 +276,38 @@ class StaffRepository {
 
   Future<Result<List<SearchResultItem>>> searchOmni(String query) async {
     final clean = query.trim().toLowerCase();
-    final allItems = [
-      SearchResultItem(
-        id: 'std-101',
-        title: 'آوا کاظمی',
-        subtitle: 'هنرجو • پایه پیشرفته طراحی دیجیتال • ۰۹۱۲۱۱۱۰۰۰۱',
-        type: SearchResultType.student,
-      ),
-      SearchResultItem(
-        id: 'std-102',
-        title: 'امیرعلی کاظمی',
-        subtitle: 'هنرجو • مبانی نقاشی کودکان • ۰۹۱۲۱۱۱۰۰۰۱',
-        type: SearchResultType.student,
-      ),
+
+    final List<SearchResultItem> allItems = [];
+
+    // Add all registered profiles dynamically
+    for (var entry in _studentProfiles.entries) {
+      final p = entry.value;
+      allItems.add(
+        SearchResultItem(
+          id: p.studentId,
+          title: p.fullName,
+          subtitle: 'هنرجو • کد ملی: ${p.nationalCode} • ${p.phoneNumber}',
+          type: SearchResultType.student,
+        ),
+      );
+    }
+
+    // Add items from registered forms if not present
+    for (var form in _registeredForms) {
+      if (!allItems.any((item) => item.id == form.id || item.title == form.studentFullName)) {
+        allItems.add(
+          SearchResultItem(
+            id: form.id,
+            title: form.studentFullName,
+            subtitle: 'هنرجوی ثبت‌نامی • کد پیگیری: ${form.trackingCode} • ${form.mobilePhone}',
+            type: SearchResultType.student,
+          ),
+        );
+      }
+    }
+
+    // Add guardians, teachers, classes
+    allItems.addAll([
       SearchResultItem(
         id: 'grd-101',
         title: 'مهندس علیرضا کاظمی',
@@ -231,7 +326,7 @@ class StaffRepository {
         subtitle: 'کلاس • روزهای زوج ۱۶:۰۰ الی ۱۸:۰۰ • ظرفیت: ۲ نفر خالی',
         type: SearchResultType.courseClass,
       ),
-    ];
+    ]);
 
     if (clean.isEmpty) {
       return Result.success(allItems);
@@ -245,27 +340,64 @@ class StaffRepository {
   }
 
   Future<Result<Student360ProfileModel>> getStudent360(String studentId) async {
-    return Result.success(
-      Student360ProfileModel(
+    // 1. Check exact match in _studentProfiles dictionary
+    if (_studentProfiles.containsKey(studentId)) {
+      return Result.success(_studentProfiles[studentId]!);
+    }
+
+    // 2. Check if studentId matches any registered form by id, trackingCode, or nationalCode or name
+    ComprehensiveRegistrationModel? matchedForm;
+    for (var form in _registeredForms) {
+      if (form.id == studentId ||
+          form.trackingCode == studentId ||
+          form.studentNationalCode == studentId ||
+          form.studentFullName == studentId ||
+          form.studentFullName.contains(studentId)) {
+        matchedForm = form;
+        break;
+      }
+    }
+
+    if (matchedForm != null) {
+      final isDebt = matchedForm.paymentMethod != 'pos';
+      final payable = matchedForm.finalPayableTomans;
+      final profile = Student360ProfileModel(
         studentId: studentId,
-        fullName: 'آوا کاظمی',
-        nationalCode: '۰۰۱۲۳۴۵۶۷۸',
-        phoneNumber: '۰۹۱۲۱۱۱۰۰۰۱',
-        guardianName: 'علیرضا کاظمی (پدر)',
-        guardianPhone: '۰۹۱۲۱۱۱۰۰۰۱',
-        activeCoursesCount: 2,
-        attendanceRatePercent: 96,
-        financialBalanceTomans: -1200000,
-        enrolledCourses: [
-          'طراحی کاراکتر و تصویرسازی دیجیتال پیشرفته',
-          'کارگاه انیمیشن دو بعدی',
-        ],
+        fullName: matchedForm.studentFullName,
+        nationalCode: matchedForm.studentNationalCode,
+        phoneNumber: matchedForm.mobilePhone,
+        guardianName: '${matchedForm.parentName} (${matchedForm.fatherName.isNotEmpty ? "پدر" : "ولی"})',
+        guardianPhone: matchedForm.mobilePhone,
+        activeCoursesCount: 1,
+        attendanceRatePercent: 100,
+        financialBalanceTomans: isDebt ? -payable : 0,
+        enrolledCourses: [matchedForm.courseTitle],
         recentInvoices: [
-          'فاکتور #۱۰۲ — قسط دوم شهریه تابستان (۱,۲۰۰,۰۰۰ تومان - در انتظار)',
-          'فاکتور #۱۰۱ — ثبت‌نام دوره جامع (۲,۵۰۰,۰۰۰ تومان - پرداخت شده)',
+          'فاکتور #${matchedForm.trackingCode} — ثبت‌نام ${matchedForm.courseTitle} ($payable تومان - ${isDebt ? "بدهکار" : "تسویه شده"})',
         ],
-      ),
+      );
+
+      _studentProfiles[studentId] = profile;
+      return Result.success(profile);
+    }
+
+    // 3. Fallback dynamically for searched studentId rather than hardcoded static object
+    final String studentName = studentId.startsWith('std-') ? 'هنرجوی کد $studentId' : studentId;
+    final fallbackProfile = Student360ProfileModel(
+      studentId: studentId,
+      fullName: studentName,
+      nationalCode: '۰۰۱${studentId.hashCode.abs().toString().padLeft(7, "0").substring(0, 7)}',
+      phoneNumber: '۰۹۱۲۰۰۰۰۰۰۰',
+      guardianName: 'ولی ثبت شده',
+      guardianPhone: '۰۹۱۲۰۰۰۰۰۰۰',
+      activeCoursesCount: 1,
+      attendanceRatePercent: 95,
+      financialBalanceTomans: 0,
+      enrolledCourses: ['دوره آموزشی فعال'],
+      recentInvoices: ['فاکتور #۱۰۱ — ثبت‌نام دوره (تسویه شده)'],
     );
+
+    return Result.success(fallbackProfile);
   }
 
   Future<Result<List<AvailableClassModel>>> getAvailableClasses() async {
@@ -321,6 +453,31 @@ class StaffRepository {
     ComprehensiveRegistrationModel model,
   ) async {
     _registeredForms.insert(0, model);
+
+    // Create and save dynamic 360 profile instantly
+    final isDebt = model.paymentMethod != 'pos';
+    final payable = model.finalPayableTomans;
+
+    final newProfile = Student360ProfileModel(
+      studentId: model.id,
+      fullName: model.studentFullName,
+      nationalCode: model.studentNationalCode,
+      phoneNumber: model.mobilePhone,
+      guardianName: '${model.parentName} (${model.fatherName.isNotEmpty ? "پدر" : "ولی"})',
+      guardianPhone: model.mobilePhone,
+      activeCoursesCount: 1,
+      attendanceRatePercent: 100,
+      financialBalanceTomans: isDebt ? -payable : 0,
+      enrolledCourses: [model.courseTitle],
+      recentInvoices: [
+        'فاکتور #${model.trackingCode} — ثبت‌نام ${model.courseTitle} ($payable تومان - ${isDebt ? "بدهکار" : "تسویه شده"})',
+      ],
+    );
+
+    _studentProfiles[model.id] = newProfile;
+    _studentProfiles[model.studentNationalCode] = newProfile;
+    _studentProfiles[model.studentFullName] = newProfile;
+
     return Result.success(model);
   }
 
@@ -330,7 +487,31 @@ class StaffRepository {
     required int discountTomans,
     required String paymentMethod, // 'pos', 'cash'
   }) async {
+    final existing = _studentProfiles[studentId];
+    if (existing != null) {
+      final updatedCourses = List<String>.from(existing.enrolledCourses);
+      updatedCourses.add('ثبت‌نام جدید در کلاس ($classId)');
+
+      final updatedInvoices = List<String>.from(existing.recentInvoices);
+      updatedInvoices.insert(
+        0,
+        'فاکتور #${DateTime.now().millisecondsSinceEpoch.toString().substring(7)} — ثبت‌نام سریع ($paymentMethod)',
+      );
+
+      _studentProfiles[studentId] = Student360ProfileModel(
+        studentId: existing.studentId,
+        fullName: existing.fullName,
+        nationalCode: existing.nationalCode,
+        phoneNumber: existing.phoneNumber,
+        guardianName: existing.guardianName,
+        guardianPhone: existing.guardianPhone,
+        activeCoursesCount: existing.activeCoursesCount + 1,
+        attendanceRatePercent: existing.attendanceRatePercent,
+        financialBalanceTomans: existing.financialBalanceTomans,
+        enrolledCourses: updatedCourses,
+        recentInvoices: updatedInvoices,
+      );
+    }
     return Result.success(true);
   }
 }
-

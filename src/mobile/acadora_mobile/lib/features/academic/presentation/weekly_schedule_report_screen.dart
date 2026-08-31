@@ -423,35 +423,63 @@ class _WeeklyScheduleReportScreenState extends State<WeeklyScheduleReportScreen>
                                         // Start time
                                         Expanded(
                                           flex: 2,
-                                          child: TextFormField(
-                                            initialValue: item.startTime,
-                                            decoration: const InputDecoration(
-                                              labelText: 'از ساعت',
-                                              isDense: true,
-                                              contentPadding: EdgeInsets.all(8),
-                                              border: OutlineInputBorder(),
+                                          child: InkWell(
+                                            onTap: () async {
+                                              final picked = await JalaliUtils.showPersianTimePicker(
+                                                context,
+                                                initialValue: item.startTime,
+                                              );
+                                              if (picked != null) {
+                                                setDialogState(() {
+                                                  item.startTime = picked;
+                                                });
+                                              }
+                                            },
+                                            child: InputDecorator(
+                                              decoration: const InputDecoration(
+                                                labelText: 'از ساعت',
+                                                isDense: true,
+                                                contentPadding: EdgeInsets.all(8),
+                                                border: OutlineInputBorder(),
+                                                suffixIcon: Icon(Icons.access_time, size: 16),
+                                              ),
+                                              child: Text(
+                                                item.startTime.isEmpty ? 'انتخاب' : item.startTime,
+                                                style: const TextStyle(fontSize: 12),
+                                              ),
                                             ),
-                                            style: const TextStyle(fontSize: 12),
-                                            onChanged: (v) => item.startTime = v,
                                           ),
                                         ),
-                                        const SizedBox(width: 6),
-                                        const Text('تا', style: TextStyle(fontSize: 12)),
-                                        const SizedBox(width: 6),
+                                        const SizedBox(width: 8),
 
                                         // End time
                                         Expanded(
                                           flex: 2,
-                                          child: TextFormField(
-                                            initialValue: item.endTime,
-                                            decoration: const InputDecoration(
-                                              labelText: 'تا ساعت',
-                                              isDense: true,
-                                              contentPadding: EdgeInsets.all(8),
-                                              border: OutlineInputBorder(),
+                                          child: InkWell(
+                                            onTap: () async {
+                                              final picked = await JalaliUtils.showPersianTimePicker(
+                                                context,
+                                                initialValue: item.endTime,
+                                              );
+                                              if (picked != null) {
+                                                setDialogState(() {
+                                                  item.endTime = picked;
+                                                });
+                                              }
+                                            },
+                                            child: InputDecorator(
+                                              decoration: const InputDecoration(
+                                                labelText: 'تا ساعت',
+                                                isDense: true,
+                                                contentPadding: EdgeInsets.all(8),
+                                                border: OutlineInputBorder(),
+                                                suffixIcon: Icon(Icons.access_time, size: 16),
+                                              ),
+                                              child: Text(
+                                                item.endTime.isEmpty ? 'انتخاب' : item.endTime,
+                                                style: const TextStyle(fontSize: 12),
+                                              ),
                                             ),
-                                            style: const TextStyle(fontSize: 12),
-                                            onChanged: (v) => item.endTime = v,
                                           ),
                                         ),
                                         const SizedBox(width: 4),

@@ -121,6 +121,45 @@ class JalaliUtils {
       ),
     );
   }
+  /// نمایش دیالوگ انتخاب ساعت با ویجت نوار لغزان / ساعت آنالوگ و دیجیتال با تقویم فارسی و RTL
+  static Future<String?> showPersianTimePicker(
+    BuildContext context, {
+    String? initialValue,
+  }) async {
+    TimeOfDay initial = TimeOfDay.now();
+    if (initialValue != null && initialValue.contains(':')) {
+      final clean = toEnglishDigits(initialValue);
+      final parts = clean.split(':');
+      if (parts.length >= 2) {
+        final h = int.tryParse(parts[0].trim());
+        final m = int.tryParse(parts[1].trim());
+        if (h != null && m != null && h >= 0 && h < 24 && m >= 0 && m < 60) {
+          initial = TimeOfDay(hour: h, minute: m);
+        }
+      }
+    }
+
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initial,
+      helpText: 'انتخاب ساعت',
+      cancelText: 'انصراف',
+      confirmText: 'تایید ساعت',
+      builder: (context, child) {
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox(),
+        );
+      },
+    );
+
+    if (picked != null) {
+      final hourStr = picked.hour.toString().padLeft(2, '0');
+      final minuteStr = picked.minute.toString().padLeft(2, '0');
+      return '$hourStr:$minuteStr';
+    }
+    return null;
+  }
 
   static String _pad(int number) => number.toString().padLeft(2, '0');
 }

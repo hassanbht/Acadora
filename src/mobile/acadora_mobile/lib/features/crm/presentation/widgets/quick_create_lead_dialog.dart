@@ -191,6 +191,18 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
                     labelText: 'زمان پیگیری بعدی',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.access_time, color: Color(0xFF0D9488)),
+                      tooltip: 'انتخاب ساعت با ویجت ساعت',
+                      onPressed: () async {
+                        final time = await JalaliUtils.showPersianTimePicker(context);
+                        if (time != null) {
+                          setState(() {
+                            _followupController.text = 'امروز ساعت $time';
+                          });
+                        }
+                      },
+                    ),
                   ),
                 ),
 

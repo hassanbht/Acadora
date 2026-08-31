@@ -32,7 +32,8 @@ class _TeacherShellState extends State<TeacherShell> {
       },
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedNavIndex,
-        onDestinationSelected: (index) => setState(() => _selectedNavIndex = index),
+        onDestinationSelected: (index) =>
+            setState(() => _selectedNavIndex = index),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.check_circle_outline),
@@ -54,33 +55,6 @@ class _TeacherShellState extends State<TeacherShell> {
     );
   }
 
-  Widget _buildScheduleView() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: const ListTile(
-            leading: Icon(Icons.palette, color: Color(0xFF0D9488)),
-            title: Text('کارگاه دیجیتال پینتینگ پیشرفته', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text('روزهای زوج • ۱۶:۰۰ الی ۱۸:۰۰ • آتلیه هنر ۲'),
-            trailing: Chip(label: Text('فعال'), backgroundColor: Color(0xFFE6FFFA)),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: const ListTile(
-            leading: Icon(Icons.animation, color: Colors.indigo),
-            title: Text('مبانی انیمیشن دو بعدی و طراحی حرکت', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text('سه‌شنبه‌ها • ۱۸:۳۰ الی ۲۰:۳۰ • سایت کامپیوتر ۱'),
-            trailing: Chip(label: Text('فعال'), backgroundColor: Color(0xFFE0E7FF)),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildProfileView() {
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -94,14 +68,17 @@ class _TeacherShellState extends State<TeacherShell> {
         ),
         const SizedBox(height: 12),
         const Center(
-          child: Text('استاد علیرضا کاظمی', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+          child: Text('استاد علیرضا کاظمی',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
         ),
         const Center(
-          child: Text('مدرس ارشد انیمیشن و هنر دیجیتال', style: TextStyle(color: Colors.grey, fontSize: 13)),
+          child: Text('مدرس ارشد انیمیشن و هنر دیجیتال',
+              style: TextStyle(color: Colors.grey, fontSize: 13)),
         ),
         const SizedBox(height: 24),
         Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           child: Column(
             children: const [
               ListTile(

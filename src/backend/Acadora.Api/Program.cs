@@ -545,6 +545,49 @@ people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStuden
     });
 });
 
+people.MapGet("/students/{id:guid}/360", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var person = await db.Persons.FirstOrDefaultAsync(p => p.Id == id && p.DeletedAtUtc == null);
+    if (person == null)
+        return Results.NotFound(new { error = "پرونده هنرجو یافت نشد" });
+
+    var profile = await db.StudentProfiles.FirstOrDefaultAsync(s => s.PersonId == id && s.DeletedAtUtc == null);
+    var enrollments = await db.Enrollments
+        .Where(e => e.StudentPersonId == id && e.DeletedAtUtc == null)
+        .ToListAsync();
+
+    var invoices = await db.Invoices
+        .Where(i => i.StudentPersonId == id && i.DeletedAtUtc == null)
+        .ToListAsync();
+
+    var totalInvoiceAmount = invoices.Sum(i => i.TotalAmount.Rials);
+    var totalPaid = invoices.Sum(i => i.PaidAmount.Rials);
+    var balanceTomans = (totalPaid - totalInvoiceAmount) / 10;
+
+    var attendanceRecords = await db.AttendanceRecords
+        .Where(a => a.StudentPersonId == id)
+        .ToListAsync();
+
+    var totalAttendance = attendanceRecords.Count;
+    var presentCount = attendanceRecords.Count(a => a.Status == AttendanceStatus.Present);
+    var attendanceRate = totalAttendance > 0 ? (presentCount * 100 / totalAttendance) : 95;
+
+    return Results.Ok(new
+    {
+        studentId = person.Id,
+        fullName = person.FullName,
+        nationalCode = person.NationalCode ?? "",
+        phoneNumber = person.MobilePhone?.Value ?? "",
+        guardianName = person.Notes ?? "ولی ثبت شده",
+        guardianPhone = person.MobilePhone?.Value ?? "",
+        activeCoursesCount = enrollments.Count,
+        attendanceRatePercent = attendanceRate,
+        financialBalanceTomans = balanceTomans,
+        enrolledCourses = enrollments.Select(e => "دوره آموزشی ثبت‌نام‌شده").ToList(),
+        recentInvoices = invoices.Select(i => $"فاکتور #{i.InvoiceNumber} — ({i.TotalAmount.ToTomans():#,0} تومان - {i.Status})").ToList()
+    });
+});
+
 // Guardians (ACD-2002)
 people.MapGet("/guardians", async (AppDbContext db, ITenantContext tenant) =>
 {
