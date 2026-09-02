@@ -69,7 +69,8 @@ public class Phase10CrmAndB2cTests
 
         // Assert
         Assert.True(result.IsSuccess);
-        var student = result.Value;
+        var student = result.Value.StudentProfile;
+        Assert.Equal(result.Value.Person.Id, student.PersonId);
         Assert.Equal(StudentStatus.Registered, student.Status);
         Assert.Equal(LeadPipelineStage.Converted, lead.Stage);
         Assert.Equal(student.Id, lead.ConvertedStudentPersonId);

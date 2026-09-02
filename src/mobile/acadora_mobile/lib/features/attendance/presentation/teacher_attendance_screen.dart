@@ -6,7 +6,9 @@ import '../../academic/data/academic_repository.dart';
 import '../../auth/application/auth_controller.dart';
 import '../application/attendance_controller.dart';
 import '../data/attendance_repository.dart';
+import '../data/safety_alert_repository.dart';
 import 'widgets/student_attendance_row.dart';
+import 'widgets/safety_alert_banner.dart';
 
 class TeacherAttendanceScreen extends ConsumerStatefulWidget {
   const TeacherAttendanceScreen({super.key});
@@ -269,15 +271,18 @@ class _TeacherAttendanceScreenState
           // ۱. سربرگ اطلاعات استاد، تاریخ و زمان زنده
           _buildTeacherContextBar(teacher, theme),
 
-          // ۲. بنر وضعیت جاری کلاس بر اساس ساعت و روز (در حال برگزاری / در انتظار)
+          // ۲. بنر هشدارهای ایمنی فعال (نمایش بلادرنگ بالای همه)
+          const SafetyAlertBanner(),
+
+          // ۳. بنر وضعیت جاری کلاس بر اساس ساعت و روز (در حال برگزاری / در انتظار)
           _buildTimingStatusBanner(selectedClass, timing, theme),
 
-          // ۳. نوار انتخاب سریع کلاس‌های استاد (در صورت داشتن چندین کلاس)
+          // ۴. نوار انتخاب سریع کلاس‌های استاد (در صورت داشتن چندین کلاس)
           if (teacherClasses.length > 1)
             _buildClassSelectorChips(
                 teacherClasses, selectedClass, timing, theme),
 
-          // ۴. کارت خلاصه وضعیت جلسه کلاسی و دکمه سرعت‌بخش «حاضر برای همه»
+          // ۵. کارت خلاصه وضعیت جلسه کلاسی و دکمه سرعت‌بخش «حاضر برای همه»
           _buildSessionSummaryCard(
             session: session,
             selectedClass: selectedClass,

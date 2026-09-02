@@ -4,7 +4,6 @@ import 'package:acadora_mobile/features/evaluations/student_skill_matrix_widget.
 import 'package:acadora_mobile/features/events/workshops_and_events_screen.dart';
 import 'package:acadora_mobile/features/messaging/sms_campaign_manager_screen.dart';
 import 'package:acadora_mobile/features/portfolio/art_exhibition_gallery_screen.dart';
-import 'package:acadora_mobile/features/staff/teacher_payslip_screen.dart';
 
 void main() {
   group('WorkshopsAndEventsScreen Tests', () {
@@ -105,34 +104,6 @@ void main() {
       await tester.pump();
 
       expect(likedArtId, equals('art-1'));
-    });
-  });
-
-  group('TeacherPayslipScreen Tests', () {
-    testWidgets('Renders teacher payslip and requests payout', (tester) async {
-      bool requested = false;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: TeacherPayslipScreen(
-            onRequestPayout: () {
-              requested = true;
-            },
-          ),
-        ),
-      );
-
-      expect(find.text('فیش کارکرد و حقوق اساتید'), findsOneWidget);
-      expect(find.text('تأیید شده جهت واریز'), findsOneWidget);
-      expect(find.text('درخواست تسویه و انتقال به شماره شبا'), findsOneWidget);
-
-      final payoutBtn = find.text('درخواست تسویه و انتقال به شماره شبا');
-      await tester.ensureVisible(payoutBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(payoutBtn);
-      await tester.pump();
-
-      expect(requested, isTrue);
     });
   });
 }

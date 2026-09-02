@@ -23,7 +23,8 @@ public enum EnrollmentStatus
     Waitlisted = 3,
     Cancelled = 4,
     Transferred = 5,
-    Dropped = 6
+    Dropped = 6,
+    Completed = 7
 }
 
 public sealed class PlacementTest : AggregateRoot<Guid>

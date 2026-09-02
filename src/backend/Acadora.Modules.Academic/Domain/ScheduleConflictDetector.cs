@@ -11,6 +11,7 @@ public sealed record ConflictCheckResult(
     public static ConflictCheckResult NoConflict() => new(false);
     public static ConflictCheckResult TeacherConflict(Guid sessionId, string description) => new(true, "TeacherConflict", description, sessionId);
     public static ConflictCheckResult RoomConflict(Guid sessionId, string description) => new(true, "RoomConflict", description, sessionId);
+    public static ConflictCheckResult StudentConflict(Guid sessionId, string description) => new(true, "StudentConflict", description, sessionId);
 }
 
 public sealed class ScheduleConflictDetector
@@ -73,6 +74,27 @@ public sealed class ScheduleConflictDetector
                         session.Id,
                         $"تداخل مکانی اتاق: جلسه شماره {session.SessionNumber} در بازه {session.ScheduledStartUtc:HH:mm} تا {session.ScheduledEndUtc:HH:mm} در این اتاق برگزار می‌شود.");
                 }
+            }
+        }
+
+        return ConflictCheckResult.NoConflict();
+    }
+
+    public ConflictCheckResult CheckStudentScheduleConflict(
+        DateTime startUtc,
+        DateTime endUtc,
+        IEnumerable<ClassSession> existingStudentSessions)
+    {
+        foreach (var session in existingStudentSessions)
+        {
+            if (session.Status is SessionStatus.Cancelled or SessionStatus.Rescheduled)
+                continue;
+
+            if (startUtc < session.ScheduledEndUtc && endUtc > session.ScheduledStartUtc)
+            {
+                return ConflictCheckResult.StudentConflict(
+                    session.Id,
+                    $"تداخل زمانی هنرجو: همپوشانی با جلسه شماره {session.SessionNumber} کلاس دیگر در بازه {session.ScheduledStartUtc:HH:mm} تا {session.ScheduledEndUtc:HH:mm}.");
             }
         }
 

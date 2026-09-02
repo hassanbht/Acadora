@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
+import 'application/corporate_enrollment_controller.dart';
 
 class CorporatePartnerModel {
   final String id;
   final String orgName;
   final String registrationNumber;
+  final String contactPhone;
   final double employerSharePercentage;
   final double employeeSharePercentage;
   final int maxQuota;
@@ -15,6 +18,7 @@ class CorporatePartnerModel {
     required this.id,
     required this.orgName,
     required this.registrationNumber,
+    this.contactPhone = '02100000000',
     required this.employerSharePercentage,
     required this.employeeSharePercentage,
     required this.maxQuota,
@@ -22,7 +26,9 @@ class CorporatePartnerModel {
   });
 }
 
-class CorporateEnrollmentScreen extends StatefulWidget {
+/// ثبت‌نام سازمانی و قرارداد B2B2C — متصل به API واقعی:
+/// POST /corporate-accounts → POST /contracts/calculate-shares → POST /bulk-enroll
+class CorporateEnrollmentScreen extends ConsumerStatefulWidget {
   final CorporatePartnerModel? samplePartner;
   final Function(int employeeCount, int totalAmountTomans)? onCompleteEnrollment;
 
@@ -33,12 +39,13 @@ class CorporateEnrollmentScreen extends StatefulWidget {
   });
 
   @override
-  State<CorporateEnrollmentScreen> createState() => _CorporateEnrollmentScreenState();
+  ConsumerState<CorporateEnrollmentScreen> createState() => _CorporateEnrollmentScreenState();
 }
 
-class _CorporateEnrollmentScreenState extends State<CorporateEnrollmentScreen> {
+class _CorporateEnrollmentScreenState extends ConsumerState<CorporateEnrollmentScreen> {
   late CorporatePartnerModel _partner;
   final _employeeNameController = TextEditingController();
+  final _classGroupIdController = TextEditingController();
   final List<String> _enrolledEmployees = ['مهندس علی رضایی', 'خانم مریم صادقی', 'مهندس پویا نیکزاد'];
   final int _coursePricePerPersonTomans = 1800000;
 
@@ -57,6 +64,13 @@ class _CorporateEnrollmentScreenState extends State<CorporateEnrollmentScreen> {
         );
   }
 
+  @override
+  void dispose() {
+    _employeeNameController.dispose();
+    _classGroupIdController.dispose();
+    super.dispose();
+  }
+
   void _addEmployee() {
     if (_employeeNameController.text.trim().isNotEmpty) {
       setState(() {
@@ -66,8 +80,48 @@ class _CorporateEnrollmentScreenState extends State<CorporateEnrollmentScreen> {
     }
   }
 
+  Future<void> _completeEnrollment(int totalTuitionTomans) async {
+    final classGroupId = _classGroupIdController.text.trim();
+    if (classGroupId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('شناسه گروه کلاسی الزامی است')),
+      );
+      return;
+    }
+
+    final success = await ref.read(corporateEnrollmentControllerProvider.notifier).completeEnrollment(
+          orgName: _partner.orgName,
+          registrationNumber: _partner.registrationNumber,
+          contactPhone: _partner.contactPhone,
+          employerSharePercentage: _partner.employerSharePercentage,
+          employeeSharePercentage: _partner.employeeSharePercentage,
+          maxStudentsQuota: _partner.maxQuota,
+          classGroupId: classGroupId,
+          employeeNames: _enrolledEmployees,
+          totalAmountTomans: totalTuitionTomans,
+        );
+
+    if (!mounted) return;
+
+    if (success) {
+      widget.onCompleteEnrollment?.call(_enrolledEmployees.length, totalTuitionTomans);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('ثبت‌نام گروهی ${_enrolledEmployees.length} نفر از پرسنل با موفقیت قطعی و فاکتور شرکتی صادر گردید.'),
+          backgroundColor: AcadoraTheme.successColor,
+        ),
+      );
+    } else {
+      final error = ref.read(corporateEnrollmentControllerProvider).errorMessage;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error ?? 'خطا در ثبت‌نام سازمانی'), backgroundColor: Colors.red),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final state = ref.watch(corporateEnrollmentControllerProvider);
     final totalTuitionTomans = _enrolledEmployees.length * _coursePricePerPersonTomans;
     final employerShareTomans = (totalTuitionTomans * (_partner.employerSharePercentage / 100)).toInt();
     final employeeShareTomans = totalTuitionTomans - employerShareTomans;
@@ -169,11 +223,38 @@ class _CorporateEnrollmentScreenState extends State<CorporateEnrollmentScreen> {
                             ],
                           ),
                         )),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: _classGroupIdController,
+                      decoration: const InputDecoration(
+                        labelText: 'شناسه گروه کلاسی (Class Group ID)',
+                        border: OutlineInputBorder(),
+                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 16),
+
+            if (state.errorMessage != null)
+              Container(
+                padding: const EdgeInsets.all(12),
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.red.shade200),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.error_outline, color: Colors.red.shade700, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(state.errorMessage!, style: TextStyle(color: Colors.red.shade800, fontSize: 12))),
+                  ],
+                ),
+              ),
 
             // Consolidated Invoice Summary Card
             Container(
@@ -225,17 +306,11 @@ class _CorporateEnrollmentScreenState extends State<CorporateEnrollmentScreen> {
             const SizedBox(height: 18),
 
             ElevatedButton.icon(
-              onPressed: () {
-                widget.onCompleteEnrollment?.call(_enrolledEmployees.length, totalTuitionTomans);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('ثبت‌نام گروهی ${_enrolledEmployees.length} نفر از پرسنل با موفقیت قطعی و فاکتور شرکتی صادر گردید.'),
-                    backgroundColor: AcadoraTheme.successColor,
-                  ),
-                );
-              },
-              icon: const Icon(Icons.receipt_long),
-              label: const Text('تأیید ثبت‌نام سازمانی و صدور فاکتور B2B'),
+              onPressed: state.isLoading ? null : () => _completeEnrollment(totalTuitionTomans),
+              icon: state.isLoading
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.receipt_long),
+              label: Text(state.isLoading ? 'در حال ثبت‌نام...' : 'تأیید ثبت‌نام سازمانی و صدور فاکتور B2B'),
               style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
             ),
           ],

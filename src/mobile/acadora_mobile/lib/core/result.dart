@@ -9,6 +9,11 @@ class AppError {
     this.details,
   });
 
+  /// true فقط وقتی پاسخ معناداری از بک‌اند نرسیده (قطعی شبکه یا خطای غیرقابل‌تفسیر) —
+  /// نه رد شدن واقعی درخواست توسط سرور (مثلاً رمز اشتباه). فقط در این حالت مجاز است
+  /// روی fallback محلی/آفلاین سوییچ کرد.
+  bool get isConnectivityFailure => code == 'network.timeout' || code == 'server_error';
+
   @override
   String toString() => 'AppError($code: $message)';
 }

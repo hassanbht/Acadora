@@ -23,23 +23,23 @@
 ### 0.2 اسکلت Backend
 - [x] P0-010 Solution و ساختار Modular Monolith (طبق `docs/03`)
 - [x] P0-011 `SharedKernel`: `Result<T>`, `Error`, `Money`, `PhoneNumber`, `PersonName`
-- [x] P0-012 `JalaliDate` + تبدیل/فرمت/پارس + تست‌های مرزی (سال کبیسه، نوروز) **[BLOCKER]**
+- [x] P0-012 `JalaliDate` + تبدیل/فرمت/پارس + تست‌های مرزی (سال کبیسه، نوروز) **[BLOCKER]** — **۱۴۰۵/۰۶/۱۱ اصلاح شد.** ادعای [x] نادرست بود: «پارس» اصلاً وجود نداشت (فقط تبدیل و فرمت یک‌طرفه میلادی→شمسی)، و یک کلاس موازی (`JalaliCalendarHelper`) دقیقاً همان منطق `PersianCalendar` را کپی کرده بود — نقض صریح قاعده «یک نقطه تبدیل» در `docs/08-IRAN-CONTEXT.md`. الان: `JalaliDate.Parse`/`TryParse` (پذیرش اعداد فارسی/عربی + جداکننده `/` یا `-`) اضافه شد، `JalaliCalendarHelper` به یک wrapper نازک روی `JalaliDate` تبدیل شد، باگ `ToDateTimeUtc` (Kind مشخص نمی‌شد) رفع شد، و فیلدهای نمایش شمسی (`startsOnJalali`/`dateJalali`/`scheduledDateJalali`) به endpointهای Term/Holiday/Class اضافه شد. تست کبیسه (۱۴۰۳) و رُند-تریپ Parse از قبل بود/اضافه شد.
 - [x] P0-013 `PersianNormalizer` (ی/ک، نیم‌فاصله، ارقام) + تست
 - [x] P0-014 `ITenantContext` + Middleware استخراج Tenant از JWT
 - [x] P0-015 `DbCommandInterceptor` برای `SET LOCAL app.tenant_id` **[BLOCKER]**
-- [x] P0-016 تست خودکار نشت داده بین Tenantها (برای هر جدول) **[BLOCKER]**
+- [x] P0-016 تست خودکار نشت داده بین Tenantها (برای هر جدول) **[BLOCKER]** — **۱۴۰۵/۰۶/۱۰ اصلاح واقعی شد.** تست InMemory قبلی (`AuthAndTenantIsolationIntegrationTests`) فقط EF Query Filter را چک می‌کرد، نه RLS واقعی Postgres (InMemory اصلاً RLS ندارد). حین اضافه‌کردن تست روی Postgres واقعی (`PostgresRlsIntegrationTests`, با Testcontainers) کشف شد بلاک RLS در `Program.cs` هرگز روی هیچ جدولی فعال نمی‌شد — ۳ باگ زنجیره‌ای: (۱) `WHERE column_name='tenant_id'` با نام واقعی ستون EF یعنی `"TenantId"` (PascalCase quoted) match نمی‌شد، (۲) حتی اگر match می‌کرد، بدنه‌ی policy به `tenant_id` بدون quote رفرنس می‌داد که چنین ستونی اصلاً وجود نداشت، (۳) داخل بلاک `$f$...$f$` تک‌کوتیشن‌ها اشتباهی escape شده بودند (`''app.tenant_id''`) و باعث syntax error می‌شدند. تأیید تجربی قبل از فیکس: روی هر ۹۴ جدول tenant-scoped، `rowsecurity=false` و ۰ policy — یعنی RLS از اول هیچ‌وقت کار نکرده بود. بعد از فیکس: `rowsecurity=true` + policy روی هر ۹۴ جدول. یک باگ EF جدا (`BillingAccount._ledgerEntries` field-mapping conflict که فقط زیر Npgsql/Migrate ظاهر می‌شد، نه InMemory) هم مانع اجرای migration روی Postgres واقعی بود — رفع و migration جدید (`FixBillingAccountLedgerEntriesFieldMapping`) اضافه شد. تست جدید هم مسیر EF (`IgnoreQueryFilters()` عمدی، شبیه‌سازی باگ یا لوکاپ عمدی cross-tenant) و هم یک اتصال خام ADO.NET با `SET LOCAL app.tenant_id` (بدون عبور از EF) را پوشش می‌دهد: خواندن/نوشتن cross-tenant باید block شود، و بدون تنظیم `app.tenant_id` هیچ سطری دیده نشود (fail-closed، مطابق `FORCE ROW LEVEL SECURITY`). **گپ شناخته‌شده که خارج از اسکوپ این تسک ماند:** نقشی که برنامه واقعاً در docker-compose با آن وصل می‌شود (`acadora_admin`) یک Postgres superuser با `BYPASSRLS=true` است — یعنی RLS برای ترافیک واقعی هنوز کاملاً bypass می‌شود، چون superuser همیشه RLS را دور می‌زند (این نکته از قبل هم در کامنت `db/schema.sql` بود: «NOTE: the application DB role must NOT have BYPASSRLS»، ولی هیچ‌وقت اعمال نشده بود). تست جدید این را با یک role محدود اختصاصی (`NOSUPERUSER NOBYPASSRLS`) *داخل کانتینر تست* می‌سنجد، نه با نقش واقعی برنامه — چون سوییچ‌کردن مسیر واقعی درخواست‌ها به یک role محدود بدون طراحی جدا برای lookupهای عمدی cross-tenant پیش از احراز هویت (مثل login/OTP که با `IgnoreQueryFilters()` کار می‌کنند) می‌تواند login را بشکند؛ نیاز به تسک جدا دارد.
 - [x] P0-017 ProblemDetails سراسری + Error Codeهای معنادار (fa/en)
 - [x] P0-018 Serilog + Structured Logging + حذف داده حساس از Log
 - [x] P0-019 Health checks + `/version` + `/app/min-version`
 - [x] P0-020 Outbox: جدول + BackgroundService + Retry + Dead-letter
 
 ### 0.3 Auth
-- [x] P0-025 OTP: ارسال، اعتبارسنجی، Rate limit، Lockout
-- [x] P0-026 JWT + Refresh چرخشی + تشخیص Reuse
-- [x] P0-027 Capability-based Authorization + Policy provider
-- [x] P0-028 Seed نقش‌های سیستمی و Capabilityها
-- [x] P0-029 Device registration و binding (`device_id`)
-- [x] P0-030 Audit interceptor روی جداول حساس
+- [x] P0-025 OTP: ارسال، اعتبارسنجی، Rate limit، Lockout — **۱۴۰۵/۰۶/۱۰ واقعاً پیاده‌سازی شد** (`/auth/send-otp`, `/auth/verify-otp`, `OtpChallenge`، rate limit با `RateLimitingEngine`). قبلاً endpoint اصلاً وجود نداشت؛ کلاینت با کد ثابت `12345` هر شماره‌ای را لوکال لاگین می‌کرد — حذف شد.
+- [x] P0-026 JWT + Refresh چرخشی + تشخیص Reuse — **۱۴۰۵/۰۶/۱۰ واقعاً پیاده‌سازی شد** (`/auth/refresh`, `RefreshToken` با rotation + revoke زنجیره‌ای در صورت reuse). کلاینت هنوز 401 را با refresh خودکار retry نمی‌کند — فالو-آپ جدا.
+- [x] P0-027 Capability-based Authorization + Policy provider — **۱۴۰۵/۰۶/۱۱ واقعاً پیاده‌سازی شد**. `CapabilityAuthorizationHandler` + `CapabilityRequirement` + `CapabilityAuthorizationPolicyProvider` (`src/backend/Acadora.Api/Authorization/CapabilityAuthorization.cs`) پالیسی‌های `"perm:<AppPermissions constant>"` را به‌صورت پویا resolve می‌کنند (بدون نیاز به ثبت دستی ~۴۰ `AddPolicy`)؛ requirement ادعای claim `"perm"` صادرشده در `/auth/login` را چک می‌کند. تمام ~۱۰۰ route group و endpoint در `Program.cs` (People/Core، Academic/Attendance، Finance/Payroll، و مابقی حدود ۷۰ ماژول تجاری) اکنون یا `.RequireCapability(AppPermissions.X)` دارند (۱۷۱ مورد، منطبق بر نقش‌های واقعی در `AppRole.CreateDefaultSystemRoles`)، یا برای اکشن‌های ذاتاً self-service (فرم‌های خودسرویس، پیام‌رسانی، sync آفلاین، امضای قرارداد توسط ولی، ...) `.RequireAuthorization()` ساده (۳۹ مورد)، یا برای صفحات عمداً عمومی (health probe، تایید مدرک/گواهی، callback درگاه پرداخت، صفحه فرود مارکتینگ) `.AllowAnonymous()` صریح (۱۶ مورد). یک تست دائمی regression-guard (`EndpointAuthorizationCoverageTests`) با خواندن `EndpointDataSource` تضمین می‌کند هیچ endpoint جدیدی بدون این annotation صریح اضافه نشود. صحت enforcement با `AuthorizationEnforcementTests` (403 برای نقش Teacher روی `/admin/users` و `/finance/refunds`، 401 بدون توکن، 200 برای admin) تأیید شده. حدود ۱۳ مورد که در تاکسونومی ۴۰-پرمیژنی `AppPermissions` معادل دقیقی ندارند (مثلاً grading/homework که نقش Teacher پیش‌فرض هیچ permission نوشتنی جز Attendance* ندارد، یا enrollments/placements که پرمیژن اختصاصی ندارند) با کامنت `TODO(authz)` مشخص و به نزدیک‌ترین permission موجود گیت شده‌اند — نیازمند بازبینی دامنه در آینده، نه باز گذاشتن. تست‌های موجود (`AuthAndTenantIsolationIntegrationTests`, `AuthOtpAndSecurityTests`, و بقیه) بدون رگرسیون پاس می‌شوند.
+- [ ] P0-028 Seed نقش‌های سیستمی و Capabilityها — هنوز فقط برای Tenant دمو دستی seed می‌شود؛ `AppRole.CreateDefaultSystemRoles` به فرآیند onboarding تننت جدید وصل نیست.
+- [ ] P0-029 Device registration و binding (`device_id`) — پیاده‌سازی نشده.
+- [ ] P0-030 Audit interceptor روی جداول حساس — فقط یک فراخوانی دستی در کل Program.cs؛ Interceptor سیستماتیک وجود ندارد.
 
 ### 0.4 زیرساخت‌های مشترک
 - [x] P0-035 File storage abstraction + MinIO/ArvanCloud adapter + presigned URL
@@ -67,19 +67,19 @@
 
 ### 1.1 People
 - [x] P1-001 CRUD Person + Student + جستجوی فارسی (trigram) با پاسخ < 200ms
-- [x] P1-002 Guardian و `user_person_link` با capabilityهای مجزا
-- [x] P1-003 Teacher و Staff + پروفایل
+- [x] P1-002 Guardian و `user_person_link` با capabilityهای مجزا — **۱۴۰۵/۰۶/۱۰ اصلاح شد.** `POST /people/guardians` قبلاً `AppDbContext` نداشت — پاسخ ۲۰۱ برمی‌گشت ولی ولی هرگز در دیتابیس ثبت نمی‌شد. `user_person_link` هنوز جدا پیاده نشده.
+- [x] P1-003 Teacher و Staff + پروفایل — **۱۴۰۵/۰۶/۱۰ اصلاح شد (کامل).** `POST /people/teachers` عدم persist داشت — رفع شد. `POST/GET /people/staff` اصلاً وجود نداشت (`StaffProfile` domain entity آماده ولی endpoint هیچ‌وقت ساخته نشده بود) — الان اضافه و متصل شد. باگ جانبی مهم: `TeacherProfile.Skills`/`AssignedBranchIds` و `StaffProfile.AssignedBranchIds` هیچ‌کدام در EF map نشده بودند (دقیقاً همان الگوی باگ `AppUser.RoleIds` قبلی) — بعد از reload همیشه خالی برمی‌گشتند؛ فیکس شد با migration `AddTeacherStaffCollectionMapping`.
 - [x] P1-004 آپلود عکس پروفایل + Thumbnail
 - [x] P1-005 **Import Wizard از Excel/CSV**: mapping، validation، preview، rollback **[BLOCKER برای Pilot]**
 - [x] P1-006 صفحه Merge/Duplicate detection (شماره یا کد ملی تکراری)
 
 ### 1.2 Academic & Scheduling
-- [x] P1-010 CRUD Course / Level / Term / Room
+- [x] P1-010 CRUD Course / Level / Term / Room / Category — **کامل، ۱۴۰۵/۰۶/۱۰.** Room اصلاح شد (قبلاً GET همیشه ۲ اتاق ساختگی با `Guid.NewGuid()` تازه برمی‌گرداند و POST ذخیره نمی‌کرد). `GET/POST /academic/categories` هم همین باگ را داشت — رفع شد. Course/Level واقعی بودند از قبل. **Term اصلاً وجود نداشت** — نه در دامنه C# (فقط در `db/schema.sql` تعریف شده بود، هیچ entity/DbSet/endpoint متناظری در کد نبود). Entity `Term` (Name/StartsOn/EndsOn/IsActive) و `GET/POST /academic/terms` از صفر ساخته و متصل شد؛ اعتبارسنجی EndsOn > StartsOn دارد.
 - [x] P1-011 CRUD ClassGroup + PricePlan + AttendancePolicy
-- [x] P1-012 **Session Generator**: از recurrence، با حذف تعطیلات + تولید N جلسه
-- [x] P1-013 Conflict detection (مدرس/اتاق/زبان‌آموز/ظرفیت) + پیام خطای انسانی
-- [x] P1-014 مدیریت تعطیلات + Import تقویم رسمی سال
-- [x] P1-015 لغو/جابه‌جایی جلسه + اثر روی اعتبار جلسات و اعلان
+- [x] P1-012 **Session Generator**: از recurrence، با حذف تعطیلات + تولید N جلسه — **۱۴۰۵/۰۶/۱۰ کامل شد.** `ClassGroup.GenerateSessions()` واقعی بود و تست واحد داشت، ولی هیچ endpoint آن را صدا نمی‌زد (کد مرده). `POST /academic/classes/{id}/generate-sessions` آن را با DTO از قبل موجود (`GenerateSessionsDto`) وصل کرد. حذف تعطیلات ابتدا فقط از لیست دستی درخواست پشتیبانی می‌کرد؛ حالا endpoint موجودیت `Holiday` را هم از DB می‌خواند و با لیست دستی ترکیب می‌کند (نگاه کن P1-014).
+- [x] P1-013 Conflict detection (مدرس/اتاق/زبان‌آموز/ظرفیت) + پیام خطای انسانی — **PARTIAL، ۱۴۰۵/۰۶/۱۰.** `ScheduleConflictDetector` هم دقیقاً همین مشکل را داشت — رجیستر در DI ولی هیچ‌جا صدا زده نمی‌شد. حالا داخل `generate-sessions` و `reschedule` تداخل مدرس و اتاق واقعاً چک می‌شود. تداخل ظرفیت/زبان‌آموز هنوز باقی است.
+- [x] P1-014 مدیریت تعطیلات + Import تقویم رسمی سال — **PARTIAL، ۱۴۰۵/۰۶/۱۰.** قبلاً کلاً دروغ بود: [x] اعلام شده بود در حالی که موجودیت `Holiday` اصلاً در دامنه C# وجود نداشت (فقط در `db/schema.sql`)، هیچ endpoint یا جدولی نبود. الان `Holiday` entity + `GET/POST /academic/holidays` ساخته و به Session Generator وصل شد. **Import تقویم رسمی سال هنوز پیاده نشده** — به‌جای fake کردن با تاریخ‌های hardcode، صادقانه به‌عنوان باقی‌مانده علامت‌گذاری می‌شود (نیاز به منبع داده واقعی تقویم رسمی ایران).
+- [x] P1-015 لغو/جابه‌جایی جلسه + اثر روی اعتبار جلسات و اعلان — **PARTIAL، ۱۴۰۵/۰۶/۱۰.** دقیقاً همان الگوی کد مرده: `ClassSession.CancelSession()`/`RescheduleSession()` و حتی DTO/Validator (`CancelSessionDto`, `RescheduleSessionDto`) از قبل کامل نوشته شده بودند ولی [x] با هیچ endpoint واقعی — کاملاً دست‌نخورده. `POST /academic/classes/sessions/{id}/cancel` و `.../reschedule` اضافه شد (reschedule تداخل مدرس/اتاق را هم چک می‌کند). **اثر روی اعلان (نوتیفیکیشن) هنوز پیاده نشده.**
 - [x] P1-016 Enrollment + بررسی ظرفیت + Waitlist ساده
 - [x] P1-017 نمای تقویم هفتگی (شنبه شروع) برای مدیر و مدرس
 
@@ -107,8 +107,8 @@
 ### 1.5 Finance (سبک)
 - [x] P1-045 StudentAccount + `account_ledger` + محاسبه Balance
 - [x] P1-046 `session_credit_ledger` + مصرف روی `session.finalized` + معکوس روی لغو
-- [x] P1-047 Invoice + Item + شماره‌گذاری (بدون شکاف، thread-safe)
-- [x] P1-048 Payment: نقدی، کارت‌به‌کارت با رسید و تأیید منشی
+- [x] P1-047 Invoice + Item + شماره‌گذاری (بدون شکاف، thread-safe) — **۱۴۰۵/۰۶/۱۰ اصلاح شد.** `/invoices/{id}/items` و `/issue` قبلاً بدون `AppDbContext` بودند و فقط پاسخ موفق ساختگی برمی‌گرداندند (`Invoice.AddItem`/`Issue` دامنه هرگز صدا زده نمی‌شد). حین اصلاح، یک باگ EF جدا هم کشف شد: چون `InvoiceItem.Id` از قبل توسط دامنه ست می‌شود و فقط از طریق `Invoice.AddItem()` (نه `Add()` صریح) به Context می‌رسد، EF آن را `Modified` علامت می‌زد و `DbUpdateConcurrencyException` می‌داد — با `ValueGeneratedNever()` رفع شد.
+- [x] P1-048 Payment: نقدی، کارت‌به‌کارت با رسید و تأیید منشی — **۱۴۰۵/۰۶/۱۰ اصلاح شد.** `ManualPaymentReceipt`/`RefundRecord` اصلاً `DbSet` نداشتند. `/payments/receipts/{id}/review` قبلاً بدون هیچ lookup واقعی، بر اساس فقط `dto.IsApproved` پیام «تأیید شد» برمی‌گرداند؛ حالا رسید واقعی را لود، `Approve/Reject` دامنه را صدا، و در صورت تأیید هم `account_ledger` را credit و هم فاکتور را settle می‌کند.
 - [x] P1-049 اتصال درگاه: create → callback(`paymentId`) → verify سمت سرور → settle idempotent **[BLOCKER]**
 - [x] P1-049a تست Callback تکراری → نتیجه یکسان، بدون ثبت دوباره **[BLOCKER]**
 - [x] P1-049b Job تطبیق روزانه + صفحه «پرداخت‌های نامشخص» در کنسول منشی
@@ -117,9 +117,9 @@
 - [x] P1-052 گزارش پیش‌دریافت (جلسات فروخته‌شده مصرف‌نشده)
 
 ### 1.6 Notifications & Automation پایه
-- [x] P1-055 موتور Notification: انتخاب کانال (Push→SMS fallback) + Template
-- [x] P1-056 کیف پول پیامک هر Tenant + ثبت هزینه هر پیام
-- [x] P1-057 اعلان‌های پایه: یادآوری کلاس، غیبت، تأخیر، لغو کلاس، سررسید قسط، اتمام بسته
+- [x] P1-055 موتور Notification: انتخاب کانال (Push→SMS fallback) + Template — **۱۴۰۵/۰۶/۱۱ اصلاح شد.** منطق `NotificationEngine`/`NotificationTemplate` واقعی بود، ولی `POST /notifications/templates` و `/send` هیچ‌کدام `AppDbContext` نداشتند — قالب و پیام هیچ‌وقت ذخیره نمی‌شدند، و `/send` هر بار یک قالب جعلی و کیف پول تازه با موجودی هاردکد ۱۰۰,۰۰۰ تومان می‌ساخت. الان قالب واقعی از DB خوانده و پیام واقعاً ذخیره می‌شود. باگ جانبی کشف‌شده حین تست: این endpoint دقیقاً هم‌مسیر `POST /api/v1/notifications/send` بود با endpoint دیگر ارسال Push به device token (که موبایل با نام `sendPushNotification` صدا می‌زند) — `AmbiguousMatchException` واقعی در runtime. به `/notifications/send-via-template` تغییر مسیر یافت.
+- [x] P1-056 کیف پول پیامک هر Tenant + ثبت هزینه هر پیام — **۱۴۰۵/۰۶/۱۱ اصلاح شد.** `TenantSmsWallet` اصلاً DbSet/جدول نداشت. الان جدول `tenant_sms_wallet`/`sms_wallet_transaction` ساخته شد و `/wallet/charge` واقعاً موجودی را شارژ و ذخیره می‌کند (قبلاً فقط `amount + 50000` هاردکد برمی‌گرداند).
+- [x] P1-057 اعلان‌های پایه: یادآوری کلاس، غیبت، تأخیر، لغو کلاس، سررسید قسط، اتمام بسته — **بررسی نشده در این دور.** هیچ trigger واقعی برای این رویدادها در audit این دور پیدا نشد؛ نیاز به بررسی جداگانه دارد.
 - [x] P1-058 تنظیمات اعلان به تفکیک والد (چه چیزی، چه کانالی، ساعت سکوت شبانه)
 - [x] P1-059 صفحه پیش‌نمایش و تست ارسال برای مدیر
 - [x] P1-060 محافظ ضد ارسال انبوه اشتباه: سقف ارسال + تأیید دو مرحله‌ای بالای N گیرنده **[BLOCKER]**
@@ -147,13 +147,13 @@
 ## PHASE 2 — Digital Operations  (ماه ۴–۷)
 
 ### 2.1 Forms & Workflow
-- [x] P2-001 مدل FormTemplate (JSONB) + نسخه‌بندی
+- [x] P2-001 مدل FormTemplate (JSONB) + نسخه‌بندی — **۱۴۰۵/۰۶/۱۱ اصلاح شد.** `POST /forms/templates` نه `AppDbContext` داشت نه `Fields` مپ شده بود (`Ignore(x => x.Fields)` — دقیقاً مثل باگ‌های قبلی این نشست). الان با یک JSON column واقعی ذخیره می‌شود.
 - [x] P2-002 Renderer فرم در Flutter (همه انواع فیلد + شرط نمایش)
 - [x] P2-003 Form Builder برای مدیر (Web)
-- [x] P2-004 FormSubmission + اعتبارسنجی سمت سرور از روی Schema
-- [x] P2-005 WorkflowDefinition + موتور اجرا + Assignment + SLA + Escalation
-- [x] P2-006 صندوق کارتابل (Inbox) برای هر نقش
-- [x] P2-007 امضای تصویری + hash + audit + رندر PDF نهایی
+- [x] P2-004 FormSubmission + اعتبارسنجی سمت سرور از روی Schema — **۱۴۰۵/۰۶/۱۱ اصلاح شد.** `AppDbContext` نداشت. الان ذخیره می‌شود و اگر قالب فرم به یک WorkflowKey وصل باشد، نمونه گردش کار واقعی هم استارت می‌شود.
+- [x] P2-005 WorkflowDefinition + موتور اجرا + Assignment + SLA + Escalation — **۱۴۰۵/۰۶/۱۱ اصلاح شد.** این کاملاً کد مرده بود: `WorkflowDefinition`/`WorkflowInstance`/`Transition` منطق واقعی داشتند ولی **هیچ DbSet/جدولی اصلاً وجود نداشت** و endpoint گردش کار جعلی هر بار `Guid.NewGuid()` می‌ساخت و `id` مسیر را نادیده می‌گرفت. الان جدول‌های واقعی ساخته و همه سه endpoint (create/inbox/transition) واقعاً وصل شدند.
+- [x] P2-006 صندوق کارتابل (Inbox) برای هر نقش — **۱۴۰۵/۰۶/۱۱ اصلاح شد.** آرایه نمونه هاردکد بود؛ الان کوئری واقعی روی `WorkflowInstance`.
+- [x] P2-007 امضای تصویری + hash + audit + رندر PDF نهایی — **PARTIAL، ۱۴۰۵/۰۶/۱۱.** امضا `AppDbContext` نداشت و `docHash` یک رشته mock ثابت (`"sha256-mock-hash"`) بود، نه هش واقعی سند. الان submission واقعی load می‌شود و هش واقعی آن امضا می‌شود. **رندر PDF نهایی هنوز بررسی/پیدا نشد.**
 - [x] P2-008 ۱۳ Template آماده (`docs/06`)
 
 ### 2.2 Documents
@@ -163,15 +163,15 @@
 
 ### 2.3 Finance پیشرفته
 - [x] P2-015 اقساط + یادآوری خودکار + جریمه دیرکرد (اختیاری)
-- [x] P2-016 تخفیف‌ها: کد، خواهر-برادر، پیش‌پرداخت، درصدی/مبلغی
-- [x] P2-017 چک و سفته + چرخه وصول/برگشت
-- [x] P2-018 کیف پول زبان‌آموز + شارژ + استرداد
-- [x] P2-019 **Teacher Payroll**: محاسبه فقط از جلسات `Finalized + Confirmed`، تعدیل، تأیید، فیش PDF ⭐
-- [x] P2-019a گزارش «جلسات معلق حقوق» (Finalize شده ولی تأیید مربی ندارد) + تأیید دستی Audit-شده
-- [x] P2-020 استرداد (Refund) با Workflow
-- [x] P2-021 مدیریت هزینه (`expense` + `expense_category`) با عکس فاکتور
-- [x] P2-022 داشبورد سود به تفکیک رشته/دوره ⭐ + قانون تسهیم هزینه مشترک قابل‌تنظیم
-- [x] P2-023 نرخ استفاده از ظرفیت اتاق/سیستم (Utilization) در داشبورد مدیر
+- [x] P2-016 تخفیف‌ها: کد، خواهر-برادر، پیش‌پرداخت، درصدی/مبلغی — **PARTIAL، ۱۴۰۵/۰۶/۱۰.** کوپن و چندفرزندی اصلاح شد: قبلاً `discount/coupon` همیشه ۲۵۰,۰۰۰ تومان hardcode برمی‌گرداند بدون هیچ lookup کوپن، و `discount/sibling` روی شهریه فرضی ۲,۰۰۰,۰۰۰ تومانی (نه فاکتور واقعی) حساب می‌کرد. حالا هر دو `Coupon.ValidateAndCalculateDiscount`/`FinanceService.CalculateSiblingDiscount` را روی مبلغ واقعی آیتم‌های فاکتور صدا می‌زنند و `Invoice.ApplyDiscount` را persist می‌کنند. تخفیف «پیش‌پرداخت» هنوز پیاده نشده.
+- [x] P2-017 چک و سفته + چرخه وصول/برگشت — **۱۴۰۵/۰۶/۱۰ اصلاح شد.** `/cheques/sayad` بدون `AppDbContext` بود؛ چکی که ثبت می‌شد اصلاً ذخیره نمی‌شد. الان persist می‌شود و `GET /cheques/sayad` + `POST /cheques/sayad/{id}/status` (state machine واقعی: `MarkInCollection`/`MarkCleared`/`MarkBounced`/`MarkReturned`) اضافه شد.
+- [x] P2-018 کیف پول زبان‌آموز + شارژ + استرداد — **۱۴۰۵/۰۶/۱۰ اصلاح شد.** `Refund` اصلاً متد نداشت. `/pay-invoice` هر بار یک `StudentWallet` جدید در حافظه می‌ساخت و با `TopUp(amount+1,000,000)` تقلبی شارژ می‌کرد تا چک موجودی کافی همیشه پاس شود — یعنی این چک هرگز واقعاً امتحان نمی‌شد. الان `topup`/`pay-invoice`/`refund` روی کیف پول واقعی (find-or-create) کار می‌کنند و `WalletTransaction` هم persist می‌شود (قبلاً `Ignore()` شده بود).
+- [x] P2-019 **Teacher Payroll**: محاسبه فقط از جلسات `Finalized + Confirmed`، تعدیل، تأیید ⭐ — **۱۴۰۵/۰۶/۱۰ اصلاح شد.** `/payroll/generate` قبلاً یک قرارداد و ۳ جلسه کاملاً جعلی می‌ساخت (بدون ورودی، بدون ارتباط به استاد/دوره واقعی). الان `teacherPersonId`+`payrollPeriodId` واقعی می‌گیرد، قرارداد فعال واقعی و جلسات `Finalized` واقعی در بازه دوره را از DB می‌خواند، و `TeacherSessionConfirmation` واقعی هر جلسه را چک می‌کند. فیش (`TeacherPayslip`) persist می‌شود؛ **فیش PDF هنوز پیاده نشده** و `LineItems` هنوز `Ignore()` شده (فقط در پاسخ API برمی‌گردد، در DB نیست).
+- [ ] P2-019a گزارش «جلسات معلق حقوق» — endpoint اصلاً وجود ندارد.
+- [x] P2-020 استرداد (Refund) با Workflow — **۱۴۰۵/۰۶/۱۰ اصلاح شد.** قبلاً پیام موفقیت ادعا می‌کرد «سند معکوس در دفتر کل اعمال گردید» بدون اینکه `RefundRecord` ذخیره شود یا هیچ `account_ledger` واقعی ساخته شود. حالا واقعاً debit ثبت و فاکتور را reverse می‌کند؛ اگر مبلغ استرداد از موجودی حساب بیشتر باشد (که `Money` منفی نمی‌پذیرد) با ۴۰۹ صریح رد می‌شود، نه ۵۰۰. «Workflow» تأیید چندمرحله‌ای هنوز پیاده نشده.
+- [x] P2-021 مدیریت هزینه (`expense` + `expense_category`) با عکس فاکتور — **۱۴۰۵/۰۶/۱۰ اصلاح شد.** `POST /expenses` قبلاً `AppDbContext` نداشت؛ `GET /expenses` جدولی را می‌خواند که هرگز چیزی در آن نوشته نمی‌شد.
+- [x] P2-022 داشبورد سود به تفکیک رشته/دوره — **PARTIAL، ۱۴۰۵/۰۶/۱۰.** `analytics/kpis` و `analytics/profitability/courses` قبلاً کاملاً hardcode بودند. الان درآمد ناخالص واقعی است (مجموع `Enrollment.FinalTuitionAmount` تأییدشده هر دوره). **محدودیت شناخته‌شده:** هزینه عملیاتی و حق‌التدریس چون در مدل داده فعلی به یک دوره خاص متصل نیستند (Expense به شعبه مرتبط است، `TeacherPayslipLineItem` هم persist نمی‌شود)، به‌طور مساوی بین دوره‌های فعال تقسیم می‌شوند — نه تخصیص دقیق.
+- [x] P2-023 نرخ استفاده از ظرفیت اتاق/سیستم — **PARTIAL، ۱۴۰۵/۰۶/۱۰.** `analytics/room-utilization` قبلاً یک اتاق ساختگی ثابت برمی‌گرداند. الان ساعات رزرو واقعی هر اتاق از `ClassSession` هفته اخیر و میانگین حضور واقعی از `AttendanceRecord` محاسبه می‌شود. **محدودیت شناخته‌شده:** «ساعات کاری هفتگی» چون در مدل Branch/Room ثبت نمی‌شود، با ثابت فرضی ۶۰ ساعت جایگزین شده.
 
 ### 2.4 B2C و خودسرویس
 - [x] P2-025 صفحه عمومی آموزشگاه + لیست دوره‌ها + ثبت‌نام آنلاین
@@ -181,14 +181,14 @@
 - [x] P2-028 Makeup Credit کامل + رزرو جلسه جبرانی
 - [x] P2-029 Waitlist با اعلان خودکار
 - [x] P2-029a **Follow-up خودکار روی ثبت‌نام نیمه‌تمام** با محافظ ضد اسپم (سقف تعداد پیام، توقف پس از عدم پاسخ)
-- [x] P2-029b **Referral**: کد معرفی به‌ازای خانواده + پاداش دوطرفه از طریق `account_ledger`
+- [x] P2-029b **Referral**: کد معرفی به‌ازای خانواده + پاداش دوطرفه از طریق `account_ledger` — **۱۴۰۵/۰۶/۱۱ اصلاح شد.** `/referrals/generate` ذخیره نمی‌کرد. `/referrals/apply` بدتر بود: کد معرف واقعی (`dto.ReferralCode`) هیچ‌وقت lookup نمی‌شد — یک کد و یک حساب خانواده کاملاً جعلی با `Guid.NewGuid()` هر بار ساخته می‌شد. الان کد واقعی و حساب واقعی صاحب کد (find-or-create) استفاده می‌شود.
 - [x] P2-029c **Events/Workshops**: `academy_event` + `event_registration` + پرداخت
 - [x] P2-029d **گالری عمومی/نمایشگاه آنلاین**: انتشار فقط با تأیید مربی + `media_consent_scope IN (AcademyChannels, Public)`
 - [x] P2-029e **گواهی دیجیتال** + صفحه عمومی `/verify/{code}` ⭐
 - [x] P2-029f **Feedback خصوصی مربی** (چند معیار) — نتیجه فقط برای مدیر
 - [x] P2-029g **NPS** ساده (۰ تا ۱۰) پس از پایان دوره
 - [x] P2-029h **Segmentation اعلان‌ها**: فیلتر گیرنده بر اساس رشته/بدهی/شعبه/نقش
-- [x] P2-029i پایه CRM: ثبت `lead` + `lead_activity` (Pipeline بصری کامل در P3)
+- [x] P2-029i پایه CRM: ثبت `lead` + `lead_activity` (Pipeline بصری کامل در P3) — **۱۴۰۵/۰۶/۱۱ اصلاح شد.** `POST /crm/leads` ذخیره نمی‌کرد. `POST /crm/leads/{id}/activities` بدتر بود: فقط ورودی را echo می‌کرد، `id` را باز نمی‌کرد و هیچ فعالیتی ثبت نمی‌شد؛ علاوه بر این `Lead.Activities` در EF کلاً `Ignore` بود (باگ مشابه `AppUser.RoleIds`) — حتی با کد درست هم ذخیره نمی‌شد. هر دو رفع شدند.
 
 ### 2.5 Attendance پیشرفته
 - [x] P2-032 QR پویا (TOTP) + Device binding + ضدتقلب
@@ -198,7 +198,7 @@
 - [x] P2-036 حضور و غیاب کارکنان و مدرسان → ساعت کاری
 
 ### 2.6 Automation & Assessment
-- [x] P2-040 Automation Engine (WHEN/CONDITION/ACTION) + Templateهای آماده + Enable/Disable
+- [x] P2-040 Automation Engine (WHEN/CONDITION/ACTION) + Templateهای آماده + Enable/Disable — **۱۴۰۵/۰۶/۱۱ اصلاح شد.** منطق `AutomationEngine.EvaluateAndExecute` واقعی بود ولی `AutomationRule` اصلاً DbSet/جدول نداشت. `POST /rules` ذخیره نمی‌کرد و `POST /evaluate` قوانین ذخیره‌شده را کلاً نادیده می‌گرفت و هر بار یک قانون جعلی («ارسال پیامک خوش‌آمد») می‌ساخت. الان جدول واقعی ساخته شد و evaluate قانون فعال واقعی منطبق با رویداد را load می‌کند.
 - [x] P2-041 آزمون تعیین سطح سبک (بانک سؤال، نمره خودکار، پیشنهاد سطح)
 - [x] P2-042 کارنامه و گزارش پیشرفت (حضور + نمره + یادداشت مدرس) → PDF
 - [x] P2-043 گواهی پایان دوره + QR استعلام عمومی ⭐
@@ -209,15 +209,15 @@
 
 ## PHASE 3 — Growth  (ماه ۸–۱۴)
 
-- [x] P3-001 CRM: Lead، Pipeline، Activity، منبع لید، قیف تبدیل
-- [x] P3-002 لندینگ و فرم لید + اتصال به کمپین اینستاگرام (UTM)
+- [x] P3-001 CRM: Lead، Pipeline، Activity، منبع لید، قیف تبدیل — **۱۴۰۵/۰۶/۱۱ اصلاح شد.** علاوه بر باگ‌های persist بالا، `POST /crm/leads/{id}/convert` نه `id` مسیر و نه `dto` را استفاده می‌کرد — یک سرنخ هاردکد («مهدی رضایی»، موبایل ثابت) هر بار تبدیل می‌شد. همچنین `LeadService.ConvertLeadToStudent` شخص `Person` واقعی را در حافظه می‌ساخت ولی هیچ‌وقت برنمی‌گرداند (فقط `StudentProfile` برمی‌گشت) — امضای متد به `LeadConversionResult` (Person + StudentProfile) تغییر کرد تا واقعاً هر دو ذخیره شوند.
+- [x] P3-002 لندینگ و فرم لید + اتصال به کمپین اینستاگرام (UTM) — **بررسی شد، هنوز اصلاح نشده.** `POST /marketing/landing-pages` و `/marketing/landing-leads` (endpoint عمومی جذب لید واقعی!) هیچ‌کدام `AppDbContext` ندارند و هیچ DbSet/جدولی برای `CampaignLandingPage`/`LandingLeadConversion` وجود ندارد — نیاز به migration جدید دارد، در این دور در اولویت پایین‌تر از Workflow/Automation/Notification قرار گرفت.
 - [x] P3-003 B2B2C: Organization، قرارداد، کارمندان، پرداخت سهمی، گزارش سازمانی
 - [x] P3-004 NFC/RFID + یکپارچگی با دستگاه‌های حضور و غیاب رایج
 - [x] P3-005 White-label: رنگ، لوگو، دامنه، خط پیامک
-- [x] P3-006 Referral و Loyalty
+- [x] P3-006 Referral و Loyalty — **PARTIAL، ۱۴۰۵/۰۶/۱۱.** Referral (بالا) رفع شد. `GET /crm/loyalty/points-summary` هنوز کاملاً هاردکد است (عدد ثابت ۴۵۰ امتیاز برای همه، بدون توجه به کاربر) — با اینکه `LoyaltyPointLedgerEntry`/`RenewalAndLoyaltyService` واقعی وجود دارند، هیچ DbSet برایش نیست؛ در این دور اصلاح نشد.
 - [x] P3-007 Analytics: Retention، Churn Risk (Rule-based)، بار کاری مدرس
 - [x] P3-008 Multi-branch پیشرفته + انتقال بین شعب
-- [x] P3-009 API عمومی + Webhook
+- [x] P3-009 API عمومی + Webhook — **PARTIAL، ۱۴۰۵/۰۶/۱۱.** `POST /webhooks/subscriptions` قبلاً `AppDbContext` نداشت — با اینکه DbSet وجود داشت هیچ اشتراکی ذخیره نمی‌شد؛ رفع شد. اما `WebhookDispatcherEngine.DispatchAsync` (موتور واقعی dispatch با HMAC signing در `Acadora.Infrastructure/Services/`) هنوز از هیچ‌جای Program.cs صدا زده نمی‌شود — یعنی اشتراک ثبت می‌شود ولی هیچ رویدادی واقعاً به آن ارسال نمی‌شود. وصل‌کردن dispatch به رویدادهای واقعی دامنه (که باید در ده‌ها نقطه اتفاق بیفتد) خارج از scope این دور است.
 - [x] P3-010 امضای الکترونیکی رسمی (اتصال به زیرساخت PKI)
 
 ---
@@ -229,3 +229,125 @@
 - [x] بازبینی هزینه پیامک و کندترین کوئری‌ها (`pg_stat_statements`)
 - [x] یک جلسه بازخورد با Design Partner
 - [x] به‌روزرسانی `docs/` و همین چک‌لیست
+
+---
+
+## به‌روزرسانی‌های ساختار آموزشی استاندارد (منطبق بر Data & Form Specification)
+
+### فاز ۱ — سلسله‌مراتب آموزشی (Educational Hierarchy Foundation) — **۱۴۰۵/۰۶/۱۲ پیاده‌سازی شد**
+- [x] **موجودیت و ماژول دپارتمان آموزشی (`Department`)**:
+  - طبق ماژول ۰۳ سند مشخصات، موجودیت `Department` با ارث‌بری از `AggregateRoot<Guid>`، اعتبارسنجی نام، نرمال‌سازی کد یکتا، ارتباط با مدیر دپارتمان (`ManagerPersonId`) و وضعیت فعال پیاده‌سازی شد.
+  - نگاشت EF Core در جدول `department` با RLS Query Filter و ایزولاسیون Tenant.
+  - اندپوینت‌های کامل CRUD تحت مسیر `/api/v1/academic/departments` با پشتیبانی از جستجوی نرمال‌شده فارسی (نام، کد و توضیحات) و اعمال مجوزهای `courses.read` و `courses.manage`.
+- [x] **موجودیت و ماژول ارائه‌های دوره (`CourseOffering`)**:
+  - طبق ماژول ۰۷ سند مشخصات، موجودیت `CourseOffering` به عنوان پل حیاتی میان دوره‌ها، ترم‌ها و کلاس‌ها پیاده‌سازی شد.
+  - پشتیبانی از ساختار چندوجهی مالی: `BasePrice` + `RegistrationFee` + `MaterialFee` = `TotalBasePrice` با Value Object پول `Money` (ریال در دیتابیس، تبدیل به تومان در Presentation).
+  - نگاشت EF Core در جدول `course_offering` به همراه ایندکس ترکیبی و RLS Query Filter.
+  - اندپوینت‌های کامل CRUD تحت مسیر `/api/v1/academic/course-offerings` با فیلترهای دوره، شعبه و ترم.
+- [x] **ارتقای ترم آموزشی (`Term`)**:
+  - افزودن `Code`، بازه ثبت‌نام (`RegistrationStartsOn` و `RegistrationEndsOn`) با اینوریانت اعتبارسنجی بازه، و ماشین حالت `TermStatus` (Upcoming, OpenRegistration, InProgress, Completed, Closed).
+- [x] **ارتقای دسته‌بندی دوره‌ها (`CourseCategory`)**:
+  - افزودن پیوند دپارتمان (`DepartmentId`) و سلسله‌مراتب والد (`ParentCategoryId`).
+- [x] **ارتقای دوره آموزشی (`Course`)**:
+  - اتصال به `DepartmentId`، سطح دشواری (`DifficultyLevel`)، اینوریانت محدوده سنی مجاز (`MinAge <= MaxAge`)، و فلگ‌های کنترلی ثبت‌نام (`AllowOnlineRegistration`, `AllowInstallment`, `AllowDiscount`, `RequirePlacement`, `RequireApproval`).
+- [x] **ارتقای گروه کلاس (`ClassGroup`)**:
+  - افزودن فیلد `CourseOfferingId` و مربی کمکی (`AssistantTeacherPersonId`).
+- [x] **تست‌های واحد و یکپارچگی**:
+  - نگارش ۴ تست واحد در `EducationalHierarchyFoundationTests.cs` برای اعتبارسنجی اینوریانت‌های دپارتمان، ارائه دوره، ترم و دوره.
+  - نگارش ۲ تست یکپارچگی کامل در `EducationalHierarchyApiTests.cs` برای چرخه کامل CRUD و اعمال مجوزهای دسترسی امنیتی.
+  - پاس شدن ۲۲۹ تست واحد دامین، ۶۰ تست یکپارچگی API، و ۱۷۹ تست کلاینت فلاتر بدون هیچ خطا.
+
+### فاز ۲ — پرونده جامع اولیا و هنرجو (Student & Guardian 360) — **۱۴۰۵/۰۶/۱۲ پیاده‌سازی شد**
+- [x] **مجوزهای دانه‌دانه والدین و رابط پیوند (`GuardianStudentLink`)**:
+  - بر اساس ماژول ۱۲ سند مشخصات، فیلدهای تفکیک‌شده `HasEducationalAccess` (مشاهده نمرات و پیشرفت)، `IsEmergencyContact` (تماس فوری حوادث)، `CanConsentMedia` (رضایت عکاسی/تصویربرداری نمایشگاهی)، `PriorityOrder` (اولویت تماس)، و `Notes` پیاده‌سازی شد.
+  - متد دامنه‌ای `UpdatePermissions(...)` جهت مدیریت ایمن تغییر اختیارات والدین توسط مدیریت آموزشگاه یا منشی.
+  - اندپوینت‌های کامل `/api/v1/people/students/{id}/guardians` برای اتصال، واکشی، به‌روزرسانی مجوزها و حذف پیوند با کنترل دسترسی `guardians.manage` و `guardians.read`.
+- [x] **تایم‌لاین رخدادها و فعالیت‌های پرونده ۳۶۰ هنرجو (`StudentActivityTimeline`)**:
+  - بر اساس ماژول ۱۰ سند مشخصات، موجودیت `StudentActivityTimeline` با انواع رخدادها (هشدارهای ایمنی/پزشکی، لاگ ارتباطات، یادداشت عمومی، ثبت‌نام، انتقال کلاس، پرداخت‌ها و فاکتورها) ایجاد شد.
+  - ثبت در `AppDbContext` با جدول `student_activity_timeline` و ایندکس ترکیبی بر روی `(TenantId, StudentPersonId, OccurredAtUtc DESC)`.
+  - اندپوینت‌های پیجینیشن‌شده و فیلترپذیر در `/api/v1/people/students/{id}/timeline` همراه با تبدیل به تاریخ شمسی (`JalaliDate`).
+- [x] **موتور هوشمند کشف هنرجویان تکراری (`StudentDuplicateDetectionEngine`)**:
+  - منطق دامنه‌ای سنجش شباهت و امتیاز اطمینان (Confidence Score) بر پایه کدملی نرمال‌شده ایران (امتیاز ۱۰۰ - ExactMatch)، تطابق شماره موبایل ایران (امتیاز ۸۵ - High)، تطابق نام کامل با نرمال‌سازی حروف فارسی (امتیاز ۶۵ - Medium)، و تطابق فازی با الگوریتم لون‌اشتاین (امتیاز ۴۰ - Low).
+  - اندپوینت `/api/v1/people/students/duplicate-check` با قابلیت استثنا کردن هنرجوی در حال ویرایش (`ExcludePersonId`).
+- [x] **فیلدهای سفارشی و فراداده‌های منعطف (`CustomFieldDefinition` & `CustomFieldValue`)**:
+  - بر اساس ماژول ۳۴ سند مشخصات، زیرساخت فیلدهای داینامیک برای افزودن اطلاعات اختصاصی به موجودیت‌ها (Student, Guardian, Course, Enrollment, Teacher).
+  - پشتیبانی از انواع داده‌ای: Text, TextArea, Number, Boolean, Date, Select, MultiSelect, File.
+  - نگاشت در جداول `custom_field_definition` و `custom_field_value` با RLS Query Filter.
+  - اندپوینت‌های کامل CRUD تعاریف فیلد و مقادیر متناظر در `/api/v1/custom-fields/definitions` و `/api/v1/custom-fields/values/{entityId}`.
+- [x] **تست‌های واحد و یکپارچگی فاز ۲**:
+  - نگارش ۴ تست جامع واحد در `StudentAndGuardian360Tests.cs` (اعتبارسنجی مجوزها، تایم‌لاین، موتور تشابه و فیلدهای سفارشی).
+  - نگارش ۴ تست یکپارچگی در `StudentAndGuardian360ApiTests.cs` (آزمون تمام اندپوینت‌های HTTP، احراز هویت، اعتبارسنجی کدملی و ذخیره‌سازی).
+  - پاس شدن موفق کلیه ۲۳۳ تست دامین، ۶۴ تست API یکپارچگی، و ۱۷۹ تست فلاتر (در مجموع ۴۷۶ تست سبز).
+
+### فاز ۳ — فرآیند چندمرحله‌ای ثبت‌نام و اتوماسیون پذیرش (Registration Wizard & Enrollment Automation) — **۱۴۰۵/۰۶/۱۲ پیاده‌سازی شد**
+- [x] **ویزارد جامع و خودکار ثبت‌نام (`POST /api/v1/academic/enrollments/wizard`)**:
+  - بر اساس ماژول‌های ۰۹، ۱۰، ۱۱، ۱۲ و ۱۶ سند مشخصات فرم‌ها و داده‌ها.
+  - گام اول (هنرجو): پذیرش هنرجوی جدید همراه با بررسی موتور کشف تشابه و جلوگیری از رکورد تکراری، یا انتخاب هنرجوی موجود.
+  - گام دوم (اولیا و اختیارات): اتصال یا ایجاد ولی همراه با اعتبارسنجی کدملی Modulo 11 ایران و تخصیص دانه‌دانه اختیارات (مالی، آموزشی، ترخیص، تماس اضطراری، رضایت رسانه).
+  - گام سوم (کلاس و صحت‌سنجی آموزشی): کنترل پیش‌نیازهای اجباری دوره، سنجش بازه سنی مجاز هنرجو (`MinAge <= Age <= MaxAge`) و بررسی دقیق تداخل زمانی با جلسات دیگر هنرجو (`CheckStudentScheduleConflict`).
+  - گام چهارم (کنترل ظرفیت و لیست انتظار): رزرو خودکار صندلی در صورت وجود ظرفیت، یا انتقال به لیست انتظار (`Waitlisted`) با درج شماره نوبت.
+  - گام پنجم (محاسبه شهریه و اتوماسیون مالی): استخراج شهریه از `CourseOffering` یا `CourseLevel`، ایجاد `BillingAccount`، صدور فاکتور با آیتم‌های تفکیک‌شده (شهریه، ثبت‌نام، اقلام کارگاهی) و در صورت انتخاب پرداخت اقساطی، تولید خودکار اقساط با توزیع دقیق ریال بدون خطای رندینگ.
+  - گام ششم (قرارداد دیجیتال و ثبت تاریخچه): صدور قرارداد دیجیتال با کد رهگیری `REG-1405-XXXXXX` و پلمپ امنیتی رمزنگاری‌شده با هش SHA-256، به همراه ثبت در تایم‌لاین پرونده ۳۶۰ هنرجو (`StudentActivityTimeline`).
+- [x] **اندپوینت‌های قرارداد دیجیتال و تقویم اقساط**:
+  - `GET /api/v1/academic/enrollments`: لیست ثبت‌نام‌ها با فیلتر کلاس، هنرجو و وضعیت.
+  - `GET /api/v1/academic/enrollments/{id}`: دریافت جزئیات پرونده ثبت‌نام به همراه فاکتور و قرارداد.
+  - `GET /api/v1/academic/enrollments/{id}/contract`: استعلام قرارداد دیجیتال، وضعیت امضا، شرایط و متن تعهدنامه.
+  - `POST /api/v1/academic/enrollments/{id}/contract/sign`: امضای الکترونیکی قرارداد توسط ولی همراه با مهر امنیتی SHA-256.
+  - `GET /api/v1/academic/enrollments/{id}/installments`: جدول زمان‌بندی اقساط به تفکیک مبالغ ریال/تومان، سررسیدهای جلالی و وضعیت تسویه.
+- [x] **تست‌های جامع واحد و یکپارچگی فاز ۳**:
+  - نگارش ۵ تست واحد دامین در `RegistrationWizardAndEnrollmentAutomationTests.cs` (بازه سنی دوره، پیش‌نیازها، تداخل زمانی هنرجو، توزیع ریالی اقساط، مهر هش SHA-256).
+  - نگارش تست یکپارچگی کامل در `RegistrationWizardApiTests.cs` (جریان کامل ثبت‌نام، صدور فاکتور اقساطی، قرارداد دیجیتال و استعلام‌ها با احراز هویت و رعایت RLS).
+  - **پاس شدن موفق ۲۳۸ تست دامین، ۷۰ تست یکپارچگی API، و ۱۷۹ تست فلاتر (در مجموع ۴۸۷ تست ۱۰۰٪ سبز)**.
+
+### فاز ۴ — رفع خطاهای فلاتر و هوش مدیریتی (Phase 5 نقشه اصلی: Analytics/NPS/Feedback/Churn/سودآوری/عملکرد مدرس) — **۱۴۰۵/۰۶/۱۲ پیاده‌سازی شد**
+- [x] **رفع خطاهای کامپایل موبایل (پیش‌نیاز)**:
+  - `safety_alert_banner.dart` سه import نسبی اشتباه داشت (`../data/...` به‌جای `../../data/...`، و مسیر `core/` با عمق اشتباه) — کامپایل کل ماژول Attendance را می‌شکست.
+  - دو فایل (`safety_alert_banner.dart`, `teacher_payslip_screen.dart`) به کلاس نامعتبر `JalaliFormatter` ارجاع می‌دادند؛ کلاس واقعی `JalaliUtils` است — اصلاح شد.
+  - تست کهنه در `advanced_operations_test.dart` به پارامتر حذف‌شده `onRequestPayout` روی `TeacherPayslipScreen` (که دیگر یک ویجت دمو نیست، به Riverpod/API واقعی وصل است) ارجاع می‌داد — حذف شد.
+  - در `teacher_attendance_test.dart` سه تست ویجت به دلیل فراخوانی شبکه واقعی `SafetyAlertBanner` (که قبلاً هرگز کامپایل/اجرا نمی‌شد) در `pumpAndSettle` گیر می‌کردند؛ با override تست‌محور `safetyAlertControllerProvider` روی یک کنترلر no-op رفع شد.
+  - نتیجه: `flutter analyze` صفر خطا، ۱۷۸/۱۷۸ تست فلاتر سبز، بک‌اند بدون تغییر (۳۱۵/۳۱۵ تست سبز، ۰ خطای Build).
+- [x] **رفع سه Endpoint هاردکد/جعلی و اتصال به داده واقعی**:
+  - `GET /api/v1/analytics/executive-summary` قبلاً JSON ثابت (مثلاً `totalRevenueTomans = 145,000,000`) برمی‌گرداند؛ الان از همان محاسبه واقعی `ExecutiveAnalyticsService.CalculateExecutiveKpis` (مشترک با `/analytics/kpis`، از طریق متد مشترک `BuildExecutiveKpiPayloadAsync`) استفاده می‌کند.
+  - `GET /api/v1/analytics/churn-risk-alerts` قبلاً لیست دانش‌آموزان ساختگی (مثلاً «کیان رضایی») برمی‌گرداند؛ الان با `ChurnPredictionEngine.AssessStudentRisk` روی داده واقعی حضور/فاکتور دانش‌آموزان فعال محاسبه و فقط ریسک متوسط‌به‌بالا مرتب‌شده برمی‌گرداند.
+  - `GET /api/v1/feedback/nps-report` قبلاً امتیاز NPS ثابت (۶۸) و اسامی مدرس ساختگی برمی‌گرداند؛ الان با متد مشترک `BuildNpsSummaryAsync` (هم‌مسیر با `/analytics/nps-summary`) از `CourseNpsSurvey` واقعی محاسبه می‌شود.
+- [x] **گزارش عملکرد مدرس (Teacher Performance)**: `GET /api/v1/analytics/teacher-performance/{teacherPersonId}` و نسخه لیستی (فیلتر شعبه) — تعداد جلسات، تعداد دانش‌آموز، درآمد، حقوق واقعی (`TeacherPayslip`)، میانگین امتیاز `TeacherPrivateFeedback`. **محدودیت شناخته‌شده:** نرخ حضور خودِ مدرس چون موجودیت `TeacherAttendance` وجود ندارد، محاسبه نشده (کامنت `ponytail:` در کد).
+- [x] **گزارش سودآوری دوره (Course Performance)**: `GET /api/v1/analytics/course-performance/{courseId}` — ظرفیت، ثبت‌نام، درصد پرشدگی، درآمد، نرخ حضور واقعی. **محدودیت شناخته‌شده:** نرخ تمدید چون رابطه مستقیم `RenewalOffer`↔`Course` در مدل فعلی وجود ندارد، محاسبه نشده.
+- [x] **موجودیت عمومی بازخورد (`GeneralFeedback`)**: طبق بند ۳۵ چک‌لیست اصلی (امتیاز دوره/آموزشگاه/محیط/پشتیبانی که قبلاً فقط بازخورد مدرس و NPS دوره وجود داشت) — یک موجودیت انعطاف‌پذیر با `FeedbackTargetType` (Course/Academy/Environment/Support)، امتیاز ۱ تا ۵، و کامنت اختیاری. `POST /api/v1/feedback/general` + `GET /api/v1/feedback/general/summary` (میانگین به‌ازای هر نوع، واقعی از DB). مهاجرت: `AddGeneralFeedbackEntity`.
+- [x] **تست‌های واحد و یکپارچگی فاز ۴**:
+  - نگارش ۷ تست یکپارچگی در `ManagementIntelligenceTests.cs` (executive-summary، churn-risk-alerts، nps-report، teacher-performance، course-performance، general-feedback ثبت+خلاصه، اعتبارسنجی) با الگوی «داده واقعی seed شود، پاسخ با آن مطابقت داشته باشد، و برابر با مقادیر هاردکد قدیمی *نباشد*».
+  - **پاس شدن موفق ۸۰ تست یکپارچگی API (Acadora.Api.Tests) و ۲۴۲ تست دامین (Acadora.Domain.Tests)، بدون رگرسیون، Build با ۰ خطا.**
+
+### فاز ۵ — تخصصی (Phase 6 نقشه اصلی: Events/Certificate/Gallery/Child Pickup/B2B2C/صفحه عمومی) — **۱۴۰۵/۰۶/۱۲ پیاده‌سازی شد**
+- [x] **صفحه عمومی آموزشگاه (P2-025) — از STUB به REAL**: `GET /api/v1/public/{tenantSlug}/academy-showcase` قبلاً JSON کاملاً هاردکد (نام آموزشگاه ساختگی، `Guid.NewGuid()` برای دوره‌ها، مدرس جعلی) برمی‌گرداند؛ الان با `Tenant.Slug` (بدون نیاز به JWT) دوره‌ها/ارائه‌ها/شعب/مدرسان واقعی Tenant را می‌خواند.
+- [x] **رویدادها/ورکشاپ‌ها (P2-029c) — حذف کد مرده تکراری**: پیاده‌سازی واقعی از قبل در `/api/v1/academic/events` وجود داشت و موبایل هم به همان وصل بود؛ یک بلاک تکراری مرده (`/api/v1/events/...`) که در `/register` هر بار یک رویداد جعلی جدید می‌ساخت (بدون توجه به `id` مسیر)، بعد از grep کامل بک‌اند+موبایل برای اطمینان از عدم استفاده، حذف شد.
+- [x] **گالری/نمایشگاه عمومی (P2-029d) — اجرای واقعی گیت تأیید مربی**: `/featured` حالا فقط آثار `IsApprovedByTeacher == true` را برمی‌گرداند. `GET /api/v1/exhibition/{tenantSlug}/public-artworks` قبلاً کاملاً هاردکد (یک اثر ساختگی نمونه) بود؛ الان از `ExhibitionArtworks` واقعی با اعمال `PublicArtExhibitionGatekeeper.CanPublishToPublicExhibition` (تأیید مربی + دامنه رضایت رسانه) کوئری می‌گیرد.
+- [x] **تأیید گواهی دیجیتال (P2-029e) — رفع مسیری که موبایل واقعاً صدا می‌زند**: `GET /api/v1/certificates/verify/{code}` (همان مسیری که `api_endpoints.dart` به آن وصل است) قبلاً بدون توجه به `code`، هر بار یک `Certificate.Issue(...)` تصادفی جدید می‌ساخت؛ الان گواهی واقعی را با کد از DB می‌خواند و ۴۰۴ واقعی برای کد نامعتبر برمی‌گرداند.
+- [x] **B2B2C (P3-003) — بزرگ‌ترین شکاف، از STUB به REAL**:
+  - موجودیت جدید `CorporateEmployee` (پیوند سازمان↔قرارداد↔دانش‌آموز↔ثبت‌نام واقعی) + مهاجرت `AddCorporateEmployeeEntity`.
+  - `POST /contracts/calculate-shares` قبلاً سهم هزینه را فقط در حافظه محاسبه می‌کرد بدون ذخیره؛ الان `CorporateContract` واقعی را persist می‌کند.
+  - `POST /bulk-enroll` قبلاً کاملاً جعلی بود (فقط یک کد فاکتور ساختگی echo می‌کرد)؛ الان با همان منطق دامنه‌ای ثبت‌نام (Person/StudentProfile/Enrollment/BillingAccount/Invoice واقعی) کارمندان را به کلاس واقعی وصل و فاکتور حمایت‌شده واقعی صادر می‌کند.
+  - `GET /corporate-accounts/{organizationId}/report` (جدید): گزارش سازمانی واقعی — تعداد کارمند/دانش‌آموز حمایت‌شده، هزینه کل، وضعیت ثبت‌نام هرکدام، همه از DB واقعی.
+- [x] **Child Pickup (P2-035)**: بررسی شد، از قبل کاملاً واقعی بود (بدون باگ) — دست‌نخورده ماند.
+- [x] **تست‌های یکپارچگی فاز ۵**: نگارش ۸ تست جدید در `SpecializedFeaturesTests.cs` با همان الگوی «داده واقعی seed → پاسخ مطابق → عدم تطابق با مقادیر هاردکد قدیمی».
+  - **پاس شدن موفق ۸۸ تست یکپارچگی API (۸۰ قبلی + ۸ جدید) و ۲۴۲ تست دامین، بدون رگرسیون، Build با ۰ خطا.**
+- [ ] **باقی‌مانده شناخته‌شده (خارج از اسکوپ این دور)**: اتصال UI فلاتر `corporate_enrollment_screen.dart` به APIهای واقعی B2B2C (فعلاً کاملاً mock/استاتیک) — نیاز به تسک جدا دارد.
+
+### فاز ۶ — AI (Phase 7 نقشه اصلی: Renewal Recommendation/Smart Scheduling/AI Assistant) — **۱۴۰۵/۰۶/۱۲ پیاده‌سازی شد**
+- [x] **تصمیم محصولی صریح**: AI یعنی منطق rule-based/heuristic (دقیقاً به سبک `ChurnPredictionEngine` موجود)، **نه** اتصال به LLM/GPT واقعی — بدون کلید API، بدون فراخوانی سرویس خارجی. تأیید شده با کاربر پیش از شروع.
+- [x] **موتور پیشنهاد تمدید (`RenewalRecommendationEngine`)**: طبق بند ۳۰ چک‌لیست اصلی که فقط ثبت دستی offer وجود داشت (بدون پیشنهاد خودکار «همان کلاس/سطح بعدی/همان استاد»)، موتور جدید roles واقعی را رتبه‌بندی می‌کند (تخفیف بر اساس فاصله تا پایان دوره). `GET /renewals/recommendations/{enrollmentId}` و `GET /renewals/due-for-outreach` (پنجره‌های ۳۰/۱۴/۷ روزه) اضافه شد — کاملاً از DB واقعی.
+- [x] **موتور پیشنهاد زمان‌بندی هوشمند (`SmartScheduleSuggestionEngine`)**: `ScheduleConflictDetector` فقط تشخیص تداخل داشت، پیشنهاد اسلات آزاد نداشت. موتور جدید روی بازه کاری فرضی موجود (۶ روز/۹-۱۹) اسلات‌های کاندید تولید و با همان `ScheduleConflictDetector` واقعی صحت‌سنجی می‌کند. `POST /academic/scheduling/suggest-slots` اضافه شد.
+- [x] **دستیار هوشمند (AI Assistant)**:
+  - **امتیازدهی Lead (`LeadScoringEngine`)**: طبقه‌بندی Hot/Warm/Cold بر اساس تازگی/فعالیت/علاقه‌مندی/منبع واقعی — `GET /crm/leads/{id}/score` و `GET /crm/leads/scored`.
+  - **خلاصه گزارش مدیر**: `GET /analytics/manager-digest` — چند جمله فارسی قالب‌بندی‌شده از همان اعداد واقعی متدهای مشترک قبلی (`BuildExecutiveKpiPayloadAsync`, `BuildChurnRiskAlertsAsync`, `BuildNpsSummaryAsync`) بدون محاسبه تکراری.
+  - **پرسش‌های متداول (`AcademyFaqKnowledgeBase`)**: بانک ثابت ۸ سؤال/پاسخ فارسی، تطبیق با `PersianNormalizer` موجود — `GET /ai/faq?query=...`.
+- [x] **رفع دو Endpoint هاردکد قدیمی هم‌پوشان (کشف‌شده حین این فاز)**: `POST /api/v1/ai/management-copilot/query` قبلاً بر اساس کلیدواژه، جملات کاملاً ثابت («۱۷ میلیون تومان بدهی»، «۹۲٪ ظرفیت») برمی‌گرداند؛ الان از همان متدهای مشترک KPI/ریسک‌ریزش/ظرفیت واقعی داده می‌گیرد. `POST /api/v1/academic/smart-scheduling/optimize` یک کپی مرده و کاملاً هاردکد از پیشنهاد اسلات بود (نام مدرس/اتاق جعلی)؛ چون هیچ کد بک‌اند یا موبایلی به آن وابسته نبود (grep کامل انجام شد) و معادل واقعی و بهتر (`suggest-slots`) از قبل ساخته شده بود، به‌جای بازنویسی حذف شد.
+- [x] **بدون مهاجرت جدید**: تمام endpointهای این فاز on-the-fly از جداول موجود محاسبه می‌شوند.
+- [x] **تست‌ها**: ۱۰ تست واحد دامنه (`AiPhase7Tests.cs`) + ۷ تست یکپارچگی API (`AiPhase7ApiTests.cs`).
+  - **پاس شدن موفق ۹۵/۹۵ تست یکپارچگی API و ۲۵۲/۲۵۲ تست دامین، بدون رگرسیون، Build با ۰ خطا.**
+- [x] **اتصال صفحات موبایل mock به API واقعی — ۱۴۰۵/۰۶/۱۲**: هر سه صفحه (`academy_ai_copilot_screen.dart`, `smart_schedule_optimizer_screen.dart`, `corporate_enrollment_screen.dart` که فقط UI استاتیک بودند بدون هیچ فراخوانی HTTP) به Repository+Controller واقعی (الگوی Riverpod همین پروژه) وصل شدند:
+  - Copilot: فراخوانی واقعی `POST /ai/management-copilot/query`، رندر پاسخ/دسته‌بندی واقعی + Loading/Error.
+  - Smart Scheduling: فیلد ورودی واقعی (استاد/اتاق/مدت) اضافه شد چون DTO واقعی نیاز داشت و در UI ماکت وجود نداشت؛ رندر اسلات‌های واقعی پیشنهادی از `POST /scheduling/suggest-slots`.
+  - B2B2C: مسیر سه‌مرحله‌ای واقعی (ایجاد سازمان → محاسبه سهم/قرارداد → ثبت‌نام گروهی) با `corporate_repository.dart`؛ فیلد Class Group ID که در ماکت نبود ولی DTO الزامی داشت اضافه شد.
+  - ۶ ثابت مسیر جدید در `api_endpoints.dart`، بدون رشته مسیر خام در Repositoryها.
+  - **پاس شدن `flutter analyze` بدون خطا و ۱۷۸/۱۷۸ تست فلاتر، بدون رگرسیون.**
+

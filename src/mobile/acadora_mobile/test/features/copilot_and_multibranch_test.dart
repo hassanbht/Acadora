@@ -1,22 +1,77 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:acadora_mobile/core/network/api_client.dart';
+import 'package:acadora_mobile/core/result.dart';
 import 'package:acadora_mobile/features/ai/academy_ai_copilot_screen.dart';
+import 'package:acadora_mobile/features/ai/data/ai_copilot_repository.dart';
 import 'package:acadora_mobile/features/finance/inter_branch_settlement_screen.dart';
 import 'package:acadora_mobile/features/public/public_academy_showcase_screen.dart';
 import 'package:acadora_mobile/features/scheduling/smart_schedule_optimizer_screen.dart';
+import 'package:acadora_mobile/features/scheduling/data/smart_schedule_repository.dart';
 import 'package:acadora_mobile/features/security/security_audit_vault_screen.dart';
+
+/// جلوگیری از فراخوانی شبکه واقعی در تست‌های ویجت — پاسخ ساختگی مطابق قرارداد API واقعی
+class _FakeAiCopilotRepository extends AiCopilotRepository {
+  _FakeAiCopilotRepository() : super(ApiClient());
+
+  @override
+  Future<Result<CopilotQueryResultModel>> query(String query) async {
+    if (query.contains('بدهکار') || query.contains('شهریه') || query.contains('مالی')) {
+      return Result.success(CopilotQueryResultModel(
+        query: query,
+        category: 'Finance',
+        response: 'بر اساس داده واقعی سامانه، در حال حاضر ۱۷ میلیون تومان بدهی معوق ثبت شده است.',
+        generatedAtUtc: DateTime.now().toUtc(),
+      ));
+    }
+    return Result.success(CopilotQueryResultModel(
+      query: query,
+      category: 'General',
+      response: 'پاسخ آزمایشی دستیار هوشمند.',
+      generatedAtUtc: DateTime.now().toUtc(),
+    ));
+  }
+}
+
+class _FakeSmartScheduleRepository extends SmartScheduleRepository {
+  _FakeSmartScheduleRepository() : super(ApiClient());
+
+  @override
+  Future<Result<ScheduleSuggestionResultModel>> suggestSlots({
+    required String teacherPersonId,
+    required String branchId,
+    String? roomId,
+    required int desiredDurationMinutes,
+    int? maxResults,
+  }) async {
+    return Result.success(ScheduleSuggestionResultModel(
+      teacherPersonId: teacherPersonId,
+      roomId: roomId,
+      suggestedSlots: [
+        SuggestedScheduleSlotModel(
+          dayOfWeek: 'Monday',
+          startTime: '16:00',
+          endTime: '18:00',
+          conflictFree: true,
+          score: 98.2,
+        ),
+      ],
+      message: 'اسلات‌های زمانی پیشنهادی بدون تداخل با برنامه واقعی استاد/اتاق محاسبه شد',
+    ));
+  }
+}
 
 void main() {
   group('AcademyAiCopilotScreen Tests', () {
     testWidgets('Renders quick prompt chips and sends query to copilot', (tester) async {
-      String? sentQuery;
-
       await tester.pumpWidget(
-        MaterialApp(
-          home: AcademyAiCopilotScreen(
-            onSendQuery: (q) {
-              sentQuery = q;
-            },
+        ProviderScope(
+          overrides: [
+            aiCopilotRepositoryProvider.overrideWithValue(_FakeAiCopilotRepository()),
+          ],
+          child: const MaterialApp(
+            home: AcademyAiCopilotScreen(),
           ),
         ),
       );
@@ -27,8 +82,8 @@ void main() {
       // Tap quick prompt
       await tester.tap(find.text('وضعیت مطالبات و بدهکاران شهریه'));
       await tester.pump();
+      await tester.pump();
 
-      expect(sentQuery, equals('وضعیت مطالبات و بدهکاران شهریه'));
       expect(find.textContaining('۱۷ میلیون تومان بدهی'), findsOneWidget);
     });
   });
@@ -38,18 +93,28 @@ void main() {
       bool applied = false;
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: SmartScheduleOptimizerScreen(
-            onApplySchedule: () {
-              applied = true;
-            },
+        ProviderScope(
+          overrides: [
+            smartScheduleRepositoryProvider.overrideWithValue(_FakeSmartScheduleRepository()),
+          ],
+          child: MaterialApp(
+            home: SmartScheduleOptimizerScreen(
+              onApplySchedule: () {
+                applied = true;
+              },
+            ),
           ),
         ),
       );
 
       expect(find.text('بهینه‌سازی هوشمند تقویم و زمان‌بندی'), findsOneWidget);
+
+      await tester.enterText(find.widgetWithText(TextField, 'شناسه استاد (Teacher ID)'), 'tch-01');
+      await tester.tap(find.text('دریافت پیشنهاد هوشمند اسلات'));
+      await tester.pump();
+      await tester.pump();
+
       expect(find.text('امتیاز بهینگی: ۹۸.۲٪'), findsOneWidget);
-      expect(find.text('آتلیه دیجیتال شماره ۱'), findsOneWidget);
 
       final applyBtn = find.text('تأیید و اعمال زمان‌بندی بهینه در تقویم');
       await tester.ensureVisible(applyBtn);

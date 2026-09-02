@@ -27,6 +27,12 @@ public sealed record WalletPayInvoiceRequestDto(
     Guid InvoiceId,
     long AmountRials);
 
+public sealed record WalletRefundRequestDto(
+    Guid StudentPersonId,
+    long AmountRials,
+    string? ReferenceId = null,
+    string? Description = null);
+
 public sealed class RegisterSayadChequeRequestValidator : AbstractValidator<RegisterSayadChequeRequestDto>
 {
     public RegisterSayadChequeRequestValidator()

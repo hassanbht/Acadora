@@ -104,6 +104,11 @@ public sealed class GuardianStudentLink : Entity<Guid>
     public bool IsPrimaryContact { get; private set; } = true;
     public bool CanPickup { get; private set; } = true;
     public bool HasFinancialAccess { get; private set; } = true;
+    public bool HasEducationalAccess { get; private set; } = true;
+    public bool IsEmergencyContact { get; private set; } = true;
+    public bool CanConsentMedia { get; private set; } = true;
+    public int PriorityOrder { get; private set; } = 1;
+    public string? Notes { get; private set; }
 
     private GuardianStudentLink() { }
 
@@ -114,7 +119,12 @@ public sealed class GuardianStudentLink : Entity<Guid>
         string relationship = "Parent",
         bool isPrimary = true,
         bool canPickup = true,
-        bool financialAccess = true)
+        bool financialAccess = true,
+        bool educationalAccess = true,
+        bool isEmergencyContact = true,
+        bool canConsentMedia = true,
+        int priorityOrder = 1,
+        string? notes = null)
     {
         return new GuardianStudentLink
         {
@@ -122,12 +132,40 @@ public sealed class GuardianStudentLink : Entity<Guid>
             TenantId = tenantId,
             GuardianPersonId = guardianPersonId,
             StudentPersonId = studentPersonId,
-            Relationship = relationship,
+            Relationship = relationship.Trim(),
             IsPrimaryContact = isPrimary,
             CanPickup = canPickup,
             HasFinancialAccess = financialAccess,
+            HasEducationalAccess = educationalAccess,
+            IsEmergencyContact = isEmergencyContact,
+            CanConsentMedia = canConsentMedia,
+            PriorityOrder = priorityOrder <= 0 ? 1 : priorityOrder,
+            Notes = notes?.Trim(),
             CreatedAtUtc = DateTime.UtcNow
         };
+    }
+
+    public void UpdatePermissions(
+        string relationship,
+        bool isPrimaryContact,
+        bool canPickup,
+        bool hasFinancialAccess,
+        bool hasEducationalAccess,
+        bool isEmergencyContact,
+        bool canConsentMedia,
+        int priorityOrder = 1,
+        string? notes = null)
+    {
+        Relationship = relationship.Trim();
+        IsPrimaryContact = isPrimaryContact;
+        CanPickup = canPickup;
+        HasFinancialAccess = hasFinancialAccess;
+        HasEducationalAccess = hasEducationalAccess;
+        IsEmergencyContact = isEmergencyContact;
+        CanConsentMedia = canConsentMedia;
+        PriorityOrder = priorityOrder <= 0 ? 1 : priorityOrder;
+        Notes = notes?.Trim();
+        UpdatedAtUtc = DateTime.UtcNow;
     }
 }
 

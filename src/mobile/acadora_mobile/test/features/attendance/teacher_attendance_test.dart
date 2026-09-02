@@ -10,7 +10,16 @@ import 'package:acadora_mobile/data/models/api_response.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 import 'package:acadora_mobile/core/database/local_database.dart';
 import 'package:acadora_mobile/core/database/app_database.dart';
+import 'package:acadora_mobile/features/attendance/data/safety_alert_repository.dart';
 import 'package:drift/native.dart';
+
+/// جلوگیری از فراخوانی شبکه واقعی هشدارهای ایمنی در تست‌های ویجت
+class _NoopSafetyAlertController extends SafetyAlertController {
+  _NoopSafetyAlertController() : super(SafetyAlertRepository(ApiClient()));
+
+  @override
+  Future<void> loadActiveAlerts() async {}
+}
 
 class _MockTeacherMaryamAuthController extends AuthController {
   _MockTeacherMaryamAuthController()
@@ -40,8 +49,13 @@ void main() {
   group('App Phase 3 — Teacher Shell & Attendance Tests', () {
     testWidgets('TeacherAttendanceScreen renders class and mark-all-present button', (tester) async {
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            safetyAlertControllerProvider.overrideWith(
+              (ref) => _NoopSafetyAlertController(),
+            ),
+          ],
+          child: const MaterialApp(
             home: TeacherAttendanceScreen(),
           ),
         ),
@@ -60,6 +74,9 @@ void main() {
           overrides: [
             authControllerProvider.overrideWith(
               (ref) => _MockTeacherMaryamAuthController(),
+            ),
+            safetyAlertControllerProvider.overrideWith(
+              (ref) => _NoopSafetyAlertController(),
             ),
           ],
           child: const MaterialApp(
@@ -80,8 +97,13 @@ void main() {
 
     testWidgets('TeacherAttendanceScreen filters students list using search bar', (tester) async {
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            safetyAlertControllerProvider.overrideWith(
+              (ref) => _NoopSafetyAlertController(),
+            ),
+          ],
+          child: const MaterialApp(
             home: TeacherAttendanceScreen(),
           ),
         ),

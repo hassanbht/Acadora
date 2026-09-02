@@ -1,36 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
+import 'application/ai_copilot_controller.dart';
 
-class CopilotMessageModel {
-  final String text;
-  final bool isUser;
-  final String? category;
-  final DateTime timestamp;
-
-  CopilotMessageModel({
-    required this.text,
-    required this.isUser,
-    this.category,
-    required this.timestamp,
-  });
-}
-
-class AcademyAiCopilotScreen extends StatefulWidget {
-  final List<CopilotMessageModel>? sampleMessages;
-  final Function(String query)? onSendQuery;
-
-  const AcademyAiCopilotScreen({
-    super.key,
-    this.sampleMessages,
-    this.onSendQuery,
-  });
+/// دستیار هوشمند و کوپایلوت مدیریت — متصل به API واقعی
+/// POST /api/v1/ai/management-copilot/query
+class AcademyAiCopilotScreen extends ConsumerStatefulWidget {
+  const AcademyAiCopilotScreen({super.key});
 
   @override
-  State<AcademyAiCopilotScreen> createState() => _AcademyAiCopilotScreenState();
+  ConsumerState<AcademyAiCopilotScreen> createState() => _AcademyAiCopilotScreenState();
 }
 
-class _AcademyAiCopilotScreenState extends State<AcademyAiCopilotScreen> {
-  late List<CopilotMessageModel> _messages;
+class _AcademyAiCopilotScreenState extends ConsumerState<AcademyAiCopilotScreen> {
   final _inputController = TextEditingController();
 
   final List<String> _quickPrompts = [
@@ -39,52 +21,22 @@ class _AcademyAiCopilotScreenState extends State<AcademyAiCopilotScreen> {
     'وضعیت تکمیل ظرفیت کلاس‌ها',
   ];
 
-  @override
-  void initState() {
-    super.initState();
-    _messages = widget.sampleMessages ?? [
-      CopilotMessageModel(
-        text: 'سلام! من کوپایلوت هوشمند مدیریت آکادورا هستم. می‌توانید سوالات تحلیلی، آماری و مدیریتی خود را درباره آموزشگاه بپرسید.',
-        isUser: false,
-        timestamp: DateTime.now().subtract(const Duration(minutes: 10)),
-      ),
-    ];
-  }
-
   void _handleSend(String query) {
     if (query.trim().isEmpty) return;
-
-    setState(() {
-      _messages.add(CopilotMessageModel(
-        text: query.trim(),
-        isUser: true,
-        timestamp: DateTime.now(),
-      ));
-
-      String reply;
-      if (query.contains('بدهکار') || query.contains('شهریه') || query.contains('مالی')) {
-        reply = 'بر اساس تحلیل مالی دوره، در حال حاضر ۱۷ میلیون تومان بدهی معوقه از ۸ هنرجو شناسایی شده است. پیشنهاد می‌شود برای ۳ هنرجوی با دیرکرد بالای ۱۰ روز، پیامک یادآوری هوشمند ارسال گردد.';
-      } else if (query.contains('ریزش') || query.contains('انصراف') || query.contains('غیبت')) {
-        reply = 'سیستم پایش هوشمند ۲ هنرجو را با ریسک بالای ریزش (۳ جلسه غیبت متوالی) شناسایی کرده است. تماس تلفنی مشاور با والدین این هنرجویان پیشنهاد می‌شود.';
-      } else if (query.contains('ظرفیت') || query.contains('کلاس') || query.contains('دوره')) {
-        reply = 'دوره «تصویرسازی دیجیتال پیشرفته» با ۹۲٪ ظرفیت در آستانه تکمیل است. در صورت تمایل می‌توانید یک گروه جدید در روزهای سه‌شنبه ساعت ۱۶ تعریف نمایید.';
-      } else {
-        reply = 'پاسخ هوشمند: داده‌های تحلیلی آکادمی حاکی از ثبات مطلوب ۹۸.۴٪ شاخص‌های آموزشی و وفاداری هنرجویان در ماه جاری است.';
-      }
-
-      _messages.add(CopilotMessageModel(
-        text: reply,
-        isUser: false,
-        timestamp: DateTime.now(),
-      ));
-    });
-
-    widget.onSendQuery?.call(query.trim());
+    ref.read(aiCopilotControllerProvider.notifier).sendQuery(query);
     _inputController.clear();
   }
 
   @override
+  void dispose() {
+    _inputController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = ref.watch(aiCopilotControllerProvider);
+
     return Scaffold(
       appBar: AppBar(
         title: const Row(
@@ -109,20 +61,57 @@ class _AcademyAiCopilotScreenState extends State<AcademyAiCopilotScreen> {
                     label: Text(p, style: const TextStyle(fontSize: 11)),
                     avatar: const Icon(Icons.flash_on, size: 14, color: AcadoraTheme.accent),
                     backgroundColor: AcadoraTheme.surfaceLight,
-                    onPressed: () => _handleSend(p),
+                    onPressed: state.isLoading ? null : () => _handleSend(p),
                   ),
                 );
               }).toList(),
             ),
           ),
 
+          if (state.errorMessage != null)
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.red.shade50,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.red.shade200),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline, color: Colors.red.shade700, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      state.errorMessage!,
+                      style: TextStyle(color: Colors.red.shade800, fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
           // Messages List
           Expanded(
             child: ListView.builder(
               padding: const EdgeInsets.all(16),
-              itemCount: _messages.length,
+              itemCount: state.messages.length + (state.isLoading ? 1 : 0),
               itemBuilder: (context, index) {
-                final msg = _messages[index];
+                if (index == state.messages.length) {
+                  return const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  );
+                }
+
+                final msg = state.messages[index];
 
                 return Align(
                   alignment: msg.isUser ? Alignment.centerRight : Alignment.centerLeft,
@@ -166,6 +155,7 @@ class _AcademyAiCopilotScreenState extends State<AcademyAiCopilotScreen> {
                 Expanded(
                   child: TextField(
                     controller: _inputController,
+                    enabled: !state.isLoading,
                     decoration: const InputDecoration(
                       hintText: 'سوال خود را از کوپایلوت بپرسید...',
                       border: OutlineInputBorder(),
@@ -177,7 +167,7 @@ class _AcademyAiCopilotScreenState extends State<AcademyAiCopilotScreen> {
                 const SizedBox(width: 8),
                 IconButton(
                   icon: const Icon(Icons.send_rounded, color: AcadoraTheme.primary),
-                  onPressed: () => _handleSend(_inputController.text),
+                  onPressed: state.isLoading ? null : () => _handleSend(_inputController.text),
                 ),
               ],
             ),

@@ -9,6 +9,23 @@ public enum CourseStatus
     Archived = 3
 }
 
+public enum DifficultyLevel
+{
+    Beginner = 1,
+    Intermediate = 2,
+    Advanced = 3,
+    Professional = 4
+}
+
+public enum TermStatus
+{
+    Upcoming = 1,
+    RegistrationOpen = 2,
+    Active = 3,
+    Completed = 4,
+    Closed = 5
+}
+
 public enum ClassGroupStatus
 {
     Planned = 1,
@@ -40,6 +57,8 @@ public enum DeliveryMode
 
 public sealed class CourseCategory : AggregateRoot<Guid>
 {
+    public Guid? DepartmentId { get; private set; }
+    public Guid? ParentCategoryId { get; private set; }
     public string Name { get; private set; } = string.Empty;
     public string Slug { get; private set; } = string.Empty;
     public string? Description { get; private set; }
@@ -55,7 +74,9 @@ public sealed class CourseCategory : AggregateRoot<Guid>
         string slug,
         string? description = null,
         string? iconName = null,
-        int displayOrder = 0)
+        int displayOrder = 0,
+        Guid? departmentId = null,
+        Guid? parentCategoryId = null)
     {
         if (string.IsNullOrWhiteSpace(name))
             return Error.Validation("category.name_empty", "نام دسته‌بندی الزامی است");
@@ -66,6 +87,8 @@ public sealed class CourseCategory : AggregateRoot<Guid>
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
+            DepartmentId = departmentId == Guid.Empty ? null : departmentId,
+            ParentCategoryId = parentCategoryId == Guid.Empty ? null : parentCategoryId,
             Name = name.Trim(),
             Slug = slug.Trim().ToLowerInvariant(),
             Description = description?.Trim(),
@@ -76,13 +99,22 @@ public sealed class CourseCategory : AggregateRoot<Guid>
         };
     }
 
-    public Result Update(string name, string slug, string? description, string? iconName, int displayOrder)
+    public Result Update(
+        string name,
+        string slug,
+        string? description,
+        string? iconName,
+        int displayOrder,
+        Guid? departmentId = null,
+        Guid? parentCategoryId = null)
     {
         if (string.IsNullOrWhiteSpace(name))
             return Error.Validation("category.name_empty", "نام دسته‌بندی الزامی است");
         if (string.IsNullOrWhiteSpace(slug))
             return Error.Validation("category.slug_empty", "شناسه یکتای دسته‌بندی (slug) الزامی است");
 
+        DepartmentId = departmentId == Guid.Empty ? null : departmentId;
+        ParentCategoryId = parentCategoryId == Guid.Empty ? null : parentCategoryId;
         Name = name.Trim();
         Slug = slug.Trim().ToLowerInvariant();
         Description = description?.Trim();
@@ -100,15 +132,134 @@ public sealed class CourseCategory : AggregateRoot<Guid>
     }
 }
 
+public sealed class Term : AggregateRoot<Guid>
+{
+    public string Name { get; private set; } = string.Empty;
+    public string? Code { get; private set; }
+    public DateOnly StartsOn { get; private set; }
+    public DateOnly EndsOn { get; private set; }
+    public DateOnly? RegistrationStartsOn { get; private set; }
+    public DateOnly? RegistrationEndsOn { get; private set; }
+    public TermStatus Status { get; private set; } = TermStatus.Upcoming;
+    public bool IsActive { get; private set; } = true;
+
+    private Term() { }
+
+    public static Result<Term> Create(
+        Guid tenantId,
+        string name,
+        DateOnly startsOn,
+        DateOnly endsOn,
+        string? code = null,
+        DateOnly? registrationStartsOn = null,
+        DateOnly? registrationEndsOn = null,
+        TermStatus status = TermStatus.Upcoming)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return Error.Validation("term.name_empty", "نام ترم الزامی است");
+        if (endsOn <= startsOn)
+            return Error.Validation("term.invalid_range", "تاریخ پایان ترم باید بعد از تاریخ شروع باشد");
+        if (registrationStartsOn.HasValue && registrationEndsOn.HasValue && registrationEndsOn.Value < registrationStartsOn.Value)
+            return Error.Validation("term.invalid_registration_range", "تاریخ پایان ثبت‌نام باید مساوی یا بعد از تاریخ شروع ثبت‌نام باشد");
+
+        return new Term
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            Name = name.Trim(),
+            Code = string.IsNullOrWhiteSpace(code) ? null : code.Trim().ToUpperInvariant(),
+            StartsOn = startsOn,
+            EndsOn = endsOn,
+            RegistrationStartsOn = registrationStartsOn,
+            RegistrationEndsOn = registrationEndsOn,
+            Status = status,
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+    }
+
+    public Result Update(
+        string name,
+        DateOnly startsOn,
+        DateOnly endsOn,
+        string? code = null,
+        DateOnly? registrationStartsOn = null,
+        DateOnly? registrationEndsOn = null,
+        TermStatus? status = null,
+        bool? isActive = null)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return Error.Validation("term.name_empty", "نام ترم الزامی است");
+        if (endsOn <= startsOn)
+            return Error.Validation("term.invalid_range", "تاریخ پایان ترم باید بعد از تاریخ شروع باشد");
+        if (registrationStartsOn.HasValue && registrationEndsOn.HasValue && registrationEndsOn.Value < registrationStartsOn.Value)
+            return Error.Validation("term.invalid_registration_range", "تاریخ پایان ثبت‌نام باید مساوی یا بعد از تاریخ شروع ثبت‌نام باشد");
+
+        Name = name.Trim();
+        Code = string.IsNullOrWhiteSpace(code) ? null : code.Trim().ToUpperInvariant();
+        StartsOn = startsOn;
+        EndsOn = endsOn;
+        RegistrationStartsOn = registrationStartsOn;
+        RegistrationEndsOn = registrationEndsOn;
+        if (status.HasValue) Status = status.Value;
+        if (isActive.HasValue) IsActive = isActive.Value;
+        UpdatedAtUtc = DateTime.UtcNow;
+
+        return Result.Success();
+    }
+
+    public void SetStatus(bool isActive)
+    {
+        IsActive = isActive;
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+}
+
+public sealed class Holiday : AggregateRoot<Guid>
+{
+    public DateOnly Date { get; private set; }
+    public string Title { get; private set; } = string.Empty;
+    public bool IsOfficial { get; private set; } = true;
+    public Guid? BranchId { get; private set; }
+
+    private Holiday() { }
+
+    public static Result<Holiday> Create(Guid tenantId, DateOnly date, string title, bool isOfficial = true, Guid? branchId = null)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            return Error.Validation("holiday.title_empty", "عنوان تعطیلی الزامی است");
+
+        return new Holiday
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            Date = date,
+            Title = title.Trim(),
+            IsOfficial = isOfficial,
+            BranchId = branchId,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+    }
+}
+
 public sealed class Course : AggregateRoot<Guid>
 {
+    public Guid? DepartmentId { get; private set; }
     public Guid? CategoryId { get; private set; }
     public string Title { get; private set; } = string.Empty;
     public string Code { get; private set; } = string.Empty;
     public string? Description { get; private set; }
     public string? Syllabus { get; private set; }
+    public DifficultyLevel DifficultyLevel { get; private set; } = DifficultyLevel.Beginner;
+    public int? MinAge { get; private set; }
+    public int? MaxAge { get; private set; }
     public int DefaultDurationMinutes { get; private set; } = 90;
     public int DefaultSessionsCount { get; private set; } = 12;
+    public bool AllowOnlineRegistration { get; private set; } = true;
+    public bool AllowInstallment { get; private set; } = true;
+    public bool AllowDiscount { get; private set; } = true;
+    public bool RequirePlacement { get; private set; } = false;
+    public bool RequireApproval { get; private set; } = false;
     public bool CertificateEnabled { get; private set; } = true;
     public CourseStatus Status { get; private set; } = CourseStatus.Active;
 
@@ -129,7 +280,16 @@ public sealed class Course : AggregateRoot<Guid>
         string? syllabus = null,
         int defaultDurationMinutes = 90,
         int defaultSessionsCount = 12,
-        bool certificateEnabled = true)
+        bool certificateEnabled = true,
+        Guid? departmentId = null,
+        DifficultyLevel difficultyLevel = DifficultyLevel.Beginner,
+        int? minAge = null,
+        int? maxAge = null,
+        bool allowOnlineRegistration = true,
+        bool allowInstallment = true,
+        bool allowDiscount = true,
+        bool requirePlacement = false,
+        bool requireApproval = false)
     {
         if (string.IsNullOrWhiteSpace(title))
             return Error.Validation("course.title_empty", "عنوان دوره الزامی است");
@@ -140,18 +300,29 @@ public sealed class Course : AggregateRoot<Guid>
             return Error.Validation("course.invalid_duration", "مدت زمان جلسه باید بزرگتر از صفر باشد");
         if (defaultSessionsCount <= 0)
             return Error.Validation("course.invalid_sessions_count", "تعداد جلسات دوره باید بزرگتر از صفر باشد");
+        if (minAge.HasValue && maxAge.HasValue && maxAge.Value < minAge.Value)
+            return Error.Validation("course.invalid_age_range", "حداقل سن نمی‌تواند از حداکثر سن بیشتر باشد");
 
         return new Course
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
-            CategoryId = categoryId,
+            DepartmentId = departmentId == Guid.Empty ? null : departmentId,
+            CategoryId = categoryId == Guid.Empty ? null : categoryId,
             Title = title.Trim(),
             Code = code.Trim().ToUpperInvariant(),
             Description = description?.Trim(),
             Syllabus = syllabus?.Trim(),
+            DifficultyLevel = difficultyLevel,
+            MinAge = minAge,
+            MaxAge = maxAge,
             DefaultDurationMinutes = defaultDurationMinutes,
             DefaultSessionsCount = defaultSessionsCount,
+            AllowOnlineRegistration = allowOnlineRegistration,
+            AllowInstallment = allowInstallment,
+            AllowDiscount = allowDiscount,
+            RequirePlacement = requirePlacement,
+            RequireApproval = requireApproval,
             CertificateEnabled = certificateEnabled,
             Status = CourseStatus.Active,
             CreatedAtUtc = DateTime.UtcNow
@@ -166,20 +337,40 @@ public sealed class Course : AggregateRoot<Guid>
         string? syllabus,
         int defaultDurationMinutes,
         int defaultSessionsCount,
-        bool certificateEnabled)
+        bool certificateEnabled,
+        Guid? departmentId = null,
+        DifficultyLevel difficultyLevel = DifficultyLevel.Beginner,
+        int? minAge = null,
+        int? maxAge = null,
+        bool allowOnlineRegistration = true,
+        bool allowInstallment = true,
+        bool allowDiscount = true,
+        bool requirePlacement = false,
+        bool requireApproval = false)
     {
         if (string.IsNullOrWhiteSpace(title))
             return Error.Validation("course.title_empty", "عنوان دوره الزامی است");
         if (string.IsNullOrWhiteSpace(code))
             return Error.Validation("course.code_empty", "کد دوره الزامی است");
+        if (minAge.HasValue && maxAge.HasValue && maxAge.Value < minAge.Value)
+            return Error.Validation("course.invalid_age_range", "حداقل سن نمی‌تواند از حداکثر سن بیشتر باشد");
 
         Title = title.Trim();
         Code = code.Trim().ToUpperInvariant();
-        CategoryId = categoryId;
+        CategoryId = categoryId == Guid.Empty ? null : categoryId;
+        DepartmentId = departmentId == Guid.Empty ? null : departmentId;
         Description = description?.Trim();
         Syllabus = syllabus?.Trim();
+        DifficultyLevel = difficultyLevel;
+        MinAge = minAge;
+        MaxAge = maxAge;
         DefaultDurationMinutes = defaultDurationMinutes;
         DefaultSessionsCount = defaultSessionsCount;
+        AllowOnlineRegistration = allowOnlineRegistration;
+        AllowInstallment = allowInstallment;
+        AllowDiscount = allowDiscount;
+        RequirePlacement = requirePlacement;
+        RequireApproval = requireApproval;
         CertificateEnabled = certificateEnabled;
         UpdatedAtUtc = DateTime.UtcNow;
 
@@ -519,7 +710,9 @@ public sealed class ClassGroup : AggregateRoot<Guid>
 {
     public Guid BranchId { get; private set; }
     public Guid CourseLevelId { get; private set; }
+    public Guid? CourseOfferingId { get; private set; }
     public Guid TeacherPersonId { get; private set; }
+    public Guid? AssistantTeacherPersonId { get; private set; }
     public Guid? RoomId { get; private set; }
     public string Title { get; private set; } = string.Empty;
     public string Code { get; private set; } = string.Empty;
@@ -559,7 +752,9 @@ public sealed class ClassGroup : AggregateRoot<Guid>
         DeliveryMode deliveryMode = DeliveryMode.InPerson,
         int totalPlannedSessions = 12,
         int durationHours = 36,
-        string? syllabus = null)
+        string? syllabus = null,
+        Guid? courseOfferingId = null,
+        Guid? assistantTeacherPersonId = null)
     {
         if (string.IsNullOrWhiteSpace(title))
             return Error.Validation("class.title_empty", "عنوان کلاس الزامی است");
@@ -578,7 +773,9 @@ public sealed class ClassGroup : AggregateRoot<Guid>
             TenantId = tenantId,
             BranchId = branchId,
             CourseLevelId = courseLevelId,
+            CourseOfferingId = courseOfferingId == Guid.Empty ? null : courseOfferingId,
             TeacherPersonId = teacherPersonId,
+            AssistantTeacherPersonId = assistantTeacherPersonId == Guid.Empty ? null : assistantTeacherPersonId,
             RoomId = roomId,
             Title = title.Trim(),
             Code = code.Trim().ToUpperInvariant(),

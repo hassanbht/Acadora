@@ -73,3 +73,13 @@ public sealed record BranchProfitabilitySummary(
     Money TotalExpenses,
     Money NetProfit,
     double ProfitMarginPercent);
+
+public sealed record TeacherPerformanceSummary(
+    Guid TeacherPersonId,
+    string TeacherFullName,
+    int HeldSessionsCount,
+    int StudentsCount,
+    Money RevenueGenerated,
+    Money PayrollAmount,
+    double? AverageFeedbackRating,
+    int FeedbackResponsesCount);

@@ -130,4 +130,37 @@ public sealed class StudentWallet : AggregateRoot<Guid>
 
         return Result<WalletTransaction>.Success(tx);
     }
+
+    public Result<WalletTransaction> Refund(Money amount, string? referenceId = null, string? description = null)
+    {
+        if (IsFrozen)
+        {
+            return Error.Validation("wallet.frozen", "کیف پول در وضعیت مسدود قرار دارد");
+        }
+
+        if (amount.Rials <= 0)
+        {
+            return Error.Validation("wallet.invalid_amount", "مبلغ استرداد باید بیشتر از صفر باشد");
+        }
+
+        if (Balance.Rials < amount.Rials)
+        {
+            return Error.Validation("wallet.insufficient_balance", "موجودی کیف پول جهت استرداد کافی نیست");
+        }
+
+        Balance -= amount;
+        var tx = WalletTransaction.Create(
+            TenantId,
+            Id,
+            WalletTransactionType.Refund,
+            amount,
+            Balance,
+            referenceId,
+            description ?? "استرداد وجه از کیف پول");
+
+        _transactions.Add(tx);
+        UpdatedAtUtc = DateTime.UtcNow;
+
+        return Result<WalletTransaction>.Success(tx);
+    }
 }

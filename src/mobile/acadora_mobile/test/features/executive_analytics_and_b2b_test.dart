@@ -1,10 +1,58 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:acadora_mobile/core/network/api_client.dart';
+import 'package:acadora_mobile/core/result.dart';
 import 'package:acadora_mobile/features/analytics/churn_prediction_radar_screen.dart';
 import 'package:acadora_mobile/features/analytics/executive_bi_dashboard_screen.dart';
 import 'package:acadora_mobile/features/b2b/corporate_enrollment_screen.dart';
+import 'package:acadora_mobile/features/b2b/data/corporate_repository.dart';
 import 'package:acadora_mobile/features/equipment/equipment_loan_manager_screen.dart';
 import 'package:acadora_mobile/features/feedback/nps_analytics_report_screen.dart';
+
+/// جلوگیری از فراخوانی شبکه واقعی در تست ویجت — پاسخ ساختگی مطابق قرارداد API واقعی
+class _FakeCorporateRepository extends CorporateRepository {
+  _FakeCorporateRepository() : super(ApiClient());
+
+  @override
+  Future<Result<CorporateOrganizationModel>> createOrganization({
+    required String orgName,
+    required String registrationNumber,
+    required String contactPhone,
+    String? email,
+  }) async {
+    return Result.success(CorporateOrganizationModel(id: 'org-fake-1', orgName: orgName));
+  }
+
+  @override
+  Future<Result<CorporateContractModel>> calculateShares({
+    required String organizationId,
+    required String contractTitle,
+    required double employerSharePercentage,
+    required double employeeSharePercentage,
+    required int maxStudentsQuota,
+    required int totalTuitionTomans,
+  }) async {
+    return Result.success(CorporateContractModel(contractId: 'contract-fake-1'));
+  }
+
+  @override
+  Future<Result<BulkEnrollResultModel>> bulkEnroll({
+    required String corporateContractId,
+    required String classGroupId,
+    required List<String> employeeNames,
+    required int totalAmountTomans,
+  }) async {
+    return Result.success(BulkEnrollResultModel(
+      corporateContractId: corporateContractId,
+      classGroupId: classGroupId,
+      enrolledCount: employeeNames.length,
+      totalSponsorshipTomans: totalAmountTomans,
+      status: 'Enrolled',
+      message: '${employeeNames.length} نفر با موفقیت ثبت‌نام شدند',
+    ));
+  }
+}
 
 void main() {
   group('ExecutiveBiDashboardScreen Tests', () {
@@ -54,11 +102,16 @@ void main() {
       int? submittedEmployeeCount;
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: CorporateEnrollmentScreen(
-            onCompleteEnrollment: (count, total) {
-              submittedEmployeeCount = count;
-            },
+        ProviderScope(
+          overrides: [
+            corporateRepositoryProvider.overrideWithValue(_FakeCorporateRepository()),
+          ],
+          child: MaterialApp(
+            home: CorporateEnrollmentScreen(
+              onCompleteEnrollment: (count, total) {
+                submittedEmployeeCount = count;
+              },
+            ),
           ),
         ),
       );
@@ -67,11 +120,14 @@ void main() {
       expect(find.text('شرکت فناوران همراه پویا'), findsOneWidget);
 
       // Add a new employee
-      await tester.enterText(find.byType(TextField), 'مهندس سهراب سپهری');
+      await tester.enterText(find.widgetWithText(TextField, 'نام و نام خانوادگی کارمند / پرسنل'), 'مهندس سهراب سپهری');
       await tester.tap(find.text('افزودن'));
       await tester.pump();
 
       expect(find.text('مهندس سهراب سپهری'), findsOneWidget);
+
+      // Provide class group id (required by real bulk-enroll API contract)
+      await tester.enterText(find.widgetWithText(TextField, 'شناسه گروه کلاسی (Class Group ID)'), 'cg-fake-01');
 
       // Complete enrollment
       final submitBtn = find.text('تأیید ثبت‌نام سازمانی و صدور فاکتور B2B');

@@ -129,7 +129,65 @@ public sealed record LinkGuardianStudentDto(
     string Relationship = "Parent",
     bool IsPrimaryContact = true,
     bool CanPickup = true,
-    bool HasFinancialAccess = true);
+    bool HasFinancialAccess = true,
+    bool HasEducationalAccess = true,
+    bool IsEmergencyContact = true,
+    bool CanConsentMedia = true,
+    int PriorityOrder = 1,
+    string? Notes = null);
+
+public sealed record UpdateGuardianStudentLinkDto(
+    string Relationship = "Parent",
+    bool IsPrimaryContact = true,
+    bool CanPickup = true,
+    bool HasFinancialAccess = true,
+    bool HasEducationalAccess = true,
+    bool IsEmergencyContact = true,
+    bool CanConsentMedia = true,
+    int PriorityOrder = 1,
+    string? Notes = null);
+
+public sealed record AddStudentTimelineActivityDto(
+    StudentActivityType ActivityType,
+    string Title,
+    string? Description = null,
+    string? MetadataJson = null,
+    DateTime? OccurredAtUtc = null);
+
+public sealed record CheckStudentDuplicateDto(
+    string FirstName,
+    string LastName,
+    string? NationalCode = null,
+    string? Mobile = null,
+    Guid? ExcludePersonId = null);
+
+public sealed record CreateCustomFieldDefinitionDto(
+    string EntityType,
+    string FieldKey,
+    string LabelFa,
+    string? LabelEn = null,
+    CustomFieldDataType DataType = CustomFieldDataType.Text,
+    bool IsRequired = false,
+    string? OptionsJson = null,
+    string? DefaultValue = null,
+    int DisplayOrder = 0,
+    bool IsActive = true);
+
+public sealed record UpdateCustomFieldDefinitionDto(
+    string LabelFa,
+    string? LabelEn = null,
+    bool IsRequired = false,
+    string? OptionsJson = null,
+    string? DefaultValue = null,
+    int DisplayOrder = 0,
+    bool IsActive = true);
+
+public sealed record CustomFieldValueItemDto(
+    Guid DefinitionId,
+    string ValueText);
+
+public sealed record SetCustomFieldValuesDto(
+    List<CustomFieldValueItemDto> Values);
 
 public sealed record CreatePickupAuthorizationDto(
     string AuthorizedPersonName,
@@ -234,6 +292,16 @@ public sealed class CreateGuardianValidator : AbstractValidator<CreateGuardianDt
     }
 }
 
+public sealed class CreateStaffValidator : AbstractValidator<CreateStaffDto>
+{
+    public CreateStaffValidator()
+    {
+        RuleFor(x => x.FirstName).NotEmpty().WithMessage("نام پرسنل الزامی است").MaximumLength(64);
+        RuleFor(x => x.LastName).NotEmpty().WithMessage("نام خانوادگی پرسنل الزامی است").MaximumLength(64);
+        RuleFor(x => x.Mobile).Must(m => PhoneNumber.Create(m).IsSuccess).When(x => !string.IsNullOrWhiteSpace(x.Mobile)).WithMessage("شماره همراه پرسنل نامعتبر است");
+    }
+}
+
 public sealed class CreatePickupAuthorizationValidator : AbstractValidator<CreatePickupAuthorizationDto>
 {
     public CreatePickupAuthorizationValidator()
@@ -242,5 +310,66 @@ public sealed class CreatePickupAuthorizationValidator : AbstractValidator<Creat
         RuleFor(x => x.Relationship).NotEmpty().WithMessage("نسبت فرد با کودک الزامی است").MaximumLength(64);
         RuleFor(x => x.Phone).Must(m => PhoneNumber.Create(m).IsSuccess).When(x => !string.IsNullOrWhiteSpace(x.Phone)).WithMessage("شماره همراه فرد مجاز نامعتبر است");
         RuleFor(x => x.NationalCode).Must(nc => IranIdentityValidators.IsValidNationalCode(nc)).When(x => !string.IsNullOrWhiteSpace(x.NationalCode)).WithMessage("کد ملی فرد مجاز نامعتبر است");
+    }
+}
+
+public sealed class LinkGuardianStudentValidator : AbstractValidator<LinkGuardianStudentDto>
+{
+    public LinkGuardianStudentValidator()
+    {
+        RuleFor(x => x.GuardianPersonId).NotEmpty().WithMessage("شناسه ولی الزامی است");
+        RuleFor(x => x.StudentPersonId).NotEmpty().WithMessage("شناسه هنرجو الزامی است");
+        RuleFor(x => x.Relationship).NotEmpty().WithMessage("نسبت با هنرجو الزامی است").MaximumLength(64);
+    }
+}
+
+public sealed class UpdateGuardianStudentLinkValidator : AbstractValidator<UpdateGuardianStudentLinkDto>
+{
+    public UpdateGuardianStudentLinkValidator()
+    {
+        RuleFor(x => x.Relationship).NotEmpty().WithMessage("نسبت با هنرجو الزامی است").MaximumLength(64);
+    }
+}
+
+public sealed class AddStudentTimelineActivityValidator : AbstractValidator<AddStudentTimelineActivityDto>
+{
+    public AddStudentTimelineActivityValidator()
+    {
+        RuleFor(x => x.Title).NotEmpty().WithMessage("عنوان فعالیت الزامی است").MaximumLength(256);
+    }
+}
+
+public sealed class CheckStudentDuplicateValidator : AbstractValidator<CheckStudentDuplicateDto>
+{
+    public CheckStudentDuplicateValidator()
+    {
+        RuleFor(x => x.FirstName).NotEmpty().WithMessage("نام الزامی است").MaximumLength(64);
+        RuleFor(x => x.LastName).NotEmpty().WithMessage("نام خانوادگی الزامی است").MaximumLength(64);
+    }
+}
+
+public sealed class CreateCustomFieldDefinitionValidator : AbstractValidator<CreateCustomFieldDefinitionDto>
+{
+    public CreateCustomFieldDefinitionValidator()
+    {
+        RuleFor(x => x.EntityType).NotEmpty().WithMessage("نوع موجودیت الزامی است").MaximumLength(64);
+        RuleFor(x => x.FieldKey).NotEmpty().WithMessage("شناسه کلید فیلد الزامی است").MaximumLength(64);
+        RuleFor(x => x.LabelFa).NotEmpty().WithMessage("عنوان فارسی الزامی است").MaximumLength(128);
+    }
+}
+
+public sealed class UpdateCustomFieldDefinitionValidator : AbstractValidator<UpdateCustomFieldDefinitionDto>
+{
+    public UpdateCustomFieldDefinitionValidator()
+    {
+        RuleFor(x => x.LabelFa).NotEmpty().WithMessage("عنوان فارسی الزامی است").MaximumLength(128);
+    }
+}
+
+public sealed class SetCustomFieldValuesValidator : AbstractValidator<SetCustomFieldValuesDto>
+{
+    public SetCustomFieldValuesValidator()
+    {
+        RuleFor(x => x.Values).NotNull().WithMessage("فهرست مقادیر نمی‌تواند خالی باشد");
     }
 }

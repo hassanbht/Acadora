@@ -135,6 +135,43 @@ public sealed class CorporateContract : AggregateRoot<Guid>
     }
 }
 
+public sealed class CorporateEmployee : AggregateRoot<Guid>
+{
+    public Guid OrganizationId { get; private set; }
+    public Guid ContractId { get; private set; }
+    public Guid StudentPersonId { get; private set; }
+    public Guid EnrollmentId { get; private set; }
+    public string EmployeeFullName { get; private set; } = string.Empty;
+    public bool IsActive { get; private set; } = true;
+
+    private CorporateEmployee() { }
+
+    public static Result<CorporateEmployee> Create(
+        Guid tenantId,
+        Guid organizationId,
+        Guid contractId,
+        Guid studentPersonId,
+        Guid enrollmentId,
+        string employeeFullName)
+    {
+        if (string.IsNullOrWhiteSpace(employeeFullName))
+            return Error.Validation("corporate_employee.name_empty", "نام کارمند الزامی است");
+
+        return new CorporateEmployee
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            OrganizationId = organizationId,
+            ContractId = contractId,
+            StudentPersonId = studentPersonId,
+            EnrollmentId = enrollmentId,
+            EmployeeFullName = employeeFullName.Trim(),
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+    }
+}
+
 public sealed class TenantDataExportService
 {
     public string GenerateExportJson(Guid tenantId, string tenantName)

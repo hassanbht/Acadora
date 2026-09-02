@@ -52,6 +52,11 @@ jobs:
       - name: Build Backend Solution
         run: dotnet build ./src/backend/Acadora.slnx -c Release --no-restore
 
+      # Acadora.Api.Tests includes PostgresRlsIntegrationTests, which spins up its own ephemeral
+      # Postgres 16 container via Testcontainers (real Migrate() + RLS bootstrap + RLS assertions,
+      # independent of the `postgres:` service above). Needs a reachable Docker daemon — already
+      # present by default on ubuntu-latest runners, so no extra CI setup is required. Locally, any
+      # reachable Docker daemon works (no `docker compose up` needed — see docs/BUILD-CHECKLIST.md P0-016).
       - name: Run Domain & API Integration Tests
         run: dotnet test ./src/backend/Acadora.slnx -c Release --no-build --verbosity normal --logger "trx;LogFileName=test_results.trx"
 

@@ -7,32 +7,119 @@ using FluentValidation;
 namespace Acadora.Modules.Academic.Validation;
 
 // --- Phase 3 DTOs ---
+public sealed record CreateDepartmentDto(
+    string Name,
+    string? Code = null,
+    string? Description = null,
+    Guid? ManagerPersonId = null,
+    bool IsActive = true);
+
+public sealed record UpdateDepartmentDto(
+    string Name,
+    string? Code = null,
+    string? Description = null,
+    Guid? ManagerPersonId = null,
+    bool? IsActive = null);
+
 public sealed record CreateCategoryDto(
     string Name,
     string Slug,
-    string? Description,
-    string? IconName,
-    int DisplayOrder = 0);
+    string? Description = null,
+    string? IconName = null,
+    int DisplayOrder = 0,
+    Guid? DepartmentId = null,
+    Guid? ParentCategoryId = null);
+
+public sealed record CreateTermDto(
+    string Name,
+    DateOnly StartsOn,
+    DateOnly EndsOn,
+    string? Code = null,
+    DateOnly? RegistrationStartsOn = null,
+    DateOnly? RegistrationEndsOn = null,
+    TermStatus Status = TermStatus.Upcoming);
+
+public sealed record UpdateTermDto(
+    string Name,
+    DateOnly StartsOn,
+    DateOnly EndsOn,
+    string? Code = null,
+    DateOnly? RegistrationStartsOn = null,
+    DateOnly? RegistrationEndsOn = null,
+    TermStatus? Status = null,
+    bool? IsActive = null);
+
+public sealed record CreateHolidayDto(
+    DateOnly Date,
+    string Title,
+    bool IsOfficial = true,
+    Guid? BranchId = null);
 
 public sealed record CreateCourseDto(
     string Title,
     string Code,
-    Guid? CategoryId,
-    string? Description,
-    string? Syllabus,
+    Guid? CategoryId = null,
+    string? Description = null,
+    string? Syllabus = null,
     int DefaultDurationMinutes = 90,
     int DefaultSessionsCount = 12,
-    bool CertificateEnabled = true);
+    bool CertificateEnabled = true,
+    Guid? DepartmentId = null,
+    DifficultyLevel DifficultyLevel = DifficultyLevel.Beginner,
+    int? MinAge = null,
+    int? MaxAge = null,
+    bool AllowOnlineRegistration = true,
+    bool AllowInstallment = true,
+    bool AllowDiscount = true,
+    bool RequirePlacement = false,
+    bool RequireApproval = false);
 
 public sealed record UpdateCourseDto(
     string Title,
     string Code,
-    Guid? CategoryId,
-    string? Description,
-    string? Syllabus,
+    Guid? CategoryId = null,
+    string? Description = null,
+    string? Syllabus = null,
     int DefaultDurationMinutes = 90,
     int DefaultSessionsCount = 12,
-    bool CertificateEnabled = true);
+    bool CertificateEnabled = true,
+    Guid? DepartmentId = null,
+    DifficultyLevel DifficultyLevel = DifficultyLevel.Beginner,
+    int? MinAge = null,
+    int? MaxAge = null,
+    bool AllowOnlineRegistration = true,
+    bool AllowInstallment = true,
+    bool AllowDiscount = true,
+    bool RequirePlacement = false,
+    bool RequireApproval = false);
+
+public sealed record CreateCourseOfferingDto(
+    Guid CourseId,
+    Guid BranchId,
+    Guid? AcademicTermId = null,
+    DateTime? StartDateUtc = null,
+    DateTime? EndDateUtc = null,
+    int SessionCount = 12,
+    int SessionDurationMinutes = 90,
+    int Capacity = 15,
+    long BasePriceRials = 0,
+    long RegistrationFeeRials = 0,
+    long MaterialFeeRials = 0,
+    string? Notes = null,
+    bool IsActive = true);
+
+public sealed record UpdateCourseOfferingDto(
+    Guid? AcademicTermId = null,
+    DateTime? StartDateUtc = null,
+    DateTime? EndDateUtc = null,
+    int SessionCount = 12,
+    int SessionDurationMinutes = 90,
+    int Capacity = 15,
+    long BasePriceRials = 0,
+    long RegistrationFeeRials = 0,
+    long MaterialFeeRials = 0,
+    string? Notes = null,
+    bool? IsActive = null);
 
 public sealed record CreateCourseLevelDto(
     string Title,
@@ -210,12 +297,69 @@ public sealed record ApproveMakeupDto(
     Guid TargetClassSessionId);
 
 // --- Phase 3 Validators ---
+public sealed class CreateDepartmentValidator : AbstractValidator<CreateDepartmentDto>
+{
+    public CreateDepartmentValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().WithMessage("نام دپارتمان الزامی است").Length(2, 150).WithMessage("نام دپارتمان باید بین ۲ تا ۱۵۰ کاراکتر باشد");
+    }
+}
+
+public sealed class UpdateDepartmentValidator : AbstractValidator<UpdateDepartmentDto>
+{
+    public UpdateDepartmentValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().WithMessage("نام دپارتمان الزامی است").Length(2, 150).WithMessage("نام دپارتمان باید بین ۲ تا ۱۵۰ کاراکتر باشد");
+    }
+}
+
+public sealed class CreateCourseOfferingValidator : AbstractValidator<CreateCourseOfferingDto>
+{
+    public CreateCourseOfferingValidator()
+    {
+        RuleFor(x => x.CourseId).NotEmpty().WithMessage("شناسه دوره الزامی است");
+        RuleFor(x => x.BranchId).NotEmpty().WithMessage("شناسه شعبه الزامی است");
+        RuleFor(x => x.SessionCount).GreaterThan(0).WithMessage("تعداد جلسات ارائه باید بیشتر از صفر باشد");
+        RuleFor(x => x.SessionDurationMinutes).GreaterThan(0).WithMessage("مدت هر جلسه باید بیشتر از صفر دقیقه باشد");
+        RuleFor(x => x.Capacity).GreaterThan(0).WithMessage("ظرفیت ارائه باید بیشتر از صفر باشد");
+        RuleFor(x => x.BasePriceRials).GreaterThanOrEqualTo(0).WithMessage("مبلغ پایه دوره نمی‌تواند منفی باشد");
+    }
+}
+
+public sealed class UpdateCourseOfferingValidator : AbstractValidator<UpdateCourseOfferingDto>
+{
+    public UpdateCourseOfferingValidator()
+    {
+        RuleFor(x => x.SessionCount).GreaterThan(0).WithMessage("تعداد جلسات ارائه باید بیشتر از صفر باشد");
+        RuleFor(x => x.SessionDurationMinutes).GreaterThan(0).WithMessage("مدت هر جلسه باید بیشتر از صفر دقیقه باشد");
+        RuleFor(x => x.Capacity).GreaterThan(0).WithMessage("ظرفیت ارائه باید بیشتر از صفر باشد");
+        RuleFor(x => x.BasePriceRials).GreaterThanOrEqualTo(0).WithMessage("مبلغ پایه دوره نمی‌تواند منفی باشد");
+    }
+}
+
 public sealed class CreateCategoryValidator : AbstractValidator<CreateCategoryDto>
 {
     public CreateCategoryValidator()
     {
         RuleFor(x => x.Name).NotEmpty().WithMessage("نام دسته‌بندی الزامی است").MaximumLength(64);
         RuleFor(x => x.Slug).NotEmpty().WithMessage("شناسه یکتای دسته‌بندی (slug) الزامی است").MaximumLength(64);
+    }
+}
+
+public sealed class CreateTermValidator : AbstractValidator<CreateTermDto>
+{
+    public CreateTermValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().WithMessage("نام ترم الزامی است").MaximumLength(128);
+        RuleFor(x => x.EndsOn).GreaterThan(x => x.StartsOn).WithMessage("تاریخ پایان ترم باید بعد از تاریخ شروع باشد");
+    }
+}
+
+public sealed class CreateHolidayValidator : AbstractValidator<CreateHolidayDto>
+{
+    public CreateHolidayValidator()
+    {
+        RuleFor(x => x.Title).NotEmpty().WithMessage("عنوان تعطیلی الزامی است").MaximumLength(128);
     }
 }
 
@@ -422,6 +566,129 @@ public sealed class ComprehensiveRegistrationValidator : AbstractValidator<Compr
         RuleFor(x => x.CourseTitle).NotEmpty().WithMessage("انتخاب دوره یا کلاس الزامی است");
         RuleFor(x => x.TeacherName).NotEmpty().WithMessage("انتخاب نام استاد الزامی است");
         RuleFor(x => x.FinalPayableRials).GreaterThanOrEqualTo(0).WithMessage("مبلغ نهایی قابل پرداخت نامعتبر است");
+    }
+}
+
+// --- Phase 3: Registration Wizard & Enrollment Automation DTOs ---
+public sealed record EnrollmentWizardStudentDto(
+    Guid? ExistingStudentPersonId,
+    string? FirstName,
+    string? LastName,
+    string? Mobile,
+    string? NationalCode,
+    DateTime? BirthDateUtc,
+    string? SchoolName = null,
+    string? GradeLevel = null,
+    string? Allergies = null,
+    string? SpecialNeeds = null);
+
+public sealed record EnrollmentWizardGuardianDto(
+    Guid? ExistingGuardianPersonId,
+    string? FirstName,
+    string? LastName,
+    string? Mobile,
+    string? NationalCode,
+    string Relationship = "Parent",
+    bool HasFinancialAccess = true,
+    bool HasEducationalAccess = true,
+    bool CanPickup = true,
+    bool IsEmergencyContact = true,
+    bool CanConsentMedia = true,
+    int PriorityOrder = 1);
+
+public sealed record EnrollmentWizardPaymentDto(
+    bool IsInstallment = false,
+    int InstallmentCount = 1,
+    long DiscountRials = 0,
+    string PaymentMethod = "pos",
+    string? PaymentRefNumber = null);
+
+public sealed record EnrollmentWizardContractDto(
+    bool RulesAccepted = true,
+    bool ConductAccepted = true,
+    string? ParentSignatureBase64 = null,
+    string? StudentSignatureBase64 = null,
+    string? Notes = null);
+
+public sealed record EnrollmentWizardDto(
+    EnrollmentWizardStudentDto Student,
+    EnrollmentWizardGuardianDto? Guardian,
+    Guid ClassGroupId,
+    EnrollmentWizardPaymentDto Payment,
+    EnrollmentWizardContractDto Contract);
+
+public sealed record SignEnrollmentContractDto(
+    string ParentSignatureBase64,
+    string ParentNationalCode);
+
+public sealed class EnrollmentWizardValidator : AbstractValidator<EnrollmentWizardDto>
+{
+    public EnrollmentWizardValidator()
+    {
+        RuleFor(x => x.ClassGroupId).NotEmpty().WithMessage("انتخاب کلاس الزامی است");
+        RuleFor(x => x.Contract.RulesAccepted).Equal(true).WithMessage("پذیرش قوانین و مقررات آموزشگاه الزامی است");
+        RuleFor(x => x.Payment.InstallmentCount).InclusiveBetween(1, 12).WithMessage("تعداد اقساط باید بین ۱ تا ۱۲ قسط باشد");
+
+        When(x => !x.Student.ExistingStudentPersonId.HasValue, () =>
+        {
+            RuleFor(x => x.Student.FirstName).NotEmpty().WithMessage("نام هنرجو الزامی است");
+            RuleFor(x => x.Student.LastName).NotEmpty().WithMessage("نام خانوادگی هنرجو الزامی است");
+            RuleFor(x => x.Student.NationalCode).Must(nc => IranIdentityValidators.IsValidNationalCode(nc))
+                .When(x => !string.IsNullOrWhiteSpace(x.Student.NationalCode))
+                .WithMessage("کد ملی هنرجو نامعتبر است");
+        });
+
+        When(x => x.Guardian != null && !x.Guardian.ExistingGuardianPersonId.HasValue && !string.IsNullOrWhiteSpace(x.Guardian.FirstName), () =>
+        {
+            RuleFor(x => x.Guardian!.LastName).NotEmpty().WithMessage("نام خانوادگی ولی الزامی است");
+            RuleFor(x => x.Guardian!.NationalCode).Must(nc => IranIdentityValidators.IsValidNationalCode(nc))
+                .When(x => !string.IsNullOrWhiteSpace(x.Guardian!.NationalCode))
+                .WithMessage("کد ملی ولی نامعتبر است");
+        });
+    }
+}
+
+public sealed class SignEnrollmentContractValidator : AbstractValidator<SignEnrollmentContractDto>
+{
+    public SignEnrollmentContractValidator()
+    {
+        RuleFor(x => x.ParentSignatureBase64).NotEmpty().WithMessage("داده امضای دیجیتال الزامی است");
+        RuleFor(x => x.ParentNationalCode).NotEmpty().WithMessage("کد ملی ولی امضاکننده الزامی است")
+            .Must(nc => IranIdentityValidators.IsValidNationalCode(nc)).WithMessage("کد ملی نامعتبر است");
+    }
+}
+
+// --- Phase 4: 1-Click Attendance, Safety Alerts & Holiday DTOs ---
+public sealed record QuickLateStudentDto(Guid StudentPersonId, int LateMinutes);
+
+public sealed record QuickMarkAllAttendanceDto(
+    AttendanceChannelType Channel = AttendanceChannelType.TeacherApp,
+    List<Guid>? AbsentStudentIds = null,
+    List<QuickLateStudentDto>? LateStudents = null,
+    string? TopicsCovered = null,
+    string? Notes = null,
+    bool ConfirmSession = true);
+
+public sealed class QuickMarkAllAttendanceValidator : AbstractValidator<QuickMarkAllAttendanceDto>
+{
+    public QuickMarkAllAttendanceValidator()
+    {
+        RuleForEach(x => x.LateStudents).ChildRules(c =>
+        {
+            c.RuleFor(l => l.LateMinutes).GreaterThan(0).WithMessage("دقایق تأخیر باید بیشتر از صفر باشد");
+        });
+    }
+}
+
+public sealed record AcknowledgeSafetyAlertDto(string? Notes = null);
+
+public sealed record ResolveSafetyAlertDto(string ResolutionNotes);
+
+public sealed class ResolveSafetyAlertValidator : AbstractValidator<ResolveSafetyAlertDto>
+{
+    public ResolveSafetyAlertValidator()
+    {
+        RuleFor(x => x.ResolutionNotes).NotEmpty().WithMessage("شرح اقدامات و دلیل مختومه شدن هشدار الزامی است");
     }
 }
 

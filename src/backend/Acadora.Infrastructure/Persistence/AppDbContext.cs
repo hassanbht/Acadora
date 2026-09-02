@@ -106,17 +106,26 @@ public sealed class AppDbContext : DbContext
     public DbSet<AppRole> Roles => Set<AppRole>();
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<AuditLogEntry> AuditLogs => Set<AuditLogEntry>();
+    public DbSet<OtpChallenge> OtpChallenges => Set<OtpChallenge>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     // People (Phase 2)
     public DbSet<StudentProfile> StudentProfiles => Set<StudentProfile>();
+    public DbSet<StudentActivityTimeline> StudentActivityTimelines => Set<StudentActivityTimeline>();
     public DbSet<TeacherProfile> TeacherProfiles => Set<TeacherProfile>();
     public DbSet<StaffProfile> StaffProfiles => Set<StaffProfile>();
     public DbSet<PickupAuthorization> PickupAuthorizations => Set<PickupAuthorization>();
     public DbSet<ChildPickupLog> ChildPickupLogs => Set<ChildPickupLog>();
+    public DbSet<CustomFieldDefinition> CustomFieldDefinitions => Set<CustomFieldDefinition>();
+    public DbSet<CustomFieldValue> CustomFieldValues => Set<CustomFieldValue>();
 
     // Academic Catalog (Phase 3)
+    public DbSet<Department> Departments => Set<Department>();
     public DbSet<CourseCategory> CourseCategories => Set<CourseCategory>();
     public DbSet<Course> Courses => Set<Course>();
+    public DbSet<CourseOffering> CourseOfferings => Set<CourseOffering>();
+    public DbSet<Term> Terms => Set<Term>();
+    public DbSet<Holiday> Holidays => Set<Holiday>();
     public DbSet<CourseLevel> CourseLevels => Set<CourseLevel>();
     public DbSet<CoursePrerequisite> CoursePrerequisites => Set<CoursePrerequisite>();
     public DbSet<CoursePackage> CoursePackages => Set<CoursePackage>();
@@ -136,8 +145,9 @@ public sealed class AppDbContext : DbContext
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
     public DbSet<ClassTransfer> ClassTransfers => Set<ClassTransfer>();
 
-    // Makeup Sessions (Phase 6)
+    // Makeup Sessions & Safety Alerts (Phase 6)
     public DbSet<MakeupSessionRequest> MakeupSessionRequests => Set<MakeupSessionRequest>();
+    public DbSet<SafetyAlert> SafetyAlerts => Set<SafetyAlert>();
 
     // Finance & Billing (Phase 7)
     public DbSet<BillingAccount> BillingAccounts => Set<BillingAccount>();
@@ -152,15 +162,22 @@ public sealed class AppDbContext : DbContext
     public DbSet<SyncCommandLogEntry> SyncCommandLogs => Set<SyncCommandLogEntry>();
     public DbSet<SyncChangeFeedEntry> SyncChangeFeed => Set<SyncChangeFeedEntry>();
     public DbSet<StudentWallet> StudentWallets => Set<StudentWallet>();
+    public DbSet<WalletTransaction> WalletTransactions => Set<WalletTransaction>();
     public DbSet<SayadCheque> SayadCheques => Set<SayadCheque>();
     public DbSet<TeacherPayrollContract> TeacherPayrollContracts => Set<TeacherPayrollContract>();
     public DbSet<TeacherPayrollPeriod> TeacherPayrollPeriods => Set<TeacherPayrollPeriod>();
     public DbSet<TeacherPayslip> TeacherPayslips => Set<TeacherPayslip>();
     public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<ManualPaymentReceipt> ManualPaymentReceipts => Set<ManualPaymentReceipt>();
+    public DbSet<RefundRecord> RefundRecords => Set<RefundRecord>();
 
     // Forms & Workflow (Phase 8)
     public DbSet<FormTemplate> FormTemplates => Set<FormTemplate>();
     public DbSet<FormSubmission> FormSubmissions => Set<FormSubmission>();
+    public DbSet<WorkflowDefinition> WorkflowDefinitions => Set<WorkflowDefinition>();
+    public DbSet<WorkflowInstance> WorkflowInstances => Set<WorkflowInstance>();
+    public DbSet<AutomationRule> AutomationRules => Set<AutomationRule>();
+    public DbSet<AutomationExecutionLog> AutomationExecutionLogs => Set<AutomationExecutionLog>();
 
     // CRM & Growth (Phase 9)
     public DbSet<Lead> Leads => Set<Lead>();
@@ -185,6 +202,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<OnlineClassroomSession> OnlineClassroomSessions => Set<OnlineClassroomSession>();
     public DbSet<TeacherPrivateFeedback> TeacherPrivateFeedbacks => Set<TeacherPrivateFeedback>();
     public DbSet<CourseNpsSurvey> CourseNpsSurveys => Set<CourseNpsSurvey>();
+    public DbSet<GeneralFeedback> GeneralFeedbacks => Set<GeneralFeedback>();
     public DbSet<RenewalOffer> RenewalOffers => Set<RenewalOffer>();
     public DbSet<HomeworkAssignment> HomeworkAssignments => Set<HomeworkAssignment>();
     public DbSet<HomeworkSubmission> HomeworkSubmissions => Set<HomeworkSubmission>();
@@ -195,9 +213,11 @@ public sealed class AppDbContext : DbContext
     public DbSet<SmsCampaign> SmsCampaigns => Set<SmsCampaign>();
     public DbSet<NotificationMessage> NotificationMessages => Set<NotificationMessage>();
     public DbSet<NotificationTemplate> NotificationTemplates => Set<NotificationTemplate>();
+    public DbSet<TenantSmsWallet> TenantSmsWallets => Set<TenantSmsWallet>();
     public DbSet<UserDeviceToken> UserDeviceTokens => Set<UserDeviceToken>();
     public DbSet<StudentSelfServiceRequest> StudentSelfServiceRequests => Set<StudentSelfServiceRequest>();
     public DbSet<CorporateOrganization> CorporateOrganizations => Set<CorporateOrganization>();
+    public DbSet<CorporateEmployee> CorporateEmployees => Set<CorporateEmployee>();
 
     // Advanced Core & Security
     public DbSet<WebAuthnCredential> WebAuthnCredentials => Set<WebAuthnCredential>();
@@ -310,6 +330,12 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.DisplayName).IsRequired().HasMaxLength(128);
             b.HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+
+            // اصلاح بحرانی: Permissions قبلاً map نشده بود — هر نقش بعد از reload از DB
+            // دسترسی خالی داشت (کل مکانیزم RBAC عملاً غیرفعال بود).
+            b.Property<List<string>>("_permissions")
+                .HasColumnName("permissions")
+                .UsePropertyAccessMode(PropertyAccessMode.Field);
         });
 
         // 7. AppUser
@@ -320,6 +346,32 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Username).IsRequired().HasMaxLength(64);
             b.HasIndex(x => new { x.TenantId, x.Username }).IsUnique();
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+
+            // اصلاح بحرانی: RoleIds/AssignedBranchIds قبلاً هیچ‌جا map نشده بودند و همیشه بعد از
+            // reload از DB خالی برمی‌گشتند (نقش‌ها هرگز واقعاً ذخیره نمی‌شدند).
+            b.Property<List<Guid>>("_roleIds")
+                .HasColumnName("role_ids")
+                .UsePropertyAccessMode(PropertyAccessMode.Field);
+            b.Property<List<Guid>>("_assignedBranchIds")
+                .HasColumnName("assigned_branch_ids")
+                .UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        // 7a. OtpChallenge — phone-scoped, no tenant filter (identity not resolved yet at OTP time)
+        modelBuilder.Entity<OtpChallenge>(b =>
+        {
+            b.ToTable("otp_challenge");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Phone).IsRequired().HasMaxLength(20);
+            b.HasIndex(x => new { x.Phone, x.ExpiresAtUtc });
+        });
+
+        // 7b. RefreshToken — looked up by Id pre-tenant-context, so no query filter
+        modelBuilder.Entity<RefreshToken>(b =>
+        {
+            b.ToTable("refresh_token");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => x.UserId);
         });
 
         // 8. AuditLogEntry
@@ -351,6 +403,14 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.PerSessionRate).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.PersonId }).IsUnique();
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+
+            // همان باگ AppUser: _skills/_assignedBranchIds هیچ‌جا map نشده بودند، بعد از reload خالی می‌شدند
+            b.Property<List<string>>("_skills")
+                .HasColumnName("skills")
+                .UsePropertyAccessMode(PropertyAccessMode.Field);
+            b.Property<List<Guid>>("_assignedBranchIds")
+                .HasColumnName("assigned_branch_ids")
+                .UsePropertyAccessMode(PropertyAccessMode.Field);
         });
 
         // 11. StaffProfile (Phase 2)
@@ -360,6 +420,10 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.PersonId }).IsUnique();
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+
+            b.Property<List<Guid>>("_assignedBranchIds")
+                .HasColumnName("assigned_branch_ids")
+                .UsePropertyAccessMode(PropertyAccessMode.Field);
         });
 
         // 12. PickupAuthorization (Phase 2)
@@ -381,7 +445,50 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
-        // 14. CourseCategory (Phase 3)
+        // 13a. StudentActivityTimeline (Phase 2 & Data & Form Spec Module 10)
+        modelBuilder.Entity<StudentActivityTimeline>(b =>
+        {
+            b.ToTable("student_activity_timeline");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Title).IsRequired().HasMaxLength(256);
+            b.Property(x => x.Description).HasMaxLength(2000);
+            b.HasIndex(x => new { x.TenantId, x.StudentPersonId, x.OccurredAtUtc });
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 13b. CustomFieldDefinition & CustomFieldValue (Phase 2 & Data & Form Spec Module 34)
+        modelBuilder.Entity<CustomFieldDefinition>(b =>
+        {
+            b.ToTable("custom_field_definition");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.EntityType).IsRequired().HasMaxLength(64);
+            b.Property(x => x.FieldKey).IsRequired().HasMaxLength(64);
+            b.Property(x => x.LabelFa).IsRequired().HasMaxLength(128);
+            b.HasIndex(x => new { x.TenantId, x.EntityType, x.FieldKey }).IsUnique();
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<CustomFieldValue>(b =>
+        {
+            b.ToTable("custom_field_value");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.DefinitionId, x.EntityId });
+            b.HasQueryFilter(x => (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 13b. Department (Data & Form Spec Module 03)
+        modelBuilder.Entity<Department>(b =>
+        {
+            b.ToTable("department");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Name).IsRequired().HasMaxLength(150);
+            b.Property(x => x.Code).HasMaxLength(32);
+            b.Property(x => x.Description).HasMaxLength(500);
+            b.HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 14. CourseCategory (Phase 3 & Data & Form Spec Module 05)
         modelBuilder.Entity<CourseCategory>(b =>
         {
             b.ToTable("course_category");
@@ -392,7 +499,27 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
-        // 15. Course (Phase 3)
+        // 14a. Term (P1-010 & Data & Form Spec Module 04)
+        modelBuilder.Entity<Term>(b =>
+        {
+            b.ToTable("term");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Name).IsRequired().HasMaxLength(128);
+            b.Property(x => x.Code).HasMaxLength(32);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 14b. Holiday (P1-014)
+        modelBuilder.Entity<Holiday>(b =>
+        {
+            b.ToTable("holiday");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Title).IsRequired().HasMaxLength(128);
+            b.HasIndex(x => new { x.TenantId, x.Date, x.BranchId }).IsUnique();
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 15. Course (Phase 3 & Data & Form Spec Module 06)
         modelBuilder.Entity<Course>(b =>
         {
             b.ToTable("course");
@@ -400,6 +527,19 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Title).IsRequired().HasMaxLength(128);
             b.Property(x => x.Code).IsRequired().HasMaxLength(32);
             b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 15a. CourseOffering (Data & Form Spec Module 07)
+        modelBuilder.Entity<CourseOffering>(b =>
+        {
+            b.ToTable("course_offering");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.BasePrice).HasConversion(moneyConverter);
+            b.Property(x => x.RegistrationFee).HasConversion(moneyConverter);
+            b.Property(x => x.MaterialFee).HasConversion(moneyConverter);
+            b.Property(x => x.Notes).HasMaxLength(500);
+            b.HasIndex(x => new { x.TenantId, x.CourseId, x.BranchId, x.AcademicTermId });
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -463,12 +603,18 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Code).IsRequired().HasMaxLength(32);
             b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+
+            // اصلاح بحرانی: قبلاً این رابطه اصلاً map نشده بود — AddSchedulePattern() الگوی جدید را
+            // فقط به لیست خصوصی _schedulePatterns اضافه می‌کرد، EF هرگز خبردار نمی‌شد، پس
+            // POST /classes/{id}/patterns با موفقیت ۲۰۰ برمی‌گشت ولی الگو ذخیره نمی‌شد.
+            b.HasMany(x => x.SchedulePatterns).WithOne().HasForeignKey(x => x.ClassGroupId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ClassSchedulePattern>(b =>
         {
             b.ToTable("class_schedule_pattern");
             b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
             b.HasIndex(x => new { x.ClassGroupId, x.DayOfWeek });
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
@@ -538,12 +684,35 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
+        // 24a. DigitalEnrollmentContract (Data & Form Spec Module 11)
+        modelBuilder.Entity<DigitalEnrollmentContract>(b =>
+        {
+            b.ToTable("digital_enrollment_contract");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.ContractTrackingCode).IsRequired().HasMaxLength(64);
+            b.Property(x => x.StudentFullName).IsRequired().HasMaxLength(128);
+            b.HasIndex(x => new { x.TenantId, x.ContractTrackingCode }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.StudentId });
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
         // 25. MakeupSessionRequest (Phase 6)
         modelBuilder.Entity<MakeupSessionRequest>(b =>
         {
             b.ToTable("makeup_session_request");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.StudentPersonId });
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // 25a. SafetyAlert (Child Safety Invariant)
+        modelBuilder.Entity<SafetyAlert>(b =>
+        {
+            b.ToTable("safety_alert");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Title).IsRequired().HasMaxLength(150);
+            b.HasIndex(x => new { x.TenantId, x.StudentPersonId });
+            b.HasIndex(x => new { x.TenantId, x.Status });
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -555,12 +724,23 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Balance).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.OwnerPersonId });
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+
+            // اصلاح بحرانی: قبلاً این رابطه اصلاً map نشده بود — RecordTransaction() یک AccountLedgerEntry
+            // به لیست خصوصی _ledgerEntries اضافه می‌کرد ولی EF هرگز از وجودش خبردار نمی‌شد، پس هیچ سطری
+            // در account_ledger واقعاً ذخیره نمی‌شد (فقط Balance روی خود BillingAccount درست می‌ماند).
+            b.HasMany(x => x.LedgerEntries)
+                .WithOne()
+                .HasForeignKey(x => x.BillingAccountId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<AccountLedgerEntry>(b =>
         {
             b.ToTable("account_ledger");
             b.HasKey(x => x.Id);
+            // همان دلیل ValueGeneratedNever در InvoiceItem: این entity هم فقط از طریق
+            // BillingAccount.RecordTransaction() (نه Add صریح) کشف می‌شود.
+            b.Property(x => x.Id).ValueGeneratedNever();
             b.Property(x => x.Amount).HasConversion(moneyConverter);
             b.Property(x => x.BalanceAfter).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.BillingAccountId, x.CreatedAtUtc });
@@ -585,6 +765,10 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("invoice_item");
             b.HasKey(x => x.Id);
+            // اصلاح بحرانی: چون Id از قبل توسط دامنه ست می‌شود (نه توسط DB)، بدون این خط EF آیتم‌های
+            // جدیدی که فقط از طریق Invoice.AddItem() (نه Add() صریح) کشف می‌شوند را Modified علامت
+            // می‌زند و DbUpdateConcurrencyException می‌دهد چون چنین ردیفی اصلاً در DB وجود ندارد.
+            b.Property(x => x.Id).ValueGeneratedNever();
             b.Property(x => x.UnitPrice).HasConversion(moneyConverter);
             b.Property(x => x.DiscountAmount).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.InvoiceId });
@@ -677,11 +861,22 @@ public sealed class AppDbContext : DbContext
         });
 
         // 30. Form Template
+        var formFieldsConverter = new ValueConverter<List<FormFieldDefinition>, string>(
+            v => System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
+            v => System.Text.Json.JsonSerializer.Deserialize<List<FormFieldDefinition>>(v, (System.Text.Json.JsonSerializerOptions?)null) ?? new List<FormFieldDefinition>());
+
         modelBuilder.Entity<FormTemplate>(b =>
         {
             b.ToTable("form_template");
             b.HasKey(x => x.Id);
+            // اصلاح بحرانی: Fields قبلاً Ignore بود — AddField() در حافظه کار می‌کرد ولی هیچ‌وقت ذخیره نمی‌شد.
+            // Ignore(x => x.Fields) این‌جا هنوز لازم است چون FormFieldDefinition برای EF شبیه یک entity واقعی
+            // به نظر می‌رسد و convention سعی می‌کند برایش جدول/PK بسازد؛ داده واقعی از طریق فیلد خصوصی زیر می‌رود.
             b.Ignore(x => x.Fields);
+            b.Property<List<FormFieldDefinition>>("_fields")
+                .HasConversion(formFieldsConverter)
+                .HasColumnName("fields_json")
+                .UsePropertyAccessMode(PropertyAccessMode.Field);
             b.HasIndex(x => new { x.TenantId, x.Key, x.Version });
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
@@ -695,13 +890,66 @@ public sealed class AppDbContext : DbContext
             b.HasIndex(x => new { x.TenantId, x.FormTemplateId });
         });
 
+        // 31a. Workflow (P2-005) — قبلاً هیچ DbSet/جدولی نداشت، endpointها فقط شیء در حافظه می‌ساختند
+        modelBuilder.Entity<WorkflowDefinition>(b =>
+        {
+            b.ToTable("workflow_definition");
+            b.HasKey(x => x.Id);
+            b.HasMany(x => x.Steps).WithOne().HasForeignKey(s => s.WorkflowDefinitionId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => new { x.TenantId, x.Key }).IsUnique();
+            b.HasQueryFilter(x => _tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId);
+        });
+
+        modelBuilder.Entity<WorkflowStep>(b =>
+        {
+            b.ToTable("workflow_step");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.AllowedActions).HasColumnName("allowed_actions");
+            b.HasIndex(x => x.WorkflowDefinitionId);
+        });
+
+        modelBuilder.Entity<WorkflowInstance>(b =>
+        {
+            b.ToTable("workflow_instance");
+            b.HasKey(x => x.Id);
+            b.HasMany(x => x.Logs).WithOne().HasForeignKey(l => l.WorkflowInstanceId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => new { x.TenantId, x.CurrentRoleRequired, x.Status });
+            b.HasQueryFilter(x => _tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId);
+        });
+
+        modelBuilder.Entity<WorkflowActivityLog>(b =>
+        {
+            b.ToTable("workflow_activity_log");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.HasIndex(x => x.WorkflowInstanceId);
+        });
+
+        // 31b. Automation Engine (P2-040) — قبلاً هیچ DbSet/جدولی نداشت
+        modelBuilder.Entity<AutomationRule>(b =>
+        {
+            b.ToTable("automation_rule");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.TriggerEvent });
+            b.HasQueryFilter(x => _tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId);
+        });
+
+        modelBuilder.Entity<AutomationExecutionLog>(b =>
+        {
+            b.ToTable("automation_execution_log");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => x.RuleId);
+        });
+
         // 32. Lead & CRM
         modelBuilder.Entity<Lead>(b =>
         {
             b.ToTable("lead");
             b.HasKey(x => x.Id);
             b.Property(x => x.Mobile).HasConversion(phoneConverter);
-            b.Ignore(x => x.Activities);
+            // اصلاح بحرانی: Activities قبلاً Ignore بود — lead.AddActivity() در حافظه کار می‌کرد ولی هیچ‌وقت ذخیره نمی‌شد
+            b.HasMany(x => x.Activities).WithOne().HasForeignKey(a => a.LeadId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.TenantId, x.Stage });
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
@@ -710,6 +958,8 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("lead_activity");
             b.HasKey(x => x.Id);
+            // اضافه‌شده فقط از طریق Lead.AddActivity() (mutation مجموعه aggregate) — بدون این EF آن را Modified می‌شناسد نه Added
+            b.Property(x => x.Id).ValueGeneratedNever();
             b.HasIndex(x => x.LeadId);
         });
 
@@ -719,8 +969,20 @@ public sealed class AppDbContext : DbContext
             b.ToTable("student_wallet");
             b.HasKey(x => x.Id);
             b.Property(x => x.Balance).HasConversion(moneyConverter);
-            b.Ignore(x => x.Transactions);
+            b.HasMany(x => x.Transactions).WithOne().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(x => new { x.TenantId, x.StudentPersonId }).IsUnique();
+        });
+
+        modelBuilder.Entity<WalletTransaction>(b =>
+        {
+            b.ToTable("wallet_transaction");
+            b.HasKey(x => x.Id);
+            // همان دلیل ValueGeneratedNever در InvoiceItem/AccountLedgerEntry: فقط از طریق
+            // StudentWallet.TopUp/PayInvoice/Refund (نه Add صریح) کشف می‌شود.
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Amount).HasConversion(moneyConverter);
+            b.Property(x => x.BalanceAfter).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.WalletId, x.CreatedAtUtc });
         });
 
         // 34. Corporate Contract
@@ -982,11 +1244,36 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
+        modelBuilder.Entity<GeneralFeedback>(b =>
+        {
+            b.ToTable("general_feedback");
+            b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
         modelBuilder.Entity<Expense>(b =>
         {
             b.ToTable("expense");
             b.HasKey(x => x.Id);
             b.Property(x => x.Amount).HasConversion(moneyConverter);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<ManualPaymentReceipt>(b =>
+        {
+            b.ToTable("manual_payment_receipt");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Amount).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.InvoiceId });
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<RefundRecord>(b =>
+        {
+            b.ToTable("refund_record");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Amount).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.InvoiceId });
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -1074,6 +1361,27 @@ public sealed class AppDbContext : DbContext
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 
+        // اضافه‌شده: TenantSmsWallet اصلاً DbSet/جدول نداشت — /notifications/send و /wallet/charge کاملاً جعلی بودند
+        modelBuilder.Entity<TenantSmsWallet>(b =>
+        {
+            b.ToTable("tenant_sms_wallet");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Balance).HasConversion(moneyConverter);
+            b.Property(x => x.UnitPricePerSmsPart).HasConversion(moneyConverter);
+            b.HasMany(x => x.Transactions).WithOne().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => x.TenantId).IsUnique();
+        });
+
+        modelBuilder.Entity<SmsWalletTransaction>(b =>
+        {
+            b.ToTable("sms_wallet_transaction");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Amount).HasConversion(moneyConverter);
+            b.Property(x => x.BalanceAfter).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.WalletId });
+        });
+
         modelBuilder.Entity<StudentSelfServiceRequest>(b =>
         {
             b.ToTable("student_self_service_request");
@@ -1092,6 +1400,14 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("corporate_contract");
             b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<CorporateEmployee>(b =>
+        {
+            b.ToTable("corporate_employee");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.OrganizationId });
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
     }

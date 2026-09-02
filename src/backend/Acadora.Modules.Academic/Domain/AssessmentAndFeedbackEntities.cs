@@ -162,6 +162,57 @@ public sealed class TeacherPrivateFeedback : AggregateRoot<Guid>
     }
 }
 
+public enum FeedbackTargetType
+{
+    Course = 1,
+    Academy = 2,
+    Environment = 3,
+    Support = 4
+}
+
+public sealed class GeneralFeedback : AggregateRoot<Guid>
+{
+    public FeedbackTargetType TargetType { get; private set; }
+    public int Rating { get; private set; } // 1-5
+    public string? Comment { get; private set; }
+    public Guid StudentPersonId { get; private set; }
+    public Guid? CourseOfferingId { get; private set; }
+    public DateTime SubmittedAtUtc { get; private set; }
+
+    private GeneralFeedback() { }
+
+    public static Result<GeneralFeedback> Submit(
+        Guid tenantId,
+        FeedbackTargetType targetType,
+        int rating,
+        Guid studentPersonId,
+        Guid? courseOfferingId = null,
+        string? comment = null)
+    {
+        if (rating < 1 || rating > 5)
+            return Error.Validation("general_feedback.invalid_rating_range", "امتیاز باید بین ۱ تا ۵ باشد");
+
+        if (targetType == FeedbackTargetType.Course && courseOfferingId is null)
+            return Error.Validation("general_feedback.course_offering_required", "برای بازخورد دوره، شناسه ارائه دوره الزامی است");
+
+        if (targetType != FeedbackTargetType.Course && courseOfferingId is not null)
+            return Error.Validation("general_feedback.course_offering_not_allowed", "شناسه ارائه دوره فقط برای بازخورد نوع دوره مجاز است");
+
+        return new GeneralFeedback
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            TargetType = targetType,
+            Rating = rating,
+            StudentPersonId = studentPersonId,
+            CourseOfferingId = courseOfferingId,
+            Comment = comment?.Trim(),
+            SubmittedAtUtc = DateTime.UtcNow,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+    }
+}
+
 public enum NpsCategory
 {
     Promoter = 1, // 9-10

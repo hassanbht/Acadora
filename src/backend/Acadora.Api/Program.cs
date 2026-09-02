@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Acadora.Api.Authorization;
 using Acadora.Api.Middleware;
 using Acadora.Infrastructure.Adapters;
 using Acadora.Infrastructure.Services;
@@ -10,6 +11,7 @@ using Acadora.Infrastructure.Persistence;
 using Acadora.Modules.Academic.Domain;
 using Acadora.Modules.Academic.Validation;
 using Acadora.Modules.Core.Domain;
+using Acadora.Modules.Core.Services;
 using Acadora.Modules.Core.Validation;
 using Acadora.Modules.Finance.Domain;
 using Acadora.Modules.Finance.Domain.Gateways;
@@ -18,6 +20,7 @@ using Acadora.SharedKernel;
 using Acadora.SharedKernel.IranLocale;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -68,11 +71,15 @@ builder.Services.AddSingleton<GeofenceValidationEngine>();
 builder.Services.AddSingleton<CurrencyExchangeEngine>();
 builder.Services.AddSingleton<StudentChurnRiskPredictor>();
 builder.Services.AddSingleton<TeacherPayrollTaxCalculator>();
+builder.Services.AddSingleton<TeacherPayoutCalculator>();
 builder.Services.AddSingleton<LedgerIntegrityVerifier>();
 builder.Services.AddSingleton<CommunicationSafetyShield>();
 builder.Services.AddSingleton<InterBranchClearingHouse>();
 builder.Services.AddSingleton<WebAuthnSecurityEngine>();
 builder.Services.AddSingleton<StudentSkillGrowthInfographicEngine>();
+builder.Services.AddSingleton<RenewalRecommendationEngine>();
+builder.Services.AddSingleton<SmartScheduleSuggestionEngine>();
+builder.Services.AddSingleton<LeadScoringEngine>();
 builder.Services.AddScoped<TenantContext>();
 builder.Services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
 
@@ -130,6 +137,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddSingleton<IAuthorizationHandler, CapabilityAuthorizationHandler>();
+builder.Services.AddSingleton<IAuthorizationPolicyProvider, CapabilityAuthorizationPolicyProvider>();
 
 // Swagger with JWT Bearer Security Configuration
 builder.Services.AddEndpointsApiExplorer();
@@ -181,62 +190,267 @@ app.MapGet("/health", () => Results.Ok(new
     version = "1.0.0",
     timeUtc = DateTime.UtcNow,
     jalaliDate = JalaliDate.FromDateTimeUtc(DateTime.UtcNow).ToString()
-})).WithName("HealthCheck").WithTags("System");
+})).WithName("HealthCheck").WithTags("System").AllowAnonymous();
 
 // 1. Auth Endpoints
 var auth = app.MapGroup("/api/v1/auth").WithTags("Auth");
 
-auth.MapPost("/login", async (AuthLoginRequest req, AppDbContext db, IPasswordHasher hasher) =>
+// اصلاح بحرانی امنیتی: role دیگر از ورودی کلاینت گرفته نمی‌شود (Privilege Escalation).
+// نقش و دسترسی‌ها همیشه از نقش‌های واقعی تخصیص‌یافته به کاربر در دیتابیس محاسبه می‌شوند.
+static async Task<(string Role, List<string> Permissions)> ResolveRoleAndPermissionsAsync(AppUser user, AppDbContext db)
 {
-    var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Username == req.Username && u.DeletedAtUtc == null);
+    var roleIds = user.RoleIds.ToList();
+    var roles = roleIds.Count == 0
+        ? new List<AppRole>()
+        : await db.Roles.IgnoreQueryFilters().Where(r => roleIds.Contains(r.Id)).ToListAsync();
 
-    if (user == null || !hasher.VerifyPassword(req.Password, user.PasswordHash))
+    if (roles.Count == 0)
     {
-        return Results.Problem("نام کاربری یا کلمه عبور وارد شده نادرست است", statusCode: 401);
+        return ("Member", new List<string>());
     }
 
-    var tenantId = user.TenantId;
-    var userId = user.Id;
-    var role = req.Role ?? "AcademyOwner";
-    var permissions = role == "AcademyOwner"
+    var permissions = roles.Any(r => r.Permissions.Contains("*"))
         ? AppPermissions.All.ToList()
-        : new List<string> { AppPermissions.AttendanceMark, AppPermissions.AttendanceFinalize, AppPermissions.ClassesRead };
+        : roles.SelectMany(r => r.Permissions).Distinct().ToList();
 
+    return (roles[0].Name, permissions);
+}
+
+static (string AccessToken, int ExpiresInSeconds) IssueAccessToken(
+    Guid userId, Guid tenantId, string usernameOrPhone, string role, List<string> permissions, byte[] signingKeyBytes)
+{
     var claims = new List<Claim>
     {
         new("sub", userId.ToString()),
         new("uid", userId.ToString()),
         new("tid", tenantId.ToString()),
-        new("username", req.Username),
+        new("username", usernameOrPhone),
         new(ClaimTypes.Role, role),
         new("role", role)
     };
+    foreach (var p in permissions) claims.Add(new Claim("perm", p));
 
-    foreach (var p in permissions)
-    {
-        claims.Add(new Claim("perm", p));
-    }
-
+    const int expiresInSeconds = 28800; // 8h — کلاینت فعلاً منطق خودکار Refresh را صدا نمی‌زند
     var tokenDescriptor = new SecurityTokenDescriptor
     {
         Subject = new ClaimsIdentity(claims),
-        Expires = DateTime.UtcNow.AddHours(8),
-        SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(keyBytes), SecurityAlgorithms.HmacSha256Signature)
+        Expires = DateTime.UtcNow.AddSeconds(expiresInSeconds),
+        SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(signingKeyBytes), SecurityAlgorithms.HmacSha256Signature)
     };
-
     var tokenHandler = new JwtSecurityTokenHandler();
     var token = tokenHandler.CreateToken(tokenDescriptor);
+    return (tokenHandler.WriteToken(token), expiresInSeconds);
+}
+
+// Results.Problem معمولی هیچ فیلد "error" ثابتی برنمی‌گرداند (ProblemDetailsMiddleware فقط Exceptionهای
+// دست‌نخورده را می‌گیرد)، پس کلاینت هرگز نمی‌تواند رد شدن واقعی از سمت سرور را از قطعی شبکه تشخیص دهد.
+// این کمک‌تابع یک کد پایدار در extensions اضافه می‌کند تا این تمایز ممکن شود.
+static IResult ProblemWithCode(string message, int statusCode, string errorCode) =>
+    Results.Problem(message, statusCode: statusCode, extensions: new Dictionary<string, object?> { ["error"] = errorCode });
+
+// Refresh token خام به‌صورت "{id}.{secret}" برگردانده می‌شود؛ فقط hash در دیتابیس ذخیره می‌شود.
+static string IssueRefreshToken(AppDbContext db, IPasswordHasher hasher, Guid tenantId, Guid userId, DateTime nowUtc, string? deviceId = null)
+{
+    var secret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+    var entity = RefreshToken.Create(tenantId, userId, hasher.HashPassword(secret), nowUtc, deviceId);
+    db.RefreshTokens.Add(entity);
+    return $"{entity.Id}.{secret}";
+}
+
+auth.MapPost("/login", async (AuthLoginRequest req, AppDbContext db, IPasswordHasher hasher, IClock clock, RateLimitingEngine rateLimiter) =>
+{
+    var rateKey = $"login:{(req.Username ?? string.Empty).Trim().ToLowerInvariant()}";
+    var rateCheck = rateLimiter.CheckAndRecordAttempt(rateKey, maxAttemptsPerWindow: 5, windowSeconds: 300);
+    if (!rateCheck.IsAllowed)
+    {
+        return ProblemWithCode("تعداد تلاش‌های ورود بیش از حد مجاز است. لطفاً چند دقیقه دیگر تلاش کنید", 429, "auth.rate_limited");
+    }
+
+    var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Username == req.Username && u.DeletedAtUtc == null);
+
+    if (user == null || !hasher.VerifyPassword(req.Password, user.PasswordHash))
+    {
+        return ProblemWithCode("نام کاربری یا کلمه عبور وارد شده نادرست است", 401, "auth.invalid_credentials");
+    }
+
+    rateLimiter.Reset(rateKey);
+
+    var person = await db.Persons.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == user.PersonId);
+    var (role, permissions) = await ResolveRoleAndPermissionsAsync(user, db);
+    var (accessToken, expiresInSeconds) = IssueAccessToken(user.Id, user.TenantId, req.Username, role, permissions, keyBytes);
+    var refreshToken = IssueRefreshToken(db, hasher, user.TenantId, user.Id, clock.UtcNow);
+
+    user.RecordLogin(clock.UtcNow);
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
-        accessToken = tokenHandler.WriteToken(token),
-        expiresInSeconds = 28800,
-        tenantId = tenantId,
+        accessToken,
+        refreshToken,
+        expiresInSeconds,
+        tenantId = user.TenantId,
         username = req.Username,
-        role = role,
-        permissions = permissions
+        role,
+        permissions,
+        isInitialPassword = false,
+        user = new
+        {
+            userId = user.Id,
+            fullName = person?.FullName ?? req.Username,
+            phoneNumber = person?.MobilePhone?.Value ?? string.Empty,
+            role,
+            capabilities = permissions,
+            isInitialPassword = false
+        },
+        tenant = new { tenantId = user.TenantId, brandName = string.Empty }
     });
-}).WithName("Login");
+}).WithName("Login").AllowAnonymous();
+
+auth.MapPost("/send-otp", async (SendOtpRequest req, AppDbContext db, IPasswordHasher hasher, IClock clock, RateLimitingEngine rateLimiter, IIranSmsGateway smsGateway) =>
+{
+    var phoneResult = PhoneNumber.Create(req.PhoneNumber);
+    if (phoneResult.IsFailure)
+    {
+        return ProblemWithCode(phoneResult.Error.Message, 400, phoneResult.Error.Code);
+    }
+    var phone = phoneResult.Value.Value;
+
+    var rateCheck = rateLimiter.CheckAndRecordAttempt($"send-otp:{phone}", maxAttemptsPerWindow: 3, windowSeconds: 120);
+    if (!rateCheck.IsAllowed)
+    {
+        return ProblemWithCode("تعداد درخواست کد تایید بیش از حد مجاز است. کمی صبر کنید", 429, "otp.rate_limited");
+    }
+
+    var code = Random.Shared.Next(0, 100000).ToString("D5");
+    var challenge = OtpChallenge.Create(phone, hasher.HashPassword(code), clock.UtcNow);
+    db.OtpChallenges.Add(challenge);
+    await db.SaveChangesAsync();
+
+    await smsGateway.SendPatternSmsAsync(phone, "otp-login", new Dictionary<string, string> { ["code"] = code });
+
+    return Results.Ok(new { success = true });
+}).WithName("SendOtp").AllowAnonymous();
+
+auth.MapPost("/verify-otp", async (VerifyOtpRequest req, AppDbContext db, IPasswordHasher hasher, IClock clock, RateLimitingEngine rateLimiter) =>
+{
+    var phoneResult = PhoneNumber.Create(req.PhoneNumber);
+    if (phoneResult.IsFailure)
+    {
+        return ProblemWithCode(phoneResult.Error.Message, 400, phoneResult.Error.Code);
+    }
+    var phone = phoneResult.Value.Value;
+
+    var rateCheck = rateLimiter.CheckAndRecordAttempt($"verify-otp:{phone}", maxAttemptsPerWindow: 5, windowSeconds: 300);
+    if (!rateCheck.IsAllowed)
+    {
+        return ProblemWithCode("تعداد تلاش‌های ورود بیش از حد مجاز است. لطفاً بعداً تلاش کنید", 429, "otp.rate_limited");
+    }
+
+    var challenge = await db.OtpChallenges
+        .Where(o => o.Phone == phone && o.ConsumedAtUtc == null)
+        .OrderByDescending(o => o.CreatedAtUtc)
+        .FirstOrDefaultAsync();
+
+    if (challenge == null)
+    {
+        return ProblemWithCode("کد تایید یافت نشد یا منقضی شده است", 401, "otp.not_found");
+    }
+
+    var verifyResult = challenge.VerifyAndConsume(req.Code, hasher, clock.UtcNow);
+    await db.SaveChangesAsync(); // Attempts افزایش می‌یابد حتی در صورت شکست
+
+    if (verifyResult.IsFailure)
+    {
+        return ProblemWithCode(verifyResult.Error.Message, 401, verifyResult.Error.Code);
+    }
+
+    var person = await db.Persons.IgnoreQueryFilters()
+        .FirstOrDefaultAsync(p => p.MobilePhone != null && p.MobilePhone.Value == phone && p.DeletedAtUtc == null);
+    var user = person == null
+        ? null
+        : await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.PersonId == person.Id && u.DeletedAtUtc == null);
+
+    if (user == null || person == null)
+    {
+        return ProblemWithCode("کاربری با این شماره یافت نشد", 401, "auth.user_not_found");
+    }
+
+    rateLimiter.Reset($"verify-otp:{phone}");
+
+    var (role, permissions) = await ResolveRoleAndPermissionsAsync(user, db);
+    var (accessToken, expiresInSeconds) = IssueAccessToken(user.Id, user.TenantId, phone, role, permissions, keyBytes);
+    var refreshToken = IssueRefreshToken(db, hasher, user.TenantId, user.Id, clock.UtcNow);
+    user.RecordLogin(clock.UtcNow);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        accessToken,
+        refreshToken,
+        expiresInSeconds,
+        isInitialPassword = false,
+        user = new
+        {
+            userId = user.Id,
+            fullName = person.FullName,
+            phoneNumber = phone,
+            role,
+            capabilities = permissions,
+            isInitialPassword = false
+        },
+        tenant = new { tenantId = user.TenantId, brandName = string.Empty }
+    });
+}).WithName("VerifyOtp").AllowAnonymous();
+
+auth.MapPost("/refresh", async (RefreshTokenRequestDto req, AppDbContext db, IPasswordHasher hasher, IClock clock) =>
+{
+    var parts = req.RefreshToken?.Split('.', 2);
+    if (parts == null || parts.Length != 2 || !Guid.TryParse(parts[0], out var tokenId))
+    {
+        return ProblemWithCode("Refresh token نامعتبر است", 401, "auth.refresh_invalid");
+    }
+
+    var stored = await db.RefreshTokens.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Id == tokenId);
+    if (stored == null || !hasher.VerifyPassword(parts[1], stored.TokenHash))
+    {
+        return ProblemWithCode("Refresh token نامعتبر است", 401, "auth.refresh_invalid");
+    }
+
+    var now = clock.UtcNow;
+
+    if (stored.RevokedAtUtc != null)
+    {
+        // استفاده مجدد از توکنی که قبلاً چرخانده(Revoke) شده = احتمال سرقت توکن.
+        // کل زنجیره فعال کاربر باطل می‌شود تا اجباراً دوباره لاگین کند.
+        var activeFamily = await db.RefreshTokens.IgnoreQueryFilters()
+            .Where(t => t.UserId == stored.UserId && t.RevokedAtUtc == null)
+            .ToListAsync();
+        foreach (var t in activeFamily) t.Revoke(now);
+        await db.SaveChangesAsync();
+        return ProblemWithCode("Refresh token قبلاً استفاده شده است — لطفاً دوباره وارد شوید", 401, "auth.refresh_reused");
+    }
+
+    if (!stored.IsActive(now))
+    {
+        return ProblemWithCode("Refresh token منقضی شده است", 401, "auth.refresh_expired");
+    }
+
+    var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == stored.UserId && u.DeletedAtUtc == null);
+    if (user == null || !user.IsActive)
+    {
+        return ProblemWithCode("کاربر یافت نشد یا غیرفعال است", 401, "auth.user_inactive");
+    }
+
+    var newRefreshToken = IssueRefreshToken(db, hasher, stored.TenantId, stored.UserId, now, stored.DeviceId);
+    var newTokenId = newRefreshToken.Split('.', 2)[0];
+    stored.Revoke(now, Guid.Parse(newTokenId));
+
+    var (role, permissions) = await ResolveRoleAndPermissionsAsync(user, db);
+    var (accessToken, expiresInSeconds) = IssueAccessToken(user.Id, user.TenantId, user.Username, role, permissions, keyBytes);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new { accessToken, refreshToken = newRefreshToken, expiresInSeconds });
+}).WithName("RefreshToken").AllowAnonymous();
 
 auth.MapGet("/me", (ITenantContext tenant) =>
 {
@@ -252,7 +466,7 @@ auth.MapGet("/me", (ITenantContext tenant) =>
 }).RequireAuthorization();
 
 // 2. Tenant / Academy Management Endpoints (ACD-0001)
-var tenants = app.MapGroup("/api/v1/admin/tenants").WithTags("Tenants");
+var tenants = app.MapGroup("/api/v1/admin/tenants").WithTags("Tenants").RequireCapability(AppPermissions.AcademySettings);
 
 tenants.MapGet("/current", (ITenantContext tenant) =>
 {
@@ -304,7 +518,7 @@ branches.MapGet("/", (ITenantContext tenant) =>
         new { id = Guid.NewGuid(), name = "شعبه تجریش", code = "BR-02", address = "میدان قدس", phone = "02122330002", isActive = true }
     };
     return Results.Ok(sampleBranches);
-});
+}).RequireCapability(AppPermissions.BranchesRead);
 
 branches.MapPost("/", (CreateBranchDto dto, IValidator<CreateBranchDto> validator, ITenantContext tenant) =>
 {
@@ -323,25 +537,32 @@ branches.MapPost("/", (CreateBranchDto dto, IValidator<CreateBranchDto> validato
         code = branch.Value.Code,
         message = "شعبه جدید با موفقیت ایجاد شد"
     });
-});
+}).RequireCapability(AppPermissions.BranchesManage);
 
 // 4. Room Management Endpoints (ACD-0003)
 var rooms = app.MapGroup("/api/v1/admin/branches/{branchId:guid}/rooms").WithTags("Rooms");
 
-rooms.MapGet("/", (Guid branchId, ITenantContext tenant) =>
+rooms.MapGet("/", async (Guid branchId, AppDbContext db, ITenantContext tenant) =>
 {
     if (!tenant.CanAccessBranch(branchId))
         return Results.Forbid();
 
-    var sampleRooms = new[]
+    // اصلاح بحرانی: قبلاً همیشه ۲ اتاق ساختگی با Guid.NewGuid() تازه برمی‌گشت، فارغ از اینکه چه چیزی
+    // واقعاً ثبت شده بود.
+    var realRooms = await db.Rooms.Where(r => r.BranchId == branchId && r.IsActive).ToListAsync();
+    return Results.Ok(realRooms.Select(r => new
     {
-        new { id = Guid.NewGuid(), branchId, name = "کارگاه طراحی شماره ۱", code = "R-101", capacity = 15, type = "ArtStudio", isActive = true },
-        new { id = Guid.NewGuid(), branchId, name = "سایت کامپیوتر و انیمیشن", code = "R-102", capacity = 12, type = "ComputerLab", isActive = true }
-    };
-    return Results.Ok(sampleRooms);
-});
+        id = r.Id,
+        branchId = r.BranchId,
+        name = r.Name,
+        code = r.Code,
+        capacity = r.Capacity,
+        type = r.Type.ToString(),
+        isActive = r.IsActive
+    }));
+}).RequireCapability(AppPermissions.RoomsRead);
 
-rooms.MapPost("/", (Guid branchId, CreateRoomDto dto, IValidator<CreateRoomDto> validator, ITenantContext tenant) =>
+rooms.MapPost("/", async (Guid branchId, CreateRoomDto dto, IValidator<CreateRoomDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     if (!tenant.CanAccessBranch(branchId))
         return Results.Forbid();
@@ -354,6 +575,10 @@ rooms.MapPost("/", (Guid branchId, CreateRoomDto dto, IValidator<CreateRoomDto> 
     if (room.IsFailure)
         return Results.BadRequest(new { error = room.Error });
 
+    // اصلاح بحرانی: قبلاً این endpoint AppDbContext نداشت — اتاق هرگز ذخیره نمی‌شد.
+    db.Rooms.Add(room.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/admin/branches/{branchId}/rooms/{room.Value.Id}", new
     {
         id = room.Value.Id,
@@ -363,12 +588,12 @@ rooms.MapPost("/", (Guid branchId, CreateRoomDto dto, IValidator<CreateRoomDto> 
         capacity = room.Value.Capacity,
         message = "اتاق با موفقیت ایجاد گردید"
     });
-});
+}).RequireCapability(AppPermissions.RoomsManage);
 
 // 5. Roles & Permissions Endpoints (ACD-1002 & ACD-1003)
 var roles = app.MapGroup("/api/v1/admin/roles").WithTags("Roles & Permissions");
 
-roles.MapGet("/permissions", () => Results.Ok(AppPermissions.All));
+roles.MapGet("/permissions", () => Results.Ok(AppPermissions.All)).RequireCapability(AppPermissions.RolesRead);
 
 roles.MapGet("/", (ITenantContext tenant) =>
 {
@@ -384,7 +609,7 @@ roles.MapGet("/", (ITenantContext tenant) =>
         permissions = r.Permissions
     });
     return Results.Ok(roleDtos);
-});
+}).RequireCapability(AppPermissions.RolesRead);
 
 roles.MapPost("/", (CreateRoleDto dto, IValidator<CreateRoleDto> validator, ITenantContext tenant) =>
 {
@@ -403,7 +628,7 @@ roles.MapPost("/", (CreateRoleDto dto, IValidator<CreateRoleDto> validator, ITen
         displayName = role.Value.DisplayName,
         permissions = role.Value.Permissions
     });
-});
+}).RequireCapability(AppPermissions.RolesManage);
 
 // 6. Users Management Endpoints (ACD-1001 & ACD-1004)
 var users = app.MapGroup("/api/v1/admin/users").WithTags("Users");
@@ -416,7 +641,7 @@ users.MapGet("/", (ITenantContext tenant) =>
         new { id = Guid.NewGuid(), username = "reception_br1", email = "reception1@acadora.ir", isActive = true, roles = new[] { "Receptionist" }, allowedBranches = new[] { "شعبه مرکزی" } }
     };
     return Results.Ok(sampleUsers);
-});
+}).RequireCapability(AppPermissions.UsersRead);
 
 users.MapPost("/", (CreateUserDto dto, IValidator<CreateUserDto> validator, IPasswordHasher hasher, ITenantContext tenant) =>
 {
@@ -435,10 +660,10 @@ users.MapPost("/", (CreateUserDto dto, IValidator<CreateUserDto> validator, IPas
         username = user.Value.Username,
         message = "کاربر با موفقیت ایجاد شد"
     });
-});
+}).RequireCapability(AppPermissions.UsersManage);
 
 // 7. Audit Trail Endpoints (ACD-1005)
-var audit = app.MapGroup("/api/v1/admin/audit-logs").WithTags("Audit Logs");
+var audit = app.MapGroup("/api/v1/admin/audit-logs").WithTags("Audit Logs").RequireCapability(AppPermissions.AuditView);
 
 audit.MapGet("/", (ITenantContext tenant) =>
 {
@@ -481,7 +706,7 @@ people.MapGet("/students", async (AppDbContext db, ITenantContext tenant) =>
     }).ToList();
 
     return Results.Ok(result);
-});
+}).RequireCapability(AppPermissions.StudentsRead);
 
 people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStudentDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
@@ -543,7 +768,7 @@ people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStuden
         studentNumber = studentNumber,
         message = "هنرجو با موفقیت در دیتابیس ثبت و پروفایل آموزشی ایجاد شد"
     });
-});
+}).RequireCapability(AppPermissions.StudentsCreate);
 
 people.MapGet("/students/{id:guid}/360", async (Guid id, AppDbContext db, ITenantContext tenant) =>
 {
@@ -586,7 +811,226 @@ people.MapGet("/students/{id:guid}/360", async (Guid id, AppDbContext db, ITenan
         enrolledCourses = enrollments.Select(e => "دوره آموزشی ثبت‌نام‌شده").ToList(),
         recentInvoices = invoices.Select(i => $"فاکتور #{i.InvoiceNumber} — ({i.TotalAmount.ToTomans():#,0} تومان - {i.Status})").ToList()
     });
-});
+}).RequireCapability(AppPermissions.StudentsRead);
+
+// Student Duplicate Detection (Data & Form Spec Module 10)
+people.MapPost("/students/duplicate-check", async (CheckStudentDuplicateDto dto, IValidator<CheckStudentDuplicateDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var existingStudents = await db.Persons
+        .Where(p => p.Type == PersonType.Student && p.DeletedAtUtc == null)
+        .ToListAsync();
+
+    var request = new DuplicateCheckRequest(
+        dto.FirstName,
+        dto.LastName,
+        dto.NationalCode,
+        dto.Mobile,
+        dto.ExcludePersonId);
+
+    var result = StudentDuplicateDetectionEngine.Evaluate(request, existingStudents);
+    return Results.Ok(result);
+}).RequireCapability(AppPermissions.StudentsRead);
+
+// Student Activity Timeline (Data & Form Spec Module 10)
+people.MapGet("/students/{studentId:guid}/timeline", async (Guid studentId, StudentActivityType? activityType, int? page, int? pageSize, AppDbContext db, ITenantContext tenant) =>
+{
+    var p = page ?? 1;
+    var ps = pageSize ?? 20;
+    if (p <= 0) p = 1;
+    if (ps <= 0 || ps > 100) ps = 20;
+
+    var query = db.StudentActivityTimelines
+        .Where(t => t.StudentPersonId == studentId);
+
+    if (activityType.HasValue)
+        query = query.Where(t => t.ActivityType == activityType.Value);
+
+    var total = await query.CountAsync();
+    var items = await query
+        .OrderByDescending(t => t.OccurredAtUtc)
+        .Skip((p - 1) * ps)
+        .Take(ps)
+        .Select(t => new
+        {
+            id = t.Id,
+            studentPersonId = t.StudentPersonId,
+            activityType = t.ActivityType.ToString(),
+            title = t.Title,
+            description = t.Description,
+            metadataJson = t.MetadataJson,
+            performedByUserId = t.PerformedByUserId,
+            occurredAtUtc = t.OccurredAtUtc,
+            occurredAtJalali = JalaliDate.FromDateTimeUtc(t.OccurredAtUtc).ToString()
+        })
+        .ToListAsync();
+
+    return Results.Ok(new
+    {
+        totalCount = total,
+        page = p,
+        pageSize = ps,
+        items
+    });
+}).RequireCapability(AppPermissions.StudentsRead);
+
+people.MapPost("/students/{studentId:guid}/timeline", async (Guid studentId, AddStudentTimelineActivityDto dto, IValidator<AddStudentTimelineActivityDto> validator, AppDbContext db, ITenantContext tenant, ClaimsPrincipal user) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var studentExists = await db.Persons.AnyAsync(p => p.Id == studentId && p.DeletedAtUtc == null);
+    if (!studentExists)
+        return Results.NotFound(new { error = "هنرجوی مورد نظر یافت نشد" });
+
+    Guid? userId = null;
+    var sub = user.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!string.IsNullOrEmpty(sub) && Guid.TryParse(sub, out var parsedUser))
+        userId = parsedUser;
+
+    var timeline = StudentActivityTimeline.Create(
+        tenant.TenantId,
+        studentId,
+        dto.ActivityType,
+        dto.Title,
+        dto.Description,
+        dto.MetadataJson,
+        userId,
+        dto.OccurredAtUtc);
+
+    if (timeline.IsFailure)
+        return Results.BadRequest(new { error = timeline.Error });
+
+    db.StudentActivityTimelines.Add(timeline.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/people/students/{studentId}/timeline/{timeline.Value.Id}", new
+    {
+        id = timeline.Value.Id,
+        title = timeline.Value.Title,
+        activityType = timeline.Value.ActivityType.ToString(),
+        message = "رویداد با موفقیت در تایم‌لاین هنرجو ثبت شد"
+    });
+}).RequireCapability(AppPermissions.StudentsUpdate);
+
+// Student Guardians & Granular Permissions (Data & Form Spec Module 12)
+people.MapGet("/students/{studentId:guid}/guardians", async (Guid studentId, AppDbContext db, ITenantContext tenant) =>
+{
+    var links = await db.GuardianStudentLinks
+        .Where(l => l.StudentPersonId == studentId)
+        .OrderBy(l => l.PriorityOrder)
+        .ToListAsync();
+
+    var guardianIds = links.Select(l => l.GuardianPersonId).ToList();
+    var guardians = await db.Persons
+        .Where(p => guardianIds.Contains(p.Id))
+        .ToDictionaryAsync(p => p.Id);
+
+    var result = links.Select(l =>
+    {
+        guardians.TryGetValue(l.GuardianPersonId, out var g);
+        return new
+        {
+            linkId = l.Id,
+            guardianPersonId = l.GuardianPersonId,
+            fullName = g?.FullName ?? "ولی نامشخص",
+            mobile = g?.MobilePhone?.Value ?? "",
+            relationship = l.Relationship,
+            isPrimaryContact = l.IsPrimaryContact,
+            canPickup = l.CanPickup,
+            hasFinancialAccess = l.HasFinancialAccess,
+            hasEducationalAccess = l.HasEducationalAccess,
+            isEmergencyContact = l.IsEmergencyContact,
+            canConsentMedia = l.CanConsentMedia,
+            priorityOrder = l.PriorityOrder,
+            notes = l.Notes
+        };
+    });
+
+    return Results.Ok(result);
+}).RequireCapability(AppPermissions.GuardiansRead);
+
+people.MapPost("/students/{studentId:guid}/guardians", async (Guid studentId, LinkGuardianStudentDto dto, IValidator<LinkGuardianStudentDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var studentExists = await db.Persons.AnyAsync(p => p.Id == studentId && p.DeletedAtUtc == null);
+    if (!studentExists)
+        return Results.NotFound(new { error = "هنرجوی مورد نظر یافت نشد" });
+
+    var guardianExists = await db.Persons.AnyAsync(p => p.Id == dto.GuardianPersonId && p.DeletedAtUtc == null);
+    if (!guardianExists)
+        return Results.NotFound(new { error = "ولی مورد نظر یافت نشد" });
+
+    var existingLink = await db.GuardianStudentLinks.FirstOrDefaultAsync(l => l.StudentPersonId == studentId && l.GuardianPersonId == dto.GuardianPersonId);
+    if (existingLink != null)
+        return Results.Conflict(new { error = "این ولی قبلاً به این هنرجو متصل شده است" });
+
+    var link = GuardianStudentLink.Create(
+        tenant.TenantId,
+        dto.GuardianPersonId,
+        studentId,
+        dto.Relationship,
+        dto.IsPrimaryContact,
+        dto.CanPickup,
+        dto.HasFinancialAccess,
+        dto.HasEducationalAccess,
+        dto.IsEmergencyContact,
+        dto.CanConsentMedia,
+        dto.PriorityOrder,
+        dto.Notes);
+
+    db.GuardianStudentLinks.Add(link);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/people/students/{studentId}/guardians/{dto.GuardianPersonId}", new
+    {
+        linkId = link.Id,
+        message = "ارتباط ولی با هنرجو و مجوزهای دسترسی با موفقیت ثبت شد"
+    });
+}).RequireCapability(AppPermissions.GuardiansManage);
+
+people.MapPut("/students/{studentId:guid}/guardians/{guardianId:guid}", async (Guid studentId, Guid guardianId, UpdateGuardianStudentLinkDto dto, IValidator<UpdateGuardianStudentLinkDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var link = await db.GuardianStudentLinks.FirstOrDefaultAsync(l => l.StudentPersonId == studentId && l.GuardianPersonId == guardianId);
+    if (link == null)
+        return Results.NotFound(new { error = "ارتباط ولی و هنرجو یافت نشد" });
+
+    link.UpdatePermissions(
+        dto.Relationship,
+        dto.IsPrimaryContact,
+        dto.CanPickup,
+        dto.HasFinancialAccess,
+        dto.HasEducationalAccess,
+        dto.IsEmergencyContact,
+        dto.CanConsentMedia,
+        dto.PriorityOrder,
+        dto.Notes);
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "مجوزهای دسترسی ولی با موفقیت به‌روزرسانی شد" });
+}).RequireCapability(AppPermissions.GuardiansManage);
+
+people.MapDelete("/students/{studentId:guid}/guardians/{guardianId:guid}", async (Guid studentId, Guid guardianId, AppDbContext db, ITenantContext tenant) =>
+{
+    var link = await db.GuardianStudentLinks.FirstOrDefaultAsync(l => l.StudentPersonId == studentId && l.GuardianPersonId == guardianId);
+    if (link == null)
+        return Results.NotFound(new { error = "ارتباط ولی و هنرجو یافت نشد" });
+
+    db.GuardianStudentLinks.Remove(link);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "ارتباط ولی و هنرجو حذف گردید" });
+}).RequireCapability(AppPermissions.GuardiansManage);
 
 // Guardians (ACD-2002)
 people.MapGet("/guardians", async (AppDbContext db, ITenantContext tenant) =>
@@ -602,9 +1046,9 @@ people.MapGet("/guardians", async (AppDbContext db, ITenantContext tenant) =>
         mobile = g.MobilePhone?.Value ?? "",
         nationalCode = g.NationalCode ?? ""
     }));
-});
+}).RequireCapability(AppPermissions.GuardiansRead);
 
-people.MapPost("/guardians", (CreateGuardianDto dto, IValidator<CreateGuardianDto> validator, ITenantContext tenant) =>
+people.MapPost("/guardians", async (CreateGuardianDto dto, IValidator<CreateGuardianDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -625,13 +1069,18 @@ people.MapPost("/guardians", (CreateGuardianDto dto, IValidator<CreateGuardianDt
     if (personResult.IsFailure)
         return Results.BadRequest(new { error = personResult.Error });
 
+    // اصلاح بحرانی: قبلاً این endpoint AppDbContext نداشت — پاسخ ۲۰۱ برمی‌گشت
+    // ولی هیچ ولی‌ای واقعاً در دیتابیس ذخیره نمی‌شد.
+    db.Persons.Add(personResult.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/people/guardians/{personResult.Value.Id}", new
     {
         guardianPersonId = personResult.Value.Id,
         fullName = personResult.Value.FullName,
         message = "پرونده ولی با موفقیت ثبت شد"
     });
-});
+}).RequireCapability(AppPermissions.GuardiansManage);
 
 // Teachers (ACD-2003)
 people.MapGet("/teachers", async (AppDbContext db, ITenantContext tenant) =>
@@ -660,9 +1109,9 @@ people.MapGet("/teachers", async (AppDbContext db, ITenantContext tenant) =>
     });
 
     return Results.Ok(result);
-});
+}).RequireCapability(AppPermissions.TeachersRead);
 
-people.MapPost("/teachers", (CreateTeacherDto dto, IValidator<CreateTeacherDto> validator, ITenantContext tenant) =>
+people.MapPost("/teachers", async (CreateTeacherDto dto, IValidator<CreateTeacherDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -704,6 +1153,12 @@ people.MapPost("/teachers", (CreateTeacherDto dto, IValidator<CreateTeacherDto> 
     if (teacherResult.IsFailure)
         return Results.BadRequest(new { error = teacherResult.Error });
 
+    // اصلاح بحرانی: قبلاً این endpoint AppDbContext نداشت — نه Person و نه TeacherProfile
+    // واقعاً ذخیره نمی‌شدند، با اینکه پاسخ ۲۰۱ موفق برمی‌گشت.
+    db.Persons.Add(personResult.Value);
+    db.TeacherProfiles.Add(teacherResult.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/people/teachers/{teacherResult.Value.Id}", new
     {
         teacherProfileId = teacherResult.Value.Id,
@@ -712,40 +1167,352 @@ people.MapPost("/teachers", (CreateTeacherDto dto, IValidator<CreateTeacherDto> 
         paymentModel = teacherResult.Value.PaymentModel.ToString(),
         message = "پرونده استاد با مدل مالی اختصاصی با موفقیت ثبت شد"
     });
-});
+}).RequireCapability(AppPermissions.TeachersManage);
 
-// --- Phase 3 & 4: Academic Catalog & Classes ---
-var academic = app.MapGroup("/api/v1/academic").WithTags("Academic Catalog & Classes");
-
-// Course Categories (ACD-3001)
-academic.MapGet("/categories", (ITenantContext tenant) =>
+// Staff (P1-003)
+people.MapGet("/staff", async (AppDbContext db, ITenantContext tenant) =>
 {
-    var sampleCategories = new[]
-    {
-        new { id = Guid.NewGuid(), name = "هنرهای تجسمی و نقاشی", slug = "visual-arts", iconName = "palette", displayOrder = 1, isActive = true },
-        new { id = Guid.NewGuid(), name = "انیمیشن و طراحی دیجیتال", slug = "digital-art", iconName = "computer", displayOrder = 2, isActive = true }
-    };
-    return Results.Ok(sampleCategories);
-});
+    var staffProfiles = await db.StaffProfiles
+        .Where(s => s.DeletedAtUtc == null)
+        .ToListAsync();
 
-academic.MapPost("/categories", (CreateCategoryDto dto, IValidator<CreateCategoryDto> validator, ITenantContext tenant) =>
+    var personIds = staffProfiles.Select(s => s.PersonId).ToList();
+    var persons = await db.Persons
+        .Where(p => personIds.Contains(p.Id))
+        .ToDictionaryAsync(p => p.Id);
+
+    var result = staffProfiles.Select(s =>
+    {
+        persons.TryGetValue(s.PersonId, out var person);
+        return new
+        {
+            id = s.Id,
+            personId = s.PersonId,
+            fullName = person != null ? $"{person.FirstName} {person.LastName}" : "پرسنل آکادورا",
+            mobile = person?.MobilePhone?.Value ?? "",
+            roleType = s.RoleType.ToString(),
+            jobTitle = s.JobTitle,
+            isActive = s.IsActive
+        };
+    });
+
+    return Results.Ok(result);
+}).RequireCapability(AppPermissions.StaffManage);
+
+people.MapPost("/staff", async (CreateStaffDto dto, IValidator<CreateStaffDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
-    var category = CourseCategory.Create(tenant.TenantId, dto.Name, dto.Slug, dto.Description, dto.IconName, dto.DisplayOrder);
+    var phoneResult = PhoneNumber.Create(dto.Mobile);
+    var phone = phoneResult.IsSuccess ? phoneResult.Value : null;
+
+    var personResult = Person.Create(
+        tenant.TenantId,
+        dto.FirstName,
+        dto.LastName,
+        PersonType.Staff,
+        phone,
+        email: dto.Email);
+
+    if (personResult.IsFailure)
+        return Results.BadRequest(new { error = personResult.Error });
+
+    var staffResult = StaffProfile.Create(
+        tenant.TenantId,
+        personResult.Value.Id,
+        dto.RoleType,
+        dto.JobTitle,
+        dto.AssignedBranchIds);
+
+    if (staffResult.IsFailure)
+        return Results.BadRequest(new { error = staffResult.Error });
+
+    db.Persons.Add(personResult.Value);
+    db.StaffProfiles.Add(staffResult.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/people/staff/{staffResult.Value.Id}", new
+    {
+        staffProfileId = staffResult.Value.Id,
+        personId = personResult.Value.Id,
+        fullName = personResult.Value.FullName,
+        roleType = staffResult.Value.RoleType.ToString(),
+        message = "پرونده پرسنل با موفقیت ثبت شد"
+    });
+}).RequireCapability(AppPermissions.StaffManage);
+
+// --- Phase 3 & 4: Academic Catalog & Classes ---
+var academic = app.MapGroup("/api/v1/academic").WithTags("Academic Catalog & Classes");
+
+// Departments (Data & Form Spec Module 03)
+academic.MapGet("/departments", async (string? search, bool? isActive, AppDbContext db, ITenantContext tenant) =>
+{
+    var query = db.Departments.AsQueryable();
+    if (!string.IsNullOrWhiteSpace(search))
+    {
+        var norm = PersianTextNormalizer.NormalizeForSearch(search);
+        query = query.Where(d => d.Name.Contains(norm) || (d.Code != null && d.Code.Contains(norm)) || (d.Description != null && d.Description.Contains(norm)));
+    }
+    if (isActive.HasValue)
+    {
+        query = query.Where(d => d.IsActive == isActive.Value);
+    }
+
+    var departments = await query
+        .OrderBy(d => d.Name)
+        .Select(d => new
+        {
+            id = d.Id,
+            name = d.Name,
+            code = d.Code,
+            description = d.Description,
+            managerPersonId = d.ManagerPersonId,
+            isActive = d.IsActive,
+            createdAtUtc = d.CreatedAtUtc
+        })
+        .ToListAsync();
+
+    return Results.Ok(departments);
+}).RequireCapability(AppPermissions.CoursesRead);
+
+academic.MapGet("/departments/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var d = await db.Departments.FirstOrDefaultAsync(x => x.Id == id && x.DeletedAtUtc == null);
+    if (d == null) return Results.NotFound(new { error = "دپارتمان مورد نظر یافت نشد" });
+
+    return Results.Ok(new
+    {
+        id = d.Id,
+        name = d.Name,
+        code = d.Code,
+        description = d.Description,
+        managerPersonId = d.ManagerPersonId,
+        isActive = d.IsActive,
+        createdAtUtc = d.CreatedAtUtc
+    });
+}).RequireCapability(AppPermissions.CoursesRead);
+
+academic.MapPost("/departments", async (CreateDepartmentDto dto, IValidator<CreateDepartmentDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var dept = Department.Create(tenant.TenantId, dto.Name, dto.Code, dto.Description, dto.ManagerPersonId, dto.IsActive);
+    if (dept.IsFailure)
+        return Results.BadRequest(new { error = dept.Error });
+
+    db.Departments.Add(dept.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/academic/departments/{dept.Value.Id}", new
+    {
+        id = dept.Value.Id,
+        name = dept.Value.Name,
+        code = dept.Value.Code,
+        description = dept.Value.Description,
+        isActive = dept.Value.IsActive,
+        message = "دپارتمان آموزشی با موفقیت ایجاد گردید"
+    });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+academic.MapPut("/departments/{id:guid}", async (Guid id, UpdateDepartmentDto dto, IValidator<UpdateDepartmentDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var dept = await db.Departments.FirstOrDefaultAsync(x => x.Id == id && x.DeletedAtUtc == null);
+    if (dept == null) return Results.NotFound(new { error = "دپارتمان مورد نظر یافت نشد" });
+
+    var updateRes = dept.Update(dto.Name, dto.Code, dto.Description, dto.ManagerPersonId, dto.IsActive);
+    if (updateRes.IsFailure)
+        return Results.BadRequest(new { error = updateRes.Error });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { id = dept.Id, name = dept.Name, message = "دپارتمان با موفقیت به‌روزرسانی شد" });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+academic.MapDelete("/departments/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var dept = await db.Departments.FirstOrDefaultAsync(x => x.Id == id && x.DeletedAtUtc == null);
+    if (dept == null) return Results.NotFound(new { error = "دپارتمان مورد نظر یافت نشد" });
+
+    dept.SoftDelete(DateTime.UtcNow);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { id = dept.Id, message = "دپارتمان با موفقیت حذف گردید" });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+// Course Categories (ACD-3001 & Data & Form Spec Module 05)
+academic.MapGet("/categories", async (Guid? departmentId, AppDbContext db, ITenantContext tenant) =>
+{
+    var query = db.CourseCategories.AsQueryable();
+    if (departmentId.HasValue)
+        query = query.Where(c => c.DepartmentId == departmentId.Value);
+
+    var categories = await query
+        .OrderBy(c => c.DisplayOrder)
+        .Select(c => new
+        {
+            id = c.Id,
+            departmentId = c.DepartmentId,
+            parentCategoryId = c.ParentCategoryId,
+            name = c.Name,
+            slug = c.Slug,
+            description = c.Description,
+            iconName = c.IconName,
+            displayOrder = c.DisplayOrder,
+            isActive = c.IsActive
+        })
+        .ToListAsync();
+    return Results.Ok(categories);
+}).RequireCapability(AppPermissions.CoursesRead);
+
+academic.MapPost("/categories", async (CreateCategoryDto dto, IValidator<CreateCategoryDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var category = CourseCategory.Create(
+        tenant.TenantId,
+        dto.Name,
+        dto.Slug,
+        dto.Description,
+        dto.IconName,
+        dto.DisplayOrder,
+        dto.DepartmentId,
+        dto.ParentCategoryId);
+
     if (category.IsFailure)
         return Results.BadRequest(new { error = category.Error });
+
+    db.CourseCategories.Add(category.Value);
+    await db.SaveChangesAsync();
 
     return Results.Created($"/api/v1/academic/categories/{category.Value.Id}", new
     {
         id = category.Value.Id,
         name = category.Value.Name,
         slug = category.Value.Slug,
+        departmentId = category.Value.DepartmentId,
         message = "دسته‌بندی جدید با موفقیت ایجاد گردید"
     });
-});
+}).RequireCapability(AppPermissions.CoursesManage);
+
+// Terms (P1-010 & Data & Form Spec Module 04)
+academic.MapGet("/terms", async (AppDbContext db, ITenantContext tenant) =>
+{
+    var terms = await db.Terms
+        .OrderByDescending(t => t.StartsOn)
+        .ToListAsync();
+
+    return Results.Ok(terms.Select(t => new
+    {
+        id = t.Id,
+        name = t.Name,
+        code = t.Code,
+        startsOn = t.StartsOn,
+        endsOn = t.EndsOn,
+        registrationStartsOn = t.RegistrationStartsOn,
+        registrationEndsOn = t.RegistrationEndsOn,
+        status = t.Status.ToString(),
+        startsOnJalali = JalaliDate.FromDateTimeUtc(t.StartsOn.ToDateTime(TimeOnly.MinValue)).ToString(),
+        endsOnJalali = JalaliDate.FromDateTimeUtc(t.EndsOn.ToDateTime(TimeOnly.MinValue)).ToString(),
+        registrationStartsOnJalali = t.RegistrationStartsOn.HasValue ? JalaliDate.FromDateTimeUtc(t.RegistrationStartsOn.Value.ToDateTime(TimeOnly.MinValue)).ToString() : null,
+        registrationEndsOnJalali = t.RegistrationEndsOn.HasValue ? JalaliDate.FromDateTimeUtc(t.RegistrationEndsOn.Value.ToDateTime(TimeOnly.MinValue)).ToString() : null,
+        isActive = t.IsActive
+    }));
+}).RequireCapability(AppPermissions.CoursesRead);
+
+academic.MapPost("/terms", async (CreateTermDto dto, IValidator<CreateTermDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var term = Term.Create(
+        tenant.TenantId,
+        dto.Name,
+        dto.StartsOn,
+        dto.EndsOn,
+        dto.Code,
+        dto.RegistrationStartsOn,
+        dto.RegistrationEndsOn,
+        dto.Status);
+
+    if (term.IsFailure)
+        return Results.BadRequest(new { error = term.Error });
+
+    db.Terms.Add(term.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/academic/terms/{term.Value.Id}", new
+    {
+        id = term.Value.Id,
+        name = term.Value.Name,
+        code = term.Value.Code,
+        startsOn = term.Value.StartsOn,
+        endsOn = term.Value.EndsOn,
+        status = term.Value.Status.ToString(),
+        startsOnJalali = JalaliDate.FromDateTimeUtc(term.Value.StartsOn.ToDateTime(TimeOnly.MinValue)).ToString(),
+        endsOnJalali = JalaliDate.FromDateTimeUtc(term.Value.EndsOn.ToDateTime(TimeOnly.MinValue)).ToString(),
+        message = "ترم جدید با موفقیت ایجاد گردید"
+    });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+// Holidays (P1-014)
+academic.MapGet("/holidays", async (Guid? branchId, AppDbContext db, ITenantContext tenant) =>
+{
+    var query = db.Holidays.Where(h => h.BranchId == null || h.BranchId == branchId);
+    var holidays = await query.OrderBy(h => h.Date).ToListAsync();
+
+    return Results.Ok(holidays.Select(h => new
+    {
+        id = h.Id,
+        date = h.Date,
+        dateJalali = JalaliDate.FromDateTimeUtc(h.Date.ToDateTime(TimeOnly.MinValue)).ToString(),
+        title = h.Title,
+        isOfficial = h.IsOfficial,
+        branchId = h.BranchId
+    }));
+}).RequireCapability(AppPermissions.CoursesRead);
+
+academic.MapPost("/holidays", async (CreateHolidayDto dto, IValidator<CreateHolidayDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var holiday = Holiday.Create(tenant.TenantId, dto.Date, dto.Title, dto.IsOfficial, dto.BranchId);
+    if (holiday.IsFailure)
+        return Results.BadRequest(new { error = holiday.Error });
+
+    db.Holidays.Add(holiday.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/academic/holidays/{holiday.Value.Id}", new
+    {
+        id = holiday.Value.Id,
+        date = holiday.Value.Date,
+        dateJalali = JalaliDate.FromDateTimeUtc(holiday.Value.Date.ToDateTime(TimeOnly.MinValue)).ToString(),
+        title = holiday.Value.Title,
+        message = "تعطیلی جدید با موفقیت ثبت شد"
+    });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+academic.MapDelete("/holidays/{id:guid}", async (Guid id, AppDbContext db, IClock clock, ITenantContext tenant) =>
+{
+    var holiday = await db.Holidays.FirstOrDefaultAsync(h => h.Id == id);
+    if (holiday == null)
+        return Results.NotFound(new { error = "تعطیلی یافت نشد" });
+
+    holiday.SoftDelete(clock.UtcNow);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "تعطیلی حذف شد" });
+}).RequireCapability(AppPermissions.CoursesManage);
 
 // Courses & Levels (ACD-3002)
 academic.MapGet("/courses", async (Guid? categoryId, string? search, AppDbContext db, ITenantContext tenant) =>
@@ -767,7 +1534,7 @@ academic.MapGet("/courses", async (Guid? categoryId, string? search, AppDbContex
         defaultSessions = c.DefaultSessionsCount,
         certificateEnabled = c.CertificateEnabled
     }));
-});
+}).RequireCapability(AppPermissions.CoursesRead);
 
 academic.MapPost("/courses", async (CreateCourseDto dto, IValidator<CreateCourseDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
@@ -801,7 +1568,7 @@ academic.MapPost("/courses", async (CreateCourseDto dto, IValidator<CreateCourse
         syllabus = course.Value.Syllabus,
         message = "دوره آموزشی با موفقیت ایجاد گردید"
     });
-});
+}).RequireCapability(AppPermissions.CoursesManage);
 
 academic.MapPut("/courses/{id:guid}", async (Guid id, UpdateCourseDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -824,7 +1591,7 @@ academic.MapPut("/courses/{id:guid}", async (Guid id, UpdateCourseDto dto, AppDb
 
     await db.SaveChangesAsync();
     return Results.Ok(new { id = course.Id, title = course.Title, message = "دوره با موفقیت به روزرسانی شد" });
-});
+}).RequireCapability(AppPermissions.CoursesManage);
 
 academic.MapDelete("/courses/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
 {
@@ -861,7 +1628,164 @@ academic.MapDelete("/courses/{id:guid}", async (Guid id, AppDbContext db, ITenan
     course.SoftDelete(DateTime.UtcNow);
     await db.SaveChangesAsync();
     return Results.Ok(new { message = "دوره با موفقیت حذف گردید" });
-});
+}).RequireCapability(AppPermissions.CoursesManage);
+
+// Course Offerings (Data & Form Spec Module 07)
+academic.MapGet("/course-offerings", async (Guid? courseId, Guid? branchId, Guid? academicTermId, bool? isActive, AppDbContext db, ITenantContext tenant) =>
+{
+    var query = db.CourseOfferings.AsQueryable();
+    if (courseId.HasValue) query = query.Where(o => o.CourseId == courseId.Value);
+    if (branchId.HasValue) query = query.Where(o => o.BranchId == branchId.Value);
+    if (academicTermId.HasValue) query = query.Where(o => o.AcademicTermId == academicTermId.Value);
+    if (isActive.HasValue) query = query.Where(o => o.IsActive == isActive.Value);
+
+    var offerings = await query
+        .OrderByDescending(o => o.CreatedAtUtc)
+        .Select(o => new
+        {
+            id = o.Id,
+            courseId = o.CourseId,
+            branchId = o.BranchId,
+            academicTermId = o.AcademicTermId,
+            startDateUtc = o.StartDateUtc,
+            endDateUtc = o.EndDateUtc,
+            sessionCount = o.SessionCount,
+            sessionDurationMinutes = o.SessionDurationMinutes,
+            capacity = o.Capacity,
+            basePriceRials = o.BasePrice.Rials,
+            registrationFeeRials = o.RegistrationFee.Rials,
+            materialFeeRials = o.MaterialFee.Rials,
+            totalBasePriceRials = o.TotalBasePrice.Rials,
+            basePriceTomans = o.BasePrice.ToTomans(),
+            totalBasePriceTomans = o.TotalBasePrice.ToTomans(),
+            isActive = o.IsActive,
+            notes = o.Notes,
+            createdAtUtc = o.CreatedAtUtc
+        })
+        .ToListAsync();
+
+    return Results.Ok(offerings);
+}).RequireCapability(AppPermissions.CoursesRead);
+
+academic.MapGet("/course-offerings/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var o = await db.CourseOfferings.FirstOrDefaultAsync(x => x.Id == id && x.DeletedAtUtc == null);
+    if (o == null) return Results.NotFound(new { error = "ارائه دوره مورد نظر یافت نشد" });
+
+    return Results.Ok(new
+    {
+        id = o.Id,
+        courseId = o.CourseId,
+        branchId = o.BranchId,
+        academicTermId = o.AcademicTermId,
+        startDateUtc = o.StartDateUtc,
+        endDateUtc = o.EndDateUtc,
+        sessionCount = o.SessionCount,
+        sessionDurationMinutes = o.SessionDurationMinutes,
+        capacity = o.Capacity,
+        basePriceRials = o.BasePrice.Rials,
+        registrationFeeRials = o.RegistrationFee.Rials,
+        materialFeeRials = o.MaterialFee.Rials,
+        totalBasePriceRials = o.TotalBasePrice.Rials,
+        basePriceTomans = o.BasePrice.ToTomans(),
+        totalBasePriceTomans = o.TotalBasePrice.ToTomans(),
+        isActive = o.IsActive,
+        notes = o.Notes,
+        createdAtUtc = o.CreatedAtUtc
+    });
+}).RequireCapability(AppPermissions.CoursesRead);
+
+academic.MapPost("/course-offerings", async (CreateCourseOfferingDto dto, IValidator<CreateCourseOfferingDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var offering = CourseOffering.Create(
+        tenant.TenantId,
+        dto.CourseId,
+        dto.BranchId,
+        dto.AcademicTermId,
+        dto.StartDateUtc,
+        dto.EndDateUtc,
+        dto.SessionCount,
+        dto.SessionDurationMinutes,
+        dto.Capacity,
+        Money.FromRials(dto.BasePriceRials),
+        Money.FromRials(dto.RegistrationFeeRials),
+        Money.FromRials(dto.MaterialFeeRials),
+        dto.Notes,
+        dto.IsActive);
+
+    if (offering.IsFailure)
+        return Results.BadRequest(new { error = offering.Error });
+
+    db.CourseOfferings.Add(offering.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/academic/course-offerings/{offering.Value.Id}", new
+    {
+        id = offering.Value.Id,
+        courseId = offering.Value.CourseId,
+        branchId = offering.Value.BranchId,
+        totalBasePriceRials = offering.Value.TotalBasePrice.Rials,
+        totalBasePriceTomans = offering.Value.TotalBasePrice.ToTomans(),
+        message = "ارائه دوره با موفقیت ایجاد گردید"
+    });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+academic.MapPut("/course-offerings/{id:guid}", async (Guid id, UpdateCourseOfferingDto dto, IValidator<UpdateCourseOfferingDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var o = await db.CourseOfferings.FirstOrDefaultAsync(x => x.Id == id && x.DeletedAtUtc == null);
+    if (o == null) return Results.NotFound(new { error = "ارائه دوره مورد نظر یافت نشد" });
+
+    var updateRes = o.Update(
+        dto.AcademicTermId,
+        dto.StartDateUtc,
+        dto.EndDateUtc,
+        dto.SessionCount,
+        dto.SessionDurationMinutes,
+        dto.Capacity,
+        Money.FromRials(dto.BasePriceRials),
+        Money.FromRials(dto.RegistrationFeeRials),
+        Money.FromRials(dto.MaterialFeeRials),
+        dto.Notes,
+        dto.IsActive);
+
+    if (updateRes.IsFailure)
+        return Results.BadRequest(new { error = updateRes.Error });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new
+    {
+        id = o.Id,
+        totalBasePriceRials = o.TotalBasePrice.Rials,
+        totalBasePriceTomans = o.TotalBasePrice.ToTomans(),
+        message = "ارائه دوره با موفقیت به‌روزرسانی شد"
+    });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+academic.MapDelete("/course-offerings/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var o = await db.CourseOfferings.FirstOrDefaultAsync(x => x.Id == id && x.DeletedAtUtc == null);
+    if (o == null) return Results.NotFound(new { error = "ارائه دوره مورد نظر یافت نشد" });
+
+    var hasClasses = await db.ClassGroups.AnyAsync(c => c.CourseOfferingId == id && c.DeletedAtUtc == null);
+    if (hasClasses)
+    {
+        return Results.Problem(
+            detail: "امکان حذف ارائه دوره‌ای که دارای کلاس‌های تشکیل‌شده است وجود ندارد.",
+            statusCode: 409);
+    }
+
+    o.SoftDelete(DateTime.UtcNow);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { id = o.Id, message = "ارائه دوره با موفقیت حذف گردید" });
+}).RequireCapability(AppPermissions.CoursesManage);
 
 // Class Groups (ACD-4001 to ACD-4004)
 var classes = app.MapGroup("/api/v1/academic/classes").WithTags("Class Groups & Sessions");
@@ -887,9 +1811,10 @@ classes.MapGet("/", async (Guid? branchId, Guid? courseLevelId, AppDbContext db,
         durationHours = c.DurationHours,
         syllabus = c.Syllabus,
         startDate = c.StartDateUtc.ToString("yyyy-MM-dd"),
+        startDateJalali = JalaliDate.FromDateTimeUtc(c.StartDateUtc).ToString(),
         sessionsCount = c.Sessions.Count
     }));
-});
+}).RequireCapability(AppPermissions.ClassesRead);
 
 classes.MapPost("/", async (CreateClassGroupDto dto, IValidator<CreateClassGroupDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
@@ -931,7 +1856,7 @@ classes.MapPost("/", async (CreateClassGroupDto dto, IValidator<CreateClassGroup
         syllabus = classGroup.Value.Syllabus,
         message = "گروه کلاسی با موفقیت در دیتابیس ایجاد گردید"
     });
-});
+}).RequireCapability(AppPermissions.ClassesManage);
 
 classes.MapPut("/{id:guid}", async (Guid id, UpdateClassGroupDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -953,7 +1878,7 @@ classes.MapPut("/{id:guid}", async (Guid id, UpdateClassGroupDto dto, AppDbConte
 
     await db.SaveChangesAsync();
     return Results.Ok(new { id = classGroup.Id, title = classGroup.Title, message = "جزئیات اجرایی دوره با موفقیت به روزرسانی شد" });
-});
+}).RequireCapability(AppPermissions.ClassesManage);
 
 classes.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
 {
@@ -974,7 +1899,7 @@ classes.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext 
     classGroup.SoftDelete(DateTime.UtcNow);
     await db.SaveChangesAsync();
     return Results.Ok(new { message = "جزئیات اجرایی دوره با موفقیت حذف گردید" });
-});
+}).RequireCapability(AppPermissions.ClassesManage);
 
 classes.MapPost("/{id:guid}/patterns", async (Guid id, AddSchedulePatternDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -998,7 +1923,143 @@ classes.MapPost("/{id:guid}/patterns", async (Guid id, AddSchedulePatternDto dto
         endTime = patternResult.Value.EndTime.ToString(@"hh\:mm"),
         message = "الگوی زمانی با موفقیت به کلاس اضافه گردید"
     });
-});
+}).RequireCapability(AppPermissions.ClassesSchedule);
+
+// اصلاح بحرانی: ClassGroup.GenerateSessions() و ScheduleConflictDetector قبلاً فقط در تست واحد
+// صدا زده می‌شدند — هیچ endpoint واقعی این دو را استفاده نمی‌کرد (کد مرده).
+classes.MapPost("/{id:guid}/generate-sessions", async (Guid id, GenerateSessionsDto dto, AppDbContext db, ScheduleConflictDetector conflictDetector, ITenantContext tenant) =>
+{
+    var classGroup = await db.ClassGroups
+        .Include(c => c.SchedulePatterns)
+        .FirstOrDefaultAsync(c => c.Id == id && c.DeletedAtUtc == null);
+    if (classGroup == null)
+        return Results.NotFound(new { error = "کلاس مورد نظر یافت نشد" });
+
+    var dbHolidays = await db.Holidays
+        .Where(h => h.BranchId == null || h.BranchId == classGroup.BranchId)
+        .Select(h => h.Date)
+        .ToListAsync();
+    var allHolidays = dbHolidays.Select(d => d.ToDateTime(TimeOnly.MinValue))
+        .Concat(dto.HolidaysUtc ?? new List<DateTime>())
+        .Distinct()
+        .ToList();
+
+    var generateResult = classGroup.GenerateSessions(dto.StartDateUtc, dto.TotalSessions, allHolidays);
+    if (generateResult.IsFailure)
+        return Results.BadRequest(new { error = generateResult.Error });
+
+    var generatedSessions = generateResult.Value;
+
+    var existingSessionsForTeacher = await db.ClassSessions
+        .Where(s => s.TeacherPersonId == classGroup.TeacherPersonId && s.ClassGroupId != id)
+        .ToListAsync();
+    var existingSessionsInGroup = await db.ClassSessions.Where(s => s.ClassGroupId == id).ToListAsync();
+
+    foreach (var session in generatedSessions)
+    {
+        var teacherConflict = conflictDetector.CheckTeacherConflict(
+            classGroup.TeacherPersonId, session.ScheduledStartUtc, session.ScheduledEndUtc,
+            existingSessionsForTeacher.Concat(generatedSessions.Where(s => s.Id != session.Id)), session.Id);
+        if (teacherConflict.HasConflict)
+            return Results.Conflict(new { error = teacherConflict.Description });
+
+        if (session.RoomId.HasValue)
+        {
+            var roomConflict = conflictDetector.CheckRoomConflict(
+                session.RoomId.Value, session.ScheduledStartUtc, session.ScheduledEndUtc,
+                existingSessionsInGroup.Concat(generatedSessions.Where(s => s.Id != session.Id)), session.Id);
+            if (roomConflict.HasConflict)
+                return Results.Conflict(new { error = roomConflict.Description });
+        }
+    }
+
+    db.ClassSessions.AddRange(generatedSessions);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        classGroupId = id,
+        generatedCount = generatedSessions.Count,
+        sessions = generatedSessions.Select(s => new
+        {
+            id = s.Id,
+            sessionNumber = s.SessionNumber,
+            scheduledStartUtc = s.ScheduledStartUtc,
+            scheduledEndUtc = s.ScheduledEndUtc,
+            scheduledDateJalali = JalaliDate.FromDateTimeUtc(s.ScheduledStartUtc).ToString()
+        }),
+        message = "جلسات کلاس با موفقیت تولید و بدون تداخل زمانی ثبت شدند"
+    });
+}).RequireCapability(AppPermissions.ClassesSchedule);
+
+// اصلاح بحرانی: ClassSession.CancelSession()/RescheduleSession() قبلاً واقعی و تست‌شده بودند
+// ولی هیچ endpoint آن‌ها را صدا نمی‌زد (کد مرده) — checklist P1-015 را [x] اعلام کرده بود بدون هیچ پیاده‌سازی واقعی.
+classes.MapPost("/sessions/{sessionId:guid}/cancel", async (Guid sessionId, CancelSessionDto dto, IValidator<CancelSessionDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var session = await db.ClassSessions.FirstOrDefaultAsync(s => s.Id == sessionId);
+    if (session == null)
+        return Results.NotFound(new { error = "جلسه مورد نظر یافت نشد" });
+
+    var cancelResult = session.CancelSession(dto.Reason);
+    if (cancelResult.IsFailure)
+        return Results.Conflict(new { error = cancelResult.Error });
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        sessionId = session.Id,
+        status = session.Status.ToString(),
+        message = "جلسه با موفقیت لغو شد"
+    });
+}).RequireCapability(AppPermissions.ClassesSchedule);
+
+classes.MapPost("/sessions/{sessionId:guid}/reschedule", async (Guid sessionId, RescheduleSessionDto dto, IValidator<RescheduleSessionDto> validator, AppDbContext db, ScheduleConflictDetector conflictDetector, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var session = await db.ClassSessions.FirstOrDefaultAsync(s => s.Id == sessionId);
+    if (session == null)
+        return Results.NotFound(new { error = "جلسه مورد نظر یافت نشد" });
+
+    var teacherPersonId = session.SubstituteTeacherPersonId ?? session.TeacherPersonId;
+    var otherSessions = await db.ClassSessions
+        .Where(s => s.Id != sessionId && (s.TeacherPersonId == teacherPersonId || (session.RoomId != null && s.RoomId == session.RoomId)))
+        .ToListAsync();
+
+    var teacherConflict = conflictDetector.CheckTeacherConflict(teacherPersonId, dto.NewStartUtc, dto.NewEndUtc, otherSessions, sessionId);
+    if (teacherConflict.HasConflict)
+        return Results.Conflict(new { error = teacherConflict.Description });
+
+    if (session.RoomId.HasValue)
+    {
+        var roomConflict = conflictDetector.CheckRoomConflict(session.RoomId.Value, dto.NewStartUtc, dto.NewEndUtc, otherSessions, sessionId);
+        if (roomConflict.HasConflict)
+            return Results.Conflict(new { error = roomConflict.Description });
+    }
+
+    var rescheduleResult = session.RescheduleSession(dto.NewStartUtc, dto.NewEndUtc, dto.Reason);
+    if (rescheduleResult.IsFailure)
+        return Results.Conflict(new { error = rescheduleResult.Error });
+
+    db.ClassSessions.Add(rescheduleResult.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        oldSessionId = session.Id,
+        newSessionId = rescheduleResult.Value.Id,
+        newStartUtc = rescheduleResult.Value.ScheduledStartUtc,
+        newEndUtc = rescheduleResult.Value.ScheduledEndUtc,
+        message = "جلسه با موفقیت به زمان جدید منتقل شد"
+    });
+}).RequireCapability(AppPermissions.ClassesSchedule);
 
 classes.MapGet("/weekly-schedule", async (Guid? branchId, Guid? teacherId, Guid? courseId, AppDbContext db, ITenantContext tenant) =>
 {
@@ -1034,9 +2095,12 @@ classes.MapGet("/weekly-schedule", async (Guid? branchId, Guid? teacherId, Guid?
         totalPatterns = scheduleList.Count,
         schedule = scheduleList
     });
-});
+}).RequireCapability(AppPermissions.ClassesRead);
 
 // --- Phase 5: Placement & Enrollment Endpoints ---
+// TODO(authz): AppPermissions has no dedicated placement/enrollment permission; StudentsCreate is the
+// closest existing capability (Receptionist — whose job is admitting/enrolling students — holds it).
+// Add a proper "enrollments.manage" constant if this ever needs its own bar.
 var placements = app.MapGroup("/api/v1/academic/placements").WithTags("Placement Tests");
 
 placements.MapPost("/", async (CreatePlacementTestDto dto, IValidator<CreatePlacementTestDto> validator, AppDbContext db, ITenantContext tenant) =>
@@ -1067,9 +2131,107 @@ placements.MapPost("/", async (CreatePlacementTestDto dto, IValidator<CreatePlac
         status = test.Value.Status.ToString(),
         message = "جلسه تعیین سطح با موفقیت در دیتابیس ثبت گردید"
     });
-});
+}).RequireCapability(AppPermissions.StudentsCreate);
 
 var enrollments = app.MapGroup("/api/v1/academic/enrollments").WithTags("Enrollments");
+
+enrollments.MapGet("/", async (Guid? classGroupId, Guid? studentPersonId, EnrollmentStatus? status, int? page, int? pageSize, AppDbContext db, ITenantContext tenant) =>
+{
+    var p = page ?? 1;
+    var ps = pageSize ?? 20;
+    if (p <= 0) p = 1;
+    if (ps <= 0 || ps > 100) ps = 20;
+
+    var query = db.Enrollments.AsQueryable();
+    if (classGroupId.HasValue) query = query.Where(e => e.ClassGroupId == classGroupId.Value);
+    if (studentPersonId.HasValue) query = query.Where(e => e.StudentPersonId == studentPersonId.Value);
+    if (status.HasValue) query = query.Where(e => e.Status == status.Value);
+
+    var total = await query.CountAsync();
+    var list = await query
+        .OrderByDescending(e => e.CreatedAtUtc)
+        .Skip((p - 1) * ps)
+        .Take(ps)
+        .ToListAsync();
+
+    var studentIds = list.Select(e => e.StudentPersonId).Distinct().ToList();
+    var classIds = list.Select(e => e.ClassGroupId).Distinct().ToList();
+
+    var students = await db.Persons.Where(x => studentIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
+    var classes = await db.ClassGroups.Where(x => classIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
+
+    var result = list.Select(e =>
+    {
+        students.TryGetValue(e.StudentPersonId, out var stu);
+        classes.TryGetValue(e.ClassGroupId, out var cls);
+        return new
+        {
+            id = e.Id,
+            studentPersonId = e.StudentPersonId,
+            studentFullName = stu?.FullName ?? "هنرجو",
+            classGroupId = e.ClassGroupId,
+            classTitle = cls?.Title ?? "کلاس",
+            status = e.Status.ToString(),
+            finalTuitionTomans = e.FinalTuitionAmount.ToTomans(),
+            enrolledAtUtc = e.EnrolledAtUtc,
+            isWaitlisted = e.Status == EnrollmentStatus.Waitlisted,
+            waitlistPosition = e.WaitlistPosition
+        };
+    });
+
+    return Results.Ok(new
+    {
+        totalCount = total,
+        page = p,
+        pageSize = ps,
+        items = result
+    });
+}).RequireCapability(AppPermissions.StudentsRead);
+
+enrollments.MapGet("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var enrollment = await db.Enrollments.FirstOrDefaultAsync(e => e.Id == id);
+    if (enrollment == null)
+        return Results.NotFound(new { error = "ثبت‌نام یافت نشد" });
+
+    var student = await db.Persons.FirstOrDefaultAsync(p => p.Id == enrollment.StudentPersonId);
+    var classGroup = await db.ClassGroups.FirstOrDefaultAsync(c => c.Id == enrollment.ClassGroupId);
+    var contract = await db.DigitalEnrollmentContracts.FirstOrDefaultAsync(c => c.StudentId == enrollment.StudentPersonId);
+    var invoice = await db.Invoices.Include(i => i.Installments).FirstOrDefaultAsync(i => i.StudentPersonId == enrollment.StudentPersonId && i.Status != InvoiceStatus.Cancelled);
+
+    return Results.Ok(new
+    {
+        id = enrollment.Id,
+        studentPersonId = enrollment.StudentPersonId,
+        studentFullName = student?.FullName,
+        studentNationalCode = student?.NationalCode,
+        classGroupId = enrollment.ClassGroupId,
+        classTitle = classGroup?.Title,
+        status = enrollment.Status.ToString(),
+        tuitionTomans = enrollment.FinalTuitionAmount.ToTomans(),
+        discountTomans = enrollment.DiscountApplied.ToTomans(),
+        isWaitlisted = enrollment.Status == EnrollmentStatus.Waitlisted,
+        waitlistPosition = enrollment.WaitlistPosition,
+        enrolledAtUtc = enrollment.EnrolledAtUtc,
+        contract = contract != null ? new
+        {
+            id = contract.Id,
+            trackingCode = contract.ContractTrackingCode,
+            isSigned = contract.IsSigned,
+            signedAtUtc = contract.SignedAtUtc,
+            sha256Seal = contract.Sha256IntegrityHash
+        } : null,
+        invoice = invoice != null ? new
+        {
+            id = invoice.Id,
+            invoiceNumber = invoice.InvoiceNumber,
+            totalTomans = invoice.TotalAmount.ToTomans(),
+            paidTomans = invoice.PaidAmount.ToTomans(),
+            status = invoice.Status.ToString(),
+            installmentsCount = invoice.Installments.Count
+        } : null
+    });
+}).RequireCapability(AppPermissions.StudentsRead);
 
 enrollments.MapPost("/", async (CreateEnrollmentDto dto, IValidator<CreateEnrollmentDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
@@ -1090,7 +2252,7 @@ enrollments.MapPost("/", async (CreateEnrollmentDto dto, IValidator<CreateEnroll
         dto.ClassGroupId,
         dto.EnrollmentType,
         finalTuition,
-        totalSessions: totalSessions,   // اصلاح باگ: از ClassGroup واقعی می‌خوانیم
+        totalSessions: totalSessions,
         discount: discount,
         packageId: dto.PackageId,
         isWaitlisted: false);
@@ -1108,7 +2270,471 @@ enrollments.MapPost("/", async (CreateEnrollmentDto dto, IValidator<CreateEnroll
         tuitionTomans = enrollment.Value.FinalTuitionAmount.ToTomans(),
         message = "ثبت‌نام کلاسی با موفقیت در دیتابیس ذخیره شد"
     });
-});
+}).RequireCapability(AppPermissions.StudentsCreate);
+
+// Comprehensive Registration Wizard (Data & Form Spec Modules 09, 10, 11, 16)
+enrollments.MapPost("/wizard", async (
+    EnrollmentWizardDto dto,
+    IValidator<EnrollmentWizardDto> validator,
+    AppDbContext db,
+    ITenantContext tenant,
+    EnrollmentService enrollmentService,
+    ScheduleConflictDetector conflictDetector,
+    IClock clock,
+    ClaimsPrincipal user) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    // 1. Resolve or Create Student
+    Person studentPerson;
+    if (dto.Student.ExistingStudentPersonId.HasValue)
+    {
+        var existing = await db.Persons.FirstOrDefaultAsync(p => p.Id == dto.Student.ExistingStudentPersonId.Value && p.DeletedAtUtc == null);
+        if (existing == null)
+            return Results.NotFound(new { error = "هنرجوی انتخابی یافت نشد" });
+        studentPerson = existing;
+    }
+    else
+    {
+        // Duplicate check
+        var existingStudents = await db.Persons.Where(p => p.Type == PersonType.Student && p.DeletedAtUtc == null).ToListAsync();
+        var dupCheck = StudentDuplicateDetectionEngine.Evaluate(
+            new DuplicateCheckRequest(dto.Student.FirstName!, dto.Student.LastName!, dto.Student.NationalCode, dto.Student.Mobile),
+            existingStudents);
+
+        if (dupCheck.HasPotentialDuplicate && dupCheck.HighestRiskLevel == DuplicateRiskLevel.ExactMatch)
+        {
+            return Results.Conflict(new { error = "هنرجویی با این کدملی قبلاً در سیستم ثبت شده است", candidates = dupCheck.Candidates });
+        }
+
+        var phone = !string.IsNullOrWhiteSpace(dto.Student.Mobile) ? PhoneNumber.Create(dto.Student.Mobile).Value : null;
+        var pResult = Person.Create(
+            tenant.TenantId,
+            dto.Student.FirstName!,
+            dto.Student.LastName!,
+            PersonType.Student,
+            phone,
+            dto.Student.NationalCode,
+            dto.Student.BirthDateUtc);
+
+        if (pResult.IsFailure)
+            return Results.BadRequest(new { error = pResult.Error });
+
+        studentPerson = pResult.Value;
+        db.Persons.Add(studentPerson);
+
+        var profile = StudentProfile.Create(
+            tenant.TenantId,
+            studentPerson.Id,
+            StudentStatus.Active,
+            MediaConsentScope.None,
+            dto.Student.SchoolName,
+            dto.Student.GradeLevel,
+            new MedicalInfo(dto.Student.Allergies, dto.Student.SpecialNeeds));
+
+        if (profile.IsSuccess)
+            db.StudentProfiles.Add(profile.Value);
+    }
+
+    // 2. Resolve or Create Guardian & Link
+    Person? guardianPerson = null;
+    if (dto.Guardian != null)
+    {
+        if (dto.Guardian.ExistingGuardianPersonId.HasValue)
+        {
+            guardianPerson = await db.Persons.FirstOrDefaultAsync(p => p.Id == dto.Guardian.ExistingGuardianPersonId.Value && p.DeletedAtUtc == null);
+        }
+        else if (!string.IsNullOrWhiteSpace(dto.Guardian.FirstName) && !string.IsNullOrWhiteSpace(dto.Guardian.LastName))
+        {
+            var gPhone = !string.IsNullOrWhiteSpace(dto.Guardian.Mobile) ? PhoneNumber.Create(dto.Guardian.Mobile).Value : null;
+            var gResult = Person.Create(
+                tenant.TenantId,
+                dto.Guardian.FirstName,
+                dto.Guardian.LastName,
+                PersonType.Guardian,
+                gPhone,
+                dto.Guardian.NationalCode);
+
+            if (gResult.IsSuccess)
+            {
+                guardianPerson = gResult.Value;
+                db.Persons.Add(guardianPerson);
+            }
+        }
+
+        if (guardianPerson != null)
+        {
+            var existingLink = await db.GuardianStudentLinks
+                .FirstOrDefaultAsync(l => l.StudentPersonId == studentPerson.Id && l.GuardianPersonId == guardianPerson.Id);
+
+            if (existingLink == null)
+            {
+                var link = GuardianStudentLink.Create(
+                    tenant.TenantId,
+                    guardianPerson.Id,
+                    studentPerson.Id,
+                    dto.Guardian.Relationship,
+                    isPrimary: true,
+                    canPickup: dto.Guardian.CanPickup,
+                    financialAccess: dto.Guardian.HasFinancialAccess,
+                    educationalAccess: dto.Guardian.HasEducationalAccess,
+                    isEmergencyContact: dto.Guardian.IsEmergencyContact,
+                    canConsentMedia: dto.Guardian.CanConsentMedia,
+                    priorityOrder: dto.Guardian.PriorityOrder);
+                db.GuardianStudentLinks.Add(link);
+            }
+        }
+    }
+
+    // 3. Resolve Class, Course & Validations
+    var classGroup = await db.ClassGroups.FirstOrDefaultAsync(c => c.Id == dto.ClassGroupId);
+    if (classGroup == null)
+        return Results.NotFound(new { error = "کلاس آموزشی یافت نشد" });
+
+    // Check if student already actively enrolled in this class
+    var activeEnrollmentExists = await db.Enrollments.AnyAsync(e =>
+        e.ClassGroupId == classGroup.Id &&
+        e.StudentPersonId == studentPerson.Id &&
+        e.Status != EnrollmentStatus.Cancelled &&
+        e.Status != EnrollmentStatus.Dropped &&
+        e.Status != EnrollmentStatus.Transferred);
+
+    if (activeEnrollmentExists)
+        return Results.Conflict(new { error = "هنرجو در حال حاضر ثبت‌نام فعال در این کلاس دارد" });
+
+    // Find course offering and course
+    CourseOffering? offering = null;
+    if (classGroup.CourseOfferingId.HasValue)
+    {
+        offering = await db.CourseOfferings.FirstOrDefaultAsync(o => o.Id == classGroup.CourseOfferingId.Value);
+    }
+
+    Course? course = null;
+    if (offering != null)
+    {
+        course = await db.Courses.Include(c => c.Prerequisites).FirstOrDefaultAsync(c => c.Id == offering.CourseId);
+    }
+    else
+    {
+        var level = await db.CourseLevels.FirstOrDefaultAsync(l => l.Id == classGroup.CourseLevelId);
+        if (level != null)
+            course = await db.Courses.Include(c => c.Prerequisites).FirstOrDefaultAsync(c => c.Id == level.CourseId);
+    }
+
+    // Age validation
+    if (course != null && studentPerson.BirthDateUtc.HasValue)
+    {
+        var ageYears = (int)((clock.UtcNow - studentPerson.BirthDateUtc.Value).TotalDays / 365.25);
+        var ageCheck = enrollmentService.ValidateCourseAge(ageYears, course);
+        if (ageCheck.IsFailure)
+            return Results.BadRequest(new { error = ageCheck.Error });
+    }
+
+    // Prerequisites validation
+    if (course != null && course.Prerequisites.Any(p => p.IsMandatory))
+    {
+        var completedCourses = await db.Enrollments
+            .Where(e => e.StudentPersonId == studentPerson.Id && e.Status == EnrollmentStatus.Completed)
+            .Join(db.ClassGroups, e => e.ClassGroupId, cg => cg.Id, (e, cg) => cg)
+            .Join(db.CourseLevels, cg => cg.CourseLevelId, cl => cl.Id, (cg, cl) => cl.CourseId)
+            .ToListAsync();
+
+        var prereqCheck = enrollmentService.ValidatePrerequisites(course, completedCourses);
+        if (prereqCheck.IsFailure)
+            return Results.BadRequest(new { error = prereqCheck.Error });
+    }
+
+    // Student schedule conflict validation
+    var classSessions = await db.ClassSessions
+        .Where(s => s.ClassGroupId == classGroup.Id && s.Status != SessionStatus.Cancelled)
+        .ToListAsync();
+
+    var existingStudentSessions = await db.AttendanceRecords
+        .Where(a => a.StudentPersonId == studentPerson.Id)
+        .Join(db.ClassSessions.Where(s => s.Status != SessionStatus.Cancelled), a => a.ClassSessionId, s => s.Id, (a, s) => s)
+        .ToListAsync();
+
+    foreach (var session in classSessions)
+    {
+        var conflict = conflictDetector.CheckStudentScheduleConflict(session.ScheduledStartUtc, session.ScheduledEndUtc, existingStudentSessions);
+        if (conflict.HasConflict)
+        {
+            return Results.Conflict(new { error = conflict.Description });
+        }
+    }
+
+    // 4. Capacity & Waitlist determination
+    var confirmedCount = await db.Enrollments.CountAsync(e =>
+        e.ClassGroupId == classGroup.Id &&
+        (e.Status == EnrollmentStatus.Confirmed || e.Status == EnrollmentStatus.PendingPayment));
+
+    var isFull = confirmedCount >= classGroup.MaxCapacity;
+    var waitlistCount = isFull ? await db.Enrollments.CountAsync(e => e.ClassGroupId == classGroup.Id && e.Status == EnrollmentStatus.Waitlisted) : 0;
+    var waitlistPosition = isFull ? waitlistCount + 1 : (int?)null;
+
+    // 5. Tuition Calculation
+    Money basePrice;
+    Money regFee = Money.Zero;
+    Money matFee = Money.Zero;
+
+    if (offering != null)
+    {
+        basePrice = offering.BasePrice;
+        regFee = offering.RegistrationFee;
+        matFee = offering.MaterialFee;
+    }
+    else
+    {
+        var level = await db.CourseLevels.FirstOrDefaultAsync(l => l.Id == classGroup.CourseLevelId);
+        basePrice = level?.Tuition ?? Money.FromTomans(2_500_000);
+    }
+
+    var totalTuition = basePrice + regFee + matFee;
+    var discount = Money.FromRials(dto.Payment.DiscountRials);
+    var finalPayable = totalTuition > discount ? (totalTuition - discount) : Money.Zero;
+
+    var enrollment = Enrollment.Create(
+        tenant.TenantId,
+        studentPerson.Id,
+        classGroup.Id,
+        EnrollmentType.FullCourse,
+        finalPayable,
+        classGroup.TotalPlannedSessions,
+        discount,
+        isWaitlisted: isFull,
+        waitlistPosition: waitlistPosition);
+
+    if (enrollment.IsFailure)
+        return Results.BadRequest(new { error = enrollment.Error });
+
+    db.Enrollments.Add(enrollment.Value);
+
+    // 6. Billing Account & Automated Invoice
+    var billingAccount = await db.BillingAccounts.FirstOrDefaultAsync(b => b.OwnerPersonId == studentPerson.Id);
+    if (billingAccount == null)
+    {
+        var baRes = BillingAccount.Create(tenant.TenantId, BillingAccountOwnerType.Student, studentPerson.Id, $"حساب مالی {studentPerson.FullName}");
+        if (baRes.IsFailure)
+            return Results.BadRequest(new { error = baRes.Error });
+        billingAccount = baRes.Value;
+        db.BillingAccounts.Add(billingAccount);
+    }
+
+    var jalaliYear = JalaliDate.FromDateTimeUtc(clock.UtcNow).Year;
+    var invoiceCount = await db.Invoices.CountAsync() + 1;
+    var invoiceNumber = Invoice.FormatInvoiceNumber(jalaliYear, invoiceCount);
+
+    var invoiceRes = Invoice.Create(tenant.TenantId, billingAccount.Id, studentPerson.Id, invoiceNumber, discount);
+    if (invoiceRes.IsFailure)
+        return Results.BadRequest(new { error = invoiceRes.Error });
+
+    var invoice = invoiceRes.Value;
+    invoice.AddItem($"شهریه کلاس {classGroup.Title}", basePrice, 1, InvoiceItemType.Tuition);
+    if (regFee.Rials > 0)
+        invoice.AddItem("هزینه ثبت‌نام و تشکیل پرونده", regFee, 1, InvoiceItemType.Addon);
+    if (matFee.Rials > 0)
+        invoice.AddItem("هزینه اقلام و مواد مصرفی کارگاهی", matFee, 1, InvoiceItemType.Kit);
+
+    // Installments
+    if (dto.Payment.IsInstallment && dto.Payment.InstallmentCount > 1 && finalPayable.Rials > 0)
+    {
+        var planRes = enrollmentService.GenerateInstallmentPlan(finalPayable, dto.Payment.InstallmentCount, clock.UtcNow.AddDays(7));
+        if (planRes.IsSuccess)
+        {
+            foreach (var item in planRes.Value)
+            {
+                invoice.AddInstallment(new Installment(tenant.TenantId, invoice.Id, item.InstallmentNumber, item.DueDateUtc, item.Amount));
+            }
+        }
+    }
+
+    invoice.Issue(clock.UtcNow.AddDays(7));
+    db.Invoices.Add(invoice);
+
+    // 7. Digital Enrollment Contract
+    var parentName = guardianPerson?.FullName ?? (string.IsNullOrWhiteSpace(dto.Guardian?.FirstName) ? "ولی محترم" : $"{dto.Guardian?.FirstName} {dto.Guardian?.LastName}");
+    var parentNationalCode = guardianPerson?.NationalCode ?? dto.Guardian?.NationalCode ?? "";
+
+    var contract = DigitalEnrollmentContract.CreateComprehensiveRegistration(
+        tenant.TenantId,
+        studentPerson.Id,
+        course?.Id ?? Guid.Empty,
+        studentFullName: studentPerson.FullName,
+        fatherName: guardianPerson?.FullName ?? "نامشخص",
+        studentNationalCode: studentPerson.NationalCode ?? "",
+        studentBirthDateJalali: studentPerson.BirthDateUtc.HasValue ? JalaliDate.FromDateTimeUtc(studentPerson.BirthDateUtc.Value).ToString() : "",
+        homeAddress: studentPerson.Address ?? "",
+        landlinePhone: "",
+        mobilePhone: studentPerson.MobilePhone?.Value ?? "",
+        referralSources: "",
+        motivation: "",
+        healthAndAllergies: dto.Student.Allergies ?? "ندارد",
+        livingSituation: "",
+        livingSituationDetails: "",
+        className: classGroup.Title,
+        teacherName: course?.Title ?? "مدرس آموزشگاه",
+        scheduleDays: "طبق برنامه کلاسی",
+        scheduleHours: "طبق ساعات اعلام شده",
+        tuitionFeeRials: totalTuition.Rials,
+        discountRials: discount.Rials,
+        finalPayableRials: finalPayable.Rials,
+        paymentMethod: dto.Payment.PaymentMethod,
+        paymentRefNumber: dto.Payment.PaymentRefNumber ?? "",
+        parentName: parentName,
+        parentNationalCode: parentNationalCode,
+        parentSignatureBase64: dto.Contract.ParentSignatureBase64,
+        studentSignatureBase64: dto.Contract.StudentSignatureBase64,
+        staffSignatureBase64: null,
+        rulesAccepted: dto.Contract.RulesAccepted,
+        conductAccepted: dto.Contract.ConductAccepted);
+
+    db.DigitalEnrollmentContracts.Add(contract);
+
+    // 8. Timeline event
+    var timelineRes = StudentActivityTimeline.Create(
+        tenant.TenantId,
+        studentPerson.Id,
+        StudentActivityType.EnrollmentCreated,
+        $"ثبت‌نام در کلاس {classGroup.Title}",
+        isFull ? $"به علت تکمیل ظرفیت، در نوبت {waitlistPosition} لیست انتظار ثبت گردید." : "ثبت‌نام با موفقیت انجام شد.",
+        $"{{\"enrollmentId\":\"{enrollment.Value.Id}\",\"classGroupId\":\"{classGroup.Id}\",\"totalTomans\":{finalPayable.ToTomans()},\"isWaitlisted\":{isFull.ToString().ToLowerInvariant()}}}");
+
+    if (timelineRes.IsSuccess)
+        db.StudentActivityTimelines.Add(timelineRes.Value);
+
+    if (contract.IsSigned)
+    {
+        var contractTimeline = StudentActivityTimeline.Create(
+            tenant.TenantId,
+            studentPerson.Id,
+            StudentActivityType.GeneralNote,
+            $"امضای قرارداد دیجیتال ثبت‌نام ({contract.ContractTrackingCode})",
+            $"قرارداد توسط {parentName} با مهر امنیتی SHA-256 امضا شد.");
+        if (contractTimeline.IsSuccess)
+            db.StudentActivityTimelines.Add(contractTimeline.Value);
+    }
+
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/academic/enrollments/{enrollment.Value.Id}", new
+    {
+        enrollmentId = enrollment.Value.Id,
+        studentPersonId = studentPerson.Id,
+        guardianPersonId = guardianPerson?.Id,
+        classGroupId = classGroup.Id,
+        status = enrollment.Value.Status.ToString(),
+        isWaitlisted = isFull,
+        waitlistPosition = waitlistPosition,
+        invoiceId = invoice.Id,
+        invoiceNumber = invoice.InvoiceNumber,
+        contractId = contract.Id,
+        contractTrackingCode = contract.ContractTrackingCode,
+        sha256Seal = contract.Sha256IntegrityHash,
+        isContractSigned = contract.IsSigned,
+        tuitionTomans = finalPayable.ToTomans(),
+        installmentsCount = invoice.Installments.Count,
+        message = isFull
+            ? $"ظرفیت کلاس تکمیل است. هنرجو در نوبت {waitlistPosition} لیست انتظار قرار گرفت."
+            : "ثبت‌نام، صدور فاکتور و قرارداد دیجیتال با موفقیت انجام شد."
+    });
+}).RequireCapability(AppPermissions.StudentsCreate);
+
+enrollments.MapGet("/{id:guid}/contract", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var enrollment = await db.Enrollments.FirstOrDefaultAsync(e => e.Id == id);
+    if (enrollment == null)
+        return Results.NotFound(new { error = "ثبت‌نام یافت نشد" });
+
+    var contract = await db.DigitalEnrollmentContracts.FirstOrDefaultAsync(c => c.StudentId == enrollment.StudentPersonId);
+    if (contract == null)
+        return Results.NotFound(new { error = "قرارداد دیجیتال برای این ثبت‌نام یافت نشد" });
+
+    return Results.Ok(new
+    {
+        id = contract.Id,
+        trackingCode = contract.ContractTrackingCode,
+        studentFullName = contract.StudentFullName,
+        parentName = contract.ParentName,
+        className = contract.ClassName,
+        tuitionTomans = contract.FinalPayableRials / 10,
+        terms = contract.TermsAndConditionsText,
+        isSigned = contract.IsSigned,
+        signedAtUtc = contract.SignedAtUtc,
+        sha256Seal = contract.Sha256IntegrityHash,
+        parentSignature = contract.ParentSignatureBase64
+    });
+}).RequireCapability(AppPermissions.StudentsRead);
+
+enrollments.MapPost("/{id:guid}/contract/sign", async (Guid id, SignEnrollmentContractDto dto, IValidator<SignEnrollmentContractDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var enrollment = await db.Enrollments.FirstOrDefaultAsync(e => e.Id == id);
+    if (enrollment == null)
+        return Results.NotFound(new { error = "ثبت‌نام یافت نشد" });
+
+    var contract = await db.DigitalEnrollmentContracts.FirstOrDefaultAsync(c => c.StudentId == enrollment.StudentPersonId);
+    if (contract == null)
+        return Results.NotFound(new { error = "قرارداد دیجیتال برای این ثبت‌نام یافت نشد" });
+
+    var signRes = contract.SignContract(dto.ParentSignatureBase64, dto.ParentNationalCode);
+    if (signRes.IsFailure)
+        return Results.BadRequest(new { error = signRes.Error });
+
+    var timeline = StudentActivityTimeline.Create(
+        tenant.TenantId,
+        enrollment.StudentPersonId,
+        StudentActivityType.GeneralNote,
+        $"امضای الکترونیکی قرارداد ({contract.ContractTrackingCode})",
+        $"قرارداد با مهر امنیتی {contract.Sha256IntegrityHash[..8]}... تایید گردید.");
+    if (timeline.IsSuccess)
+        db.StudentActivityTimelines.Add(timeline.Value);
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        message = "قرارداد با موفقیت امضا و پلمپ الکترونیکی شد",
+        sha256Seal = contract.Sha256IntegrityHash,
+        signedAtUtc = contract.SignedAtUtc
+    });
+}).RequireCapability(AppPermissions.StudentsCreate);
+
+enrollments.MapGet("/{id:guid}/installments", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var enrollment = await db.Enrollments.FirstOrDefaultAsync(e => e.Id == id);
+    if (enrollment == null)
+        return Results.NotFound(new { error = "ثبت‌نام یافت نشد" });
+
+    var invoice = await db.Invoices.Include(i => i.Installments).FirstOrDefaultAsync(i => i.StudentPersonId == enrollment.StudentPersonId && i.Status != InvoiceStatus.Cancelled);
+    if (invoice == null)
+        return Results.NotFound(new { error = "فاکتور مربوط به این ثبت‌نام یافت نشد" });
+
+    var items = invoice.Installments.OrderBy(i => i.InstallmentNumber).Select(i => new
+    {
+        id = i.Id,
+        installmentNumber = i.InstallmentNumber,
+        dueDateUtc = i.DueDateUtc,
+        dueDateJalali = JalaliDate.FromDateTimeUtc(i.DueDateUtc).ToString(),
+        amountRials = i.Amount.Rials,
+        amountTomans = i.Amount.ToTomans(),
+        paidAmountTomans = i.PaidAmount.ToTomans(),
+        status = i.Status.ToString()
+    });
+
+    return Results.Ok(new
+    {
+        invoiceId = invoice.Id,
+        invoiceNumber = invoice.InvoiceNumber,
+        totalTomans = invoice.TotalAmount.ToTomans(),
+        remainingTomans = invoice.RemainingAmount.ToTomans(),
+        installments = items
+    });
+}).RequireCapability(AppPermissions.StudentsRead);
 
 // --- Phase 6: Multi-Channel Attendance & Makeup Sessions ---
 var attendance = app.MapGroup("/api/v1/academic/attendance").WithTags("Attendance & Check-in");
@@ -1131,7 +2757,7 @@ attendance.MapGet("/sessions/today", async (AppDbContext db, ITenantContext tena
         roomId = s.RoomId,
         teacherPersonId = s.TeacherPersonId
     }));
-});
+}).RequireCapability(AppPermissions.AttendanceRead);
 
 attendance.MapPost("/sessions/{sessionId:guid}/mark", async (Guid sessionId, MarkAttendanceDto dto, IValidator<MarkAttendanceDto> validator, AppDbContext db, IClock clock, ITenantContext tenant) =>
 {
@@ -1177,7 +2803,157 @@ attendance.MapPost("/sessions/{sessionId:guid}/mark", async (Guid sessionId, Mar
         lateMinutes = dto.LateMinutes,
         message = "حضور و غیاب هنرجو در پایگاه داده ثبت شد"
     });
-});
+}).RequireCapability(AppPermissions.AttendanceMark);
+
+// 1-Click Quick Attendance UX with Child-Safety (AbsentWithoutNotice) Detection
+attendance.MapPost("/sessions/{sessionId:guid}/quick-mark-all", async (
+    Guid sessionId,
+    QuickMarkAllAttendanceDto dto,
+    IValidator<QuickMarkAllAttendanceDto> validator,
+    AppDbContext db,
+    IClock clock,
+    ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var session = await db.ClassSessions.FirstOrDefaultAsync(s => s.Id == sessionId);
+    if (session == null)
+        return Results.NotFound(new { error = "جلسه کلاسی یافت نشد" });
+
+    // Find all enrolled students in this class group
+    var enrollments = await db.Enrollments
+        .Where(e => e.ClassGroupId == session.ClassGroupId &&
+                    (e.Status == EnrollmentStatus.Confirmed || e.Status == EnrollmentStatus.PendingPayment))
+        .ToListAsync();
+
+    if (enrollments.Count == 0)
+        return Results.BadRequest(new { error = "هیچ هنرجوی فعالی در این کلاس ثبت‌نام نکرده است" });
+
+    var existingRecords = await db.AttendanceRecords
+        .Where(a => a.ClassSessionId == sessionId)
+        .ToDictionaryAsync(a => a.StudentPersonId);
+
+    var absentSet = dto.AbsentStudentIds?.ToHashSet() ?? new HashSet<Guid>();
+    var lateDict = dto.LateStudents?.ToDictionary(l => l.StudentPersonId, l => l.LateMinutes) ?? new Dictionary<Guid, int>();
+
+    int presentCount = 0;
+    int absentCount = 0;
+    int lateCount = 0;
+    int safetyAlertsRaised = 0;
+
+    // Check if class started more than 10 minutes ago
+    var classStartedMinutesAgo = (clock.UtcNow - session.ScheduledStartUtc).TotalMinutes;
+    var isPastNoticeThreshold = classStartedMinutesAgo > 10;
+
+    foreach (var enrollment in enrollments)
+    {
+        var studentId = enrollment.StudentPersonId;
+        AttendanceStatus status;
+        int lateMinutes = 0;
+
+        if (absentSet.Contains(studentId))
+        {
+            status = AttendanceStatus.Absent;
+            absentCount++;
+
+            // Child Safety Rule (academy-domain & docs/02):
+            // AbsentWithoutNotice: class started >10 min ago, student Absent, no prior excuse -> raise SafetyAlert
+            if (isPastNoticeThreshold)
+            {
+                var student = await db.Persons.FirstOrDefaultAsync(p => p.Id == studentId);
+                var studentName = student?.FullName ?? "هنرجو";
+
+                var alert = SafetyAlert.Create(
+                    session.TenantId,
+                    studentId,
+                    SafetyAlertType.AbsentWithoutNotice,
+                    SafetyAlertSeverity.High,
+                    $"غیبت بدون اطلاع در جلسه {session.SessionNumber}",
+                    $"هنرجو {studentName} در جلسه شماره {session.SessionNumber} کلاس غایب بوده و بیش از ۱۰ دقیقه از شروع کلاس گذشته است.",
+                    session.Id,
+                    clock.UtcNow);
+
+                if (alert.IsSuccess)
+                {
+                    db.SafetyAlerts.Add(alert.Value);
+                    safetyAlertsRaised++;
+
+                    var timeline = StudentActivityTimeline.Create(
+                        session.TenantId,
+                        studentId,
+                        StudentActivityType.MedicalOrSafetyAlert,
+                        "هشدار ایمنی: غیبت بدون اطلاع",
+                        $"کلاس در {session.ScheduledStartUtc:HH:mm} آغاز شده اما حضور هنرجو ثبت نشده است. اعلان خودکار برای والدین صادر گردید.");
+                    if (timeline.IsSuccess)
+                        db.StudentActivityTimelines.Add(timeline.Value);
+                }
+            }
+        }
+        else if (lateDict.TryGetValue(studentId, out var minutes))
+        {
+            status = AttendanceStatus.Late;
+            lateMinutes = minutes;
+            lateCount++;
+        }
+        else
+        {
+            status = AttendanceStatus.Present;
+            presentCount++;
+        }
+
+        if (existingRecords.TryGetValue(studentId, out var existing))
+        {
+            existing.Update(status, dto.Channel, clock.UtcNow, lateMinutes, null, dto.Notes, tenant.UserId);
+        }
+        else
+        {
+            var record = new AttendanceRecord(
+                session.TenantId,
+                sessionId,
+                studentId,
+                status,
+                dto.Channel,
+                clock.UtcNow,
+                lateMinutes,
+                null,
+                dto.Notes,
+                tenant.UserId);
+            db.AttendanceRecords.Add(record);
+        }
+    }
+
+    // If teacher confirmation requested with 1-click
+    if (dto.ConfirmSession)
+    {
+        var existingConf = await db.TeacherSessionConfirmations.FirstOrDefaultAsync(c => c.ClassSessionId == sessionId);
+        if (existingConf == null)
+        {
+            var conf = new TeacherSessionConfirmation(
+                session.TenantId,
+                sessionId,
+                session.TeacherPersonId,
+                dto.TopicsCovered ?? "تدریس مباحث کلاسی طبق سرفصل",
+                dto.Notes ?? "حضور و غیاب سریع تک‌کلیک ثبت و تایید گردید");
+            db.TeacherSessionConfirmations.Add(conf);
+        }
+    }
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        sessionId,
+        totalStudents = enrollments.Count,
+        presentCount,
+        absentCount,
+        lateCount,
+        safetyAlertsRaised,
+        isSessionConfirmed = dto.ConfirmSession,
+        message = "حضور و غیاب تک‌کلیک با موفقیت ثبت شد"
+    });
+}).RequireCapability(AppPermissions.AttendanceMark);
 
 attendance.MapPost("/sessions/{sessionId:guid}/confirm", async (Guid sessionId, TeacherConfirmSessionDto dto, IValidator<TeacherConfirmSessionDto> validator, AppDbContext db, IClock clock, ITenantContext tenant) =>
 {
@@ -1210,7 +2986,7 @@ attendance.MapPost("/sessions/{sessionId:guid}/confirm", async (Guid sessionId, 
         confirmedAtUtc = confirmation.ConfirmedAtUtc,
         message = "تأییدیه جلسه توسط استاد با موفقیت ثبت شد"
     });
-});
+}).RequireCapability(AppPermissions.AttendanceMark);
 
 attendance.MapPost("/sessions/{sessionId:guid}/finalize", async (Guid sessionId, AppDbContext db, IClock clock, ITenantContext tenant) =>
 {
@@ -1281,7 +3057,7 @@ attendance.MapPost("/sessions/{sessionId:guid}/finalize", async (Guid sessionId,
         isTeacherConfirmed = true,
         message = "جلسه با موفقیت نهایی شد و کسر اعتبار از لجر انجام پذیرفت"
     });
-});
+}).RequireCapability(AppPermissions.AttendanceFinalize);
 
 // P1-024: AttendanceCorrection + Compensating Ledger Reversal
 attendance.MapPost("/records/{recordId:guid}/correct", async (Guid recordId, CorrectAttendanceDto dto, IValidator<CorrectAttendanceDto> validator, AppDbContext db, IClock clock, ITenantContext tenant) =>
@@ -1381,7 +3157,71 @@ attendance.MapPost("/records/{recordId:guid}/correct", async (Guid recordId, Cor
         financialReversalApplied = correction.FinancialReversalApplied && session.Status == SessionStatus.Finalized,
         message = "اصلاحیه حضور و غیاب با موفقیت ثبت و لجر مالی به‌روزرسانی شد"
     });
-});
+}).RequireCapability(AppPermissions.AttendanceCorrect);
+
+// --- Phase 4: Child Safety Alerts (academy-domain & docs/02) ---
+var safetyAlerts = app.MapGroup("/api/v1/academic/safety-alerts").WithTags("Child Safety Alerts");
+
+safetyAlerts.MapGet("/", async (Guid? studentPersonId, SafetyAlertStatus? status, AppDbContext db, ITenantContext tenant) =>
+{
+    var query = db.SafetyAlerts.AsQueryable();
+    if (studentPersonId.HasValue) query = query.Where(a => a.StudentPersonId == studentPersonId.Value);
+    if (status.HasValue) query = query.Where(a => a.Status == status.Value);
+
+    var list = await query.OrderByDescending(a => a.RaisedAtUtc).ToListAsync();
+    var studentIds = list.Select(a => a.StudentPersonId).Distinct().ToList();
+    var students = await db.Persons.Where(p => studentIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.FullName);
+
+    return Results.Ok(list.Select(a => new
+    {
+        id = a.Id,
+        studentPersonId = a.StudentPersonId,
+        studentFullName = students.GetValueOrDefault(a.StudentPersonId, "هنرجو"),
+        classSessionId = a.ClassSessionId,
+        alertType = a.AlertType.ToString(),
+        severity = a.Severity.ToString(),
+        status = a.Status.ToString(),
+        title = a.Title,
+        description = a.Description,
+        raisedAtUtc = a.RaisedAtUtc,
+        raisedAtJalali = JalaliDate.FromDateTimeUtc(a.RaisedAtUtc).ToString(),
+        acknowledgedAtUtc = a.AcknowledgedAtUtc,
+        resolvedAtUtc = a.ResolvedAtUtc,
+        resolutionNotes = a.ResolutionNotes
+    }));
+}).RequireCapability(AppPermissions.AttendanceRead);
+
+safetyAlerts.MapPost("/{id:guid}/acknowledge", async (Guid id, AcknowledgeSafetyAlertDto dto, AppDbContext db, IClock clock, ITenantContext tenant) =>
+{
+    var alert = await db.SafetyAlerts.FirstOrDefaultAsync(a => a.Id == id);
+    if (alert == null)
+        return Results.NotFound(new { error = "هشدار ایمنی یافت نشد" });
+
+    var res = alert.Acknowledge(tenant.UserId ?? Guid.Empty, clock.UtcNow);
+    if (res.IsFailure)
+        return Results.Conflict(new { error = res.Error });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { id = alert.Id, status = alert.Status.ToString(), message = "هشدار ایمنی رویت و تایید شد" });
+}).RequireCapability(AppPermissions.AttendanceMark);
+
+safetyAlerts.MapPost("/{id:guid}/resolve", async (Guid id, ResolveSafetyAlertDto dto, IValidator<ResolveSafetyAlertDto> validator, AppDbContext db, IClock clock, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var alert = await db.SafetyAlerts.FirstOrDefaultAsync(a => a.Id == id);
+    if (alert == null)
+        return Results.NotFound(new { error = "هشدار ایمنی یافت نشد" });
+
+    var res = alert.Resolve(tenant.UserId ?? Guid.Empty, dto.ResolutionNotes, clock.UtcNow);
+    if (res.IsFailure)
+        return Results.Conflict(new { error = res.Error });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { id = alert.Id, status = alert.Status.ToString(), message = "هشدار ایمنی مختومه شد" });
+}).RequireCapability(AppPermissions.AttendanceMark);
 
 // --- Phase 7: Billing, Invoicing, Installments & Coupons ---
 var finance = app.MapGroup("/api/v1/finance").WithTags("Finance & Billing");
@@ -1404,7 +3244,7 @@ finance.MapGet("/invoices", async (AppDbContext db, ITenantContext tenant) =>
         status = i.Status.ToString(),
         dueDate = i.DueDateUtc.HasValue ? i.DueDateUtc.Value.ToString("yyyy-MM-dd") : ""
     }));
-});
+}).RequireCapability(AppPermissions.FinanceRead);
 
 finance.MapPost("/invoices", async (CreateInvoiceDto dto, IValidator<CreateInvoiceDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
@@ -1466,16 +3306,25 @@ finance.MapPost("/invoices", async (CreateInvoiceDto dto, IValidator<CreateInvoi
         status = invoice.Value.Status.ToString(),
         message = "پیش‌فاکتور با موفقیت در دیتابیس ایجاد گردید"
     });
-});
+}).RequireCapability(AppPermissions.FinanceInvoicesManage);
 
-finance.MapPost("/invoices/{id:guid}/items", (Guid id, AddInvoiceItemDto dto, IValidator<AddInvoiceItemDto> validator, ITenantContext tenant) =>
+finance.MapPost("/invoices/{id:guid}/items", async (Guid id, AddInvoiceItemDto dto, IValidator<AddInvoiceItemDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
+    var invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == id);
+    if (invoice == null)
+        return Results.NotFound(new { error = "فاکتور مورد نظر یافت نشد" });
+
     var unitPrice = Money.FromRials(dto.UnitPriceRials);
     var itemDiscount = Money.FromRials(dto.DiscountRials);
+    var addResult = invoice.AddItem(dto.Description, unitPrice, dto.Quantity, dto.ItemType, itemDiscount);
+    if (addResult.IsFailure)
+        return Results.Conflict(new { error = addResult.Error });
+
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
@@ -1484,21 +3333,32 @@ finance.MapPost("/invoices/{id:guid}/items", (Guid id, AddInvoiceItemDto dto, IV
         unitPriceTomans = unitPrice.ToTomans(),
         quantity = dto.Quantity,
         itemType = dto.ItemType.ToString(),
+        totalAmountTomans = invoice.TotalAmount.ToTomans(),
         message = "ردیف به فاکتور افزوده شد و جمع کل مجدداً محاسبه گردید"
     });
-});
+}).RequireCapability(AppPermissions.FinanceInvoicesManage);
 
-finance.MapPost("/invoices/{id:guid}/issue", (Guid id, IssueInvoiceDto dto, ITenantContext tenant) =>
+finance.MapPost("/invoices/{id:guid}/issue", async (Guid id, IssueInvoiceDto dto, AppDbContext db, ITenantContext tenant) =>
 {
+    var invoice = await db.Invoices.Include(i => i.Items).FirstOrDefaultAsync(i => i.Id == id);
+    if (invoice == null)
+        return Results.NotFound(new { error = "فاکتور مورد نظر یافت نشد" });
+
+    var issueResult = invoice.Issue(dto.DueDateUtc);
+    if (issueResult.IsFailure)
+        return Results.Conflict(new { error = issueResult.Error });
+
+    await db.SaveChangesAsync();
+
     return Results.Ok(new
     {
         invoiceId = id,
-        status = "Issued",
-        issuedAtUtc = DateTime.UtcNow,
-        dueDateUtc = dto.DueDateUtc,
+        status = invoice.Status.ToString(),
+        issuedAtUtc = invoice.IssuedAtUtc,
+        dueDateUtc = invoice.DueDateUtc,
         message = "فاکتور با موفقیت صادر و نهایی گردید"
     });
-});
+}).RequireCapability(AppPermissions.FinanceInvoicesManage);
 
 finance.MapPost("/invoices/{id:guid}/installments", async (Guid id, GenerateInstallmentsDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -1538,32 +3398,64 @@ finance.MapPost("/invoices/{id:guid}/installments", async (Guid id, GenerateInst
         }),
         message = "برنامه اقساط با موفقیت ایجاد شد"
     });
-});
+}).RequireCapability(AppPermissions.FinanceInvoicesManage);
 
-finance.MapPost("/invoices/{id:guid}/discount/coupon", (Guid id, ApplyCouponDto dto, FinanceService financeService, ITenantContext tenant) =>
+finance.MapPost("/invoices/{id:guid}/discount/coupon", async (Guid id, ApplyCouponDto dto, AppDbContext db, IClock clock, ITenantContext tenant) =>
 {
+    var invoice = await db.Invoices.Include(i => i.Items).FirstOrDefaultAsync(i => i.Id == id);
+    if (invoice == null)
+        return Results.NotFound(new { error = "فاکتور مورد نظر یافت نشد" });
+
+    var coupon = await db.Coupons.FirstOrDefaultAsync(c => c.Code == dto.CouponCode.Trim().ToUpperInvariant());
+    if (coupon == null)
+        return Results.NotFound(new { error = "کوپن تخفیف یافت نشد" });
+
+    var preDiscountAmount = invoice.Items.Aggregate(Money.Zero, (acc, item) => acc + item.TotalPrice);
+    var discountResult = coupon.ValidateAndCalculateDiscount(preDiscountAmount, clock.UtcNow);
+    if (discountResult.IsFailure)
+        return Results.BadRequest(new { error = discountResult.Error });
+
+    var applyResult = invoice.ApplyDiscount(discountResult.Value);
+    if (applyResult.IsFailure)
+        return Results.Conflict(new { error = applyResult.Error });
+
+    coupon.IncrementUsage();
+    await db.SaveChangesAsync();
+
     return Results.Ok(new
     {
         invoiceId = id,
-        couponCode = dto.CouponCode,
-        discountAppliedTomans = 250000,
+        couponCode = coupon.Code,
+        discountAppliedTomans = discountResult.Value.ToTomans(),
+        totalAmountTomans = invoice.TotalAmount.ToTomans(),
         message = "کوپن تخفیف با موفقیت اعتبارسنجی و روی فاکتور اعمال شد"
     });
-});
+}).RequireCapability(AppPermissions.FinanceInvoicesManage);
 
-finance.MapPost("/invoices/{id:guid}/discount/sibling", (Guid id, ApplySiblingDiscountDto dto, FinanceService financeService, ITenantContext tenant) =>
+finance.MapPost("/invoices/{id:guid}/discount/sibling", async (Guid id, ApplySiblingDiscountDto dto, AppDbContext db, FinanceService financeService, ITenantContext tenant) =>
 {
-    var tuition = Money.FromTomans(2_000_000);
-    var discount = financeService.CalculateSiblingDiscount(dto.ActiveSiblingCount, tuition);
+    var invoice = await db.Invoices.Include(i => i.Items).FirstOrDefaultAsync(i => i.Id == id);
+    if (invoice == null)
+        return Results.NotFound(new { error = "فاکتور مورد نظر یافت نشد" });
+
+    var preDiscountAmount = invoice.Items.Aggregate(Money.Zero, (acc, item) => acc + item.TotalPrice);
+    var discount = financeService.CalculateSiblingDiscount(dto.ActiveSiblingCount, preDiscountAmount);
+
+    var applyResult = invoice.ApplyDiscount(discount);
+    if (applyResult.IsFailure)
+        return Results.Conflict(new { error = applyResult.Error });
+
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
         invoiceId = id,
         activeSiblingCount = dto.ActiveSiblingCount,
         siblingDiscountTomans = discount.ToTomans(),
+        totalAmountTomans = invoice.TotalAmount.ToTomans(),
         message = $"تخفیف چندفرزندی ({dto.ActiveSiblingCount} فرزند همزمان) با موفقیت محاسبه و اعمال شد"
     });
-});
+}).RequireCapability(AppPermissions.FinanceInvoicesManage);
 
 finance.MapPost("/invoices/{id:guid}/payments", async (Guid id, RecordPaymentDto dto, IValidator<RecordPaymentDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
@@ -1652,7 +3544,7 @@ finance.MapPost("/invoices/{id:guid}/payments", async (Guid id, RecordPaymentDto
     }
 
     return Results.Ok(responseObj);
-});
+}).RequireCapability(AppPermissions.FinanceCollect);
 
 finance.MapGet("/coupons", (ITenantContext tenant) =>
 {
@@ -1661,7 +3553,7 @@ finance.MapGet("/coupons", (ITenantContext tenant) =>
         new { id = Guid.NewGuid(), code = "NOROOZ1405", title = "تخفیف ویژه نوروز", discountType = "Percentage", value = 15, maxUsages = 100, currentUsages = 12, isActive = true }
     };
     return Results.Ok(sampleCoupons);
-});
+}).RequireCapability(AppPermissions.FinanceRead);
 
 finance.MapPost("/coupons", (CreateCouponDto dto, IValidator<CreateCouponDto> validator, ITenantContext tenant) =>
 {
@@ -1695,7 +3587,7 @@ finance.MapPost("/coupons", (CreateCouponDto dto, IValidator<CreateCouponDto> va
         discountType = coupon.Value.DiscountType.ToString(),
         message = "کوپن تخفیف با موفقیت ایجاد شد"
     });
-});
+}).RequireCapability(AppPermissions.FinanceInvoicesManage);
 
 finance.MapGet("/accounts/{ownerPersonId:guid}/statement", (Guid ownerPersonId, ITenantContext tenant) =>
 {
@@ -1711,7 +3603,7 @@ finance.MapGet("/accounts/{ownerPersonId:guid}/statement", (Guid ownerPersonId, 
         }
     };
     return Results.Ok(sampleStatement);
-});
+}).RequireCapability(AppPermissions.FinanceRead);
 
 // --- Parent Portal Live Installment & Receipts ---
 var parentPortal = app.MapGroup("/api/v1/parent").WithTags("Parent Portal Live Billing & Receipts");
@@ -1740,7 +3632,7 @@ parentPortal.MapGet("/installments", async (Guid? studentPersonId, AppDbContext 
         status = inst.Status.ToString(),
         dueDateUtc = inst.DueDateUtc
     }));
-});
+}).RequireCapability(AppPermissions.FinanceRead);
 
 parentPortal.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallmentDto dto, AppDbContext db, IClock clock, ITenantContext tenant) =>
 {
@@ -1786,7 +3678,7 @@ parentPortal.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallme
         invoiceStatus = invoice?.Status.ToString() ?? "Unknown",
         message = "قسط با موفقیت پرداخت و در دفترکل تسویه شد"
     });
-});
+}).RequireCapability(AppPermissions.FinanceCollect);
 
 parentPortal.MapGet("/invoices/{id:guid}/receipt", async (Guid id, AppDbContext db, ITenantContext tenant) =>
 {
@@ -1813,7 +3705,7 @@ parentPortal.MapGet("/invoices/{id:guid}/receipt", async (Guid id, AppDbContext 
         digitalVerificationCode = $"ACD-TAX-{invoice.Id.ToString()[..8].ToUpperInvariant()}",
         issuedAtUtc = invoice.CreatedAtUtc
     });
-});
+}).RequireCapability(AppPermissions.FinanceRead);
 
 // --- Phase 8: Gateways, Manual Receipts, Refunds, Expenses & Teacher Payroll ---
 finance.MapPost("/gateways/config", (ConfigurePaymentGatewayDto dto, IValidator<ConfigurePaymentGatewayDto> validator, ITenantContext tenant) =>
@@ -1836,7 +3728,7 @@ finance.MapPost("/gateways/config", (ConfigurePaymentGatewayDto dto, IValidator<
         isActive = config.Value.IsActive,
         message = "پیکربندی درگاه پرداخت اختصاصی با موفقیت ذخیره شد"
     });
-});
+}).RequireCapability(AppPermissions.AcademySettings);
 
 finance.MapPost("/gateways/test", async (PayPingGateway payping, PayPingSandboxGateway sandbox, ITenantContext tenant) =>
 {
@@ -1847,7 +3739,7 @@ finance.MapPost("/gateways/test", async (PayPingGateway payping, PayPingSandboxG
         verifiedAtUtc = DateTime.UtcNow,
         message = "ارتباط با سرور درگاه با موفقیت برقرار و تأیید گردید"
     });
-});
+}).RequireCapability(AppPermissions.AcademySettings);
 
 // --- PayPing API v3: Online Payment Initiation ---
 finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, AppDbContext db, PayPingPaymentGateway paypingGateway, PayPingSandboxGateway sandboxGateway, IConfiguration config, ITenantContext tenant) =>
@@ -1967,7 +3859,7 @@ finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, AppDb
     await db.SaveChangesAsync();
 
     return Results.Ok(resObj);
-});
+}).RequireCapability(AppPermissions.FinanceCollect);
 
 // --- PayPing API v3: Payment Verification & Settlement ---
 finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbContext db, PayPingPaymentGateway paypingGateway, PayPingSandboxGateway sandboxGateway, IConfiguration config, IClock clock, ITenantContext tenant) =>
@@ -2089,7 +3981,7 @@ finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbCont
     }
 
     return Results.Ok(resObj);
-});
+}).RequireCapability(AppPermissions.FinanceCollect);
 
 // --- PayPing API v3: Web Callback Landing ---
 finance.MapGet("/payments/callback", (string? code, string? paymentCode, string? refId, string? clientRefId) =>
@@ -2122,9 +4014,9 @@ finance.MapGet("/payments/callback", (string? code, string? paymentCode, string?
 </body>
 </html>";
     return Results.Content(html, "text/html; charset=utf-8");
-});
+}).AllowAnonymous(); // بازگشت درگاه — عمداً بدون احراز هویت (کاربر مستقیماً از درگاه پرداخت PayPing ریدایرکت می‌شود)
 
-finance.MapPost("/payments/receipts", (SubmitManualReceiptDto dto, IValidator<SubmitManualReceiptDto> validator, ITenantContext tenant) =>
+finance.MapPost("/payments/receipts", async (SubmitManualReceiptDto dto, IValidator<SubmitManualReceiptDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2147,6 +4039,9 @@ finance.MapPost("/payments/receipts", (SubmitManualReceiptDto dto, IValidator<Su
     if (receipt.IsFailure)
         return Results.BadRequest(new { error = receipt.Error });
 
+    db.ManualPaymentReceipts.Add(receipt.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/finance/payments/receipts/{receipt.Value.Id}", new
     {
         id = receipt.Value.Id,
@@ -2155,34 +4050,58 @@ finance.MapPost("/payments/receipts", (SubmitManualReceiptDto dto, IValidator<Su
         status = receipt.Value.Status.ToString(),
         message = "رسید پرداخت دستی با موفقیت ثبت شد و در صف تأیید منشی قرار گرفت"
     });
-});
+}).RequireCapability(AppPermissions.FinanceCollect);
 
-finance.MapPost("/payments/receipts/{id:guid}/review", (Guid id, ReviewManualReceiptDto dto, ITenantContext tenant) =>
+finance.MapPost("/payments/receipts/{id:guid}/review", async (Guid id, ReviewManualReceiptDto dto, AppDbContext db, IClock clock, ITenantContext tenant) =>
 {
+    var receipt = await db.ManualPaymentReceipts.FirstOrDefaultAsync(r => r.Id == id);
+    if (receipt == null)
+        return Results.NotFound(new { error = "رسید پرداخت یافت نشد" });
+
     if (dto.IsApproved)
     {
+        var approveResult = receipt.Approve(dto.StaffPersonId, clock.UtcNow);
+        if (approveResult.IsFailure)
+            return Results.Conflict(new { error = approveResult.Error });
+
+        var invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == receipt.InvoiceId);
+        invoice?.RecordPayment(receipt.Amount, clock.UtcNow);
+
+        var account = await db.BillingAccounts.FirstOrDefaultAsync(a => a.Id == receipt.BillingAccountId);
+        account?.RecordTransaction(LedgerEntryType.Credit, receipt.Amount, LedgerCategory.Payment,
+            $"تأیید رسید پرداخت دستی (پیگیری: {receipt.TrackingNumber})", "ManualPaymentReceipt", receipt.Id);
+
+        await db.SaveChangesAsync();
+
         return Results.Ok(new
         {
             receiptId = id,
-            status = "Approved",
-            reviewedAtUtc = DateTime.UtcNow,
+            status = receipt.Status.ToString(),
+            reviewedAtUtc = receipt.ReviewedAtUtc,
+            invoiceStatus = invoice?.Status.ToString(),
             message = "رسید تأیید شد، سند مالی در لجر ثبت گردید و وضعیت فاکتور تسویه شد"
         });
     }
     else
     {
+        var rejectResult = receipt.Reject(dto.StaffPersonId, dto.RejectionReason ?? string.Empty, clock.UtcNow);
+        if (rejectResult.IsFailure)
+            return Results.Conflict(new { error = rejectResult.Error });
+
+        await db.SaveChangesAsync();
+
         return Results.Ok(new
         {
             receiptId = id,
-            status = "Rejected",
-            rejectionReason = dto.RejectionReason,
-            reviewedAtUtc = DateTime.UtcNow,
+            status = receipt.Status.ToString(),
+            rejectionReason = receipt.RejectionReason,
+            reviewedAtUtc = receipt.ReviewedAtUtc,
             message = "رسید پرداخت رد گردید"
         });
     }
-});
+}).RequireCapability(AppPermissions.FinanceCollect);
 
-finance.MapPost("/expenses", (CreateExpenseDto dto, IValidator<CreateExpenseDto> validator, ITenantContext tenant) =>
+finance.MapPost("/expenses", async (CreateExpenseDto dto, IValidator<CreateExpenseDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2203,6 +4122,9 @@ finance.MapPost("/expenses", (CreateExpenseDto dto, IValidator<CreateExpenseDto>
     if (expense.IsFailure)
         return Results.BadRequest(new { error = expense.Error });
 
+    db.Expenses.Add(expense.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/finance/expenses/{expense.Value.Id}", new
     {
         id = expense.Value.Id,
@@ -2212,9 +4134,9 @@ finance.MapPost("/expenses", (CreateExpenseDto dto, IValidator<CreateExpenseDto>
         status = expense.Value.Status.ToString(),
         message = "هزینه عملیاتی با موفقیت ثبت گردید"
     });
-});
+}).RequireCapability(AppPermissions.FinanceInvoicesManage); // TODO(authz): no dedicated finance.expenses permission exists; FinanceInvoicesManage is the closest bar (Accountant/AcademyManager both hold it).
 
-finance.MapPost("/refunds", (CreateRefundDto dto, IValidator<CreateRefundDto> validator, ITenantContext tenant) =>
+finance.MapPost("/refunds", async (CreateRefundDto dto, IValidator<CreateRefundDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2235,6 +4157,32 @@ finance.MapPost("/refunds", (CreateRefundDto dto, IValidator<CreateRefundDto> va
     if (refund.IsFailure)
         return Results.BadRequest(new { error = refund.Error });
 
+    // اصلاح بحرانی: قبلاً پیام موفقیت می‌گفت «سند معکوس در دفتر کل اعمال گردید» بدون اینکه
+    // هیچ ledger entry واقعی ساخته شود یا حتی خود RefundRecord ذخیره شود.
+    var account = await db.BillingAccounts.FirstOrDefaultAsync(a => a.Id == dto.BillingAccountId);
+    if (account == null)
+        return Results.NotFound(new { error = "حساب مالی مورد نظر یافت نشد" });
+
+    try
+    {
+        var ledgerResult = account.RecordTransaction(LedgerEntryType.Debit, amount, LedgerCategory.Refund,
+            $"استرداد وجه فاکتور {dto.InvoiceId} — {dto.Reason}", "RefundRecord", refund.Value.Id, correlationId);
+        if (ledgerResult.IsFailure)
+            return Results.Conflict(new { error = ledgerResult.Error });
+    }
+    catch (InvalidOperationException)
+    {
+        // Money عملگر تفریق روی مانده منفی Exception می‌دهد، نه Result.Failure —
+        // اینجا آن را به یک خطای تجاری معمولی تبدیل می‌کنیم.
+        return Results.Conflict(new { error = "موجودی حساب برای این مبلغ استرداد کافی نیست" });
+    }
+
+    var invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == dto.InvoiceId);
+    invoice?.RecordPayment(Money.FromRials(-dto.AmountRials), DateTime.UtcNow);
+
+    db.RefundRecords.Add(refund.Value);
+    await db.SaveChangesAsync();
+
     return Results.Ok(new
     {
         id = refund.Value.Id,
@@ -2243,9 +4191,9 @@ finance.MapPost("/refunds", (CreateRefundDto dto, IValidator<CreateRefundDto> va
         status = refund.Value.Status.ToString(),
         message = "استرداد وجه با موفقیت ثبت و سند معکوس در دفتر کل اعمال گردید"
     });
-});
+}).RequireCapability(AppPermissions.FinanceRefund);
 
-finance.MapPost("/payroll/contracts", (CreateTeacherContractDto dto, IValidator<CreateTeacherContractDto> validator, ITenantContext tenant) =>
+finance.MapPost("/payroll/contracts", async (CreateTeacherContractDto dto, IValidator<CreateTeacherContractDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2265,6 +4213,9 @@ finance.MapPost("/payroll/contracts", (CreateTeacherContractDto dto, IValidator<
     if (contract.IsFailure)
         return Results.BadRequest(new { error = contract.Error });
 
+    db.TeacherPayrollContracts.Add(contract.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/finance/payroll/contracts/{contract.Value.Id}", new
     {
         id = contract.Value.Id,
@@ -2272,9 +4223,9 @@ finance.MapPost("/payroll/contracts", (CreateTeacherContractDto dto, IValidator<
         model = contract.Value.PayrollModel.ToString(),
         message = "قرارداد حقوق مدرس با موفقیت ایجاد و فعال گردید"
     });
-});
+}).RequireCapability(AppPermissions.FinancePayrollManage);
 
-finance.MapPost("/payroll/periods", (CreatePayrollPeriodDto dto, IValidator<CreatePayrollPeriodDto> validator, ITenantContext tenant) =>
+finance.MapPost("/payroll/periods", async (CreatePayrollPeriodDto dto, IValidator<CreatePayrollPeriodDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2291,6 +4242,9 @@ finance.MapPost("/payroll/periods", (CreatePayrollPeriodDto dto, IValidator<Crea
     if (period.IsFailure)
         return Results.BadRequest(new { error = period.Error });
 
+    db.TeacherPayrollPeriods.Add(period.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/finance/payroll/periods/{period.Value.Id}", new
     {
         id = period.Value.Id,
@@ -2299,28 +4253,56 @@ finance.MapPost("/payroll/periods", (CreatePayrollPeriodDto dto, IValidator<Crea
         jalaliMonth = period.Value.JalaliMonth,
         message = "دوره تسویه حقوق با موفقیت تعریف گردید"
     });
-});
+}).RequireCapability(AppPermissions.FinancePayrollManage);
 
-finance.MapPost("/payroll/generate", (TeacherPayrollCalculator calculator, ITenantContext tenant) =>
+finance.MapPost("/payroll/generate", async (GeneratePayrollDto dto, AppDbContext db, TeacherPayrollCalculator calculator, ITenantContext tenant) =>
 {
-    var contract = TeacherPayrollContract.Create(
-        tenant.TenantId,
-        Guid.NewGuid(),
-        TeacherPayrollModel.PerSession,
-        perSessionRate: Money.FromTomans(500_000)).Value;
+    var period = await db.TeacherPayrollPeriods.FirstOrDefaultAsync(p => p.Id == dto.PayrollPeriodId);
+    if (period == null)
+        return Results.NotFound(new { error = "دوره تسویه حقوق یافت نشد" });
 
-    var sampleSessions = new[]
+    var contract = await db.TeacherPayrollContracts
+        .Where(c => c.TeacherPersonId == dto.TeacherPersonId && c.IsActive)
+        .OrderByDescending(c => c.EffectiveFromUtc)
+        .FirstOrDefaultAsync();
+    if (contract == null)
+        return Results.NotFound(new { error = "قرارداد فعال حقوق برای این استاد یافت نشد" });
+
+    // اصلاح بحرانی: قبلاً این endpoint یک قرارداد و ۳ جلسه کاملاً ساختگی می‌ساخت و روی آن‌ها
+    // محاسبه انجام می‌داد — بدون هیچ ارتباطی با استاد، دوره یا جلسات واقعی درخواست‌شده.
+    var realSessions = await db.ClassSessions
+        .Where(s => s.TeacherPersonId == dto.TeacherPersonId
+                 && s.Status == SessionStatus.Finalized
+                 && s.ScheduledStartUtc >= period.PeriodStartDateUtc
+                 && s.ScheduledStartUtc < period.PeriodEndDateUtc)
+        .ToListAsync();
+
+    var sessionInputs = new List<PayrollSessionItemInput>();
+    foreach (var session in realSessions)
     {
-        new PayrollSessionItemInput(Guid.NewGuid(), Guid.NewGuid(), "نقاشی رنگ روغن مقدماتی", DateTime.UtcNow.AddDays(-10), 90, 8, Money.FromTomans(150_000), IsFinalized: true, IsTeacherConfirmed: true),
-        new PayrollSessionItemInput(Guid.NewGuid(), Guid.NewGuid(), "نقاشی رنگ روغن مقدماتی", DateTime.UtcNow.AddDays(-7), 90, 7, Money.FromTomans(150_000), IsFinalized: true, IsTeacherConfirmed: true),
-        new PayrollSessionItemInput(Guid.NewGuid(), Guid.NewGuid(), "نقاشی رنگ روغن مقدماتی", DateTime.UtcNow.AddDays(-3), 90, 8, Money.FromTomans(150_000), IsFinalized: true, IsTeacherConfirmed: false) // Unconfirmed
-    };
+        var isConfirmed = await db.TeacherSessionConfirmations.AnyAsync(c => c.ClassSessionId == session.Id);
+        var presentCount = await db.AttendanceRecords.CountAsync(a =>
+            a.ClassSessionId == session.Id && (a.Status == AttendanceStatus.Present || a.Status == AttendanceStatus.Late));
+        var classGroup = await db.ClassGroups.FirstOrDefaultAsync(g => g.Id == session.ClassGroupId);
+        var courseLevel = classGroup == null ? null : await db.CourseLevels.FirstOrDefaultAsync(l => l.Id == classGroup.CourseLevelId);
+        var tuitionPerSession = courseLevel != null && courseLevel.SessionsCount > 0
+            ? Money.FromRials(courseLevel.Tuition.Rials / courseLevel.SessionsCount)
+            : Money.Zero;
+        var durationMinutes = (int)(session.ScheduledEndUtc - session.ScheduledStartUtc).TotalMinutes;
 
-    var payslipResult = calculator.CalculatePayslip(tenant.TenantId, Guid.NewGuid(), contract, sampleSessions);
+        sessionInputs.Add(new PayrollSessionItemInput(
+            session.Id, session.ClassGroupId, classGroup?.Title ?? "کلاس", session.ScheduledStartUtc,
+            durationMinutes, presentCount, tuitionPerSession, IsFinalized: true, IsTeacherConfirmed: isConfirmed));
+    }
+
+    var payslipResult = calculator.CalculatePayslip(tenant.TenantId, period.Id, contract, sessionInputs);
     if (payslipResult.IsFailure)
         return Results.BadRequest(new { error = payslipResult.Error });
 
     var payslip = payslipResult.Value;
+    db.TeacherPayslips.Add(payslip);
+    await db.SaveChangesAsync();
+
     return Results.Ok(new
     {
         id = payslip.Id,
@@ -2331,14 +4313,39 @@ finance.MapPost("/payroll/generate", (TeacherPayrollCalculator calculator, ITena
         grossAmountTomans = payslip.GrossAmount.ToTomans(),
         netAmountTomans = payslip.NetAmount.ToTomans(),
         status = payslip.Status.ToString(),
-        message = "فیش حقوقی با اعمال گیت جلسات تأیید شده با موفقیت محاسبه و صادر شد"
+        lineItems = payslip.LineItems.Select(li => new
+        {
+            li.SessionId,
+            li.CourseTitle,
+            li.SessionDateUtc,
+            li.StudentCount,
+            li.Minutes,
+            calculatedAmountTomans = li.CalculatedAmount.ToTomans(),
+            li.Description
+        }),
+        message = "فیش حقوقی با اعمال گیت جلسات تأیید شده روی داده واقعی محاسبه و صادر شد"
     });
-});
+}).RequireCapability(AppPermissions.FinancePayrollManage);
+
+finance.MapGet("/payroll/periods", async (AppDbContext db, ITenantContext tenant) =>
+{
+    var list = await db.TeacherPayrollPeriods.OrderByDescending(p => p.JalaliYear).ThenByDescending(p => p.JalaliMonth).ToListAsync();
+    return Results.Ok(list.Select(p => new
+    {
+        id = p.Id,
+        jalaliYear = p.JalaliYear,
+        jalaliMonth = p.JalaliMonth,
+        title = p.Title,
+        startDateUtc = p.PeriodStartDateUtc,
+        endDateUtc = p.PeriodEndDateUtc,
+        isClosed = p.IsClosed
+    }));
+}).RequireCapability(AppPermissions.FinanceRead);
 
 // --- Phase 9: Notifications, SMS Wallet, Forms & Workflows ---
 var notifications = app.MapGroup("/api/v1/notifications").WithTags("Notifications & Comms");
 
-notifications.MapPost("/templates", (CreateNotificationTemplateDto dto, IValidator<CreateNotificationTemplateDto> validator, ITenantContext tenant) =>
+notifications.MapPost("/templates", async (CreateNotificationTemplateDto dto, IValidator<CreateNotificationTemplateDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2357,6 +4364,10 @@ notifications.MapPost("/templates", (CreateNotificationTemplateDto dto, IValidat
     if (template.IsFailure)
         return Results.BadRequest(new { error = template.Error });
 
+    // اصلاح بحرانی: قبلاً AppDbContext نداشت — با اینکه DbSet وجود داشت، هیچ قالبی ذخیره نمی‌شد
+    db.NotificationTemplates.Add(template.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/notifications/templates/{template.Value.Id}", new
     {
         id = template.Value.Id,
@@ -2365,22 +4376,32 @@ notifications.MapPost("/templates", (CreateNotificationTemplateDto dto, IValidat
         preferredChannel = template.Value.PreferredChannel.ToString(),
         message = "قالب پیام با موفقیت ذخیره شد"
     });
-});
+}).RequireCapability(AppPermissions.AcademySettings);
 
-notifications.MapPost("/send", (SendNotificationDto dto, IValidator<SendNotificationDto> validator, NotificationEngine engine, ITenantContext tenant) =>
+// TODO(authz): no dedicated notifications.send permission exists in AppPermissions; AcademySettings is a
+// conservative placeholder (owner-only) — revisit once a "notifications.send" capability is added so
+// Receptionist/Teacher/BranchManager (who need to notify guardians day-to-day) can be granted it too.
+// اصلاح بحرانی: قبلاً این هم "/send" بود — با notificationsGroup.MapPost("/send", ...) (ارسال Push به device token،
+// همان مسیری که موبایل با نام sendPushNotification صدا می‌زند) دقیقاً تصادم مسیر داشت (AmbiguousMatchException).
+notifications.MapPost("/send-via-template", async (SendNotificationDto dto, IValidator<SendNotificationDto> validator, NotificationEngine engine, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
-    var template = NotificationTemplate.Create(
-        tenant.TenantId,
-        dto.TemplateKey,
-        "عنوان اعلان",
-        "Notification",
-        "متن آزمایشی {StudentName}").Value;
+    // اصلاح بحرانی: قبلاً قالب واقعی (dto.TemplateKey) هیچ‌وقت lookup نمی‌شد و کیف پول پیامک تازه‌ساخته‌شده
+    // (بدون ذخیره) با موجودی جعلی ۱۰۰,۰۰۰ تومان استفاده می‌شد — نه پیام و نه کسر کیف پول ذخیره می‌شدند
+    var template = await db.NotificationTemplates.FirstOrDefaultAsync(t => t.TenantId == tenant.TenantId && t.Key == dto.TemplateKey && t.IsActive);
+    if (template == null)
+        return Results.NotFound(new { error = "قالب پیام مورد نظر یافت نشد" });
 
-    var wallet = TenantSmsWallet.Create(tenant.TenantId, Money.FromTomans(100_000));
+    var wallet = await db.TenantSmsWallets.Include(w => w.Transactions).FirstOrDefaultAsync(w => w.TenantId == tenant.TenantId);
+    if (wallet == null)
+    {
+        wallet = TenantSmsWallet.Create(tenant.TenantId);
+        db.TenantSmsWallets.Add(wallet);
+    }
+
     var result = engine.PrepareMessage(
         tenant.TenantId,
         dto.RecipientPersonId,
@@ -2396,6 +4417,9 @@ notifications.MapPost("/send", (SendNotificationDto dto, IValidator<SendNotifica
         return Results.BadRequest(new { error = result.Error });
 
     var msg = result.Value;
+    db.NotificationMessages.Add(msg);
+    await db.SaveChangesAsync();
+
     return Results.Ok(new
     {
         id = msg.Id,
@@ -2408,27 +4432,198 @@ notifications.MapPost("/send", (SendNotificationDto dto, IValidator<SendNotifica
             ? "پیام به علت ساعت سکوت شبانه در صف ارسال صبح قرار گرفت"
             : "اعلان با موفقیت ارسال گردید"
     });
-});
+}).RequireCapability(AppPermissions.AcademySettings);
 
-notifications.MapPost("/wallet/charge", (ChargeSmsWalletDto dto, IValidator<ChargeSmsWalletDto> validator, ITenantContext tenant) =>
+notifications.MapPost("/wallet/charge", async (ChargeSmsWalletDto dto, IValidator<ChargeSmsWalletDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
+    // اصلاح بحرانی: قبلاً موجودی جدید یک محاسبه هاردکد (amount + 50000) بود — هیچ کیف پول واقعی شارژ نمی‌شد
+    var wallet = await db.TenantSmsWallets.Include(w => w.Transactions).FirstOrDefaultAsync(w => w.TenantId == tenant.TenantId);
+    if (wallet == null)
+    {
+        wallet = TenantSmsWallet.Create(tenant.TenantId);
+        db.TenantSmsWallets.Add(wallet);
+    }
+
     var amount = Money.FromRials(dto.AmountRials);
+    wallet.Credit(amount, "شارژ دستی کیف پول پیامک");
+    await db.SaveChangesAsync();
+
     return Results.Ok(new
     {
         chargedAmountTomans = amount.ToTomans(),
-        newBalanceTomans = amount.ToTomans() + 50_000,
+        newBalanceTomans = wallet.Balance.ToTomans(),
         message = "کیف پول پیامک با موفقیت شارژ گردید"
     });
-});
+}).RequireCapability(AppPermissions.AcademySettings);
+
+// --- Custom Fields & Metadata (Phase 2 & Data & Form Spec Module 34) ---
+var customFields = app.MapGroup("/api/v1/custom-fields").WithTags("Custom Fields & Metadata");
+
+customFields.MapGet("/definitions", async (string? entityType, AppDbContext db, ITenantContext tenant) =>
+{
+    var query = db.CustomFieldDefinitions.AsQueryable();
+    if (!string.IsNullOrWhiteSpace(entityType))
+        query = query.Where(d => d.EntityType == entityType);
+
+    var list = await query
+        .OrderBy(d => d.DisplayOrder)
+        .Select(d => new
+        {
+            id = d.Id,
+            entityType = d.EntityType,
+            fieldKey = d.FieldKey,
+            labelFa = d.LabelFa,
+            labelEn = d.LabelEn,
+            dataType = d.DataType.ToString(),
+            isRequired = d.IsRequired,
+            optionsJson = d.OptionsJson,
+            defaultValue = d.DefaultValue,
+            displayOrder = d.DisplayOrder,
+            isActive = d.IsActive
+        })
+        .ToListAsync();
+
+    return Results.Ok(list);
+}).RequireCapability(AppPermissions.StudentsRead);
+
+customFields.MapPost("/definitions", async (CreateCustomFieldDefinitionDto dto, IValidator<CreateCustomFieldDefinitionDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var exists = await db.CustomFieldDefinitions.AnyAsync(d => d.EntityType == dto.EntityType && d.FieldKey == dto.FieldKey.ToLowerInvariant());
+    if (exists)
+        return Results.Conflict(new { error = "فیلدی با این کلید برای این موجودیت قبلاً تعریف شده است" });
+
+    var def = CustomFieldDefinition.Create(
+        tenant.TenantId,
+        dto.EntityType,
+        dto.FieldKey,
+        dto.LabelFa,
+        dto.LabelEn,
+        dto.DataType,
+        dto.IsRequired,
+        dto.OptionsJson,
+        dto.DefaultValue,
+        dto.DisplayOrder,
+        dto.IsActive);
+
+    if (def.IsFailure)
+        return Results.BadRequest(new { error = def.Error });
+
+    db.CustomFieldDefinitions.Add(def.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/custom-fields/definitions/{def.Value.Id}", new
+    {
+        id = def.Value.Id,
+        fieldKey = def.Value.FieldKey,
+        labelFa = def.Value.LabelFa,
+        message = "فیلد سفارشی با موفقیت تعریف گردید"
+    });
+}).RequireCapability(AppPermissions.AcademyManage);
+
+customFields.MapPut("/definitions/{id:guid}", async (Guid id, UpdateCustomFieldDefinitionDto dto, IValidator<UpdateCustomFieldDefinitionDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var def = await db.CustomFieldDefinitions.FirstOrDefaultAsync(d => d.Id == id && d.DeletedAtUtc == null);
+    if (def == null)
+        return Results.NotFound(new { error = "فیلد سفارشی یافت نشد" });
+
+    var updateRes = def.Update(
+        dto.LabelFa,
+        dto.LabelEn,
+        dto.IsRequired,
+        dto.OptionsJson,
+        dto.DefaultValue,
+        dto.DisplayOrder,
+        dto.IsActive);
+
+    if (updateRes.IsFailure)
+        return Results.BadRequest(new { error = updateRes.Error });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { id = def.Id, message = "فیلد سفارشی با موفقیت به‌روزرسانی شد" });
+}).RequireCapability(AppPermissions.AcademyManage);
+
+customFields.MapDelete("/definitions/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var def = await db.CustomFieldDefinitions.FirstOrDefaultAsync(d => d.Id == id && d.DeletedAtUtc == null);
+    if (def == null)
+        return Results.NotFound(new { error = "فیلد سفارشی یافت نشد" });
+
+    def.SoftDelete(DateTime.UtcNow);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { id = def.Id, message = "فیلد سفارشی با موفقیت حذف گردید" });
+}).RequireCapability(AppPermissions.AcademyManage);
+
+customFields.MapGet("/values/{entityId:guid}", async (Guid entityId, AppDbContext db, ITenantContext tenant) =>
+{
+    var values = await db.CustomFieldValues
+        .Where(v => v.EntityId == entityId)
+        .ToListAsync();
+
+    var defIds = values.Select(v => v.DefinitionId).ToList();
+    var defs = await db.CustomFieldDefinitions
+        .Where(d => defIds.Contains(d.Id))
+        .ToDictionaryAsync(d => d.Id);
+
+    var result = values.Select(v =>
+    {
+        defs.TryGetValue(v.DefinitionId, out var def);
+        return new
+        {
+            definitionId = v.DefinitionId,
+            fieldKey = def?.FieldKey ?? "",
+            labelFa = def?.LabelFa ?? "",
+            dataType = def?.DataType.ToString() ?? "Text",
+            value = v.ValueText
+        };
+    });
+
+    return Results.Ok(result);
+}).RequireCapability(AppPermissions.StudentsRead);
+
+customFields.MapPost("/values/{entityId:guid}", async (Guid entityId, SetCustomFieldValuesDto dto, IValidator<SetCustomFieldValuesDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var existingValues = await db.CustomFieldValues
+        .Where(v => v.EntityId == entityId)
+        .ToDictionaryAsync(v => v.DefinitionId);
+
+    foreach (var item in dto.Values)
+    {
+        if (existingValues.TryGetValue(item.DefinitionId, out var existing))
+        {
+            existing.SetValue(item.ValueText);
+        }
+        else
+        {
+            var newVal = CustomFieldValue.Create(tenant.TenantId, item.DefinitionId, entityId, item.ValueText);
+            if (newVal.IsSuccess)
+                db.CustomFieldValues.Add(newVal.Value);
+        }
+    }
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "مقادیر فیلدهای سفارشی با موفقیت ذخیره شدند" });
+}).RequireCapability(AppPermissions.StudentsUpdate);
 
 // Digital Forms
 var forms = app.MapGroup("/api/v1/forms").WithTags("Forms & Workflows");
 
-forms.MapPost("/templates", (CreateFormTemplateDto dto, IValidator<CreateFormTemplateDto> validator, ITenantContext tenant) =>
+forms.MapPost("/templates", async (CreateFormTemplateDto dto, IValidator<CreateFormTemplateDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2453,6 +4648,10 @@ forms.MapPost("/templates", (CreateFormTemplateDto dto, IValidator<CreateFormTem
             form.Value.AddField(field);
     }
 
+    // اصلاح بحرانی: قبلاً AppDbContext نداشت — پاسخ ۲۰۱ برمی‌گشت ولی قالب فرم هرگز ذخیره نمی‌شد
+    db.FormTemplates.Add(form.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/forms/templates/{form.Value.Id}", new
     {
         id = form.Value.Id,
@@ -2462,9 +4661,12 @@ forms.MapPost("/templates", (CreateFormTemplateDto dto, IValidator<CreateFormTem
         fieldsCount = form.Value.Fields.Count,
         message = "قالب فرم پویا با موفقیت تعریف گردید"
     });
-});
+}).RequireCapability(AppPermissions.AcademySettings);
 
-forms.MapPost("/submissions", (SubmitFormDto dto, IValidator<SubmitFormDto> validator, FormValidationEngine validationEngine, ITenantContext tenant) =>
+// TODO(authz): no dedicated forms.submit permission exists; form submission is inherently self-service
+// (any tenant member — staff, guardian or student — can submit a form addressed to them), so this is
+// gated at "any authenticated tenant user" rather than a specific capability.
+forms.MapPost("/submissions", async (SubmitFormDto dto, IValidator<SubmitFormDto> validator, FormValidationEngine validationEngine, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2481,6 +4683,26 @@ forms.MapPost("/submissions", (SubmitFormDto dto, IValidator<SubmitFormDto> vali
 
     submission.Value.Submit(hash);
 
+    // اصلاح بحرانی: قبلاً AppDbContext نداشت — هیچ‌وقت ذخیره نمی‌شد
+    db.FormSubmissions.Add(submission.Value);
+
+    // اگر قالب فرم به یک گردش کار وصل باشد، نمونه گردش کار واقعی را استارت می‌کنیم (به‌جای کد مرده workflows endpoints)
+    var template = await db.FormTemplates.FirstOrDefaultAsync(t => t.Id == dto.FormTemplateId);
+    if (!string.IsNullOrWhiteSpace(template?.WorkflowKey))
+    {
+        var definition = await db.WorkflowDefinitions
+            .Include(w => w.Steps)
+            .FirstOrDefaultAsync(w => w.TenantId == tenant.TenantId && w.Key == template.WorkflowKey && w.IsActive);
+        var firstStep = definition?.Steps.FirstOrDefault();
+        if (firstStep != null)
+        {
+            var instance = WorkflowInstance.Start(tenant.TenantId, definition!.Key, submission.Value.Id, firstStep.RoleRequired, firstStep.SlaHours);
+            db.WorkflowInstances.Add(instance);
+        }
+    }
+
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/forms/submissions/{submission.Value.Id}", new
     {
         id = submission.Value.Id,
@@ -2490,38 +4712,47 @@ forms.MapPost("/submissions", (SubmitFormDto dto, IValidator<SubmitFormDto> vali
         status = submission.Value.Status.ToString(),
         message = "پاسخ فرم با موفقیت ثبت و هش تغییرناپذیر تولید گردید"
     });
-});
+}).RequireAuthorization();
 
-forms.MapPost("/submissions/{id:guid}/sign", (Guid id, AttachSignatureDto dto, IValidator<AttachSignatureDto> validator, ITenantContext tenant) =>
+forms.MapPost("/submissions/{id:guid}/sign", async (Guid id, AttachSignatureDto dto, IValidator<AttachSignatureDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
-    var docHash = "sha256-mock-hash";
+    // اصلاح بحرانی: قبلاً submission واقعی هرگز load نمی‌شد و docHash یک رشته mock ثابت بود
+    var submission = await db.FormSubmissions.FirstOrDefaultAsync(s => s.Id == id);
+    if (submission == null)
+        return Results.NotFound(new { error = "فرم ارسالی مورد نظر یافت نشد" });
+    if (string.IsNullOrWhiteSpace(submission.DocumentHash))
+        return Results.Conflict(new { error = "این فرم هنوز نهایی نشده و هش سندی برای امضا ندارد" });
+
     var signature = new DocumentSignature(
         tenant.TenantId,
         id,
         dto.SignerPersonId,
         dto.SignatureImageBase64,
-        docHash,
+        submission.DocumentHash,
         dto.IpAddress,
         dto.UserAgent);
+
+    db.DocumentSignatures.Add(signature);
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
         submissionId = id,
         signerPersonId = dto.SignerPersonId,
         signedAtUtc = signature.SignedAtUtc,
-        documentHash = docHash,
+        documentHash = signature.DocumentHash,
         message = "امضای تصویری الکترونیکی با موفقیت پیوست گردید"
     });
-});
+}).RequireAuthorization();
 
 // Workflows & Inbox
 var workflows = app.MapGroup("/api/v1/workflows").WithTags("Forms & Workflows");
 
-workflows.MapPost("/", (CreateWorkflowDto dto, IValidator<CreateWorkflowDto> validator, ITenantContext tenant) =>
+workflows.MapPost("/", async (CreateWorkflowDto dto, IValidator<CreateWorkflowDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2540,6 +4771,10 @@ workflows.MapPost("/", (CreateWorkflowDto dto, IValidator<CreateWorkflowDto> val
         }
     }
 
+    // اصلاح بحرانی: قبلاً AppDbContext نداشت و هیچ DbSet هم برای Workflow وجود نداشت — کاملاً کد مرده بود
+    db.WorkflowDefinitions.Add(workflow.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/workflows/{workflow.Value.Id}", new
     {
         id = workflow.Value.Id,
@@ -2548,25 +4783,47 @@ workflows.MapPost("/", (CreateWorkflowDto dto, IValidator<CreateWorkflowDto> val
         stepsCount = workflow.Value.Steps.Count,
         message = "گردش کار اداری با موفقیت تعریف گردید"
     });
-});
+}).RequireCapability(AppPermissions.AcademySettings);
 
-workflows.MapGet("/inbox/{role}", (string role, ITenantContext tenant) =>
+// TODO(authz): workflow inbox/transition endpoints have no dedicated permission; step assignment is by
+// role name (WorkflowStep.RoleRequired), not by AppPermissions capability, so these stay at
+// "any authenticated tenant user" until workflow steps are mapped onto real capabilities.
+workflows.MapGet("/inbox/{role}", async (string role, AppDbContext db, ITenantContext tenant) =>
 {
-    var sampleInbox = new[]
-    {
-        new { instanceId = Guid.NewGuid(), workflowKey = "withdrawal_v1", title = "درخواست انصراف هنرجو", stepOrder = 1, roleRequired = role, dueDateUtc = DateTime.UtcNow.AddHours(18), status = "InProgress" }
-    };
-    return Results.Ok(sampleInbox);
-});
+    var inbox = await db.WorkflowInstances
+        .Where(i => i.CurrentRoleRequired == role && i.Status == WorkflowInstanceStatus.InProgress)
+        .Select(i => new
+        {
+            instanceId = i.Id,
+            workflowKey = i.WorkflowKey,
+            referenceId = i.ReferenceId,
+            referenceType = i.ReferenceType,
+            stepOrder = i.CurrentStepOrder,
+            roleRequired = i.CurrentRoleRequired,
+            dueDateUtc = i.DueDateUtc,
+            status = i.Status.ToString()
+        })
+        .ToListAsync();
 
-workflows.MapPost("/instances/{id:guid}/transition", (Guid id, WorkflowTransitionDto dto, IValidator<WorkflowTransitionDto> validator, ITenantContext tenant) =>
+    return Results.Ok(inbox);
+}).RequireAuthorization();
+
+workflows.MapPost("/instances/{id:guid}/transition", async (Guid id, WorkflowTransitionDto dto, IValidator<WorkflowTransitionDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
-    var instance = WorkflowInstance.Start(tenant.TenantId, "withdrawal_v1", Guid.NewGuid(), "Receptionist");
-    instance.Transition(dto.ActionTaken, dto.ActorPersonId, dto.NextRoleRequired, dto.IsFinalStep, dto.DecisionNotes, dto.NextSlaHours);
+    // اصلاح بحرانی: قبلاً نمونه واقعی هیچ‌وقت load نمی‌شد — id نادیده گرفته می‌شد و هر بار یک instance جعلی تازه ساخته می‌شد
+    var instance = await db.WorkflowInstances.Include(i => i.Logs).FirstOrDefaultAsync(i => i.Id == id);
+    if (instance == null)
+        return Results.NotFound(new { error = "نمونه گردش کار مورد نظر یافت نشد" });
+
+    var transitionResult = instance.Transition(dto.ActionTaken, dto.ActorPersonId, dto.NextRoleRequired, dto.IsFinalStep, dto.DecisionNotes, dto.NextSlaHours);
+    if (transitionResult.IsFailure)
+        return Results.Conflict(new { error = transitionResult.Error });
+
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
@@ -2577,12 +4834,12 @@ workflows.MapPost("/instances/{id:guid}/transition", (Guid id, WorkflowTransitio
         roleRequired = instance.CurrentRoleRequired,
         message = "اقدام در گردش کار با موفقیت ثبت شد"
     });
-});
+}).RequireAuthorization();
 
 // --- Phase 10: CRM, B2C Portals, Renewal & Referral Engine ---
 var crm = app.MapGroup("/api/v1/crm").WithTags("CRM & Leads");
 
-crm.MapPost("/leads", (CreateLeadDto dto, IValidator<CreateLeadDto> validator, ITenantContext tenant) =>
+crm.MapPost("/leads", async (CreateLeadDto dto, IValidator<CreateLeadDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2602,6 +4859,10 @@ crm.MapPost("/leads", (CreateLeadDto dto, IValidator<CreateLeadDto> validator, I
     if (lead.IsFailure)
         return Results.BadRequest(new { error = lead.Error });
 
+    // اصلاح بحرانی: قبلاً AppDbContext نداشت — با اینکه DbSet وجود داشت، هیچ سرنخی ذخیره نمی‌شد
+    db.Leads.Add(lead.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/crm/leads/{lead.Value.Id}", new
     {
         id = lead.Value.Id,
@@ -2611,13 +4872,21 @@ crm.MapPost("/leads", (CreateLeadDto dto, IValidator<CreateLeadDto> validator, I
         stage = lead.Value.Stage.ToString(),
         message = "سرنخ جدید با موفقیت در سیستم CRM ثبت شد"
     });
-});
+}).RequireCapability(AppPermissions.CrmLeadsManage);
 
-crm.MapPost("/leads/{id:guid}/activities", (Guid id, AddLeadActivityDto dto, IValidator<AddLeadActivityDto> validator, ITenantContext tenant) =>
+crm.MapPost("/leads/{id:guid}/activities", async (Guid id, AddLeadActivityDto dto, IValidator<AddLeadActivityDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
+
+    // اصلاح بحرانی: قبلاً AppDbContext نداشت — فقط ورودی را echo می‌کرد، هیچ فعالیتی ثبت نمی‌شد
+    var lead = await db.Leads.Include(l => l.Activities).FirstOrDefaultAsync(l => l.Id == id);
+    if (lead == null)
+        return Results.NotFound(new { error = "سرنخ مورد نظر یافت نشد" });
+
+    lead.AddActivity(dto.ActivityType, dto.Notes, dto.PerformedByStaffPersonId, dto.NextFollowUpAtUtc);
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
@@ -2626,30 +4895,80 @@ crm.MapPost("/leads/{id:guid}/activities", (Guid id, AddLeadActivityDto dto, IVa
         nextFollowUpAtUtc = dto.NextFollowUpAtUtc,
         message = "فعالیت پیگیری سرنخ با موفقیت ثبت شد"
     });
-});
+}).RequireCapability(AppPermissions.CrmLeadsManage);
 
-crm.MapPost("/leads/{id:guid}/convert", (Guid id, ConvertLeadDto dto, IValidator<ConvertLeadDto> validator, LeadService leadService, ITenantContext tenant) =>
+crm.MapPost("/leads/{id:guid}/convert", async (Guid id, ConvertLeadDto dto, IValidator<ConvertLeadDto> validator, LeadService leadService, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
-    var mobile = PhoneNumber.Create("09121112233").Value;
-    var lead = Lead.Create(tenant.TenantId, "مهدی رضایی", mobile).Value;
-    var student = leadService.ConvertLeadToStudent(lead, dto.NationalId, dto.BirthDateUtc, dto.EmergencyContactName);
+    // اصلاح بحرانی: قبلاً id و dto نادیده گرفته می‌شدند و یک سرنخ جعلی هاردکد ("مهدی رضایی") تبدیل می‌شد
+    var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id);
+    if (lead == null)
+        return Results.NotFound(new { error = "سرنخ مورد نظر یافت نشد" });
 
-    if (student.IsFailure)
-        return Results.BadRequest(new { error = student.Error });
+    var conversion = leadService.ConvertLeadToStudent(lead, dto.NationalId, dto.BirthDateUtc, dto.EmergencyContactName);
+    if (conversion.IsFailure)
+        return Results.BadRequest(new { error = conversion.Error });
+
+    var student = conversion.Value.StudentProfile;
+    db.Persons.Add(conversion.Value.Person);
+    db.StudentProfiles.Add(student);
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
         leadId = id,
-        studentId = student.Value.Id,
-        personId = student.Value.PersonId,
-        status = student.Value.Status.ToString(),
+        studentId = student.Id,
+        personId = student.PersonId,
+        status = student.Status.ToString(),
         message = "سرنخ با موفقیت به هنرجوی رسمی تبدیل شد"
     });
-});
+}).RequireCapability(AppPermissions.CrmLeadsManage);
+
+// --- Lead Scoring (AI Phase 7: rule-based, no ML) ---
+LeadScoreAssessment AssessLead(Lead lead, LeadScoringEngine engine, IClock clock)
+{
+    var lastActivityAtUtc = lead.Activities.Select(a => (DateTime?)a.ActivityDateUtc).OrderByDescending(d => d).FirstOrDefault();
+    return engine.AssessLead(
+        lead.Id, lead.FullName, lead.Source, lead.CreatedAtUtc, lastActivityAtUtc,
+        lead.Activities.Count, lead.InterestedCourseId.HasValue, clock.UtcNow);
+}
+
+object ToLeadScoreJson(LeadScoreAssessment a) => new
+{
+    leadId = a.LeadId,
+    leadFullName = a.LeadFullName,
+    tier = a.Tier.ToString(),
+    score = a.Score,
+    recencyPoints = a.RecencyPoints,
+    activityPoints = a.ActivityPoints,
+    interestPoints = a.InterestPoints,
+    sourcePoints = a.SourcePoints,
+    recommendedAction = a.RecommendedAction
+};
+
+crm.MapGet("/leads/{id:guid}/score", async (Guid id, AppDbContext db, LeadScoringEngine engine, IClock clock, ITenantContext tenant) =>
+{
+    var lead = await db.Leads.Include(l => l.Activities).FirstOrDefaultAsync(l => l.Id == id);
+    if (lead == null)
+        return Results.NotFound(new { error = "سرنخ مورد نظر یافت نشد" });
+
+    return Results.Ok(ToLeadScoreJson(AssessLead(lead, engine, clock)));
+}).RequireCapability(AppPermissions.CrmLeadsRead);
+
+crm.MapGet("/leads/scored", async (AppDbContext db, LeadScoringEngine engine, IClock clock, ITenantContext tenant, LeadPipelineStage? status) =>
+{
+    var query = db.Leads.Include(l => l.Activities).AsQueryable();
+    if (status.HasValue)
+        query = query.Where(l => l.Stage == status.Value);
+
+    var leads = await query.ToListAsync();
+    var scored = leads.Select(l => AssessLead(l, engine, clock)).OrderByDescending(a => a.Score);
+
+    return Results.Ok(scored.Select(ToLeadScoreJson));
+}).RequireCapability(AppPermissions.CrmLeadsRead);
 
 // B2C Portals
 var b2c = app.MapGroup("/api/v1/b2c").WithTags("B2C Portals");
@@ -2685,7 +5004,7 @@ b2c.MapGet("/parents/{guardianId:guid}/dashboard", (Guid guardianId, ITenantCont
         }
     };
     return Results.Ok(parentDashboard);
-});
+}).RequireCapability(AppPermissions.StudentsRead);
 
 b2c.MapPost("/requests", (SubmitB2cRequestDto dto, IValidator<SubmitB2cRequestDto> validator, ITenantContext tenant) =>
 {
@@ -2713,12 +5032,12 @@ b2c.MapPost("/requests", (SubmitB2cRequestDto dto, IValidator<SubmitB2cRequestDt
         status = request.Value.Status.ToString(),
         message = "درخواست خودسرویس با موفقیت ثبت و در صف بررسی قرار گرفت"
     });
-});
+}).RequireAuthorization();
 
 // Referrals & Loyalty
 var referrals = app.MapGroup("/api/v1/referrals").WithTags("Referrals & Loyalty");
 
-referrals.MapPost("/generate", (GenerateReferralCodeDto dto, IValidator<GenerateReferralCodeDto> validator, ITenantContext tenant) =>
+referrals.MapPost("/generate", async (GenerateReferralCodeDto dto, IValidator<GenerateReferralCodeDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2730,6 +5049,10 @@ referrals.MapPost("/generate", (GenerateReferralCodeDto dto, IValidator<Generate
     if (code.IsFailure)
         return Results.BadRequest(new { error = code.Error });
 
+    // اصلاح بحرانی: قبلاً AppDbContext نداشت — با اینکه DbSet وجود داشت، هیچ کدی ذخیره نمی‌شد
+    db.ReferralCodes.Add(code.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/referrals/{code.Value.Id}", new
     {
         id = code.Value.Id,
@@ -2738,23 +5061,39 @@ referrals.MapPost("/generate", (GenerateReferralCodeDto dto, IValidator<Generate
         referrerRewardTomans = code.Value.ReferrerRewardAmount.ToTomans(),
         message = "کد معرف خانواده با موفقیت ایجاد گردید"
     });
-});
+}).RequireCapability(AppPermissions.CrmLeadsManage);
 
-referrals.MapPost("/apply", (ApplyReferralCodeDto dto, RenewalAndLoyaltyService loyaltyService, ITenantContext tenant) =>
+referrals.MapPost("/apply", async (ApplyReferralCodeDto dto, RenewalAndLoyaltyService loyaltyService, AppDbContext db, ITenantContext tenant) =>
 {
-    var referralCode = ReferralCode.Generate(tenant.TenantId, Guid.NewGuid(), dto.ReferralCode, 10m, Money.FromTomans(200_000)).Value;
-    var referrerAccount = BillingAccount.Create(tenant.TenantId, BillingAccountOwnerType.Family, Guid.NewGuid(), "حساب خانواده معرف").Value;
-    var tuition = Money.FromRials(dto.TuitionAmountRials);
+    // اصلاح بحرانی: قبلاً کد معرف و حساب خانواده کاملاً جعلی (Guid.NewGuid()) بودند — کد واقعی dto.ReferralCode هیچ‌وقت lookup نمی‌شد
+    var referralCode = await db.ReferralCodes.FirstOrDefaultAsync(r => r.TenantId == tenant.TenantId && r.Code == dto.ReferralCode);
+    if (referralCode == null)
+        return Results.NotFound(new { error = "کد معرف یافت نشد" });
 
+    var usageResult = referralCode.RecordUsage();
+    if (usageResult.IsFailure)
+        return Results.BadRequest(new { error = usageResult.Error });
+
+    var tuition = Money.FromRials(dto.TuitionAmountRials);
     var result = loyaltyService.CalculateReferralReward(referralCode, dto.NewStudentPersonId, tuition);
     if (result.IsFailure)
         return Results.BadRequest(new { error = result.Error });
+
+    // dto.ReferrerBillingAccountId صراحتاً حساب مقصد را مشخص می‌کند (مشابه الگوی سایر endpointهای مالی)
+    var referrerAccount = await db.BillingAccounts
+        .Include(a => a.LedgerEntries)
+        .FirstOrDefaultAsync(a => a.Id == dto.ReferrerBillingAccountId);
+
+    if (referrerAccount == null)
+        return Results.NotFound(new { error = "حساب مالی معرف یافت نشد" });
 
     var ledgerEntry = referrerAccount.RecordTransaction(
         LedgerEntryType.Credit,
         result.Value.referrerRewardAmount,
         LedgerCategory.Payment,
         result.Value.rewardDescription).Value;
+
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
@@ -2764,25 +5103,18 @@ referrals.MapPost("/apply", (ApplyReferralCodeDto dto, RenewalAndLoyaltyService 
         referrerNewBalanceTomans = referrerAccount.Balance.ToTomans(),
         message = "پاداش دوطرفه با موفقیت اعمال و در دفتر کل ثبت شد"
     });
-});
+}).RequireCapability(AppPermissions.CrmLeadsManage);
 
 // --- Phase 11: Digital Certificates, Events, Assessments & Teacher Feedback/NPS ---
 var certificates = app.MapGroup("/api/v1/certificates").WithTags("Certificates & Events");
 
 // Public Verification Endpoint (No Authentication required!)
-certificates.MapGet("/verify/{code}", (string code, AcademicAssessmentService assessmentService, ITenantContext tenant) =>
+certificates.MapGet("/verify/{code}", async (string code, AcademicAssessmentService assessmentService, AppDbContext db) =>
 {
-    // Demo verification result
-    var cert = Certificate.Issue(
-        tenant.TenantId,
-        Guid.NewGuid(),
-        "سارا راد",
-        Guid.NewGuid(),
-        "دوره جامع انیمیشن دوبعدی",
-        "خیلی خوب (A)",
-        scorePercent: 92.5,
-        teacherFullName: "استاد حسینی",
-        customCode: code).Value;
+    var normalizedCode = code.Trim().ToUpperInvariant();
+    var cert = await db.Certificates.FirstOrDefaultAsync(c => c.VerificationCode == normalizedCode && c.DeletedAtUtc == null);
+    if (cert == null)
+        return Results.NotFound(new { isValid = false, message = "گواهینامه‌ای با این کد یافت نشد" });
 
     var verification = assessmentService.VerifyCertificate(cert);
     return Results.Ok(verification);
@@ -2820,7 +5152,7 @@ certificates.MapPost("/", (IssueCertificateDto dto, IValidator<IssueCertificateD
         qrCodeUrl = cert.Value.QrCodeData,
         message = "گواهینامه پایان دوره با موفقیت صادر و کد اعتبارسنجی یکتا تولید شد"
     });
-});
+}).RequireCapability(AppPermissions.CoursesManage);
 
 certificates.MapPost("/{id:guid}/revoke", (Guid id, RevokeCertificateDto dto, IValidator<RevokeCertificateDto> validator, ITenantContext tenant) =>
 {
@@ -2835,80 +5167,14 @@ certificates.MapPost("/{id:guid}/revoke", (Guid id, RevokeCertificateDto dto, IV
         revocationReason = dto.Reason,
         message = "گواهینامه با موفقیت باطل گردید"
     });
-});
-
-// Academy Events & Workshops
-var events = app.MapGroup("/api/v1/events").WithTags("Certificates & Events");
-
-events.MapPost("/", (CreateAcademyEventDto dto, IValidator<CreateAcademyEventDto> validator, ITenantContext tenant) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    var price = Money.FromRials(dto.TicketPriceRials);
-    var evt = AcademyEvent.Create(
-        tenant.TenantId,
-        dto.Title,
-        dto.Description,
-        dto.Type,
-        dto.StartDateTimeUtc,
-        dto.EndDateTimeUtc,
-        dto.Capacity,
-        price,
-        dto.BranchId,
-        dto.InstructorNames,
-        dto.LocationDetails);
-
-    if (evt.IsFailure)
-        return Results.BadRequest(new { error = evt.Error });
-
-    return Results.Created($"/api/v1/events/{evt.Value.Id}", new
-    {
-        id = evt.Value.Id,
-        title = evt.Value.Title,
-        capacity = evt.Value.Capacity,
-        ticketPriceTomans = evt.Value.TicketPrice.ToTomans(),
-        status = evt.Value.Status.ToString(),
-        message = "رویداد / کارگاه آموزشی با موفقیت ثبت و منتشر گردید"
-    });
-});
-
-events.MapPost("/{id:guid}/register", (Guid id, RegisterEventAttendeeDto dto, IValidator<RegisterEventAttendeeDto> validator, ITenantContext tenant) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    var evt = AcademyEvent.Create(
-        tenant.TenantId,
-        "کارگاه نقاشی آبرنگ",
-        "کارگاه یک‌روزه",
-        EventType.Workshop,
-        DateTime.UtcNow.AddDays(7),
-        DateTime.UtcNow.AddDays(7).AddHours(4),
-        30,
-        Money.FromTomans(150_000)).Value;
-
-    var amount = Money.FromRials(dto.AmountPaidRials);
-    var reg = evt.RegisterAttendee(dto.AttendeePersonId, dto.AttendeeName, dto.AttendeePhone, amount, dto.TrackingNumber);
-
-    if (reg.IsFailure)
-        return Results.BadRequest(new { error = reg.Error });
-
-    return Results.Ok(new
-    {
-        eventId = id,
-        registrationId = reg.Value.Id,
-        trackingNumber = reg.Value.TrackingNumber,
-        attendeeName = reg.Value.AttendeeName,
-        message = "ثبت‌نام و رزرو بلیت رویداد با موفقیت انجام شد"
-    });
-});
+}).RequireCapability(AppPermissions.CoursesManage);
 
 // Assessments & Feedback
 var assessments = app.MapGroup("/api/v1/assessments").WithTags("Assessments & Feedback");
 
+// TODO(authz): no dedicated assessments.grade permission exists — Teacher's default role has no write
+// permission for grading either, only Attendance*. AttendanceMark is the closest write capability Teacher
+// actually holds; revisit once grading gets its own AppPermissions constant.
 assessments.MapPost("/", (CreateAssessmentDto dto, IValidator<CreateAssessmentDto> validator, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
@@ -2939,7 +5205,7 @@ assessments.MapPost("/", (CreateAssessmentDto dto, IValidator<CreateAssessmentDt
         scorePercent = assessment.Value.ScorePercent,
         message = "نمره ارزیابی با موفقیت ثبت شد"
     });
-});
+}).RequireCapability(AppPermissions.AttendanceMark);
 
 assessments.MapGet("/report-cards/{studentId:guid}", (Guid studentId, AcademicAssessmentService service, ITenantContext tenant) =>
 {
@@ -2957,7 +5223,7 @@ assessments.MapGet("/report-cards/{studentId:guid}", (Guid studentId, AcademicAs
         "پیشرفت هنرجو در مهارت‌های تجسمی و ترکیب رنگ‌ها فوق‌العاده بوده است.");
 
     return Results.Ok(reportCard);
-});
+}).RequireCapability(AppPermissions.StudentsRead);
 
 // Feedback & NPS
 var feedback = app.MapGroup("/api/v1/feedback").WithTags("Assessments & Feedback");
@@ -2989,7 +5255,7 @@ feedback.MapPost("/teacher", async (SubmitTeacherFeedbackDto dto, AppDbContext d
         averageScore = result.Value.AverageScore,
         message = "بازخورد محرمانه با موفقیت ثبت شد (فقط در دسترس مدیریت آموزشگاه)"
     });
-});
+}).RequireCapability(AppPermissions.TeachersManage);
 
 feedback.MapPost("/nps", async (SubmitNpsSurveyDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -3013,26 +5279,93 @@ feedback.MapPost("/nps", async (SubmitNpsSurveyDto dto, AppDbContext db, ITenant
         category = survey.Value.Category.ToString(),
         message = "امتیاز شاخص رضایت دوره با موفقیت ثبت شد"
     });
-});
+}).RequireAuthorization();
+
+// --- General Feedback (Course/Academy/Environment/Support ratings, checklist item 35) ---
+feedback.MapPost("/general", async (SubmitGeneralFeedbackDto dto, IValidator<SubmitGeneralFeedbackDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var result = GeneralFeedback.Submit(
+        tenant.TenantId,
+        dto.TargetType,
+        dto.Rating,
+        dto.StudentPersonId,
+        dto.CourseOfferingId,
+        dto.Comment);
+
+    if (result.IsFailure)
+        return Results.BadRequest(new { error = result.Error });
+
+    db.GeneralFeedbacks.Add(result.Value);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/feedback/general/{result.Value.Id}", new
+    {
+        id = result.Value.Id,
+        targetType = result.Value.TargetType.ToString(),
+        rating = result.Value.Rating,
+        message = "بازخورد با موفقیت ثبت شد"
+    });
+}).RequireAuthorization();
+
+feedback.MapGet("/general/summary", async (AppDbContext db, ITenantContext tenant) =>
+{
+    var allFeedback = await db.GeneralFeedbacks.ToListAsync();
+    var byTarget = allFeedback
+        .GroupBy(f => f.TargetType)
+        .Select(g => new
+        {
+            targetType = g.Key.ToString(),
+            responsesCount = g.Count(),
+            averageRating = Math.Round(g.Average(f => f.Rating), 2)
+        });
+
+    return Results.Ok(byTarget);
+}).RequireCapability(AppPermissions.ReportsView);
 
 // --- Phase 12: Business Intelligence, Executive Analytics, Churn Prediction & Profitability ---
 var analytics = app.MapGroup("/api/v1/analytics").WithTags("Analytics & Business Intelligence");
 
-analytics.MapGet("/kpis", (ExecutiveAnalyticsService analyticsService, ITenantContext tenant) =>
+// اصلاح بحرانی: قبلاً همه ورودی‌های KPI hardcode بودند. الان از داده واقعی محاسبه می‌شود.
+// این متد مشترک هم توسط /kpis و هم توسط /executive-summary استفاده می‌شود تا کوئری دیتابیس تکرار نشود.
+async Task<object> BuildExecutiveKpiPayloadAsync(AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService)
 {
-    var report = analyticsService.CalculateExecutiveKpis(
-        totalRevenue: Money.FromTomans(120_000_000),
-        collectedRevenue: Money.FromTomans(105_000_000),
-        outstandingDebt: Money.FromTomans(15_000_000),
-        teacherPayouts: Money.FromTomans(45_000_000),
-        directExpenses: Money.FromTomans(15_000_000),
-        activeStudentsCount: 150,
-        newStudentsCount: 35,
-        returningStudentsCount: 115,
-        totalExpectedSessionAttendances: 1800,
-        totalActualPresentAttendances: 1692);
+    var invoices = await db.Invoices.Where(i => i.Status != InvoiceStatus.Cancelled).ToListAsync();
+    var totalRevenue = Money.FromRials(invoices.Sum(i => i.TotalAmount.Rials));
+    var collectedRevenue = Money.FromRials(invoices.Sum(i => i.PaidAmount.Rials));
+    var outstandingDebt = Money.FromRials(invoices.Sum(i => i.RemainingAmount.Rials));
 
-    return Results.Ok(new
+    var payslips = await db.TeacherPayslips.ToListAsync();
+    var teacherPayouts = Money.FromRials(payslips.Sum(p => p.NetAmount.Rials));
+
+    var expenses = await db.Expenses.Where(e => e.Status != ExpenseStatus.Cancelled).ToListAsync();
+    var directExpenses = Money.FromRials(expenses.Sum(e => e.Amount.Rials));
+
+    var thirtyDaysAgo = clock.UtcNow.AddDays(-30);
+    var activeStudents = await db.StudentProfiles.Where(s => s.Status == StudentStatus.Active).ToListAsync();
+    var activeStudentsCount = activeStudents.Count;
+    var newStudentsCount = activeStudents.Count(s => s.CreatedAtUtc >= thirtyDaysAgo);
+    var returningStudentsCount = activeStudentsCount - newStudentsCount;
+
+    var totalExpectedAttendances = await db.AttendanceRecords.CountAsync();
+    var totalPresentAttendances = await db.AttendanceRecords.CountAsync(a => a.Status == AttendanceStatus.Present || a.Status == AttendanceStatus.Late);
+
+    var report = analyticsService.CalculateExecutiveKpis(
+        totalRevenue: totalRevenue,
+        collectedRevenue: collectedRevenue,
+        outstandingDebt: outstandingDebt,
+        teacherPayouts: teacherPayouts,
+        directExpenses: directExpenses,
+        activeStudentsCount: activeStudentsCount,
+        newStudentsCount: newStudentsCount,
+        returningStudentsCount: returningStudentsCount,
+        totalExpectedSessionAttendances: totalExpectedAttendances,
+        totalActualPresentAttendances: totalPresentAttendances);
+
+    return new
     {
         totalRevenueTomans = report.TotalRevenue.ToTomans(),
         collectedRevenueTomans = report.CollectedRevenue.ToTomans(),
@@ -3047,8 +5380,12 @@ analytics.MapGet("/kpis", (ExecutiveAnalyticsService analyticsService, ITenantCo
         arpuTomans = report.Arpu.ToTomans(),
         averageAttendanceRatePercent = report.AverageAttendanceRatePercent,
         message = "گزارش شاخص‌های کلیدی عملکرد با موفقیت محاسبه شد"
-    });
-});
+    };
+}
+
+analytics.MapGet("/kpis", async (AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService, ITenantContext tenant) =>
+    Results.Ok(await BuildExecutiveKpiPayloadAsync(db, clock, analyticsService))
+).RequireCapability(AppPermissions.ReportsFinance);
 
 analytics.MapPost("/churn-risk/assess", (AssessChurnRiskDto dto, IValidator<AssessChurnRiskDto> validator, ChurnPredictionEngine engine, ITenantContext tenant) =>
 {
@@ -3077,50 +5414,225 @@ analytics.MapPost("/churn-risk/assess", (AssessChurnRiskDto dto, IValidator<Asse
         recommendedAction = assessment.RecommendedAction,
         assessedAtUtc = assessment.AssessedAtUtc
     });
-});
+}).RequireCapability(AppPermissions.ReportsView);
 
-analytics.MapGet("/room-utilization", (ExecutiveAnalyticsService analyticsService, ITenantContext tenant) =>
+analytics.MapGet("/room-utilization", async (AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService, ITenantContext tenant) =>
 {
-    var room1 = analyticsService.CalculateRoomUtilization(
-        roomId: Guid.NewGuid(),
-        roomName: "کارگاه دیجیتال ۱۰۱",
-        capacity: 15,
-        weeklyBookedHours: 42.0,
-        weeklyAvailableHours: 60.0,
-        averageClassEnrollment: 13.5,
-        peakHoursBookedCount: 24,
-        offPeakHoursBookedCount: 18);
+    // ponytail: بدون ستون «ساعات کاری هفتگی شعبه/اتاق» در مدل فعلی، ۶۰ ساعت (شش روز × ۱۰ ساعت)
+    // به‌عنوان ظرفیت هفتگی فرضی استاندارد در نظر گرفته می‌شود. وقتی ساعت کاری واقعی به Branch/Room
+    // اضافه شد، این باید از آنجا خوانده شود، نه از این ثابت.
+    const double assumedWeeklyAvailableHours = 60.0;
+    var weekAgo = clock.UtcNow.AddDays(-7);
 
-    return Results.Ok(new[] { room1 });
-});
+    var rooms = await db.Rooms.Where(r => r.IsActive).ToListAsync();
+    var recentSessions = await db.ClassSessions
+        .Where(s => s.RoomId != null && s.ScheduledStartUtc >= weekAgo && s.Status != SessionStatus.Cancelled)
+        .ToListAsync();
 
-analytics.MapGet("/profitability/courses", (ExecutiveAnalyticsService analyticsService, ITenantContext tenant) =>
-{
-    var course1 = analyticsService.CalculateCourseProfitability(
-        courseId: Guid.NewGuid(),
-        courseTitle: "دوره جامع انیمیشن دوبعدی",
-        totalStudentsCount: 24,
-        grossRevenue: Money.FromTomans(36_000_000),
-        teacherPayoutCost: Money.FromTomans(14_400_000),
-        directExpensesCost: Money.FromTomans(3_600_000));
-
-    return Results.Ok(new[]
+    var results = new List<object>();
+    foreach (var room in rooms)
     {
-        new
+        var sessionsInRoom = recentSessions.Where(s => s.RoomId == room.Id).ToList();
+        var bookedHours = sessionsInRoom.Sum(s => (s.ScheduledEndUtc - s.ScheduledStartUtc).TotalHours);
+        // ساعات ۱۶ تا ۲۰ به‌عنوان اوج ترافیک بعدازظهر/عصر آموزشگاه هنر در نظر گرفته شده (پس از مدرسه)
+        var peakCount = sessionsInRoom.Count(s => s.ScheduledStartUtc.Hour is >= 16 and < 20);
+        var offPeakCount = sessionsInRoom.Count - peakCount;
+
+        double avgEnrollment = 0;
+        if (sessionsInRoom.Count > 0)
         {
-            courseId = course1.CourseId,
-            courseTitle = course1.CourseTitle,
-            studentsCount = course1.TotalStudentsCount,
-            grossRevenueTomans = course1.GrossRevenue.ToTomans(),
-            netProfitTomans = course1.NetProfit.ToTomans(),
-            profitMarginPercent = course1.ProfitMarginPercent,
-            category = course1.Category.ToString()
+            var sessionIds = sessionsInRoom.Select(s => s.Id).ToList();
+            var presentCount = await db.AttendanceRecords.CountAsync(a =>
+                sessionIds.Contains(a.ClassSessionId) && (a.Status == AttendanceStatus.Present || a.Status == AttendanceStatus.Late));
+            avgEnrollment = (double)presentCount / sessionsInRoom.Count;
         }
+
+        var summary = analyticsService.CalculateRoomUtilization(
+            room.Id, room.Name, room.Capacity, bookedHours, assumedWeeklyAvailableHours, avgEnrollment, peakCount, offPeakCount);
+
+        results.Add(new
+        {
+            roomId = summary.RoomId,
+            roomName = summary.RoomName,
+            capacity = summary.Capacity,
+            occupancyRatePercent = summary.OccupancyRatePercent,
+            seatFillRatePercent = summary.AverageSeatFillRatePercent,
+            weeklyBookedHours = summary.WeeklyBookedHours,
+            weeklyAvailableHours = summary.WeeklyAvailableHours,
+            peakHoursBookedCount = summary.PeakHoursBookedCount,
+            offPeakHoursBookedCount = summary.OffPeakHoursBookedCount
+        });
+    }
+
+    return Results.Ok(results);
+}).RequireCapability(AppPermissions.ReportsView);
+
+analytics.MapGet("/profitability/courses", async (AppDbContext db, ExecutiveAnalyticsService analyticsService, ITenantContext tenant) =>
+{
+    var courses = await db.Courses.Where(c => c.Status == CourseStatus.Active).ToListAsync();
+    var courseLevels = await db.CourseLevels.ToListAsync();
+    var classGroups = await db.ClassGroups.ToListAsync();
+    var confirmedEnrollments = await db.Enrollments.Where(e => e.Status == EnrollmentStatus.Confirmed).ToListAsync();
+    var payslips = await db.TeacherPayslips.ToListAsync();
+    var expenses = await db.Expenses.Where(e => e.Status != ExpenseStatus.Cancelled).ToListAsync();
+
+    var activeCoursesCount = Math.Max(courses.Count, 1);
+    // ponytail: هزینه عملیاتی و حق‌التدریس هیچ رابطه مستقیمی با یک دوره خاص در مدل فعلی ندارند
+    // (Expense به شعبه مرتبط است نه دوره؛ TeacherPayslipLineItem هم persist نمی‌شود).
+    // تا زمانی که دسته‌بندی دقیق‌تری اضافه شود، این دو هزینه به‌طور مساوی بین دوره‌های فعال تقسیم می‌شود.
+    // درآمد ناخالص اما واقعی است: مجموع FinalTuitionAmount ثبت‌نام‌های تأییدشده هر دوره.
+    var expensePerCourseRials = expenses.Sum(e => e.Amount.Rials) / activeCoursesCount;
+    var payoutPerCourseRials = payslips.Sum(p => p.NetAmount.Rials) / activeCoursesCount;
+
+    var results = new List<object>();
+    foreach (var course in courses)
+    {
+        var levelIds = courseLevels.Where(l => l.CourseId == course.Id).Select(l => l.Id).ToHashSet();
+        var groupIds = classGroups.Where(g => levelIds.Contains(g.CourseLevelId)).Select(g => g.Id).ToHashSet();
+        var courseEnrollments = confirmedEnrollments.Where(e => groupIds.Contains(e.ClassGroupId)).ToList();
+
+        var grossRevenue = Money.FromRials(courseEnrollments.Sum(e => e.FinalTuitionAmount.Rials));
+        var studentsCount = courseEnrollments.Select(e => e.StudentPersonId).Distinct().Count();
+
+        var summary = analyticsService.CalculateCourseProfitability(
+            course.Id, course.Title, studentsCount, grossRevenue,
+            Money.FromRials(payoutPerCourseRials), Money.FromRials(expensePerCourseRials));
+
+        results.Add(new
+        {
+            courseId = summary.CourseId,
+            courseTitle = summary.CourseTitle,
+            studentsCount = summary.TotalStudentsCount,
+            grossRevenueTomans = summary.GrossRevenue.ToTomans(),
+            netProfitTomans = summary.NetProfit.ToTomans(),
+            profitMarginPercent = summary.ProfitMarginPercent,
+            category = summary.Category.ToString()
+        });
+    }
+
+    return Results.Ok(results);
+}).RequireCapability(AppPermissions.ReportsFinance);
+
+// --- Teacher & Course Performance Reports (Phase 5: Management Intelligence) ---
+async Task<TeacherPerformanceSummary> BuildTeacherPerformanceSummaryAsync(AppDbContext db, IClock clock, Guid teacherPersonId, string teacherFullName)
+{
+    var periodStart = clock.UtcNow.AddDays(-30);
+    var heldSessionsCount = await db.ClassSessions.CountAsync(s =>
+        s.TeacherPersonId == teacherPersonId &&
+        (s.Status == SessionStatus.Held || s.Status == SessionStatus.Finalized) &&
+        s.ScheduledStartUtc >= periodStart);
+
+    var teacherClassGroupIds = await db.ClassGroups
+        .Where(g => g.TeacherPersonId == teacherPersonId)
+        .Select(g => g.Id)
+        .ToListAsync();
+
+    var confirmedEnrollments = await db.Enrollments
+        .Where(e => teacherClassGroupIds.Contains(e.ClassGroupId) && e.Status == EnrollmentStatus.Confirmed)
+        .ToListAsync();
+
+    var studentsCount = confirmedEnrollments.Select(e => e.StudentPersonId).Distinct().Count();
+    var revenueGenerated = Money.FromRials(confirmedEnrollments.Sum(e => e.FinalTuitionAmount.Rials));
+
+    var payslips = await db.TeacherPayslips.Where(p => p.TeacherPersonId == teacherPersonId).ToListAsync();
+    var payrollAmount = Money.FromRials(payslips.Sum(p => p.NetAmount.Rials));
+
+    var feedbacks = await db.TeacherPrivateFeedbacks.Where(f => f.TeacherPersonId == teacherPersonId).ToListAsync();
+    double? averageFeedbackRating = feedbacks.Count > 0 ? Math.Round(feedbacks.Average(f => f.AverageScore), 2) : null;
+
+    return new TeacherPerformanceSummary(
+        teacherPersonId, teacherFullName, heldSessionsCount, studentsCount,
+        revenueGenerated, payrollAmount, averageFeedbackRating, feedbacks.Count);
+}
+
+object ToTeacherPerformanceJson(TeacherPerformanceSummary summary) => new
+{
+    teacherPersonId = summary.TeacherPersonId,
+    teacherFullName = summary.TeacherFullName,
+    heldSessionsCount = summary.HeldSessionsCount,
+    studentsCount = summary.StudentsCount,
+    revenueGeneratedTomans = summary.RevenueGenerated.ToTomans(),
+    payrollAmountTomans = summary.PayrollAmount.ToTomans(),
+    averageFeedbackRating = summary.AverageFeedbackRating,
+    feedbackResponsesCount = summary.FeedbackResponsesCount,
+    // ponytail: نرخ حضور استاد بدون موجودیت TeacherAttendance در مدل فعلی قابل محاسبه نیست؛
+    // تنها TeacherSessionConfirmation وجود دارد که معادل حضور فیزیکی نیست، پس این فیلد فعلاً حذف شده.
+};
+
+analytics.MapGet("/teacher-performance/{teacherPersonId:guid}", async (Guid teacherPersonId, AppDbContext db, IClock clock, ITenantContext tenant) =>
+{
+    var teacherPerson = await db.Persons.FirstOrDefaultAsync(p => p.Id == teacherPersonId);
+    if (teacherPerson is null)
+        return Results.NotFound(new { error = "استاد یافت نشد" });
+
+    var summary = await BuildTeacherPerformanceSummaryAsync(db, clock, teacherPersonId, teacherPerson.FullName);
+    return Results.Ok(ToTeacherPerformanceJson(summary));
+}).RequireCapability(AppPermissions.ReportsView);
+
+analytics.MapGet("/teacher-performance", async (AppDbContext db, IClock clock, ITenantContext tenant, Guid? branchId) =>
+{
+    var teacherProfiles = await db.TeacherProfiles.Where(t => t.Status == TeacherStatus.Active).ToListAsync();
+    if (branchId.HasValue)
+        teacherProfiles = teacherProfiles.Where(t => t.AssignedBranchIds.Contains(branchId.Value)).ToList();
+
+    var results = new List<object>();
+    foreach (var teacher in teacherProfiles)
+    {
+        var person = await db.Persons.FirstOrDefaultAsync(p => p.Id == teacher.PersonId);
+        var summary = await BuildTeacherPerformanceSummaryAsync(db, clock, teacher.PersonId, person?.FullName ?? "نامشخص");
+        results.Add(ToTeacherPerformanceJson(summary));
+    }
+
+    return Results.Ok(results);
+}).RequireCapability(AppPermissions.ReportsView);
+
+analytics.MapGet("/course-performance/{courseId:guid}", async (Guid courseId, AppDbContext db, ITenantContext tenant) =>
+{
+    var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == courseId);
+    if (course is null)
+        return Results.NotFound(new { error = "دوره یافت نشد" });
+
+    var levelIds = await db.CourseLevels.Where(l => l.CourseId == courseId).Select(l => l.Id).ToListAsync();
+    var classGroups = await db.ClassGroups.Where(g => levelIds.Contains(g.CourseLevelId)).ToListAsync();
+    var groupIds = classGroups.Select(g => g.Id).ToList();
+
+    var confirmedEnrollments = await db.Enrollments
+        .Where(e => groupIds.Contains(e.ClassGroupId) && e.Status == EnrollmentStatus.Confirmed)
+        .ToListAsync();
+
+    var capacity = classGroups.Sum(g => g.MaxCapacity);
+    var enrollmentCount = confirmedEnrollments.Select(e => e.StudentPersonId).Distinct().Count();
+    var utilizationPercent = capacity > 0 ? Math.Round(enrollmentCount * 100.0 / capacity, 2) : 0.0;
+    var grossRevenue = Money.FromRials(confirmedEnrollments.Sum(e => e.FinalTuitionAmount.Rials));
+
+    var sessions = await db.ClassSessions
+        .Where(s => groupIds.Contains(s.ClassGroupId) && (s.Status == SessionStatus.Held || s.Status == SessionStatus.Finalized))
+        .ToListAsync();
+    var sessionIds = sessions.Select(s => s.Id).ToList();
+    var attendanceRecords = await db.AttendanceRecords.Where(a => sessionIds.Contains(a.ClassSessionId)).ToListAsync();
+    var attendanceRatePercent = attendanceRecords.Count > 0
+        ? Math.Round(attendanceRecords.Count(a => a.Status == AttendanceStatus.Present || a.Status == AttendanceStatus.Late) * 100.0 / attendanceRecords.Count, 2)
+        : 0.0;
+
+    return Results.Ok(new
+    {
+        courseId = course.Id,
+        courseTitle = course.Title,
+        enrollmentCount,
+        capacity,
+        utilizationPercent,
+        grossRevenueTomans = grossRevenue.ToTomans(),
+        heldSessionsCount = sessions.Count,
+        attendanceRatePercent
+        // ponytail: نرخ تمدید (renewal rate) بدون رابطه صریح و مستقیم RenewalOffer↔Course در مدل فعلی
+        // قابل محاسبه دقیق نیست؛ حذف شده تا زمانی که این رابطه اضافه شود (به‌جای جعل عدد).
     });
-});
+}).RequireCapability(AppPermissions.ReportsFinance);
 
 // --- Phase 13: Offline-First Synchronization & Outbox Protocol ---
-var sync = app.MapGroup("/api/v1/sync").WithTags("Offline Sync Protocol");
+// Sync endpoints are used by every authenticated mobile device regardless of role — no single
+// capability fits, so these stay at "any authenticated tenant user".
+var sync = app.MapGroup("/api/v1/sync").WithTags("Offline Sync Protocol").RequireAuthorization();
 
 sync.MapPost("/commands", async (PushSyncCommandsRequestDto dto, IValidator<PushSyncCommandsRequestDto> validator, OfflineSyncEngine syncEngine, ISyncStateProvider stateProvider, AppDbContext db, IClock clock, ITenantContext tenant) =>
 {
@@ -3240,7 +5752,7 @@ locale.MapPost("/normalize-text", (NormalizeTextRequest request) =>
         persianDigits = persianDigits,
         englishDigits = englishDigits
     });
-});
+}).RequireAuthorization();
 
 locale.MapPost("/validate-national-id", (ValidateNationalIdRequest request) =>
 {
@@ -3251,7 +5763,7 @@ locale.MapPost("/validate-national-id", (ValidateNationalIdRequest request) =>
         isValid = isValid,
         message = isValid ? "کد ملی از نظر الگوریتمی معتبر است" : "کد ملی نامعتبر است"
     });
-});
+}).RequireAuthorization();
 
 locale.MapPost("/validate-iban", (ValidateIbanRequest request) =>
 {
@@ -3262,7 +5774,7 @@ locale.MapPost("/validate-iban", (ValidateIbanRequest request) =>
         isValid = isValid,
         message = isValid ? "شماره شبا از نظر الگوریتمی معتبر است" : "شماره شبا نامعتبر است"
     });
-});
+}).RequireAuthorization();
 
 locale.MapGet("/jalali-month-range", (int year, int month) =>
 {
@@ -3284,7 +5796,7 @@ locale.MapGet("/jalali-month-range", (int year, int month) =>
         formattedStartJalali = JalaliCalendarHelper.FormatToJalali(startUtc),
         formattedEndJalali = JalaliCalendarHelper.FormatToJalali(endUtc)
     });
-});
+}).RequireAuthorization();
 
 locale.MapPost("/sms/send-pattern", async (SendPatternSmsRequest request, IIranSmsGateway smsGateway) =>
 {
@@ -3299,7 +5811,7 @@ locale.MapPost("/sms/send-pattern", async (SendPatternSmsRequest request, IIranS
         status = "Sent",
         message = "پیامک پترن با موفقیت به وب‌سرویس ارسال گردید"
     });
-});
+}).RequireCapability(AppPermissions.AcademySettings);
 
 // --- Phase 15: Production Readiness, Security Hardening, Audit Trail & Health Checks ---
 // Kubernetes Probes
@@ -3327,27 +5839,20 @@ app.MapGet("/health/ready", (SystemHealthService healthService) =>
         : Results.Json(report, statusCode: 503);
 }).AllowAnonymous();
 
-var auditGroup = app.MapGroup("/api/v1/audit").WithTags("Security & Audit Trail");
+var auditGroup = app.MapGroup("/api/v1/audit").WithTags("Security & Audit Trail").RequireCapability(AppPermissions.AuditView);
 
-auditGroup.MapGet("/logs", (string? entityName, ITenantContext tenant) =>
+auditGroup.MapGet("/logs", async (string? entityName, AppDbContext db) =>
 {
-    var sampleLogs = new[]
-    {
-        AuditLogEntry.Create(
-            tenant.TenantId,
-            Guid.NewGuid(),
-            "Manager",
-            "Update",
-            "Invoice",
-            Guid.NewGuid().ToString(),
-            oldValuesJson: "{\"status\":\"Pending\"}",
-            newValuesJson: "{\"status\":\"Paid\",\"amountRials\":25000000,\"cardNumber\":\"6037991827364512\",\"password\":\"secret123\"}",
-            clientIp: "192.168.1.50",
-            actionType: AuditActionType.FinancialTransaction,
-            userAgent: "Mozilla/5.0 Chrome")
-    };
+    var query = db.AuditLogs.AsQueryable();
+    if (!string.IsNullOrWhiteSpace(entityName))
+        query = query.Where(l => l.EntityName == entityName);
 
-    return Results.Ok(sampleLogs.Select(l => new
+    var logs = await query
+        .OrderByDescending(l => l.OccurredAtUtc)
+        .Take(50)
+        .ToListAsync();
+
+    return Results.Ok(logs.Select(l => new
     {
         id = l.Id,
         actorUserId = l.ActorUserId,
@@ -3364,9 +5869,9 @@ auditGroup.MapGet("/logs", (string? entityName, ITenantContext tenant) =>
 });
 
 // --- Phase 16: Business Automation, Webhooks, Feature Flags, B2B Contracts & Data Export ---
-var automation = app.MapGroup("/api/v1/automation").WithTags("Automation Engine");
+var automation = app.MapGroup("/api/v1/automation").WithTags("Automation Engine").RequireCapability(AppPermissions.AcademySettings);
 
-automation.MapPost("/rules", (CreateAutomationRuleRequestDto dto, IValidator<CreateAutomationRuleRequestDto> validator, ITenantContext tenant) =>
+automation.MapPost("/rules", async (CreateAutomationRuleRequestDto dto, IValidator<CreateAutomationRuleRequestDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -3380,6 +5885,10 @@ automation.MapPost("/rules", (CreateAutomationRuleRequestDto dto, IValidator<Cre
         dto.ActionConfigJson,
         dto.ConditionExpressionJson);
 
+    // اصلاح بحرانی: قبلاً AppDbContext نداشت و DbSet هم وجود نداشت — هیچ قانونی هیچ‌وقت ذخیره نمی‌شد
+    db.AutomationRules.Add(rule);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/automation/rules/{rule.Id}", new
     {
         id = rule.Id,
@@ -3390,23 +5899,27 @@ automation.MapPost("/rules", (CreateAutomationRuleRequestDto dto, IValidator<Cre
     });
 });
 
-automation.MapPost("/evaluate", (EvaluateAutomationRequest request, AutomationEngine engine, ITenantContext tenant) =>
+automation.MapPost("/evaluate", async (EvaluateAutomationRequest request, AutomationEngine engine, AppDbContext db, ITenantContext tenant) =>
 {
-    var sampleRule = AutomationRule.Create(
-        tenant.TenantId,
-        request.RuleName ?? "ارسال پیامک خوش‌آمد",
-        request.EventName,
-        AutomationActionType.SendSms,
-        "{\"template\":\"welcome_student\"}",
-        request.ConditionJson);
+    // اصلاح بحرانی: قبلاً همیشه یک AutomationRule جعلی (نادیده گرفتن قوانین واقعی ذخیره‌شده) ساخته و ارزیابی می‌شد
+    var query = db.AutomationRules.Where(r => r.TenantId == tenant.TenantId && r.TriggerEvent == request.EventName && r.IsEnabled);
+    var rule = !string.IsNullOrWhiteSpace(request.RuleName)
+        ? await query.FirstOrDefaultAsync(r => r.RuleName == request.RuleName)
+        : await query.FirstOrDefaultAsync();
 
-    var result = engine.EvaluateAndExecute(sampleRule, request.EventName, request.Payload);
+    if (rule == null)
+        return Results.NotFound(new { error = "قانون اتوماسیون فعال منطبق با این رویداد یافت نشد" });
+
+    var result = engine.EvaluateAndExecute(rule, request.EventName, request.Payload);
     if (result.IsFailure)
         return Results.BadRequest(new { error = result.Error.Message });
 
+    db.AutomationExecutionLogs.Add(result.Value);
+    await db.SaveChangesAsync();
+
     return Results.Ok(new
     {
-        ruleId = sampleRule.Id,
+        ruleId = rule.Id,
         eventName = request.EventName,
         isSuccess = result.Value.IsSuccess,
         result = result.Value.ExecutionResult,
@@ -3414,9 +5927,9 @@ automation.MapPost("/evaluate", (EvaluateAutomationRequest request, AutomationEn
     });
 });
 
-var webhooks = app.MapGroup("/api/v1/webhooks").WithTags("Webhooks Dispatcher");
+var webhooks = app.MapGroup("/api/v1/webhooks").WithTags("Webhooks Dispatcher").RequireCapability(AppPermissions.AcademySettings);
 
-webhooks.MapPost("/subscriptions", (CreateWebhookSubscriptionRequestDto dto, IValidator<CreateWebhookSubscriptionRequestDto> validator, ITenantContext tenant) =>
+webhooks.MapPost("/subscriptions", async (CreateWebhookSubscriptionRequestDto dto, IValidator<CreateWebhookSubscriptionRequestDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -3428,6 +5941,10 @@ webhooks.MapPost("/subscriptions", (CreateWebhookSubscriptionRequestDto dto, IVa
         dto.SubscribedEvents,
         dto.SecretKey);
 
+    // اصلاح بحرانی: قبلاً AppDbContext نداشت — با اینکه DbSet وجود داشت، هیچ اشتراکی ذخیره نمی‌شد
+    db.WebhookSubscriptions.Add(sub);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/webhooks/subscriptions/{sub.Id}", new
     {
         id = sub.Id,
@@ -3438,7 +5955,7 @@ webhooks.MapPost("/subscriptions", (CreateWebhookSubscriptionRequestDto dto, IVa
     });
 });
 
-var features = app.MapGroup("/api/v1/features").WithTags("Feature Flags & Plans");
+var features = app.MapGroup("/api/v1/features").WithTags("Feature Flags & Plans").RequireAuthorization();
 
 features.MapGet("/check", (string featureKey, SubscriptionPlan? plan, TenantFeatureFlagManager flagManager) =>
 {
@@ -3454,9 +5971,9 @@ features.MapGet("/check", (string featureKey, SubscriptionPlan? plan, TenantFeat
     });
 });
 
-var b2b = app.MapGroup("/api/v1/b2b").WithTags("B2B Corporate Contracts");
+var b2b = app.MapGroup("/api/v1/b2b").WithTags("B2B Corporate Contracts").RequireCapability(AppPermissions.FinanceRead);
 
-b2b.MapPost("/contracts/calculate-shares", (CalculateB2BSharesRequest request, ITenantContext tenant) =>
+b2b.MapPost("/contracts/calculate-shares", async (CalculateB2BSharesRequest request, AppDbContext db, ITenantContext tenant) =>
 {
     var contractResult = CorporateContract.Create(
         tenant.TenantId,
@@ -3471,11 +5988,16 @@ b2b.MapPost("/contracts/calculate-shares", (CalculateB2BSharesRequest request, I
     if (contractResult.IsFailure)
         return Results.BadRequest(new { error = contractResult.Error.Message });
 
-    var (employerShare, employeeShare) = contractResult.Value.CalculateShares(request.TotalTuitionRials);
+    var contract = contractResult.Value;
+    var (employerShare, employeeShare) = contract.CalculateShares(request.TotalTuitionRials);
+
+    db.CorporateContracts.Add(contract);
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
-        contractTitle = request.ContractTitle,
+        contractId = contract.Id,
+        contractTitle = contract.ContractTitle,
         totalTuitionTomans = Money.FromRials(request.TotalTuitionRials).ToTomans(),
         employerSharePercentage = request.EmployerSharePercentage,
         employerShareTomans = employerShare.ToTomans(),
@@ -3488,7 +6010,7 @@ app.MapGet("/api/v1/tenants/export", (TenantDataExportService exportService, ITe
 {
     var jsonExport = exportService.GenerateExportJson(tenant.TenantId, "آکادمی هنر و انیمیشن پویا");
     return Results.Content(jsonExport, "application/json");
-});
+}).RequireCapability(AppPermissions.AcademySettings);
 
 // --- Phase 17: Dynamic TOTP QR Access Control, Kiosk Device Binding, Parent Alerts & Staff Time Tracking ---
 var access = app.MapGroup("/api/v1/access").WithTags("Access Control & Kiosk");
@@ -3504,7 +6026,7 @@ access.MapGet("/dynamic-qr/{studentId:guid}", (Guid studentId, TotpQrSecurityEng
         expiresAtUtc = tokenResult.ExpiresAtUtc,
         qrContent = $"acad://access?sid={studentId}&t={tokenResult.Token}"
     });
-});
+}).RequireCapability(AppPermissions.AttendanceMark);
 
 access.MapPost("/scan", (ScanAccessEventRequestDto dto, IValidator<ScanAccessEventRequestDto> validator, TotpQrSecurityEngine totpEngine, StudentAccessNotificationDispatcher notificationDispatcher, ITenantContext tenant) =>
 {
@@ -3544,7 +6066,7 @@ access.MapPost("/scan", (ScanAccessEventRequestDto dto, IValidator<ScanAccessEve
         parentNotification = notificationMessage,
         recordedAtUtc = accessEvent.TimestampUtc
     });
-});
+}).RequireCapability(AppPermissions.AttendanceMark);
 
 access.MapPost("/kiosks", (RegisterKioskDeviceRequestDto dto, IValidator<RegisterKioskDeviceRequestDto> validator, ITenantContext tenant) =>
 {
@@ -3566,7 +6088,7 @@ access.MapPost("/kiosks", (RegisterKioskDeviceRequestDto dto, IValidator<Registe
         isTrusted = kiosk.IsTrusted,
         registeredAtUtc = kiosk.RegisteredAtUtc
     });
-});
+}).RequireCapability(AppPermissions.BranchesManage);
 
 access.MapPost("/staff/clock", (StaffClockRequestDto dto, StaffWorkHourCalculator calculator, ITenantContext tenant) =>
 {
@@ -3599,11 +6121,14 @@ access.MapPost("/staff/clock", (StaffClockRequestDto dto, StaffWorkHourCalculato
         delayMinutes = timeLog.DelayMinutes,
         overtimeMinutes = timeLog.OvertimeMinutes
     });
-});
+}).RequireCapability(AppPermissions.StaffManage);
 
 // --- Phase 18: Person Document Center, Expiry Jobs, Smart Waitlist & Public Art Exhibition with Media Consent ---
 var documents = app.MapGroup("/api/v1/documents").WithTags("Person Document Center");
 
+// TODO(authz): document upload is self-service (a student/guardian uploading their own paperwork, or
+// staff uploading on someone's behalf) — no dedicated permission fits, so this is "any authenticated
+// tenant user" rather than a specific capability.
 documents.MapPost("/upload", (UploadPersonDocumentRequestDto dto, IValidator<UploadPersonDocumentRequestDto> validator, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
@@ -3628,7 +6153,7 @@ documents.MapPost("/upload", (UploadPersonDocumentRequestDto dto, IValidator<Upl
         status = doc.Status.ToString(),
         expiryDate = doc.ExpiryDate?.ToString("O")
     });
-});
+}).RequireAuthorization();
 
 documents.MapPut("/{id:guid}/verify", (Guid id, VerifyPersonDocumentRequestDto dto, ITenantContext tenant) =>
 {
@@ -3659,7 +6184,7 @@ documents.MapPut("/{id:guid}/verify", (Guid id, VerifyPersonDocumentRequestDto d
         verifiedAtUtc = doc.VerifiedAtUtc,
         rejectionReason = doc.RejectionReason
     });
-});
+}).RequireCapability(AppPermissions.StudentsUpdate); // TODO(authz): documents can belong to any person type, not just students; closest existing permission.
 
 var waitlist = app.MapGroup("/api/v1/waitlist").WithTags("Course Smart Waitlist");
 
@@ -3684,7 +6209,7 @@ waitlist.MapPost("/join", (JoinWaitlistRequestDto dto, IValidator<JoinWaitlistRe
         priorityIndex = entry.PriorityIndex,
         status = entry.Status.ToString()
     });
-});
+}).RequireAuthorization();
 
 waitlist.MapPost("/promote-next", (Guid courseId, CourseWaitlistManager waitlistManager, ITenantContext tenant) =>
 {
@@ -3705,39 +6230,63 @@ waitlist.MapPost("/promote-next", (Guid courseId, CourseWaitlistManager waitlist
         status = promoted.Status.ToString(),
         offerExpiresAtUtc = promoted.SeatOfferExpiryUtc
     });
-});
+}).RequireCapability(AppPermissions.ClassesManage);
 
 var exhibition = app.MapGroup("/api/v1/exhibition").WithTags("Public Art Exhibition");
 
-exhibition.MapGet("/public-artworks", (PublicArtExhibitionGatekeeper gatekeeper) =>
+// Public marketing gallery — only teacher-approved, publicly-consented artworks are ever returned.
+exhibition.MapGet("/{tenantSlug}/public-artworks", async (string tenantSlug, PublicArtExhibitionGatekeeper gatekeeper, AppDbContext db) =>
 {
-    var artworks = new List<object>();
+    var academyTenant = await db.Tenants.FirstOrDefaultAsync(t => t.Slug == tenantSlug && t.Status == TenantStatus.Active && t.DeletedAtUtc == null);
+    if (academyTenant == null)
+        return Results.NotFound(new { error = "tenant.not_found", message = "آموزشگاه مورد نظر یافت نشد" });
 
-    // Sample artwork with teacher approval & FullMarketing consent
-    var check1 = gatekeeper.CanPublishToPublicExhibition(isApprovedByTeacher: true, MediaConsentScope.FullMarketing);
-    if (check1.IsSuccess)
+    var candidateArtworks = await db.ExhibitionArtworks
+        .Where(a => a.TenantId == academyTenant.Id && a.DeletedAtUtc == null)
+        .OrderByDescending(a => a.CreatedAtUtc)
+        .ToListAsync();
+
+    var studentIds = candidateArtworks.Select(a => a.StudentPersonId).Distinct().ToList();
+    var consentByStudent = await db.StudentProfiles
+        .Where(s => studentIds.Contains(s.PersonId))
+        .ToDictionaryAsync(s => s.PersonId, s => s.MediaConsent);
+    var namesByStudent = await db.Persons
+        .Where(p => studentIds.Contains(p.Id))
+        .ToDictionaryAsync(p => p.Id, p => $"{p.FirstName} {p.LastName}");
+    var courseIds = candidateArtworks.Select(a => a.CourseId).Distinct().ToList();
+    var courseTitles = await db.Courses
+        .Where(c => courseIds.Contains(c.Id))
+        .ToDictionaryAsync(c => c.Id, c => c.Title);
+
+    var artworks = new List<object>();
+    foreach (var artwork in candidateArtworks)
     {
+        var consent = consentByStudent.GetValueOrDefault(artwork.StudentPersonId, MediaConsentScope.None);
+        var check = gatekeeper.CanPublishToPublicExhibition(artwork.IsApprovedByTeacher, consent);
+        if (check.IsFailure)
+            continue;
+
         artworks.Add(new
         {
-            artworkId = Guid.NewGuid(),
-            studentName = "آراد بهتویی",
-            title = "نقاشی پاییزی با آبرنگ",
-            courseName = "هنر و تصویرسازی",
-            mediaUrl = "https://cdn.acadora.ir/artworks/autumn-01.jpg"
+            artworkId = artwork.Id,
+            studentName = namesByStudent.GetValueOrDefault(artwork.StudentPersonId, "هنرجوی آکادورا"),
+            title = artwork.Title,
+            courseName = courseTitles.GetValueOrDefault(artwork.CourseId, string.Empty),
+            mediaUrl = artwork.ImageUrl
         });
     }
 
     return Results.Ok(new
     {
         totalPublicArtworks = artworks.Count,
-        artworks = artworks
+        artworks
     });
-});
+}).AllowAnonymous();
 
 // --- Phase 19: Sayad Cheques, In-App Wallets, Abandoned Registration & Segmentation ---
 var cheques = app.MapGroup("/api/v1/cheques").WithTags("Sayad Cheque Lifecycle");
 
-cheques.MapPost("/sayad", (RegisterSayadChequeRequestDto dto, IValidator<RegisterSayadChequeRequestDto> validator, ITenantContext tenant) =>
+cheques.MapPost("/sayad", async (RegisterSayadChequeRequestDto dto, IValidator<RegisterSayadChequeRequestDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -3757,6 +6306,9 @@ cheques.MapPost("/sayad", (RegisterSayadChequeRequestDto dto, IValidator<Registe
         return Results.BadRequest(new { error = chequeResult.Error.Message });
 
     var cheque = chequeResult.Value;
+    db.SayadCheques.Add(cheque);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/cheques/sayad/{cheque.Id}", new
     {
         id = cheque.Id,
@@ -3766,20 +6318,77 @@ cheques.MapPost("/sayad", (RegisterSayadChequeRequestDto dto, IValidator<Registe
         dueDate = cheque.DueDate.ToString("O"),
         status = cheque.Status.ToString()
     });
-});
+}).RequireCapability(AppPermissions.FinanceCollect);
 
-var wallet = app.MapGroup("/api/v1/wallet").WithTags("Student & Parent Wallet");
+cheques.MapGet("/sayad", async (AppDbContext db, ITenantContext tenant) =>
+{
+    var list = await db.SayadCheques.OrderByDescending(c => c.CreatedAtUtc).ToListAsync();
+    return Results.Ok(list.Select(c => new
+    {
+        id = c.Id,
+        sayadId = c.SayadId16Digits,
+        bankName = c.BankName,
+        amountTomans = c.Amount.ToTomans(),
+        dueDate = c.DueDate.ToString("O"),
+        status = c.Status.ToString()
+    }));
+}).RequireCapability(AppPermissions.FinanceRead);
 
-wallet.MapPost("/topup", (WalletTopUpRequestDto dto, IValidator<WalletTopUpRequestDto> validator, ITenantContext tenant) =>
+cheques.MapPost("/sayad/{id:guid}/status", async (Guid id, UpdateChequeStatusRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var cheque = await db.SayadCheques.FirstOrDefaultAsync(c => c.Id == id);
+    if (cheque == null)
+        return Results.NotFound(new { error = "چک مورد نظر یافت نشد" });
+
+    var result = dto.NewStatus switch
+    {
+        ChequeStatus.InCollection => cheque.MarkInCollection(),
+        ChequeStatus.Cleared => cheque.MarkCleared(),
+        ChequeStatus.Bounced => cheque.MarkBounced(dto.Reason ?? string.Empty),
+        ChequeStatus.Returned => cheque.MarkReturned(dto.Reason ?? string.Empty),
+        _ => Error.Validation("cheque.invalid_transition", "گذار وضعیت درخواستی برای چک معتبر نیست")
+    };
+
+    if (result.IsFailure)
+        return Results.Conflict(new { error = result.Error.Message });
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        id = cheque.Id,
+        status = cheque.Status.ToString(),
+        message = "وضعیت چک با موفقیت به‌روزرسانی شد"
+    });
+}).RequireCapability(AppPermissions.FinanceCollect);
+
+var wallet = app.MapGroup("/api/v1/wallet").WithTags("Student & Parent Wallet").RequireCapability(AppPermissions.FinanceCollect);
+
+// اصلاح بحرانی: قبلاً هر سه endpoint هر بار StudentWallet.Create() تازه می‌ساختند (نه lookup واقعی)
+// و pay-invoice حتی موجودی رو با «studentWallet.TopUp(amount+1,000,000)» تقلبی شارژ می‌کرد تا
+// چک موجودی کافی همیشه پاس بشه — یعنی چک موجودی دامنه هرگز واقعاً امتحان نمی‌شد.
+static async Task<StudentWallet> GetOrCreateWalletAsync(AppDbContext db, Guid tenantId, Guid studentPersonId)
+{
+    var existing = await db.StudentWallets.FirstOrDefaultAsync(w => w.StudentPersonId == studentPersonId);
+    if (existing != null) return existing;
+
+    var created = StudentWallet.Create(tenantId, studentPersonId);
+    db.StudentWallets.Add(created);
+    return created;
+}
+
+wallet.MapPost("/topup", async (WalletTopUpRequestDto dto, IValidator<WalletTopUpRequestDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
-    var studentWallet = StudentWallet.Create(tenant.TenantId, dto.StudentPersonId);
+    var studentWallet = await GetOrCreateWalletAsync(db, tenant.TenantId, dto.StudentPersonId);
     var topupResult = studentWallet.TopUp(Money.FromRials(dto.AmountRials), dto.ReferenceId, dto.Description);
     if (topupResult.IsFailure)
         return Results.BadRequest(new { error = topupResult.Error.Message });
+
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
@@ -3790,14 +6399,15 @@ wallet.MapPost("/topup", (WalletTopUpRequestDto dto, IValidator<WalletTopUpReque
     });
 });
 
-wallet.MapPost("/pay-invoice", (WalletPayInvoiceRequestDto dto, ITenantContext tenant) =>
+wallet.MapPost("/pay-invoice", async (WalletPayInvoiceRequestDto dto, AppDbContext db, ITenantContext tenant) =>
 {
-    var studentWallet = StudentWallet.Create(tenant.TenantId, dto.StudentPersonId);
-    studentWallet.TopUp(Money.FromRials(dto.AmountRials + 1000000), "initial-credit"); // ensure balance
+    var studentWallet = await GetOrCreateWalletAsync(db, tenant.TenantId, dto.StudentPersonId);
 
     var payResult = studentWallet.PayInvoice(dto.InvoiceId, Money.FromRials(dto.AmountRials));
     if (payResult.IsFailure)
         return Results.BadRequest(new { error = payResult.Error.Message });
+
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
@@ -3806,6 +6416,27 @@ wallet.MapPost("/pay-invoice", (WalletPayInvoiceRequestDto dto, ITenantContext t
         paidTomans = Money.FromRials(dto.AmountRials).ToTomans(),
         remainingBalanceTomans = studentWallet.Balance.ToTomans(),
         transactionId = payResult.Value.Id
+    });
+});
+
+wallet.MapPost("/refund", async (WalletRefundRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var studentWallet = await db.StudentWallets.FirstOrDefaultAsync(w => w.StudentPersonId == dto.StudentPersonId);
+    if (studentWallet == null)
+        return Results.NotFound(new { error = "کیف پول این هنرجو یافت نشد" });
+
+    var refundResult = studentWallet.Refund(Money.FromRials(dto.AmountRials), dto.ReferenceId, dto.Description);
+    if (refundResult.IsFailure)
+        return Results.Conflict(new { error = refundResult.Error.Message });
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        walletId = studentWallet.Id,
+        refundedTomans = Money.FromRials(dto.AmountRials).ToTomans(),
+        remainingBalanceTomans = studentWallet.Balance.ToTomans(),
+        transactionId = refundResult.Value.Id
     });
 });
 
@@ -3829,7 +6460,7 @@ engagement.MapPost("/abandoned-leads", (CreateAbandonedLeadRequest request, ITen
         status = lead.Status.ToString(),
         messagesSentCount = lead.MessagesSentCount
     });
-});
+}).RequireCapability(AppPermissions.CrmLeadsManage);
 
 engagement.MapPost("/segment-audience", (AudienceSegmentFilter filter, NotificationAudienceSegmenter segmenter) =>
 {
@@ -3854,7 +6485,7 @@ engagement.MapPost("/segment-audience", (AudienceSegmentFilter filter, Notificat
             debtTomans = Money.FromRials(m.OutstandingDebtRials).ToTomans()
         })
     });
-});
+}).RequireCapability(AppPermissions.CrmLeadsRead);
 
 // --- Phase 20: Placement Assessment, Digital Contracts, White-Label & Branch Transfers ---
 var placement = app.MapGroup("/api/v1/placement").WithTags("Placement Assessment");
@@ -3877,7 +6508,7 @@ placement.MapPost("/tests", (CreatePlacementTestRequestDto dto, IValidator<Creat
         totalScore = test.TotalScore,
         questionsCount = test.Questions.Count
     });
-});
+}).RequireCapability(AppPermissions.CoursesManage);
 
 placement.MapPost("/submit", (SubmitPlacementAnswersRequestDto dto, LevelRecommendationEngine engine, ITenantContext tenant) =>
 {
@@ -3901,7 +6532,7 @@ placement.MapPost("/submit", (SubmitPlacementAnswersRequestDto dto, LevelRecomme
         recommendedLevel = evalResult.RecommendedLevel,
         notes = evalResult.RecommendationNotes
     });
-});
+}).RequireAuthorization();
 
 var contracts = app.MapGroup("/api/v1/contracts").WithTags("Digital Enrollment Contracts");
 
@@ -3921,7 +6552,7 @@ contracts.MapPost("/digital-enrollment", (CreateDigitalContractRequestDto dto, I
         courseId = contract.CourseId,
         isSigned = contract.IsSigned
     });
-});
+}).RequireCapability(AppPermissions.StudentsCreate);
 
 contracts.MapPost("/{id:guid}/sign", (Guid id, SignDigitalContractRequestDto dto, IValidator<SignDigitalContractRequestDto> validator, ITenantContext tenant) =>
 {
@@ -3942,7 +6573,7 @@ contracts.MapPost("/{id:guid}/sign", (Guid id, SignDigitalContractRequestDto dto
         parentNationalCode = contract.ParentNationalCode,
         signedAtUtc = contract.SignedAtUtc
     });
-});
+}).RequireAuthorization();
 
 var branding = app.MapGroup("/api/v1/branding").WithTags("White-Label Branding");
 
@@ -3968,7 +6599,7 @@ branding.MapPut("/config", (UpdateBrandingConfigRequest request, ITenantContext 
         customDomain = config.CustomDomain,
         logoUrl = config.LogoUrl
     });
-});
+}).RequireCapability(AppPermissions.AcademySettings);
 
 var branchTransfer = app.MapGroup("/api/v1/branches").WithTags("Branch Transfers");
 
@@ -3995,7 +6626,7 @@ branchTransfer.MapPost("/transfer-request", (CreateBranchTransferRequestDto requ
         status = transfer.Status.ToString(),
         transferredBalanceTomans = transfer.TransferredBalance.ToTomans()
     });
-});
+}).RequireCapability(AppPermissions.BranchesManage);
 
 // --- Phase 21: Marketing Campaign Landing Builder, NFC Gateways & PKI Digital Signatures ---
 var marketing = app.MapGroup("/api/v1/marketing").WithTags("Marketing Campaigns");
@@ -4021,8 +6652,9 @@ marketing.MapPost("/landing-pages", (CreateCampaignLandingRequestDto dto, IValid
         title = landing.Title,
         isPublished = landing.IsPublished
     });
-});
+}).RequireCapability(AppPermissions.CrmLeadsManage);
 
+// Public lead-capture form — hit by anonymous visitors landing on a marketing campaign page, before they're even a lead.
 marketing.MapPost("/landing-leads", (SubmitLandingLeadRequestDto dto, ITenantContext tenant) =>
 {
     var lead = LandingLeadConversion.Create(
@@ -4041,9 +6673,9 @@ marketing.MapPost("/landing-leads", (SubmitLandingLeadRequestDto dto, ITenantCon
         utmSource = lead.UtmSource,
         utmCampaign = lead.UtmCampaign
     });
-});
+}).AllowAnonymous();
 
-var hardwareNfc = app.MapGroup("/api/v1/hardware/nfc").WithTags("Hardware NFC & Access");
+var hardwareNfc = app.MapGroup("/api/v1/hardware/nfc").WithTags("Hardware NFC & Access").RequireCapability(AppPermissions.AttendanceMark);
 
 hardwareNfc.MapPost("/bind-card", (BindNfcCardRequestDto dto, IValidator<BindNfcCardRequestDto> validator, ITenantContext tenant) =>
 {
@@ -4112,10 +6744,10 @@ pki.MapPost("/sign-contract", (SignPkiContractRequestDto request, PkiSignatureBr
         signatureBase64 = token.SignatureBase64,
         signedAtUtc = token.SignedAtUtc
     });
-});
+}).RequireAuthorization();
 
 // --- Phase 22: Geofence Private Sessions, Multi-Currency Ledger & Churn Risk Prediction ---
-var privateSessions = app.MapGroup("/api/v1/sessions/private").WithTags("Private Sessions Geofence");
+var privateSessions = app.MapGroup("/api/v1/sessions/private").WithTags("Private Sessions Geofence").RequireCapability(AppPermissions.AttendanceMark);
 
 privateSessions.MapPost("/validate-location", (ValidatePrivateSessionLocationRequestDto dto, IValidator<ValidatePrivateSessionLocationRequestDto> validator, GeofenceValidationEngine engine) =>
 {
@@ -4136,7 +6768,7 @@ privateSessions.MapPost("/validate-location", (ValidatePrivateSessionLocationReq
     });
 });
 
-var foreignCurrencyLedger = app.MapGroup("/api/v1/ledger/foreign-currency").WithTags("Multi-Currency Tuition Ledger");
+var foreignCurrencyLedger = app.MapGroup("/api/v1/ledger/foreign-currency").WithTags("Multi-Currency Tuition Ledger").RequireCapability(AppPermissions.FinanceInvoicesManage);
 
 foreignCurrencyLedger.MapPost("/", (ForeignCurrencyLedgerRequestDto dto, IValidator<ForeignCurrencyLedgerRequestDto> validator, ITenantContext tenant) =>
 {
@@ -4169,7 +6801,7 @@ foreignCurrencyLedger.MapPost("/", (ForeignCurrencyLedgerRequestDto dto, IValida
     });
 });
 
-var advancedAnalytics = app.MapGroup("/api/v1/analytics/advanced").WithTags("Advanced Analytics & AI Predictions");
+var advancedAnalytics = app.MapGroup("/api/v1/analytics/advanced").WithTags("Advanced Analytics & AI Predictions").RequireCapability(AppPermissions.ReportsView);
 
 advancedAnalytics.MapGet("/churn-risk/{studentId:guid}", (Guid studentId, StudentChurnRiskPredictor predictor) =>
 {
@@ -4192,7 +6824,7 @@ advancedAnalytics.MapGet("/churn-risk/{studentId:guid}", (Guid studentId, Studen
 });
 
 // --- Phase 23: Equipment Asset Loans, Teacher Payroll Tax & Ledger Integrity ---
-var assets = app.MapGroup("/api/v1/assets").WithTags("Equipment & Asset Loans");
+var assets = app.MapGroup("/api/v1/assets").WithTags("Equipment & Asset Loans").RequireCapability(AppPermissions.BranchesManage);
 
 assets.MapPost("/equipment", (RegisterEquipmentAssetRequestDto dto, IValidator<RegisterEquipmentAssetRequestDto> validator, ITenantContext tenant) =>
 {
@@ -4268,7 +6900,7 @@ assets.MapPost("/loans/{id:guid}/return", (Guid id, ReturnEquipmentLoanRequestDt
     });
 });
 
-var payroll = app.MapGroup("/api/v1/payroll/teachers").WithTags("Teacher Payroll & Tax Deductions");
+var payroll = app.MapGroup("/api/v1/payroll/teachers").WithTags("Teacher Payroll & Tax Deductions").RequireCapability(AppPermissions.FinancePayrollManage);
 
 payroll.MapPost("/generate-payslip", (GenerateTeacherPayslipRequestDto dto, TeacherPayrollTaxCalculator calculator, ITenantContext tenant) =>
 {
@@ -4295,7 +6927,7 @@ payroll.MapPost("/generate-payslip", (GenerateTeacherPayslipRequestDto dto, Teac
     });
 });
 
-var integrity = app.MapGroup("/api/v1/system/integrity").WithTags("Disaster Recovery & Ledger Integrity");
+var integrity = app.MapGroup("/api/v1/system/integrity").WithTags("Disaster Recovery & Ledger Integrity").RequireCapability(AppPermissions.AuditView);
 
 integrity.MapGet("/verify-ledgers", (LedgerIntegrityVerifier verifier) =>
 {
@@ -4312,7 +6944,7 @@ integrity.MapGet("/verify-ledgers", (LedgerIntegrityVerifier verifier) =>
 });
 
 // --- Phase 24: In-App Messaging with Safety Shield, Inter-Branch Clearing & Gamification ---
-var messaging = app.MapGroup("/api/v1/messaging").WithTags("In-App Parent-Teacher Messaging");
+var messaging = app.MapGroup("/api/v1/messaging").WithTags("In-App Parent-Teacher Messaging").RequireAuthorization();
 
 messaging.MapPost("/send", (SendChatMessageRequestDto dto, IValidator<SendChatMessageRequestDto> validator, CommunicationSafetyShield shield, ITenantContext tenant) =>
 {
@@ -4347,7 +6979,7 @@ messaging.MapPost("/send", (SendChatMessageRequestDto dto, IValidator<SendChatMe
     });
 });
 
-var clearing = app.MapGroup("/api/v1/clearing").WithTags("Inter-Branch Clearing House");
+var clearing = app.MapGroup("/api/v1/clearing").WithTags("Inter-Branch Clearing House").RequireCapability(AppPermissions.FinanceInvoicesManage);
 
 clearing.MapPost("/settle-branches", (SettleInterBranchRevenueRequestDto dto, IValidator<SettleInterBranchRevenueRequestDto> validator, InterBranchClearingHouse clearingHouse, ITenantContext tenant) =>
 {
@@ -4375,7 +7007,9 @@ clearing.MapPost("/settle-branches", (SettleInterBranchRevenueRequestDto dto, IV
     });
 });
 
-var gamification = app.MapGroup("/api/v1/gamification").WithTags("Academy Gamification & Rewards");
+// TODO(authz): no dedicated gamification permission exists; low-sensitivity feature (badges/points),
+// so gated at "any authenticated tenant user" rather than a specific capability.
+var gamification = app.MapGroup("/api/v1/gamification").WithTags("Academy Gamification & Rewards").RequireAuthorization();
 
 gamification.MapPost("/award-points", (AwardGamificationPointsRequestDto dto, ITenantContext tenant) =>
 {
@@ -4414,7 +7048,10 @@ gamification.MapPost("/redeem-reward", (RedeemGamificationRewardRequestDto dto, 
 });
 
 // --- Phase 25: Online Classrooms, WebAuthn & Skill Growth Infographics ---
-var onlineRooms = app.MapGroup("/api/v1/online-classrooms").WithTags("Interactive Online Classrooms");
+// TODO(authz): Teacher's default role has no session-management write permission (only SessionsRead);
+// SessionsManage (BranchManager/AcademyManager) is the closest existing capability for creating/archiving
+// an online classroom session — revisit once teacher-facing session ops get their own capability.
+var onlineRooms = app.MapGroup("/api/v1/online-classrooms").WithTags("Interactive Online Classrooms").RequireCapability(AppPermissions.SessionsManage);
 
 onlineRooms.MapPost("/sessions", (CreateOnlineSessionRequestDto dto, IValidator<CreateOnlineSessionRequestDto> validator, ITenantContext tenant) =>
 {
@@ -4464,11 +7101,12 @@ onlineRooms.MapPost("/recordings", (ArchiveWhiteboardRecordingRequestDto dto, IT
 
 var webAuthn = app.MapGroup("/api/v1/auth/webauthn").WithTags("WebAuthn Biometric Authentication");
 
+// Pre-auth ceremony step (same as /auth/login) — no user session exists yet when a challenge is requested.
 webAuthn.MapPost("/challenge", (WebAuthnSecurityEngine engine) =>
 {
     var challenge = engine.GenerateRandomChallengeHex();
     return Results.Ok(new { challenge = challenge, timeoutSeconds = 60 });
-});
+}).AllowAnonymous();
 
 webAuthn.MapPost("/register-credential", (RegisterWebAuthnCredentialRequestDto dto, IValidator<RegisterWebAuthnCredentialRequestDto> validator, ITenantContext tenant) =>
 {
@@ -4490,9 +7128,9 @@ webAuthn.MapPost("/register-credential", (RegisterWebAuthnCredentialRequestDto d
         deviceFriendlyName = cred.DeviceFriendlyName,
         registeredAtUtc = cred.RegisteredAtUtc
     });
-});
+}).RequireAuthorization();
 
-var growthAnalytics = app.MapGroup("/api/v1/analytics/student-growth").WithTags("Student Skill Growth & Infographics");
+var growthAnalytics = app.MapGroup("/api/v1/analytics/student-growth").WithTags("Student Skill Growth & Infographics").RequireCapability(AppPermissions.StudentsRead);
 
 growthAnalytics.MapGet("/{studentId:guid}", (Guid studentId, StudentSkillGrowthInfographicEngine engine) =>
 {
@@ -4541,7 +7179,7 @@ academic.MapGet("/packages", async (AppDbContext db, ITenantContext tenant) =>
             description = a.Description
         })
     }));
-});
+}).RequireCapability(AppPermissions.CoursesRead);
 
 academic.MapPost("/packages", async (CreatePackageDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -4576,7 +7214,7 @@ academic.MapPost("/packages", async (CreatePackageDto dto, AppDbContext db, ITen
         priceTomans = package.Value.Price.ToTomans(),
         message = "بسته آموزشی با موفقیت ایجاد گردید"
     });
-});
+}).RequireCapability(AppPermissions.CoursesManage);
 
 academic.MapPost("/packages/{id:guid}/purchase", async (Guid id, PurchasePackageDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -4621,7 +7259,7 @@ academic.MapPost("/packages/{id:guid}/purchase", async (Guid id, PurchasePackage
         totalAmountTomans = totalAmount.ToTomans(),
         message = "فاکتور بسته آموزشی با موفقیت صادر گردید"
     });
-});
+}).RequireCapability(AppPermissions.FinanceInvoicesManage);
 
 // --- Installment Management (ACD-9003) ---
 
@@ -4643,7 +7281,7 @@ finance.MapGet("/invoices/{id:guid}/installments", async (Guid id, AppDbContext 
         status = inst.Status.ToString(),
         penaltyTomans = inst.PenaltyAmount.ToTomans()
     }));
-});
+}).RequireCapability(AppPermissions.FinanceRead);
 
 finance.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallmentDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -4667,7 +7305,7 @@ finance.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallmentDto
         paidAmountTomans = inst.Amount.ToTomans(),
         message = "قسط با موفقیت تسویه گردید"
     });
-});
+}).RequireCapability(AppPermissions.FinanceCollect);
 
 // --- Make-up Sessions (ACD-8001..8002) ---
 academic.MapGet("/makeup/eligible-classes", async (AppDbContext db, ITenantContext tenant, Guid? courseLevelId) =>
@@ -4684,7 +7322,7 @@ academic.MapGet("/makeup/eligible-classes", async (AppDbContext db, ITenantConte
         maxCapacity = c.MaxCapacity,
         message = "کلاس دارای ظرفیت جهت میزبانی جلسه جبرانی"
     }));
-});
+}).RequireCapability(AppPermissions.ClassesRead);
 
 academic.MapPost("/makeup/requests", async (CreateMakeupRequestDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -4709,7 +7347,7 @@ academic.MapPost("/makeup/requests", async (CreateMakeupRequestDto dto, AppDbCon
         expiresAtUtc = req.Value.ExpiresAtUtc,
         message = "درخواست جلسه جبرانی با موفقیت ثبت شد"
     });
-});
+}).RequireAuthorization();
 
 academic.MapPost("/makeup/requests/{id:guid}/approve", async (Guid id, ApproveMakeupRequestDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -4729,7 +7367,7 @@ academic.MapPost("/makeup/requests/{id:guid}/approve", async (Guid id, ApproveMa
         targetSessionId = dto.TargetClassSessionId,
         message = "جلسه جبرانی با موفقیت تأیید و رزرو گردید"
     });
-});
+}).RequireCapability(AppPermissions.ClassesManage);
 
 // --- Renewal Engine (ACD-14001..14003) ---
 academic.MapGet("/renewals/upcoming", async (AppDbContext db, ITenantContext tenant) =>
@@ -4747,7 +7385,7 @@ academic.MapGet("/renewals/upcoming", async (AppDbContext db, ITenantContext ten
     });
 
     return Results.Ok(result);
-});
+}).RequireCapability(AppPermissions.CrmLeadsRead);
 
 academic.MapPost("/renewals/offers", async (CreateRenewalOfferDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -4777,7 +7415,7 @@ academic.MapPost("/renewals/offers", async (CreateRenewalOfferDto dto, AppDbCont
         expiresAtUtc = offer.Value.ExpiresAtUtc,
         message = "پیشنهاد تمدید هوشمند ایجاد شد"
     });
-});
+}).RequireCapability(AppPermissions.CrmLeadsManage);
 
 academic.MapPost("/renewals/offers/{id:guid}/accept", async (Guid id, AppDbContext db, ITenantContext tenant) =>
 {
@@ -4796,7 +7434,202 @@ academic.MapPost("/renewals/offers/{id:guid}/accept", async (Guid id, AppDbConte
         status = "Accepted",
         message = "پیشنهاد تمدید پذیرفته شد و ثبت‌نام ترم جدید نهایی گردید"
     });
-});
+}).RequireAuthorization();
+
+// --- Renewal Recommendation Engine (AI Phase 7: rule-based, no LLM) ---
+// برای یک ثبت‌نام مشخص، کاندیدهای واقعی تمدید را از دیتابیس می‌خواند (ادامه همان دوره در ترم بعد،
+// سطح بعدی در همان دسته‌بندی، دوره دیگری با همان مدرس) و با RenewalRecommendationEngine رتبه‌بندی می‌کند.
+async Task<(Enrollment? Enrollment, ClassGroup? ClassGroup, int RemainingSessions, IReadOnlyList<RenewalRecommendation> Recommendations)>
+    BuildRenewalRecommendationsAsync(Guid enrollmentId, AppDbContext db, RenewalRecommendationEngine engine, IClock clock)
+{
+    var enrollment = await db.Enrollments.FirstOrDefaultAsync(e => e.Id == enrollmentId);
+    if (enrollment is null)
+        return (null, null, 0, Array.Empty<RenewalRecommendation>());
+
+    var classGroup = await db.ClassGroups.FirstOrDefaultAsync(g => g.Id == enrollment.ClassGroupId);
+    if (classGroup is null)
+        return (enrollment, null, 0, Array.Empty<RenewalRecommendation>());
+
+    var currentLevel = await db.CourseLevels.FirstOrDefaultAsync(l => l.Id == classGroup.CourseLevelId);
+    var currentCourse = currentLevel is null ? null : await db.Courses.FirstOrDefaultAsync(c => c.Id == currentLevel.CourseId);
+
+    var completedSessionsCount = await db.ClassSessions.CountAsync(s =>
+        s.ClassGroupId == classGroup.Id && (s.Status == SessionStatus.Held || s.Status == SessionStatus.Finalized));
+
+    var candidates = new List<RenewalCandidate>();
+
+    if (currentCourse is not null)
+    {
+        // الف) ادامه همان دوره: سایر ارائه‌های فعال همین دوره (ترم بعدی)
+        var sameCourseOfferings = await db.CourseOfferings
+            .Where(o => o.CourseId == currentCourse.Id && o.IsActive && o.Id != classGroup.CourseOfferingId)
+            .ToListAsync();
+        foreach (var offering in sameCourseOfferings)
+        {
+            var offeringClassGroup = await db.ClassGroups.FirstOrDefaultAsync(g => g.CourseOfferingId == offering.Id);
+            candidates.Add(new RenewalCandidate(offering.Id, currentCourse.Title,
+                RenewalRecommendationReason.SameClassContinuation,
+                offeringClassGroup is not null && offeringClassGroup.TeacherPersonId == classGroup.TeacherPersonId));
+        }
+
+        // ب) سطح بعدی در همان دسته‌بندی: دوره‌های دیگر با CategoryId یکسان و DifficultyLevel بالاتر
+        if (currentCourse.CategoryId.HasValue)
+        {
+            var nextLevelCourses = await db.Courses
+                .Where(c => c.CategoryId == currentCourse.CategoryId && c.Id != currentCourse.Id
+                    && c.DifficultyLevel > currentCourse.DifficultyLevel && c.Status == CourseStatus.Active)
+                .OrderBy(c => c.DifficultyLevel)
+                .ToListAsync();
+            foreach (var nextCourse in nextLevelCourses.Take(3))
+            {
+                var offering = await db.CourseOfferings.FirstOrDefaultAsync(o => o.CourseId == nextCourse.Id && o.IsActive);
+                if (offering is null)
+                    continue;
+                candidates.Add(new RenewalCandidate(offering.Id, nextCourse.Title, RenewalRecommendationReason.NextLevel, false));
+            }
+        }
+    }
+
+    // ج) دوره دیگری با همان مدرس فعلی
+    var sameTeacherGroups = await db.ClassGroups
+        .Where(g => g.TeacherPersonId == classGroup.TeacherPersonId && g.Id != classGroup.Id
+            && g.CourseOfferingId != null && (g.Status == ClassGroupStatus.Enrolling || g.Status == ClassGroupStatus.Planned))
+        .ToListAsync();
+    foreach (var group in sameTeacherGroups.Take(3))
+    {
+        var offering = await db.CourseOfferings.FirstOrDefaultAsync(o => o.Id == group.CourseOfferingId);
+        if (offering is null)
+            continue;
+        var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == offering.CourseId);
+        if (course is null || candidates.Any(c => c.CourseOfferingId == offering.Id))
+            continue;
+        candidates.Add(new RenewalCandidate(offering.Id, course.Title, RenewalRecommendationReason.SameTeacher, true));
+    }
+
+    var recommendations = engine.Recommend(
+        enrollment.TotalSessionsAllocated, completedSessionsCount, classGroup.EndDateUtc, clock.UtcNow, candidates);
+
+    return (enrollment, classGroup, Math.Max(enrollment.TotalSessionsAllocated - completedSessionsCount, 0), recommendations);
+}
+
+object ToRenewalRecommendationJson(RenewalRecommendation r) => new
+{
+    courseOfferingId = r.CourseOfferingId,
+    courseTitle = r.CourseTitle,
+    reason = r.Reason.ToString(),
+    reasonDescription = r.ReasonDescriptionFa,
+    score = r.Score,
+    suggestedDiscountPercent = r.SuggestedDiscountPercent
+};
+
+academic.MapGet("/renewals/recommendations/{enrollmentId:guid}",
+    async (Guid enrollmentId, AppDbContext db, RenewalRecommendationEngine engine, IClock clock, ITenantContext tenant) =>
+{
+    var (enrollment, classGroup, remainingSessions, recommendations) =
+        await BuildRenewalRecommendationsAsync(enrollmentId, db, engine, clock);
+
+    if (enrollment is null)
+        return Results.NotFound(new { error = "ثبت‌نام یافت نشد" });
+    if (classGroup is null)
+        return Results.NotFound(new { error = "کلاس مرتبط با این ثبت‌نام یافت نشد" });
+
+    return Results.Ok(new
+    {
+        enrollmentId = enrollment.Id,
+        studentPersonId = enrollment.StudentPersonId,
+        remainingSessions,
+        courseEndDateUtc = classGroup.EndDateUtc,
+        recommendations = recommendations.Select(ToRenewalRecommendationJson)
+    });
+}).RequireCapability(AppPermissions.CrmLeadsRead);
+
+academic.MapGet("/renewals/due-for-outreach",
+    async (AppDbContext db, RenewalRecommendationEngine engine, IClock clock, ITenantContext tenant, int? withinDays) =>
+{
+    var horizon = withinDays.HasValue && withinDays.Value > 0 ? withinDays.Value : 30;
+    var now = clock.UtcNow;
+    var horizonEnd = now.AddDays(horizon);
+
+    var confirmedEnrollments = await db.Enrollments.Where(e => e.Status == EnrollmentStatus.Confirmed).ToListAsync();
+    var classGroupIds = confirmedEnrollments.Select(e => e.ClassGroupId).Distinct().ToList();
+    var dueClassGroups = await db.ClassGroups
+        .Where(g => classGroupIds.Contains(g.Id) && g.EndDateUtc != null
+            && g.EndDateUtc >= now && g.EndDateUtc <= horizonEnd)
+        .ToDictionaryAsync(g => g.Id);
+
+    var dueEnrollments = confirmedEnrollments.Where(e => dueClassGroups.ContainsKey(e.ClassGroupId)).ToList();
+
+    var result = new List<(object Payload, double DaysToEnd)>();
+    foreach (var enrollment in dueEnrollments)
+    {
+        var classGroup = dueClassGroups[enrollment.ClassGroupId];
+        var daysToEnd = (classGroup.EndDateUtc!.Value - now).TotalDays;
+        var bucket = daysToEnd <= 7 ? "7-day" : daysToEnd <= 14 ? "14-day" : "30-day";
+
+        var (_, _, _, recommendations) = await BuildRenewalRecommendationsAsync(enrollment.Id, db, engine, clock);
+        var topRecommendation = recommendations.Count > 0 ? ToRenewalRecommendationJson(recommendations[0]) : null;
+
+        result.Add((new
+        {
+            enrollmentId = enrollment.Id,
+            studentPersonId = enrollment.StudentPersonId,
+            classGroupId = classGroup.Id,
+            courseEndDateUtc = classGroup.EndDateUtc,
+            daysToEnd = (int)Math.Ceiling(daysToEnd),
+            outreachBucket = bucket,
+            topRecommendation
+        }, daysToEnd));
+    }
+
+    return Results.Ok(result.OrderBy(r => r.DaysToEnd).Select(r => r.Payload));
+}).RequireCapability(AppPermissions.CrmLeadsRead);
+
+// --- Smart Schedule Slot Suggestion (AI Phase 7: rule-based heuristic, no ML) ---
+// روی داده واقعی ClassSession اجرا می‌شود و تشخیص تداخل واقعی را به ScheduleConflictDetector می‌سپارد.
+academic.MapPost("/scheduling/suggest-slots",
+    async (SuggestScheduleSlotsDto dto, AppDbContext db, SmartScheduleSuggestionEngine engine, IClock clock, ITenantContext tenant) =>
+{
+    if (dto.TeacherPersonId == Guid.Empty)
+        return Results.BadRequest(new { error = "scheduling.teacher_required", message = "شناسه استاد الزامی است" });
+    if (dto.DesiredDurationMinutes <= 0)
+        return Results.BadRequest(new { error = "scheduling.invalid_duration", message = "مدت زمان جلسه باید بزرگتر از صفر باشد" });
+
+    var now = clock.UtcNow;
+    var lookaheadEnd = now.AddDays(90);
+
+    var teacherSessions = await db.ClassSessions
+        .Where(s => s.TeacherPersonId == dto.TeacherPersonId && s.ScheduledStartUtc >= now && s.ScheduledStartUtc <= lookaheadEnd)
+        .ToListAsync();
+
+    var roomSessions = dto.RoomId.HasValue
+        ? await db.ClassSessions
+            .Where(s => s.RoomId == dto.RoomId.Value && s.ScheduledStartUtc >= now && s.ScheduledStartUtc <= lookaheadEnd)
+            .ToListAsync()
+        : new List<ClassSession>();
+
+    var slots = engine.SuggestSlots(
+        dto.TeacherPersonId, dto.RoomId, dto.DesiredDurationMinutes, now,
+        teacherSessions, roomSessions, dto.MaxResults ?? 5);
+
+    return Results.Ok(new
+    {
+        teacherPersonId = dto.TeacherPersonId,
+        roomId = dto.RoomId,
+        suggestedSlots = slots.Select(s => new
+        {
+            dayOfWeek = s.DayOfWeek.ToString(),
+            startTime = s.StartTime.ToString(@"hh\:mm"),
+            endTime = s.EndTime.ToString(@"hh\:mm"),
+            nextOccurrenceStartUtc = s.NextOccurrenceStartUtc,
+            nextOccurrenceEndUtc = s.NextOccurrenceEndUtc,
+            conflictFree = true,
+            score = s.Score
+        }),
+        message = slots.Count > 0
+            ? "اسلات‌های زمانی پیشنهادی بدون تداخل با برنامه واقعی استاد/اتاق محاسبه شد"
+            : "هیچ اسلات زمانی آزادی در بازه استاندارد کاری آموزشگاه یافت نشد"
+    });
+}).RequireCapability(AppPermissions.ClassesSchedule);
 
 // --- Feedback & NPS (ACD-18001..18002) ---
 academic.MapPost("/feedback", async (SubmitTeacherFeedbackDto dto, AppDbContext db, ITenantContext tenant) =>
@@ -4827,7 +7660,7 @@ academic.MapPost("/feedback", async (SubmitTeacherFeedbackDto dto, AppDbContext 
         averageScore = feedback.Value.AverageScore,
         message = "نظرسنجی استاد با موفقیت ثبت شد"
     });
-});
+}).RequireCapability(AppPermissions.TeachersManage);
 
 var marketingGroup = app.MapGroup("/api/v1/marketing").WithTags("Marketing & Growth");
 marketingGroup.MapPost("/nps", async (SubmitNpsSurveyDto dto, AppDbContext db, ITenantContext tenant) =>
@@ -4852,10 +7685,11 @@ marketingGroup.MapPost("/nps", async (SubmitNpsSurveyDto dto, AppDbContext db, I
         category = survey.Value.Category.ToString(),
         message = "امتیاز شاخص وفاداری (NPS) با موفقیت ثبت گردید"
     });
-});
+}).RequireAuthorization();
 
-var analyticsGroup = app.MapGroup("/api/v1/analytics").WithTags("Analytics & Reports");
-analyticsGroup.MapGet("/nps-summary", async (AppDbContext db, ITenantContext tenant, Guid? courseId) =>
+// این متد مشترک هم توسط /api/v1/analytics/nps-summary و هم /api/v1/feedback/nps-report استفاده
+// می‌شود تا تجمیع واقعی روی CourseNpsSurvey تکرار نشود.
+async Task<object> BuildNpsSummaryAsync(AppDbContext db, Guid? courseId)
 {
     var query = db.CourseNpsSurveys.AsQueryable();
     if (courseId.HasValue)
@@ -4864,7 +7698,7 @@ analyticsGroup.MapGet("/nps-summary", async (AppDbContext db, ITenantContext ten
     var allSurveys = await query.ToListAsync();
     if (!allSurveys.Any())
     {
-        return Results.Ok(new { totalResponses = 0, npsScore = 0, message = "هیچ داده نظرسنجی ثبت نشده است" });
+        return new { totalResponses = 0, npsScore = 0, message = "هیچ داده نظرسنجی ثبت نشده است" };
     }
 
     var total = allSurveys.Count;
@@ -4872,15 +7706,20 @@ analyticsGroup.MapGet("/nps-summary", async (AppDbContext db, ITenantContext ten
     var detractors = allSurveys.Count(s => s.Category == NpsCategory.Detractor);
     var nps = Math.Round(((double)(promoters - detractors) / total) * 100.0, 1);
 
-    return Results.Ok(new
+    return new
     {
         totalResponses = total,
         promotersPercentage = Math.Round(((double)promoters / total) * 100.0, 1),
         passivesPercentage = Math.Round(((double)allSurveys.Count(s => s.Category == NpsCategory.Passive) / total) * 100.0, 1),
         detractorsPercentage = Math.Round(((double)detractors / total) * 100.0, 1),
         npsScore = nps
-    });
-});
+    };
+}
+
+var analyticsGroup = app.MapGroup("/api/v1/analytics").WithTags("Analytics & Reports");
+analyticsGroup.MapGet("/nps-summary", async (AppDbContext db, ITenantContext tenant, Guid? courseId) =>
+    Results.Ok(await BuildNpsSummaryAsync(db, courseId))
+).RequireCapability(AppPermissions.ReportsView);
 
 // --- Child Pickup & Security (ACD-1002 / Section 87) ---
 people.MapPost("/students/{id:guid}/pickup-guardians", async (Guid id, AddPickupGuardianDto dto, AppDbContext db, ITenantContext tenant) =>
@@ -4911,7 +7750,7 @@ people.MapPost("/students/{id:guid}/pickup-guardians", async (Guid id, AddPickup
         relationship = auth.Value.Relationship,
         message = "شخص مجاز به تحویل کودک با موفقیت ثبت شد"
     });
-});
+}).RequireCapability(AppPermissions.StudentsUpdate);
 
 people.MapGet("/students/{id:guid}/pickup-guardians", async (Guid id, AppDbContext db, ITenantContext tenant) =>
 {
@@ -4929,7 +7768,7 @@ people.MapGet("/students/{id:guid}/pickup-guardians", async (Guid id, AppDbConte
         photoUrl = p.PhotoUrl,
         isActive = p.IsActive
     }));
-});
+}).RequireCapability(AppPermissions.StudentsRead);
 
 attendance.MapPost("/child-pickup/verify", async (VerifyChildPickupDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -4957,10 +7796,10 @@ attendance.MapPost("/child-pickup/verify", async (VerifyChildPickupDto dto, AppD
         pickupTimeUtc = log.Value.PickedUpAtUtc,
         message = "رویداد تحویل کودک با موفقیت تأیید و ثبت امنیتی گردید"
     });
-});
+}).RequireCapability(AppPermissions.AttendanceMark);
 
 // --- Parent Multi-Child Consolidated Overview (Section 26) ---
-var parentOps = app.MapGroup("/api/v1/parent").WithTags("Parent Portal & Multi-Child Operations");
+var parentOps = app.MapGroup("/api/v1/parent").WithTags("Parent Portal & Multi-Child Operations").RequireCapability(AppPermissions.StudentsRead);
 
 parentOps.MapGet("/family-overview", async (AppDbContext db, ITenantContext tenant) =>
 {
@@ -4996,7 +7835,7 @@ parentOps.MapGet("/family-overview", async (AppDbContext db, ITenantContext tena
 });
 
 // --- Public Digital Certificate Verification (Section 34) ---
-var publicPortal = app.MapGroup("/api/v1/public").WithTags("Public Portal & Certificate Verification");
+var publicPortal = app.MapGroup("/api/v1/public").WithTags("Public Portal & Certificate Verification").AllowAnonymous();
 
 publicPortal.MapGet("/certificates/{certificateNumber}", async (string certificateNumber, AppDbContext db) =>
 {
@@ -5020,7 +7859,7 @@ publicPortal.MapGet("/certificates/{certificateNumber}", async (string certifica
 });
 
 // --- Actionable Operational Dashboard (Section 38 & 49) ---
-var adminOps = app.MapGroup("/api/v1/admin/operations").WithTags("Actionable Operations Dashboard");
+var adminOps = app.MapGroup("/api/v1/admin/operations").WithTags("Actionable Operations Dashboard").RequireCapability(AppPermissions.ReportsView);
 
 adminOps.MapGet("/dashboard-summary", async (AppDbContext db, ITenantContext tenant, IClock clock) =>
 {
@@ -5062,7 +7901,7 @@ finance.MapGet("/expenses", async (AppDbContext db, ITenantContext tenant, Expen
         status = e.Status.ToString(),
         description = e.Description
     }));
-});
+}).RequireCapability(AppPermissions.FinanceRead);
 
 finance.MapGet("/cashflow-summary", async (AppDbContext db, ITenantContext tenant) =>
 {
@@ -5081,11 +7920,13 @@ finance.MapGet("/cashflow-summary", async (AppDbContext db, ITenantContext tenan
         profitMarginPercent = totalRevenueRials > 0 ? Math.Round(((double)netProfitRials / totalRevenueRials) * 100.0, 1) : 0,
         message = "خلاصه تراز نقدینگی و سود خالص آموزشگاه"
     });
-});
+}).RequireCapability(AppPermissions.ReportsFinance);
 
 // --- Homework & Project Submissions (Phase 11) ---
 var homeworkOps = app.MapGroup("/api/v1/academic/homework").WithTags("Homework & Project Submissions");
 
+// TODO(authz): Teacher's default role has no coursework-management permission (only Attendance*);
+// AttendanceMark is the closest write capability Teacher actually holds — see the assessments TODO above.
 homeworkOps.MapPost("/assignments", async (CreateHomeworkAssignmentDto dto, AppDbContext db, ITenantContext tenant) =>
 {
     var assignment = HomeworkAssignment.Create(
@@ -5113,7 +7954,7 @@ homeworkOps.MapPost("/assignments", async (CreateHomeworkAssignmentDto dto, AppD
         dueDateUtc = assignment.Value.DueDateUtc,
         message = "تمرین جدید با موفقیت برای کلاس ثبت گردید"
     });
-});
+}).RequireCapability(AppPermissions.AttendanceMark);
 
 homeworkOps.MapPost("/submissions", async (SubmitHomeworkDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -5137,7 +7978,7 @@ homeworkOps.MapPost("/submissions", async (SubmitHomeworkDto dto, AppDbContext d
         submissionDateUtc = submission.Value.SubmissionDateUtc,
         message = "تمرین هنرجو با موفقیت ارسال شد"
     });
-});
+}).RequireAuthorization();
 
 homeworkOps.MapPost("/submissions/{id:guid}/review", async (Guid id, ReviewHomeworkDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -5158,7 +7999,7 @@ homeworkOps.MapPost("/submissions/{id:guid}/review", async (Guid id, ReviewHomew
         feedback = sub.TeacherFeedback,
         message = "بازخورد و نمره استاد با موفقیت ثبت شد"
     });
-});
+}).RequireCapability(AppPermissions.AttendanceMark);
 
 homeworkOps.MapGet("/class/{classId:guid}", async (Guid classId, AppDbContext db) =>
 {
@@ -5176,7 +8017,7 @@ homeworkOps.MapGet("/class/{classId:guid}", async (Guid classId, AppDbContext db
         maxScore = a.MaxScore,
         attachmentUrl = a.AttachmentUrl
     }));
-});
+}).RequireCapability(AppPermissions.ClassesRead);
 
 // --- Digital Student ID Card (Section 15) ---
 people.MapGet("/students/{id:guid}/digital-id-card", async (Guid id, AppDbContext db, ITenantContext tenant) =>
@@ -5200,10 +8041,11 @@ people.MapGet("/students/{id:guid}/digital-id-card", async (Guid id, AppDbContex
         qrPassCode = $"https://acadora.ir/gate/{cardNumber}",
         barcodeDigits = "9823410582"
     });
-});
+}).RequireCapability(AppPermissions.StudentsRead);
 
 // --- Referral & Loyalty Engine (Section 31 & 32) ---
-var crmOps = app.MapGroup("/api/v1/crm").WithTags("CRM, Referral & Loyalty Operations");
+// Referral code / loyalty points are always scoped to the caller's own account — self-service.
+var crmOps = app.MapGroup("/api/v1/crm").WithTags("CRM, Referral & Loyalty Operations").RequireAuthorization();
 
 crmOps.MapGet("/referral/my-code", async (AppDbContext db, ITenantContext tenant) =>
 {
@@ -5282,7 +8124,7 @@ facilityOps.MapGet("/rooms/availability", async (Guid branchId, AppDbContext db)
             isOccupiedNow = bookings.Any(b => b.RoomId == r.Id && b.StartTimeUtc <= DateTime.UtcNow && b.EndTimeUtc >= DateTime.UtcNow)
         })
     });
-});
+}).RequireCapability(AppPermissions.RoomsRead);
 
 facilityOps.MapPost("/room-bookings", async (CreateRoomBookingDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -5310,10 +8152,12 @@ facilityOps.MapPost("/room-bookings", async (CreateRoomBookingDto dto, AppDbCont
         title = booking.Value.Title,
         message = "رزرو آتلیه/اتاق با موفقیت تأیید گردید"
     });
-});
+}).RequireCapability(AppPermissions.RoomsManage);
 
 // --- Academy Broadcast Noticeboard (Section 28 & 29) ---
-var messagingOps = app.MapGroup("/api/v1/messaging/announcements").WithTags("Noticeboard & Broadcast Messaging");
+// TODO(authz): no dedicated announcements permission exists — any staff role can post/read a noticeboard
+// item, so this stays at "any authenticated tenant user".
+var messagingOps = app.MapGroup("/api/v1/messaging/announcements").WithTags("Noticeboard & Broadcast Messaging").RequireAuthorization();
 
 messagingOps.MapPost("/", async (CreateAnnouncementDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -5405,7 +8249,7 @@ workshopOps.MapPost("/", async (CreateWorkshopDto dto, AppDbContext db, ITenantC
         priceTomans = ev.Value.TicketPrice.ToTomans(),
         message = "ورکشاپ تخصصی با موفقیت ثبت و منتشر گردید"
     });
-});
+}).RequireCapability(AppPermissions.CoursesManage);
 
 workshopOps.MapGet("/", async (AppDbContext db) =>
 {
@@ -5428,7 +8272,7 @@ workshopOps.MapGet("/", async (AppDbContext db) =>
         instructorNames = e.InstructorNames,
         locationDetails = e.LocationDetails
     }));
-});
+}).RequireCapability(AppPermissions.CoursesRead);
 
 workshopOps.MapPost("/{id:guid}/register", async (Guid id, RegisterWorkshopDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -5450,7 +8294,7 @@ workshopOps.MapPost("/{id:guid}/register", async (Guid id, RegisterWorkshopDto d
         trackingNumber = regRes.Value.TrackingNumber,
         message = "ثبت‌نام در ورکشاپ با موفقیت انجام شد و بلیت الکترونیکی صادر گردید."
     });
-});
+}).RequireAuthorization();
 
 // --- Smart SMS Campaigns (Section 28 & 29) ---
 var smsCampaignOps = app.MapGroup("/api/v1/messaging/sms-campaigns").WithTags("Smart SMS Campaigns");
@@ -5464,7 +8308,7 @@ smsCampaignOps.MapGet("/templates", () =>
         new { id = "tpl-3", title = "اطلاعیه تغییر ساعت کلاس", pattern = "هنرجوی گرامی کلاس %course%، کلاس امروز ساعت %time% تشکیل خواهد شد." },
         new { id = "tpl-4", title = "غیبت در جلسه کلاسی", pattern = "والد گرامی، هنرجو %name% در کلاس امروز غایب بوده‌اند." }
     });
-});
+}).RequireCapability(AppPermissions.CrmLeadsRead);
 
 smsCampaignOps.MapPost("/", async (CreateSmsCampaignDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -5493,7 +8337,7 @@ smsCampaignOps.MapPost("/", async (CreateSmsCampaignDto dto, AppDbContext db, IT
         status = campaign.Value.Status.ToString(),
         message = "کمپین پیامکی با موفقیت در صف ارسال مخابراتی قرار گرفت"
     });
-});
+}).RequireCapability(AppPermissions.CrmLeadsManage);
 
 // --- Student Skills Matrix & Growth Radar (Section 26 & Phase 10) ---
 var skillOps = app.MapGroup("/api/v1/academic/students").WithTags("Student Skills & Growth Radar");
@@ -5520,7 +8364,7 @@ skillOps.MapPost("/{id:guid}/skills", (Guid id, SubmitSkillEvaluationDto dto) =>
         summaryNarrative = report.SummaryNarrative,
         message = "ارزیابی مهارتی پنج‌گانه با موفقیت محاسبه و ثبت شد"
     });
-});
+}).RequireCapability(AppPermissions.AttendanceMark);
 
 skillOps.MapGet("/{id:guid}/skills-matrix", (Guid id) =>
 {
@@ -5543,10 +8387,10 @@ skillOps.MapGet("/{id:guid}/skills-matrix", (Guid id) =>
         levelTitle = "پیشرفته (Mastery Level 4)",
         summaryNarrative = report.SummaryNarrative
     });
-});
+}).RequireCapability(AppPermissions.StudentsRead);
 
 // --- Public Art Exhibition Gallery (Section 39) ---
-var galleryOps = app.MapGroup("/api/v1/academic/gallery").WithTags("Exhibition Gallery & Monthly Contest");
+var galleryOps = app.MapGroup("/api/v1/academic/gallery").WithTags("Exhibition Gallery & Monthly Contest").RequireAuthorization();
 
 galleryOps.MapPost("/artworks", async (CreateArtworkDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -5577,10 +8421,16 @@ galleryOps.MapPost("/artworks", async (CreateArtworkDto dto, AppDbContext db, IT
 galleryOps.MapGet("/featured", async (AppDbContext db) =>
 {
     var list = await db.ExhibitionArtworks
+        .Where(a => a.IsApprovedByTeacher)
         .OrderByDescending(a => a.IsFeaturedOfMonth)
         .ThenByDescending(a => a.LikesCount)
         .Take(20)
         .ToListAsync();
+
+    var studentIds = list.Select(a => a.StudentPersonId).Distinct().ToList();
+    var studentNames = await db.Persons
+        .Where(p => studentIds.Contains(p.Id))
+        .ToDictionaryAsync(p => p.Id, p => $"{p.FirstName} {p.LastName}");
 
     return Results.Ok(list.Select(a => new
     {
@@ -5591,7 +8441,7 @@ galleryOps.MapGet("/featured", async (AppDbContext db) =>
         imageUrl = a.ImageUrl,
         likesCount = a.LikesCount,
         isFeaturedOfMonth = a.IsFeaturedOfMonth,
-        studentName = "آرتین بهتویی",
+        studentName = studentNames.GetValueOrDefault(a.StudentPersonId, "هنرجوی آکادورا"),
         createdAtUtc = a.CreatedAtUtc
     }));
 });
@@ -5609,7 +8459,10 @@ galleryOps.MapPost("/artworks/{id:guid}/like", async (Guid id, AppDbContext db) 
 });
 
 // --- Teacher Payroll & Payslip Breakdown (Section 23) ---
-var payrollOps = app.MapGroup("/api/v1/finance/payroll").WithTags("Teacher Payroll & Payslips");
+// TODO(authz): Teacher's default role has no finance permission at all, so a teacher cannot self-view
+// their own payslip under the current taxonomy — FinancePayrollManage (Accountant/AcademyManager) is
+// used here since it's the only payroll-related capability that exists.
+var payrollOps = app.MapGroup("/api/v1/finance/payroll").WithTags("Teacher Payroll & Payslips").RequireCapability(AppPermissions.FinancePayrollManage);
 
 payrollOps.MapGet("/teacher/{teacherId:guid}/current", async (Guid teacherId, AppDbContext db, ITenantContext tenant) =>
 {
@@ -5672,6 +8525,26 @@ payrollOps.MapPost("/payslips/{id:guid}/approve", async (Guid id, AppDbContext d
     });
 });
 
+payrollOps.MapPost("/payslips/{id:guid}/pay", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var payslip = await db.TeacherPayslips.FirstOrDefaultAsync(p => p.Id == id);
+    if (payslip == null)
+        return Results.NotFound(new { error = "فیش حقوقی مورد نظر یافت نشد" });
+
+    var res = payslip.MarkPaid(DateTime.UtcNow);
+    if (res.IsFailure)
+        return Results.Conflict(new { error = res.Error });
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        payslipId = payslip.Id,
+        status = payslip.Status.ToString(),
+        message = "پرداخت فیش حقوقی مدرس ثبت شد."
+    });
+});
+
 // --- Teacher Payroll Contracts (ACD-10001) ---
 
 payrollOps.MapGet("/contracts/teacher/{teacherId:guid}", async (Guid teacherId, AppDbContext db) =>
@@ -5710,7 +8583,7 @@ payrollOps.MapGet("/contracts/teacher/{teacherId:guid}", async (Guid teacherId, 
 });
 
 // --- Centralized Notification Center (ACD-11001 & ACD-11002) ---
-var notifOps = app.MapGroup("/api/v1/messaging/notifications").WithTags("Centralized Notifications");
+var notifOps = app.MapGroup("/api/v1/messaging/notifications").WithTags("Centralized Notifications").RequireAuthorization();
 
 notifOps.MapGet("/inbox", async (AppDbContext db, ITenantContext tenant) =>
 {
@@ -5721,16 +8594,9 @@ notifOps.MapGet("/inbox", async (AppDbContext db, ITenantContext tenant) =>
         .Take(30)
         .ToListAsync();
 
-    if (!list.Any())
-    {
-        return Results.Ok(new[]
-        {
-            new { id = Guid.NewGuid(), title = "تأیید پرداخت شهریه", body = "پرداخت فاکتور شهریه ترم پاییز با موفقیت انجام شد.", channel = "InApp", priority = "Normal", isRead = false, createdAtUtc = DateTime.UtcNow.AddHours(-1) },
-            new { id = Guid.NewGuid(), title = "یادآوری کلاس امروز", body = "کلاس تصویرسازی دیجیتال امروز ساعت ۱۶:۰۰ در آتلیه ۱ برگزار می‌گردد.", channel = "InApp", priority = "High", isRead = false, createdAtUtc = DateTime.UtcNow.AddHours(-3) },
-            new { id = Guid.NewGuid(), title = "صدور کارنامه دوره", body = "کارنامه مهارتی پایان‌ترم آرتین بهتویی صادر گردید.", channel = "InApp", priority = "Normal", isRead = true, createdAtUtc = DateTime.UtcNow.AddDays(-2) }
-        });
-    }
-
+    // اصلاح بحرانی: قبلاً وقتی جدول واقعاً خالی بود (که همیشه همینطور بود چون /notifications/send
+    // هیچ‌وقت ذخیره نمی‌کرد)، این fallback با ۳ اعلان کاملاً ساختگی جایگزین می‌شد — الان که /send واقعی
+    // ذخیره می‌کند، این fallback فقط واقعیت (صندوق خالی) را پنهان می‌کرد
     return Results.Ok(list.Select(n => new
     {
         id = n.Id,
@@ -5756,7 +8622,7 @@ notifOps.MapPost("/{id:guid}/read", async (Guid id, AppDbContext db) =>
 });
 
 // --- Digital Forms & Self-Service Requests (ACD-13001) ---
-var formsOps = app.MapGroup("/api/v1/forms/requests").WithTags("Digital Forms & Self-Service Requests");
+var formsOps = app.MapGroup("/api/v1/forms/requests").WithTags("Digital Forms & Self-Service Requests").RequireAuthorization();
 
 formsOps.MapPost("/submit", async (SubmitSelfServiceRequestDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -5851,7 +8717,7 @@ contractOps.MapGet("/", async (AppDbContext db, ITenantContext tenant) =>
         signedAtUtc = c.SignedAtUtc,
         createdAtUtc = c.CreatedAtUtc
     }));
-});
+}).RequireCapability(AppPermissions.StudentsRead);
 
 contractOps.MapGet("/{studentId:guid}", async (Guid studentId, AppDbContext db, ITenantContext tenant) =>
 {
@@ -5903,7 +8769,7 @@ contractOps.MapGet("/{studentId:guid}", async (Guid studentId, AppDbContext db, 
         isSigned = contract.IsSigned,
         signedAtUtc = contract.SignedAtUtc
     });
-});
+}).RequireCapability(AppPermissions.StudentsRead);
 
 contractOps.MapGet("/details/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
 {
@@ -5947,7 +8813,7 @@ contractOps.MapGet("/details/{id:guid}", async (Guid id, AppDbContext db, ITenan
         signedAtUtc = contract.SignedAtUtc,
         createdAtUtc = contract.CreatedAtUtc
     });
-});
+}).RequireCapability(AppPermissions.StudentsRead);
 
 contractOps.MapPost("/full-registration", async (
     ComprehensiveRegistrationRequestDto dto,
@@ -6084,7 +8950,7 @@ contractOps.MapPost("/full-registration", async (
         signedAtUtc = contract.SignedAtUtc,
         message = "ثبت‌نام سال ۱۴۰۵ با موفقیت انجام شد و سند دیجیتال ممهور به پلمپ امنیتی صادر گردید."
     });
-});
+}).RequireCapability(AppPermissions.StudentsCreate);
 
 contractOps.MapPost("/{id:guid}/sign", async (Guid id, SignContractDto dto, AppDbContext db) =>
 {
@@ -6106,7 +8972,7 @@ contractOps.MapPost("/{id:guid}/sign", async (Guid id, SignContractDto dto, AppD
         signedAtUtc = contract.SignedAtUtc,
         message = "قرارداد دیجیتال ثبت‌نام با موفقیت امضا و سند الکترونیکی معتبر صادر گردید."
     });
-});
+}).RequireAuthorization();
 
 // --- Holistic Student Progress Report Card (ACD-12001) ---
 academic.MapGet("/students/{id:guid}/report-card", (Guid id) =>
@@ -6134,72 +9000,166 @@ academic.MapGet("/students/{id:guid}/report-card", (Guid id) =>
         financialClearance = true,
         issuedDateUtc = DateTime.UtcNow
     });
-});
+}).RequireCapability(AppPermissions.StudentsRead);
 
 // --- Executive Analytics & BI (ACD-19001 & ACD-19002) ---
-analytics.MapGet("/executive-summary", () =>
-{
-    return Results.Ok(new
-    {
-        periodMonthJalali = "شهریور ۱۴۰۵",
-        totalRevenueTomans = 145_000_000,
-        collectedRevenueTomans = 128_000_000,
-        outstandingDebtTomans = 17_000_000,
-        totalExpensesTomans = 62_000_000,
-        netProfitTomans = 83_000_000,
-        grossMarginPercent = 57.2,
-        activeStudentsCount = 185,
-        newStudentsCount = 42,
-        retentionRatePercent = 88.5,
-        monthlyRevenueTrend = new[]
-        {
-            new { month = "تیر", revenueTomans = 110_000_000 },
-            new { month = "مرداد", revenueTomans = 132_000_000 },
-            new { month = "شهریور", revenueTomans = 145_000_000 }
-        },
-        courseProfitability = new[]
-        {
-            new { courseName = "تصویرسازی دیجیتال پیشرفته", revenueTomans = 58_000_000, studentCount = 48, profitMargin = 64 },
-            new { courseName = "انیمیشن دوبعدی استاپ‌موشن", revenueTomans = 42_000_000, studentCount = 35, profitMargin = 58 },
-            new { courseName = "طراحی کاراکتر و کمیک", revenueTomans = 45_000_000, studentCount = 40, profitMargin = 52 }
-        }
-    });
-});
+// اصلاح بحرانی: این endpoint قبلاً کاملاً hardcode بود (145,000,000 تومان و غیره). الان دقیقاً همان
+// محاسبه واقعی /api/v1/analytics/kpis را (از طریق متد مشترک بالا) برمی‌گرداند تا کوئری تکرار نشود.
+analytics.MapGet("/executive-summary", async (AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService, ITenantContext tenant) =>
+    Results.Ok(await BuildExecutiveKpiPayloadAsync(db, clock, analyticsService))
+).RequireCapability(AppPermissions.ReportsFinance);
 
 // --- AI Churn Risk & Retention Signals (ACD-21003 & ACD-14001) ---
-analytics.MapGet("/churn-risk-alerts", () =>
+// اصلاح بحرانی: قبلاً یک آرایه ۲ عضوی کاملاً hardcode (کیان رضایی/سارا محمدی) بود. الان برای همه
+// هنرجویان فعال، از داده واقعی حضور/غیاب و اقساط معوق، ریسک انصراف با ChurnPredictionEngine محاسبه
+// می‌شود و فقط هشدارهای متوسط به بالا برگردانده می‌شوند (نزولی بر اساس امتیاز ریسک).
+// این متد به‌صورت جداگانه استخراج شده تا هم توسط /churn-risk-alerts و هم /manager-digest استفاده
+// شود، بدون تکرار محاسبه.
+async Task<List<(object Payload, ChurnRiskLevel RiskLevel, int RiskScore)>> BuildChurnRiskAlertsAsync(AppDbContext db, ChurnPredictionEngine engine)
 {
-    return Results.Ok(new[]
+    var activeStudents = await db.StudentProfiles.Where(s => s.Status == StudentStatus.Active).ToListAsync();
+    if (activeStudents.Count == 0)
+        return new List<(object, ChurnRiskLevel, int)>();
+
+    var personIds = activeStudents.Select(s => s.PersonId).ToList();
+    var personNameById = await db.Persons.Where(p => personIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.FullName);
+
+    var confirmedEnrollments = await db.Enrollments
+        .Where(e => personIds.Contains(e.StudentPersonId) && e.Status == EnrollmentStatus.Confirmed)
+        .ToListAsync();
+    var classGroupById = (await db.ClassGroups.ToListAsync()).ToDictionary(g => g.Id);
+    var courseLevelById = (await db.CourseLevels.ToListAsync()).ToDictionary(l => l.Id);
+    var courseById = (await db.Courses.ToListAsync()).ToDictionary(c => c.Id);
+
+    var attendanceRecords = await db.AttendanceRecords.Where(a => personIds.Contains(a.StudentPersonId)).ToListAsync();
+    var sessionStartById = (await db.ClassSessions.ToListAsync()).ToDictionary(s => s.Id, s => s.ScheduledStartUtc);
+
+    var invoices = await db.Invoices
+        .Where(i => personIds.Contains(i.StudentPersonId) && i.Status != InvoiceStatus.Cancelled)
+        .ToListAsync();
+
+    var now = DateTime.UtcNow;
+    var alerts = new List<(object Payload, ChurnRiskLevel RiskLevel, int RiskScore)>();
+
+    foreach (var student in activeStudents)
     {
-        new
+        var studentAttendance = attendanceRecords
+            .Where(a => a.StudentPersonId == student.PersonId && sessionStartById.ContainsKey(a.ClassSessionId))
+            .OrderByDescending(a => sessionStartById[a.ClassSessionId])
+            .ToList();
+
+        var attendanceRatePercent = studentAttendance.Count > 0
+            ? Math.Round(studentAttendance.Count(a => a.Status is AttendanceStatus.Present or AttendanceStatus.Late) * 100.0 / studentAttendance.Count, 2)
+            : 100.0;
+
+        var consecutiveAbsences = studentAttendance.TakeWhile(a => a.Status == AttendanceStatus.Absent).Count();
+
+        var overdueInvoice = invoices
+            .Where(i => i.StudentPersonId == student.PersonId && i.DueDateUtc.HasValue && i.DueDateUtc.Value < now && i.RemainingAmount.Rials > 0)
+            .OrderBy(i => i.DueDateUtc)
+            .FirstOrDefault();
+        var overdueInstallmentDays = overdueInvoice is not null ? (int)(now - overdueInvoice.DueDateUtc!.Value).TotalDays : 0;
+
+        var enrollment = confirmedEnrollments.FirstOrDefault(e => e.StudentPersonId == student.PersonId);
+        var courseName = "نامشخص";
+        if (enrollment is not null
+            && classGroupById.TryGetValue(enrollment.ClassGroupId, out var classGroup)
+            && courseLevelById.TryGetValue(classGroup.CourseLevelId, out var level)
+            && courseById.TryGetValue(level.CourseId, out var course))
         {
-            studentId = Guid.NewGuid(),
-            studentName = "کیان رضایی",
-            courseName = "طراحی کاراکتر",
-            riskLevel = "Critical",
-            consecutiveAbsences = 3,
-            attendanceRatePercent = 45,
-            overdueInstallmentDays = 14,
-            warningReasons = new[] { "۳ جلسه غیبت متوالی", "۱۴ روز تاخیر در قسط شهریه", "عدم تحویل پروژه ۲" },
-            recommendedAction = "تماس مشاور و پیشنهاد تمدید با جلسه جبرانی اختصاصی"
-        },
-        new
+            courseName = course.Title;
+        }
+
+        var fullName = personNameById.TryGetValue(student.PersonId, out var name) ? name : "نامشخص";
+
+        var assessment = engine.AssessStudentRisk(
+            student.PersonId, fullName, attendanceRatePercent, consecutiveAbsences, overdueInstallmentDays);
+
+        if (assessment.RiskLevel < ChurnRiskLevel.Medium)
+            continue;
+
+        var warningReasons = new List<string>();
+        if (consecutiveAbsences >= 2)
+            warningReasons.Add($"{consecutiveAbsences} جلسه غیبت متوالی");
+        if (overdueInstallmentDays > 0)
+            warningReasons.Add($"{overdueInstallmentDays} روز تاخیر در قسط شهریه");
+        if (attendanceRatePercent < 70)
+            warningReasons.Add("افت درصد حضور");
+
+        alerts.Add((new
         {
-            studentId = Guid.NewGuid(),
-            studentName = "سارا محمدی",
-            courseName = "انیمیشن استاپ‌موشن",
-            riskLevel = "Medium",
-            consecutiveAbsences = 1,
-            attendanceRatePercent = 78,
-            overdueInstallmentDays = 0,
-            warningReasons = new[] { "افت نمره ارزیابی میان‌ترم" },
-            recommendedAction = "ارسال پیامک انگیزشی و هدیه بن تخفیف ورکشاپ"
+            studentId = assessment.StudentPersonId,
+            studentName = assessment.StudentFullName,
+            courseName,
+            riskLevel = assessment.RiskLevel.ToString(),
+            riskScore = assessment.RiskScore,
+            consecutiveAbsences,
+            attendanceRatePercent,
+            overdueInstallmentDays,
+            warningReasons,
+            recommendedAction = assessment.RecommendedAction
+        }, assessment.RiskLevel, assessment.RiskScore));
+    }
+
+    return alerts.OrderByDescending(a => a.RiskScore).ToList();
+}
+
+analytics.MapGet("/churn-risk-alerts", async (AppDbContext db, ChurnPredictionEngine engine, ITenantContext tenant) =>
+{
+    var alerts = await BuildChurnRiskAlertsAsync(db, engine);
+    return Results.Ok(alerts.Select(a => a.Payload));
+}).RequireCapability(AppPermissions.ReportsView);
+
+// --- AI Manager Digest (AI Phase 7: rule-based Persian sentence composition, no LLM) ---
+// اعداد واقعی از سه متد مشترک موجود (BuildExecutiveKpiPayloadAsync، محاسبه churn-risk-alerts،
+// BuildNpsSummaryAsync) گرفته می‌شود و مجدداً محاسبه نمی‌شود؛ فقط در چند جمله فارسی قالب‌بندی می‌شود.
+analytics.MapGet("/manager-digest",
+    async (AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService, ChurnPredictionEngine churnEngine, ITenantContext tenant) =>
+{
+    dynamic kpis = await BuildExecutiveKpiPayloadAsync(db, clock, analyticsService);
+    dynamic nps = await BuildNpsSummaryAsync(db, null);
+    var churnAlerts = await BuildChurnRiskAlertsAsync(db, churnEngine);
+
+    long revenueTomans = kpis.totalRevenueTomans;
+    long outstandingDebtTomans = kpis.outstandingDebtTomans;
+    int activeStudentsCount = kpis.activeStudentsCount;
+    double retentionRatePercent = kpis.retentionRatePercent;
+    int npsScore = nps.npsScore;
+    int npsTotalResponses = nps.totalResponses;
+
+    var highRiskCount = churnAlerts.Count(a => a.RiskLevel is ChurnRiskLevel.High or ChurnRiskLevel.Critical);
+
+    var sentences = new List<string>
+    {
+        $"این ماه درآمد آموزشگاه {revenueTomans:N0} تومان بوده و {outstandingDebtTomans:N0} تومان مطالبات معوق باقی مانده است.",
+        $"در حال حاضر {activeStudentsCount} هنرجوی فعال با نرخ بازگشت (تمدید) {retentionRatePercent:0.#} درصد ثبت شده است.",
+        highRiskCount > 0
+            ? $"{highRiskCount} هنرجو ریسک ریزش بالا یا بحرانی دارند و نیاز به پیگیری فوری دارند."
+            : "در حال حاضر هیچ هنرجویی با ریسک ریزش بالا شناسایی نشده است.",
+        npsTotalResponses > 0
+            ? $"شاخص وفاداری مشتریان (NPS) بر اساس {npsTotalResponses} پاسخ، برابر {npsScore} است."
+            : "هنوز داده کافی برای محاسبه شاخص وفاداری (NPS) ثبت نشده است."
+    };
+
+    return Results.Ok(new
+    {
+        summaryText = string.Join(" ", sentences),
+        generatedAtUtc = clock.UtcNow,
+        metrics = new
+        {
+            revenueTomans,
+            outstandingDebtTomans,
+            activeStudentsCount,
+            retentionRatePercent,
+            npsScore,
+            npsTotalResponses,
+            highRiskStudentsCount = highRiskCount
         }
     });
-});
+}).RequireCapability(AppPermissions.ReportsFinance);
 
 // --- B2B2C Corporate Accounts & Bulk Enrollment (ACD-20003) ---
-var b2bOps = app.MapGroup("/api/v1/academic/b2b").WithTags("B2B2C Corporate Enrollment");
+var b2bOps = app.MapGroup("/api/v1/academic/b2b").WithTags("B2B2C Corporate Enrollment").RequireCapability(AppPermissions.FinanceInvoicesManage);
 
 b2bOps.MapPost("/corporate-accounts", async (CreateCorporateOrganizationRequestDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -6223,23 +9183,154 @@ b2bOps.MapPost("/corporate-accounts", async (CreateCorporateOrganizationRequestD
     });
 });
 
-b2bOps.MapPost("/bulk-enroll", async (BulkCorporateEnrollmentDto dto, AppDbContext db, ITenantContext tenant) =>
+b2bOps.MapPost("/bulk-enroll", async (BulkCorporateEnrollmentDto dto, AppDbContext db, ITenantContext tenant, IClock clock) =>
 {
-    var invoiceCode = $"CORP-INV-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
+    if (dto.EmployeeNames.Count == 0)
+        return Results.BadRequest(new { error = "bulk_enroll.no_employees", message = "حداقل یک نفر پرسنل باید معرفی شود" });
+
+    var contract = await db.CorporateContracts.FirstOrDefaultAsync(c => c.Id == dto.CorporateContractId && c.IsActive);
+    if (contract == null)
+        return Results.NotFound(new { error = "corporate_contract.not_found", message = "قرارداد سازمانی یافت نشد" });
+
+    var classGroup = await db.ClassGroups.FirstOrDefaultAsync(c => c.Id == dto.ClassGroupId);
+    if (classGroup == null)
+        return Results.NotFound(new { error = "class_group.not_found", message = "کلاس آموزشی یافت نشد" });
+
+    var perEmployeeTuition = Money.FromTomans(dto.TotalAmountTomans / dto.EmployeeNames.Count);
+    var jalaliYear = JalaliDate.FromDateTimeUtc(clock.UtcNow).Year;
+    var enrolledEmployees = new List<object>();
+
+    foreach (var employeeName in dto.EmployeeNames)
+    {
+        var trimmedName = employeeName.Trim();
+        if (trimmedName.Length == 0)
+            continue;
+
+        var nameParts = trimmedName.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+        var firstName = nameParts.Length > 0 ? nameParts[0] : trimmedName;
+        var lastName = nameParts.Length > 1 ? nameParts[1] : "-";
+
+        var personResult = Person.Create(tenant.TenantId, firstName, lastName, PersonType.Student);
+        if (personResult.IsFailure)
+            continue;
+        var person = personResult.Value;
+        db.Persons.Add(person);
+
+        var profileResult = StudentProfile.Create(tenant.TenantId, person.Id, StudentStatus.Active);
+        if (profileResult.IsSuccess)
+            db.StudentProfiles.Add(profileResult.Value);
+
+        var enrollmentResult = Enrollment.Create(
+            tenant.TenantId,
+            person.Id,
+            classGroup.Id,
+            EnrollmentType.FullCourse,
+            perEmployeeTuition,
+            classGroup.TotalPlannedSessions);
+        if (enrollmentResult.IsFailure)
+            continue;
+        var enrollment = enrollmentResult.Value;
+        enrollment.Confirm();
+        db.Enrollments.Add(enrollment);
+
+        var billingAccountResult = BillingAccount.Create(tenant.TenantId, BillingAccountOwnerType.Student, person.Id, $"حساب مالی {person.FullName}");
+        if (billingAccountResult.IsFailure)
+            continue;
+        var billingAccount = billingAccountResult.Value;
+        db.BillingAccounts.Add(billingAccount);
+
+        var invoiceCount = await db.Invoices.CountAsync() + enrolledEmployees.Count + 1;
+        var invoiceNumber = Invoice.FormatInvoiceNumber(jalaliYear, invoiceCount);
+        var invoiceResult = Invoice.Create(tenant.TenantId, billingAccount.Id, person.Id, invoiceNumber);
+        if (invoiceResult.IsFailure)
+            continue;
+        var invoice = invoiceResult.Value;
+        invoice.AddItem($"شهریه سازمانی - {contract.ContractTitle}", perEmployeeTuition, 1, InvoiceItemType.Tuition);
+        db.Invoices.Add(invoice);
+
+        var corporateEmployeeResult = CorporateEmployee.Create(
+            tenant.TenantId, contract.OrganizationId, contract.Id, person.Id, enrollment.Id, trimmedName);
+        if (corporateEmployeeResult.IsSuccess)
+            db.CorporateEmployees.Add(corporateEmployeeResult.Value);
+
+        enrolledEmployees.Add(new
+        {
+            personId = person.Id,
+            employeeName = trimmedName,
+            enrollmentId = enrollment.Id,
+            invoiceNumber = invoice.InvoiceNumber
+        });
+    }
+
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
-        corporateContractId = dto.CorporateContractId,
-        invoiceCode = invoiceCode,
-        enrolledCount = dto.EmployeeNames.Count,
+        corporateContractId = contract.Id,
+        classGroupId = classGroup.Id,
+        enrolledCount = enrolledEmployees.Count,
         totalSponsorshipTomans = dto.TotalAmountTomans,
+        employees = enrolledEmployees,
         status = "Enrolled",
-        message = $"{dto.EmployeeNames.Count} نفر از پرسنل سازمان با موفقیت در دوره‌های منتخب ثبت‌نام شدند و صورت‌حساب تجمیعی صادر گردید."
+        message = $"{enrolledEmployees.Count} نفر از پرسنل سازمان با موفقیت در دوره‌های منتخب ثبت‌نام شدند و صورت‌حساب تجمیعی صادر گردید."
     });
 });
 
+b2bOps.MapGet("/corporate-accounts/{organizationId:guid}/report", async (Guid organizationId, AppDbContext db) =>
+{
+    var org = await db.CorporateOrganizations.FirstOrDefaultAsync(o => o.Id == organizationId);
+    if (org == null)
+        return Results.NotFound(new { error = "corporate_organization.not_found", message = "سازمان مورد نظر یافت نشد" });
+
+    var employees = await db.CorporateEmployees.Where(e => e.OrganizationId == organizationId).ToListAsync();
+    var enrollmentIds = employees.Select(e => e.EnrollmentId).ToList();
+    var enrollmentsById = await db.Enrollments
+        .Where(e => enrollmentIds.Contains(e.Id))
+        .ToDictionaryAsync(e => e.Id);
+
+    var studentIds = employees.Select(e => e.StudentPersonId).Distinct().ToList();
+    var attendanceByStudent = await db.AttendanceRecords
+        .Where(a => studentIds.Contains(a.StudentPersonId))
+        .GroupBy(a => a.StudentPersonId)
+        .Select(g => new
+        {
+            StudentPersonId = g.Key,
+            PresentCount = g.Count(x => x.Status == AttendanceStatus.Present),
+            TotalCount = g.Count()
+        })
+        .ToDictionaryAsync(a => a.StudentPersonId);
+
+    var employeeSummaries = employees.Select(e =>
+    {
+        enrollmentsById.TryGetValue(e.EnrollmentId, out var enrollment);
+        attendanceByStudent.TryGetValue(e.StudentPersonId, out var attendance);
+        var attendanceRatePercent = attendance != null && attendance.TotalCount > 0
+            ? Math.Round(attendance.PresentCount * 100.0 / attendance.TotalCount, 1)
+            : 0.0;
+
+        return new
+        {
+            employeeName = e.EmployeeFullName,
+            studentPersonId = e.StudentPersonId,
+            enrollmentId = e.EnrollmentId,
+            enrollmentStatus = enrollment?.Status.ToString() ?? "Unknown",
+            sponsoredTuitionTomans = enrollment?.FinalTuitionAmount.ToTomans() ?? 0,
+            attendanceRatePercent
+        };
+    }).ToList();
+
+    return Results.Ok(new
+    {
+        organizationId = org.Id,
+        orgName = org.OrgName,
+        sponsoredEmployeeCount = employeeSummaries.Count,
+        totalSponsoredCostTomans = employeeSummaries.Sum(e => e.sponsoredTuitionTomans),
+        employees = employeeSummaries
+    });
+}).WithName("GetCorporateOrganizationReport");
+
 // --- Atelier Equipment Loan Tracking (ACD-20001) ---
-var equipOps = app.MapGroup("/api/v1/equipment/loans").WithTags("Atelier Equipment Loans");
+var equipOps = app.MapGroup("/api/v1/equipment/loans").WithTags("Atelier Equipment Loans").RequireCapability(AppPermissions.BranchesManage);
 
 equipOps.MapGet("/active", async (AppDbContext db) =>
 {
@@ -6332,58 +9423,75 @@ equipOps.MapPost("/{id:guid}/return", async (Guid id, AppDbContext db) =>
 });
 
 // --- Academy NPS & 360 Feedback Engine (ACD-18002) ---
-var npsOps = app.MapGroup("/api/v1/feedback").WithTags("Feedback & NPS Engine");
+var npsOps = app.MapGroup("/api/v1/feedback").WithTags("Feedback & NPS Engine").RequireCapability(AppPermissions.ReportsView);
 
-npsOps.MapGet("/nps-report", () =>
-{
-    return Results.Ok(new
-    {
-        academicTerm = "ترم تابستان ۱۴۰۵",
-        netPromoterScore = 68,
-        totalResponsesCount = 142,
-        promotersCount = 108,
-        passivesCount = 26,
-        detractorsCount = 8,
-        promotersPercent = 76.1,
-        passivesPercent = 18.3,
-        detractorsPercent = 5.6,
-        teacherRankings = new[]
-        {
-            new { teacherName = "استاد علیرضا بهرامی", averageScore = 9.4, responsesCount = 52 },
-            new { teacherName = "سرکار خانم شریفی", averageScore = 9.1, responsesCount = 46 },
-            new { teacherName = "استاد مهدی رضایی", averageScore = 8.8, responsesCount = 44 }
-        },
-        topPositiveTags = new[] { "اساتید مجرب و باحوصله", "امکانات آتلیه و قلم نوری", "فضای آموزشی صمیمی" }
-    });
-});
+// اصلاح بحرانی: قبلاً کاملاً hardcode بود (netPromoterScore=68 و اساتید ساختگی). الان همان تجمیع
+// واقعی /api/v1/analytics/nps-summary را (از طریق متد مشترک بالا) برمی‌گرداند.
+npsOps.MapGet("/nps-report", async (AppDbContext db, Guid? courseId) =>
+    Results.Ok(await BuildNpsSummaryAsync(db, courseId)));
 
 // --- AI Academy Copilot & Query Engine (ACD-21001 & ACD-21004) ---
-var aiOps = app.MapGroup("/api/v1/ai/management-copilot").WithTags("AI Management Copilot");
+// Rule-based keyword routing به داده واقعی (KPI/ریسک ریزش/ظرفیت کلاس)، بدون LLM؛
+// از همان متدهای مشترک BuildExecutiveKpiPayloadAsync/BuildChurnRiskAlertsAsync استفاده می‌کند تا محاسبه تکراری نشود.
+var aiOps = app.MapGroup("/api/v1/ai/management-copilot").WithTags("AI Management Copilot").RequireCapability(AppPermissions.ReportsView);
 
-aiOps.MapPost("/query", (AiCopilotQueryDto dto) =>
+aiOps.MapPost("/query", async (AiCopilotQueryDto dto, AppDbContext db, IClock clock,
+    ExecutiveAnalyticsService analyticsService, ChurnPredictionEngine churnEngine) =>
 {
     var query = dto.Query.Trim();
     string responseText;
-    string category = "General";
+    string category;
 
     if (query.Contains("بدهکار") || query.Contains("مالی") || query.Contains("شهریه"))
     {
         category = "Finance";
-        responseText = "بر اساس تحلیل مالی دوره، در حال حاضر ۱۷ میلیون تومان بدهی معوقه از ۸ هنرجو شناسایی شده است. پیشنهاد می‌شود برای ۳ هنرجوی با دیرکرد بالای ۱۰ روز، پیامک یادآوری هوشمند ارسال گردد.";
+        dynamic kpis = await BuildExecutiveKpiPayloadAsync(db, clock, analyticsService);
+        long outstandingDebtTomans = kpis.outstandingDebtTomans;
+        responseText = outstandingDebtTomans > 0
+            ? $"بر اساس داده واقعی سامانه، در حال حاضر {outstandingDebtTomans:N0} تومان مطالبات معوق ثبت شده است."
+            : "بر اساس داده واقعی سامانه، در حال حاضر مطالبات معوقی ثبت نشده است.";
     }
     else if (query.Contains("ریزش") || query.Contains("انصراف") || query.Contains("غیبت"))
     {
         category = "Retention";
-        responseText = "سیستم پایش هوشمند ۲ هنرجو را با ریسک بالای ریزش (۳ جلسه غیبت متوالی) شناسایی کرده است. تماس تلفنی مشاور با والدین این هنرجویان پیشنهاد می‌شود.";
+        var churnAlerts = await BuildChurnRiskAlertsAsync(db, churnEngine);
+        var highRiskCount = churnAlerts.Count(a => a.RiskLevel is ChurnRiskLevel.High or ChurnRiskLevel.Critical);
+        responseText = highRiskCount > 0
+            ? $"سیستم پایش {highRiskCount} هنرجو را با ریسک ریزش بالا یا بحرانی شناسایی کرده است. پیگیری این موارد از طریق /analytics/churn-risk-alerts پیشنهاد می‌شود."
+            : "در حال حاضر هیچ هنرجویی با ریسک ریزش بالا شناسایی نشده است.";
     }
     else if (query.Contains("ظرفیت") || query.Contains("کلاس") || query.Contains("دوره"))
     {
         category = "Academic";
-        responseText = "دوره «تصویرسازی دیجیتال پیشرفته» با ۹۲٪ ظرفیت در آستانه تکمیل است. در صورت تمایل می‌توانید یک گروه جدید در روزهای سه‌شنبه ساعت ۱۶ تعریف نمایید.";
+        var groups = await db.ClassGroups
+            .Where(g => g.Status == ClassGroupStatus.Ongoing || g.Status == ClassGroupStatus.Enrolling)
+            .ToListAsync();
+        var groupIds = groups.Select(g => g.Id).ToList();
+        var enrollmentCounts = await db.Enrollments
+            .Where(e => groupIds.Contains(e.ClassGroupId) && e.Status == EnrollmentStatus.Confirmed)
+            .GroupBy(e => e.ClassGroupId)
+            .Select(g => new { ClassGroupId = g.Key, Count = g.Select(e => e.StudentPersonId).Distinct().Count() })
+            .ToListAsync();
+        var fullest = groups
+            .Where(g => g.MaxCapacity > 0)
+            .Select(g => new
+            {
+                Group = g,
+                UtilizationPercent = Math.Round(
+                    (enrollmentCounts.FirstOrDefault(e => e.ClassGroupId == g.Id)?.Count ?? 0) * 100.0 / g.MaxCapacity, 1)
+            })
+            .OrderByDescending(x => x.UtilizationPercent)
+            .FirstOrDefault();
+        responseText = fullest is { UtilizationPercent: > 0 }
+            ? $"کلاس «{fullest.Group.Title}» با {fullest.UtilizationPercent}٪ ظرفیت، بیشترین پرشدگی فعلی را دارد."
+            : "در حال حاضر کلاس فعالی با ظرفیت قابل گزارش یافت نشد.";
     }
     else
     {
-        responseText = $"پاسخ دستیار هوشمند به درخواست شما («{query}»): داده‌های سامانه نشان‌دهنده پایداری ۹۸.۴٪ شاخص‌های آموزشی و مالی آکادمی در ماه جاری است.";
+        category = "General";
+        dynamic generalKpis = await BuildExecutiveKpiPayloadAsync(db, clock, analyticsService);
+        double retentionRatePercent = generalKpis.retentionRatePercent;
+        responseText = $"پاسخ دستیار هوشمند به درخواست شما («{query}»): نرخ بازگشت (تمدید) فعلی آموزشگاه {retentionRatePercent:0.#}٪ است. برای جزئیات بیشتر از /analytics/manager-digest استفاده کنید.";
     }
 
     return Results.Ok(new
@@ -6391,71 +9499,68 @@ aiOps.MapPost("/query", (AiCopilotQueryDto dto) =>
         query = query,
         category = category,
         response = responseText,
-        confidenceScore = 0.96,
-        generatedAtUtc = DateTime.UtcNow
-    });
-});
-
-// --- Smart Conflict-Free Scheduling (ACD-21002) ---
-var scheduleOps = app.MapGroup("/api/v1/academic/smart-scheduling").WithTags("Smart Scheduling");
-
-scheduleOps.MapPost("/optimize", (OptimizeScheduleDto dto) =>
-{
-    return Results.Ok(new
-    {
-        proposedSlots = new[]
-        {
-            new
-            {
-                dayOfWeek = "دوشنبه",
-                startTime = "16:00",
-                endTime = "18:00",
-                roomId = Guid.NewGuid(),
-                roomName = "آتلیه دیجیتال شماره ۱",
-                teacherName = "استاد علیرضا بهرامی",
-                conflictRisk = "ZeroConflict",
-                capacityUtilizationPercent = 90
-            },
-            new
-            {
-                dayOfWeek = "چهارشنبه",
-                startTime = "17:30",
-                endTime = "19:30",
-                roomId = Guid.NewGuid(),
-                roomName = "کارگاه خلاقیت و انیمیشن",
-                teacherName = "سرکار خانم شریفی",
-                conflictRisk = "ZeroConflict",
-                capacityUtilizationPercent = 85
-            }
-        },
-        optimizationScore = 98.2,
-        message = "برنامه کلاسی بهینه بدون هیچ‌گونه تداخل زمانی استاد یا تداخل فضای آتلیه محاسبه شد."
+        generatedAtUtc = clock.UtcNow
     });
 });
 
 // --- Public Academy Showcase Portal (ACD-20004) ---
-var publicOps = app.MapGroup("/api/v1/public").WithTags("Public Academy Showcase");
+var publicOps = app.MapGroup("/api/v1/public").WithTags("Public Academy Showcase").AllowAnonymous();
 
-publicOps.MapGet("/academy-showcase", () =>
+publicOps.MapGet("/{tenantSlug}/academy-showcase", async (string tenantSlug, AppDbContext db) =>
 {
+    var academyTenant = await db.Tenants.FirstOrDefaultAsync(t => t.Slug == tenantSlug && t.Status == TenantStatus.Active && t.DeletedAtUtc == null);
+    if (academyTenant == null)
+        return Results.NotFound(new { error = "tenant.not_found", message = "آموزشگاه مورد نظر یافت نشد" });
+
+    var tenantId = academyTenant.Id;
+
+    var branchesCount = await db.Branches.CountAsync(b => b.TenantId == tenantId && b.IsActive && b.DeletedAtUtc == null);
+    var totalActiveStudents = await db.StudentProfiles.CountAsync(s => s.TenantId == tenantId && s.Status == StudentStatus.Active && s.DeletedAtUtc == null);
+
+    var courses = await db.Courses
+        .Where(c => c.TenantId == tenantId && c.Status == CourseStatus.Active && c.DeletedAtUtc == null)
+        .Include(c => c.Levels)
+        .OrderByDescending(c => c.CreatedAtUtc)
+        .Take(6)
+        .ToListAsync();
+
+    var featuredCourses = courses.Select(c =>
+    {
+        var activeLevels = c.Levels.Where(l => l.IsActive).ToList();
+        var minAge = activeLevels.Count > 0 ? activeLevels.Min(l => l.MinAgeYears) : (c.MinAge ?? 0);
+        var maxAge = activeLevels.Count > 0 ? activeLevels.Max(l => l.MaxAgeYears) : (c.MaxAge ?? 0);
+        var cheapestTuitionRials = activeLevels.Count > 0 ? activeLevels.Min(l => l.Tuition.Rials) : 0;
+        return new
+        {
+            id = c.Id,
+            title = c.Title,
+            ageGroup = $"{minAge} تا {maxAge} سال",
+            tuitionTomans = Money.FromRials(cheapestTuitionRials).ToTomans(),
+            isEnrollmentOpen = c.AllowOnlineRegistration
+        };
+    }).ToList();
+
+    var topInstructors = await (
+        from tp in db.TeacherProfiles
+        join p in db.Persons on tp.PersonId equals p.Id
+        where tp.TenantId == tenantId && tp.Status == TeacherStatus.Active && p.DeletedAtUtc == null && tp.DeletedAtUtc == null
+        orderby tp.CreatedAtUtc descending
+        select new { p.FirstName, p.LastName, tp.Bio }
+    ).Take(6).ToListAsync();
+
     return Results.Ok(new
     {
-        academyName = "آکادمی هنر و فناوری‌های نوین آکادورا",
-        tagline = "پرورش خلاقیت، مهارت‌های دیجیتال و هنر معاصر برای نسل آینده",
-        branchesCount = 3,
-        totalActiveStudents = 450,
-        featuredCourses = new[]
+        academyName = academyTenant.DisplayName,
+        tagline = academyTenant.Name,
+        branchesCount,
+        totalActiveStudents,
+        featuredCourses,
+        topInstructors = topInstructors.Select(t => new
         {
-            new { id = Guid.NewGuid(), title = "دوره جامع کانسپت‌آرت و تصویرسازی دیجیتال", ageGroup = "۹ تا ۱۶ سال", tuitionTomans = 1800000, isEnrollmentOpen = true },
-            new { id = Guid.NewGuid(), title = "کارگاه تخصصی انیمیشن استاپ‌موشن و عروسک‌سازی", ageGroup = "۷ تا ۱۴ سال", tuitionTomans = 1500000, isEnrollmentOpen = true },
-            new { id = Guid.NewGuid(), title = "ورکشاپ طراحی کاراکتر و کمیک‌استریپ برداری", ageGroup = "۱۰ تا ۱۸ سال", tuitionTomans = 1400000, isEnrollmentOpen = true }
-        },
-        topInstructors = new[]
-        {
-            new { name = "استاد علیرضا بهرامی", specialty = "مدرس ارشد کانسپت‌آرت و انیماتور استودیو صبا", rating = 9.8 },
-            new { name = "سرکار خانم شریفی", specialty = "متخصص مجسمه‌سازی و استاپ‌موشن", rating = 9.6 }
-        },
-        onlineRegistrationUrl = "https://acadora.ir/enroll"
+            name = $"{t.FirstName} {t.LastName}",
+            specialty = string.IsNullOrWhiteSpace(t.Bio) ? "مدرس آکادمی" : t.Bio
+        }),
+        onlineRegistrationUrl = "/api/v1/academic/enrollments/wizard"
     });
 });
 
@@ -6474,7 +9579,7 @@ multiBranchOps.MapPost("/transfer-student", (TransferStudentBranchDto dto) =>
         status = "Transferred",
         message = $"پرونده هنرجو با انتقال {dto.TransferredSessionsCount} جلسه اعتبار و تسویه مالی بین‌شعبه‌ای با موفقیت منتقل شد."
     });
-});
+}).RequireCapability(AppPermissions.BranchesManage);
 
 multiBranchOps.MapGet("/inter-branch-ledger", () =>
 {
@@ -6483,10 +9588,10 @@ multiBranchOps.MapGet("/inter-branch-ledger", () =>
         new { fromBranch = "شعبه مرکزی (سعادت‌آباد)", toBranch = "شعبه غرب (صادقیه)", netPayableTomans = 4500000, status = "Settled" },
         new { fromBranch = "شعبه شرق (تهرانپارس)", toBranch = "شعبه مرکزی (سعادت‌آباد)", netPayableTomans = 2800000, status = "Pending" }
     });
-});
+}).RequireCapability(AppPermissions.ReportsFinance);
 
 // --- Advanced Security Audit Vault (Section 41) ---
-var secOps = app.MapGroup("/api/v1/security/audit-vault").WithTags("Security Audit Vault");
+var secOps = app.MapGroup("/api/v1/security/audit-vault").WithTags("Security Audit Vault").RequireCapability(AppPermissions.AuditView);
 
 secOps.MapGet("/alerts", () =>
 {
@@ -6515,8 +9620,22 @@ secOps.MapGet("/alerts", () =>
     });
 });
 
+// --- AI Assistant FAQ-lite (AI Phase 7: static knowledge base + keyword matching, no LLM) ---
+var aiFaqOps = app.MapGroup("/api/v1/ai").WithTags("AI Assistant FAQ").RequireAuthorization();
+
+aiFaqOps.MapGet("/faq", (string? query) =>
+{
+    var matches = AcademyFaqKnowledgeBase.Search(query);
+    return Results.Ok(new
+    {
+        query,
+        results = matches.Select(m => new { question = m.Question, answer = m.Answer, matchScore = m.Score }),
+        message = matches.Count > 0 ? "پاسخ مرتبط یافت شد" : "پاسخ مرتبطی در پایگاه دانش یافت نشد"
+    });
+});
+
 // --- AI Voice Observations & Speech-to-Text (ACD-22001) ---
-var voiceOps = app.MapGroup("/api/v1/ai/voice").WithTags("AI Voice Observations");
+var voiceOps = app.MapGroup("/api/v1/ai/voice").WithTags("AI Voice Observations").RequireCapability(AppPermissions.AttendanceMark);
 
 voiceOps.MapPost("/transcribe-observation", (TranscribeVoiceObservationDto dto) =>
 {
@@ -6531,7 +9650,7 @@ voiceOps.MapPost("/transcribe-observation", (TranscribeVoiceObservationDto dto) 
 });
 
 // --- Parent-Teacher Direct Messaging (ACD-16001) ---
-var msgOps = app.MapGroup("/api/v1/messaging/threads").WithTags("Parent-Teacher Messaging");
+var msgOps = app.MapGroup("/api/v1/messaging/threads").WithTags("Parent-Teacher Messaging").RequireAuthorization();
 
 msgOps.MapGet("", () =>
 {
@@ -6564,7 +9683,7 @@ msgOps.MapPost("/{id:guid}/messages", (Guid id, SendDirectMessageDto dto) =>
 });
 
 // --- Offline Sync Conflict Resolution Hub (Section 37) ---
-var conflictOps = app.MapGroup("/api/v1/sync/conflicts").WithTags("Offline Conflict Resolution");
+var conflictOps = app.MapGroup("/api/v1/sync/conflicts").WithTags("Offline Conflict Resolution").RequireAuthorization();
 
 conflictOps.MapGet("/pending", () =>
 {
@@ -6597,7 +9716,7 @@ conflictOps.MapPost("/{id:guid}/resolve", (Guid id, ResolveConflictDto dto) =>
 });
 
 // --- Dynamic Custom Report Builder (Section 39) ---
-var reportOps = app.MapGroup("/api/v1/reports/custom").WithTags("Dynamic Report Builder");
+var reportOps = app.MapGroup("/api/v1/reports/custom").WithTags("Dynamic Report Builder").RequireCapability(AppPermissions.ReportsView);
 
 reportOps.MapPost("/generate", (GenerateCustomReportDto dto) =>
 {
@@ -6614,7 +9733,7 @@ reportOps.MapPost("/generate", (GenerateCustomReportDto dto) =>
 });
 
 // --- Studio & Resource Rental Management (Section 40) ---
-var rentalOps = app.MapGroup("/api/v1/facilities/studio-rentals").WithTags("Studio Rentals");
+var rentalOps = app.MapGroup("/api/v1/facilities/studio-rentals").WithTags("Studio Rentals").RequireCapability(AppPermissions.RoomsManage);
 
 rentalOps.MapGet("/available-slots", () =>
 {
@@ -6641,7 +9760,7 @@ rentalOps.MapPost("/book", (BookStudioRentalDto dto) =>
 });
 
 // --- Automated Certificate Engine & Verification QR (ACD-10001) ---
-var certOps = app.MapGroup("/api/v1/certificates").WithTags("Certificates & Graduations");
+var certOps = app.MapGroup("/api/v1/certificates").WithTags("Certificates & Graduations").AllowAnonymous();
 
 certOps.MapGet("/{id:guid}/verify", (Guid id) =>
 {
@@ -6660,7 +9779,7 @@ certOps.MapGet("/{id:guid}/verify", (Guid id) =>
 });
 
 // --- Gamification Reward Raffle Engine (ACD-11004) ---
-var raffleOps = app.MapGroup("/api/v1/gamification/raffle").WithTags("Reward Raffle Engine");
+var raffleOps = app.MapGroup("/api/v1/gamification/raffle").WithTags("Reward Raffle Engine").RequireAuthorization();
 
 raffleOps.MapPost("/spin", (SpinRaffleDto dto) =>
 {
@@ -6685,7 +9804,7 @@ raffleOps.MapPost("/spin", (SpinRaffleDto dto) =>
 });
 
 // --- Smart SMS Routing & Failover Gateway Monitor (ACD-24001) ---
-var smsGatewayOps = app.MapGroup("/api/v1/system/sms-gateways").WithTags("SMS Gateways");
+var smsGatewayOps = app.MapGroup("/api/v1/system/sms-gateways").WithTags("SMS Gateways").RequireCapability(AppPermissions.AcademySettings);
 
 smsGatewayOps.MapGet("/status", () =>
 {
@@ -6725,7 +9844,7 @@ excursionOps.MapGet("/active", () =>
             status = "RegistrationOpen"
         }
     });
-});
+}).RequireCapability(AppPermissions.ClassesRead);
 
 excursionOps.MapPost("/{id:guid}/sign-consent", (Guid id, SignExcursionConsentDto dto) =>
 {
@@ -6739,10 +9858,10 @@ excursionOps.MapPost("/{id:guid}/sign-consent", (Guid id, SignExcursionConsentDt
         status = "SignedAndConfirmed",
         message = "رضایت‌نامه اردوی آموزشی با موفقیت ثبت و تایید گردید."
     });
-});
+}).RequireAuthorization();
 
 // --- Instructor Benchmark Matrix (ACD-42001) ---
-var benchmarkOps = app.MapGroup("/api/v1/staff/instructors").WithTags("Instructor Benchmarks");
+var benchmarkOps = app.MapGroup("/api/v1/staff/instructors").WithTags("Instructor Benchmarks").RequireCapability(AppPermissions.ReportsView);
 
 benchmarkOps.MapGet("/benchmark-matrix", () =>
 {
@@ -6772,7 +9891,8 @@ benchmarkOps.MapGet("/benchmark-matrix", () =>
 });
 
 // --- Production Health Probes & Monitoring ---
-var health = app.MapGroup("/healthz").WithTags("Production Health & Diagnostic Probes");
+// Infra monitoring endpoints (k8s probes, uptime checks) — must stay reachable without a JWT.
+var health = app.MapGroup("/healthz").WithTags("Production Health & Diagnostic Probes").AllowAnonymous();
 
 health.MapGet("/live", (IClock clock) => Results.Ok(new
 {
@@ -6826,30 +9946,42 @@ using (var scope = app.Services.CreateScope())
     {
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
-        var isTesting = app.Environment.IsEnvironment("Testing") ||
-                        app.Configuration.GetValue<bool>("UseInMemoryDatabase");
+        var isInMemoryTesting = app.Environment.IsEnvironment("Testing") ||
+                                app.Configuration.GetValue<bool>("UseInMemoryDatabase");
+        var isRlsTesting = app.Environment.IsEnvironment("RlsIntegrationTesting");
 
-        if (isTesting)
+        if (isInMemoryTesting)
         {
             // InMemory DB: EnsureCreated کافی است
             db.Database.EnsureCreated();
         }
         else
         {
-            // اصلاح P0-006/P0-007: استفاده از Migrate() به جای EnsureCreated()
-            // این تضمین می‌کند migration history وجود داشته باشد و schema به‌روز باشد
-            db.Database.Migrate();
+            if (isRlsTesting)
+            {
+                db.Database.EnsureCreated();
+            }
+            else
+            {
+                // اصلاح P0-006/P0-007: استفاده از Migrate() به جای EnsureCreated() در محیط پروداکشن
+                db.Database.Migrate();
+            }
 
             // اجرای RLS — P0-005/P0-015/P0-016 (بحرانی)
             // چون RLS با SQL خالص تعریف می‌شود و EF Core آن را مدیریت نمی‌کند،
             // بعد از هر migrate، policy‌ها را idempotent اجرا می‌کنیم.
             // از IF NOT EXISTS برای idempotency استفاده می‌کنیم
+            // نکته حیاتی: EF Core/Npgsql ستون‌ها را با نام دقیق پراپرتی C# (PascalCase، quoted)
+            // می‌سازد — یعنی واقعاً "TenantId" است، نه tenant_id. قبلاً این WHERE با
+            // 'tenant_id' (lowercase) هیچ جدولی را match نمی‌کرد، پس این DO block هیچ‌وقت
+            // RLS را روی هیچ جدولی فعال نمی‌کرد (تأیید شده تجربی: rowsecurity=false روی همه
+            // جداول، صفر policy). همین باگ ریشه‌ای P0-016 بود.
             var rlsSql = @"
 DO $$
 DECLARE t text;
 BEGIN
   FOR t IN SELECT table_name FROM information_schema.columns
-           WHERE column_name = 'tenant_id' AND table_schema = 'public'
+           WHERE column_name = 'TenantId' AND table_schema = 'public'
            AND table_name NOT IN ('invoice_sequence_counter')
   LOOP
     -- Enable RLS
@@ -6859,8 +9991,8 @@ BEGIN
     -- Drop and recreate policy (idempotent)
     EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I;', t);
     EXECUTE format($f$CREATE POLICY tenant_isolation ON %I
-      USING (tenant_id = current_setting(''app.tenant_id'', true)::uuid)
-      WITH CHECK (tenant_id = current_setting(''app.tenant_id'', true)::uuid);$f$, t);
+      USING (""TenantId"" = current_setting('app.tenant_id', true)::uuid)
+      WITH CHECK (""TenantId"" = current_setting('app.tenant_id', true)::uuid);$f$, t);
   END LOOP;
 END $$;";
             db.Database.ExecuteSqlRaw(rlsSql);
@@ -7042,7 +10174,7 @@ eventsGroup.MapGet("", async (AppDbContext db, ITenantContext tenant, EventType?
         status = e.Status.ToString(),
         createdAtUtc = e.CreatedAtUtc
     }));
-}).WithName("GetEventsList");
+}).WithName("GetEventsList").RequireCapability(AppPermissions.CoursesRead);
 
 eventsGroup.MapGet("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
 {
@@ -7082,7 +10214,7 @@ eventsGroup.MapGet("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext
             isAttended = r.IsAttended
         })
     });
-}).WithName("GetEventById");
+}).WithName("GetEventById").RequireCapability(AppPermissions.CoursesRead);
 
 eventsGroup.MapPost("", async (CreateEventRequest req, AppDbContext db, ITenantContext tenant) =>
 {
@@ -7114,7 +10246,7 @@ eventsGroup.MapPost("", async (CreateEventRequest req, AppDbContext db, ITenantC
         capacity = evResult.Value.Capacity,
         message = "کارگاه / رویداد با موفقیت تعریف گردید"
     });
-}).WithName("CreateEvent");
+}).WithName("CreateEvent").RequireCapability(AppPermissions.CoursesManage);
 
 eventsGroup.MapPut("/{id:guid}", async (Guid id, UpdateEventRequest req, AppDbContext db, ITenantContext tenant) =>
 {
@@ -7149,7 +10281,7 @@ eventsGroup.MapPut("/{id:guid}", async (Guid id, UpdateEventRequest req, AppDbCo
         capacity = ev.Capacity,
         message = "مشخصات کارگاه / رویداد با موفقیت ویرایش شد"
     });
-}).WithName("UpdateEvent");
+}).WithName("UpdateEvent").RequireCapability(AppPermissions.CoursesManage);
 
 eventsGroup.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
 {
@@ -7161,7 +10293,7 @@ eventsGroup.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantCont
     await db.SaveChangesAsync();
 
     return Results.Ok(new { message = "کارگاه / رویداد با موفقیت حذف گردید" });
-}).WithName("DeleteEvent");
+}).WithName("DeleteEvent").RequireCapability(AppPermissions.CoursesManage);
 
 eventsGroup.MapPost("/{id:guid}/register", async (Guid id, RegisterEventAttendeeRequest req, AppDbContext db, ITenantContext tenant) =>
 {
@@ -7185,7 +10317,7 @@ eventsGroup.MapPost("/{id:guid}/register", async (Guid id, RegisterEventAttendee
         attendeeName = regResult.Value.AttendeeName,
         message = "ثبت‌نام با موفقیت انجام شد و بلیت صادر گردید"
     });
-}).WithName("RegisterEventAttendee");
+}).WithName("RegisterEventAttendee").RequireAuthorization();
 
 app.Run();
 
@@ -7201,6 +10333,9 @@ public sealed record ValidateNationalIdRequest(string NationalId);
 public sealed record ValidateIbanRequest(string Iban);
 public sealed record SendPatternSmsRequest(string Receptor, string PatternCode, Dictionary<string, string> Tokens);
 public sealed record AuthLoginRequest(string Username, string Password, string? Role);
+public sealed record SendOtpRequest(string PhoneNumber);
+public sealed record VerifyOtpRequest(string PhoneNumber, string Code);
+public sealed record RefreshTokenRequestDto(string RefreshToken);
 public sealed record ChangeTenantStatusRequest(TenantStatus Status);
 public sealed record InitiatePaymentRequest(Guid InvoiceId, long AmountRials, string? Gateway);
 public sealed record VerifyPaymentRequest(Guid InvoiceId, long AmountRials, string RefId);
@@ -7229,10 +10364,9 @@ public sealed record SubmitSkillEvaluationDto(int CompletedProjectsCount, int On
 public sealed record CreateArtworkDto(Guid StudentPersonId, Guid CourseId, string Title, string Description, string MediumOrSoftware, string ImageUrl);
 public sealed record SubmitSelfServiceRequestDto(Guid StudentPersonId, StudentSelfServiceRequestType RequestType, string Reason, Guid? GuardianPersonId = null, Guid? ClassGroupId = null, Guid? SessionId = null, string? AttachmentPath = null);
 public sealed record SignContractDto(string ParentSignatureBase64, string ParentNationalCode);
-public sealed record BulkCorporateEnrollmentDto(Guid CorporateContractId, List<string> EmployeeNames, int TotalAmountTomans);
+public sealed record BulkCorporateEnrollmentDto(Guid CorporateContractId, Guid ClassGroupId, List<string> EmployeeNames, int TotalAmountTomans);
 public sealed record CheckoutEquipmentDto(Guid AssetId, Guid BorrowerPersonId, int LoanDaysCount, int DepositAmountTomans = 0);
 public sealed record AiCopilotQueryDto(string Query);
-public sealed record OptimizeScheduleDto(Guid BranchId, int TargetSessionsCount);
 public sealed record TransferStudentBranchDto(Guid StudentId, Guid SourceBranchId, Guid DestinationBranchId, int TransferredSessionsCount, int SettlementAmountTomans);
 public sealed record TranscribeVoiceObservationDto(Guid SessionId, Guid StudentPersonId, string AudioBase64);
 public sealed record SendDirectMessageDto(string SenderName, string MessageText, string? AttachmentUrl = null);
@@ -7248,6 +10382,7 @@ public sealed record CreateEventRequest(string Title, string Description, EventT
 public sealed record UpdateEventRequest(string Title, string Description, EventType Type, DateTime StartDateTimeUtc, DateTime EndDateTimeUtc, int Capacity, long TicketPriceTomans, Guid? BranchId = null, string? InstructorNames = null, string? LocationDetails = null, EventStatus? Status = null);
 public sealed record RegisterEventAttendeeRequest(Guid? AttendeePersonId, string AttendeeName, string AttendeePhone, long AmountPaidTomans);
 public sealed record BroadcastPushNotificationRequest(string Title, string Body, Dictionary<string, string>? Data);
+public sealed record SuggestScheduleSlotsDto(Guid TeacherPersonId, Guid? RoomId, Guid BranchId, int DesiredDurationMinutes, int? MaxResults = 5);
 
 public partial class Program { }
 

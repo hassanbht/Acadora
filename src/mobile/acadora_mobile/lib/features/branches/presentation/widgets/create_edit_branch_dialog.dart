@@ -1,0 +1,216 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../data/branches_repository.dart';
+import '../../application/branches_controller.dart';
+
+class CreateEditBranchDialog extends ConsumerStatefulWidget {
+  final BranchModel? branchToEdit;
+
+  const CreateEditBranchDialog({
+    super.key,
+    this.branchToEdit,
+  });
+
+  @override
+  ConsumerState<CreateEditBranchDialog> createState() => _CreateEditBranchDialogState();
+}
+
+class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late TextEditingController _nameCtrl;
+  late TextEditingController _addressCtrl;
+  late TextEditingController _phoneCtrl;
+  late bool _isOnline;
+
+  @override
+  void initState() {
+    super.initState();
+    final b = widget.branchToEdit;
+    _nameCtrl = TextEditingController(text: b?.name ?? '');
+    _addressCtrl = TextEditingController(text: b?.address ?? '');
+    _phoneCtrl = TextEditingController(text: b?.phone ?? '');
+    _isOnline = b?.isOnline ?? false;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _addressCtrl.dispose();
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEditing = widget.branchToEdit != null;
+
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Container(
+        width: 520,
+        padding: const EdgeInsets.all(20),
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0D9488).withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        isEditing ? Icons.edit_location_alt : Icons.add_business,
+                        color: const Color(0xFF0D9488),
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        isEditing ? 'ویرایش مشخصات شعبه' : 'تعریف شعبه جدید آموزشگاه',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                const Divider(height: 24),
+
+                // نام شعبه
+                TextFormField(
+                  controller: _nameCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'نام شعبه *',
+                    hintText: 'مثال: شعبه مرکزی ونک',
+                    prefixIcon: const Icon(Icons.store_mall_directory_outlined, size: 18),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  ),
+                  validator: (v) => (v == null || v.trim().isEmpty) ? 'نام شعبه الزامی است' : null,
+                ),
+                const SizedBox(height: 14),
+
+                // نشانی شعبه
+                TextFormField(
+                  controller: _addressCtrl,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: 'نشانی دقیق شعبه *',
+                    hintText: 'تهران، خیابان...',
+                    prefixIcon: const Icon(Icons.location_on_outlined, size: 18),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.all(12),
+                  ),
+                  validator: (v) => (v == null || v.trim().isEmpty) ? 'نشانی شعبه الزامی است' : null,
+                ),
+                const SizedBox(height: 14),
+
+                // تلفن تماس
+                TextFormField(
+                  controller: _phoneCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'تلفن تماس شعبه *',
+                    hintText: '۰۲۱-۸۸۸۸۱۰۰۰',
+                    prefixIcon: const Icon(Icons.phone_outlined, size: 18),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  ),
+                  validator: (v) => (v == null || v.trim().isEmpty) ? 'شماره تلفن الزامی است' : null,
+                ),
+                const SizedBox(height: 14),
+
+                // سوییچ آنلاین / فیزیکی
+                Material(
+                  color: Colors.grey.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: SwitchListTile(
+                      value: _isOnline,
+                      onChanged: (val) => setState(() => _isOnline = val),
+                      title: const Text('شعبه آموزش مجازی و آنلاین', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                      subtitle: const Text('کلاس‌های این شعبه در بستر اتاق‌های آنلاین WebRTC تشکیل می‌شوند', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                // Bottom buttons
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('انصراف'),
+                    ),
+                    const SizedBox(width: 10),
+                    ElevatedButton.icon(
+                      onPressed: _saveBranch,
+                      icon: const Icon(Icons.check, size: 18),
+                      label: Text(isEditing ? 'ذخیره تغییرات' : 'ثبت و تعریف شعبه جدید'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0D9488),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveBranch() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final controller = ref.read(branchesControllerProvider.notifier);
+    final isEditing = widget.branchToEdit != null;
+
+    if (isEditing) {
+      final updated = widget.branchToEdit!.copyWith(
+        name: _nameCtrl.text.trim(),
+        address: _addressCtrl.text.trim(),
+        phone: _phoneCtrl.text.trim(),
+        isOnline: _isOnline,
+      );
+      await controller.updateBranch(updated);
+    } else {
+      await controller.createBranch(
+        name: _nameCtrl.text.trim(),
+        address: _addressCtrl.text.trim(),
+        phone: _phoneCtrl.text.trim(),
+        isOnline: _isOnline,
+      );
+    }
+
+    if (mounted) {
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(isEditing ? 'مشخصات شعبه با موفقیت به‌روزرسانی شد' : 'شعبه جدید با موفقیت ایجاد شد'),
+          backgroundColor: const Color(0xFF0D9488),
+        ),
+      );
+    }
+  }
+}

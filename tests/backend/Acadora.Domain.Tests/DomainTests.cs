@@ -69,6 +69,35 @@ public class DomainTests
     }
 
     [Fact]
+    public void JalaliDate_ParsesLatinAndPersianDigitStrings_ThenRoundTripsToSameGregorianDate()
+    {
+        var original = new DateTime(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc);
+        var jalali = JalaliDate.FromDateTimeUtc(original);
+
+        var parsedLatin = JalaliDate.Parse(jalali.ToString());
+        Assert.Equal(jalali, parsedLatin);
+
+        var persianDigits = jalali.ToPersianDigitsString();
+        var parsedPersian = JalaliDate.Parse(persianDigits);
+        Assert.Equal(jalali, parsedPersian);
+
+        // برعکس: شمسی به میلادی — باید همان روز (بدون در نظر گرفتن ساعت) را بازگرداند
+        var backToGregorianUtc = parsedLatin.ToDateTimeUtc();
+        Assert.Equal(DateTimeKind.Utc, backToGregorianUtc.Kind);
+        Assert.Equal(JalaliDate.FromDateTimeUtc(original), JalaliDate.FromDateTimeUtc(backToGregorianUtc));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("1405/13/01")]
+    [InlineData("1405/06/40")]
+    [InlineData("not-a-date")]
+    public void JalaliDate_TryParse_RejectsInvalidInput(string invalidText)
+    {
+        Assert.False(JalaliDate.TryParse(invalidText, out _));
+    }
+
+    [Fact]
     public void ClassSession_Finalize_EmitsSessionFinalizedDomainEvent_OnlyWhenAttendanceRecorded()
     {
         var tenantId = Guid.NewGuid();

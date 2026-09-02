@@ -171,9 +171,11 @@ public sealed class LeadActivity : Entity<Guid>
     }
 }
 
+public sealed record LeadConversionResult(Person Person, StudentProfile StudentProfile);
+
 public sealed class LeadService
 {
-    public Result<StudentProfile> ConvertLeadToStudent(
+    public Result<LeadConversionResult> ConvertLeadToStudent(
         Lead lead,
         string nationalId,
         DateTime? birthDateUtc = null,
@@ -209,6 +211,6 @@ public sealed class LeadService
 
         lead.MarkConverted(studentProfile.Id);
 
-        return studentProfile;
+        return new LeadConversionResult(person, studentProfile);
     }
 }

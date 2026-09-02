@@ -32,6 +32,13 @@ public sealed record SubmitCourseNpsDto(
     int NpsScore,
     string? FeedbackReason = null);
 
+public sealed record SubmitGeneralFeedbackDto(
+    FeedbackTargetType TargetType,
+    int Rating,
+    Guid StudentPersonId,
+    Guid? CourseOfferingId = null,
+    string? Comment = null);
+
 public sealed class CreateAssessmentValidator : AbstractValidator<CreateAssessmentDto>
 {
     public CreateAssessmentValidator()
@@ -62,5 +69,21 @@ public sealed class SubmitCourseNpsValidator : AbstractValidator<SubmitCourseNps
     {
         RuleFor(x => x.CourseId).NotEmpty().WithMessage("شناسه دوره الزامی است");
         RuleFor(x => x.NpsScore).InclusiveBetween(0, 10).WithMessage("امتیاز NPS باید در بازه ۰ تا ۱۰ باشد");
+    }
+}
+
+public sealed class SubmitGeneralFeedbackValidator : AbstractValidator<SubmitGeneralFeedbackDto>
+{
+    public SubmitGeneralFeedbackValidator()
+    {
+        RuleFor(x => x.StudentPersonId).NotEmpty().WithMessage("شناسه هنرجو الزامی است");
+        RuleFor(x => x.Rating).InclusiveBetween(1, 5).WithMessage("امتیاز باید بین ۱ تا ۵ باشد");
+        RuleFor(x => x.TargetType).IsInEnum().WithMessage("نوع بازخورد نامعتبر است");
+        RuleFor(x => x.CourseOfferingId)
+            .NotNull().WithMessage("برای بازخورد دوره، شناسه ارائه دوره الزامی است")
+            .When(x => x.TargetType == FeedbackTargetType.Course);
+        RuleFor(x => x.CourseOfferingId)
+            .Null().WithMessage("شناسه ارائه دوره فقط برای بازخورد نوع دوره مجاز است")
+            .When(x => x.TargetType != FeedbackTargetType.Course);
     }
 }

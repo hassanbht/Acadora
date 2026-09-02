@@ -62,6 +62,12 @@ class AuthRepository {
       return result;
     }
 
+    // اصلاح امنیتی: فقط در صورت قطعی واقعی شبکه به دیتابیس محلی offline سوییچ کن.
+    // قبلاً هر رد شدن از سرور (مثلاً رمز اشتباه) هم باعث می‌شد این fallback با کاربر seed محلی امتحان شود.
+    if (!result.error.isConnectivityFailure) {
+      return result;
+    }
+
     // 2. Offline / Local fallback with Drift Database
     await _database.seedInitialUsersIfNeeded();
     final localUser = await _database.getUserByUsername(cleanUsername);
@@ -170,10 +176,16 @@ class AuthRepository {
       return result;
     }
 
-    // Offline OTP fallback for sample accounts
+    // اصلاح امنیتی بحرانی: کد ثابت جهانی (12345/1234) حذف شد — این یک کلید ورود
+    // برای هر شماره تلفنی بود که در دیتابیس محلی seed شده باشد، حتی وقتی بک‌اند آنلاین
+    // بود و کد را رد می‌کرد. Fallback فقط برای قطعی واقعی شبکه مجاز است.
+    if (!result.error.isConnectivityFailure) {
+      return result;
+    }
+
     await _database.seedInitialUsersIfNeeded();
     final localUser = await _database.getUserByUsername(phoneNumber);
-    if (localUser != null && (otpCode == '12345' || otpCode == '1234')) {
+    if (localUser != null && localUser.password == otpCode) {
       final caps = (jsonDecode(localUser.capabilitiesJson) as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??

@@ -2,6 +2,11 @@ using Acadora.SharedKernel;
 
 namespace Acadora.Modules.Academic.Domain;
 
+public sealed record GeneratedInstallmentPlanItem(
+    int InstallmentNumber,
+    DateTime DueDateUtc,
+    Money Amount);
+
 public sealed record EnrollmentProcessResult(
     Enrollment Enrollment,
     bool IsWaitlisted,
@@ -35,6 +40,52 @@ public sealed class EnrollmentService
         }
 
         return Result.Success();
+    }
+
+    public Result ValidateCourseAge(int studentAgeYears, Course course)
+    {
+        if (course.MinAge.HasValue && studentAgeYears < course.MinAge.Value)
+        {
+            return Error.Validation(
+                "enrollment.course_age_too_young",
+                $"سن هنرجو ({studentAgeYears} سال) کمتر از حداقل سن مجاز این دوره ({course.MinAge.Value} سال) است.");
+        }
+
+        if (course.MaxAge.HasValue && studentAgeYears > course.MaxAge.Value)
+        {
+            return Error.Validation(
+                "enrollment.course_age_too_old",
+                $"سن هنرجو ({studentAgeYears} سال) بیشتر از حداکثر سن مجاز این دوره ({course.MaxAge.Value} سال) است.");
+        }
+
+        return Result.Success();
+    }
+
+    public Result<List<GeneratedInstallmentPlanItem>> GenerateInstallmentPlan(
+        Money totalPayable,
+        int count,
+        DateTime firstDueDateUtc,
+        int intervalDays = 30)
+    {
+        if (count < 2)
+            return Error.Validation("installments.count_too_low", "تعداد اقساط باید حداقل ۲ قسط باشد");
+        if (count > 12)
+            return Error.Validation("installments.count_too_high", "حداکثر تعداد اقساط مجاز ۱۲ قسط است");
+        if (totalPayable.Rials <= 0)
+            return Error.Validation("installments.zero_amount", "مبلغ قابل پرداخت باید بیشتر از صفر باشد");
+
+        var items = new List<GeneratedInstallmentPlanItem>();
+        var baseAmountRials = totalPayable.Rials / count;
+        var remainderRials = totalPayable.Rials % count;
+
+        for (int i = 1; i <= count; i++)
+        {
+            var installmentRials = baseAmountRials + (i == 1 ? remainderRials : 0);
+            var dueDate = firstDueDateUtc.AddDays((i - 1) * intervalDays);
+            items.Add(new GeneratedInstallmentPlanItem(i, dueDate, Money.FromRials(installmentRials)));
+        }
+
+        return items;
     }
 
     public Result ValidatePrerequisites(Course course, IEnumerable<Guid> completedCourseIds)

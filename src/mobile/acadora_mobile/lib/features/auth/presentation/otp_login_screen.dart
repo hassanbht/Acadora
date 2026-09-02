@@ -251,26 +251,6 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
                       },
                     ),
 
-                    const SizedBox(height: 16),
-                    const Divider(),
-                    const SizedBox(height: 10),
-
-                    // Biometric WebAuthn Quick Login Option
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        // Trigger biometric login
-                        ref
-                            .read(authControllerProvider.notifier)
-                            .verifyOtp('09120000000', '12345');
-                      },
-                      icon: const Icon(Icons.fingerprint),
-                      label: const Text('ورود سریع با اثر انگشت / بایومتریک'),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
-                      ),
-                    ),
                   ],
                 ),
               ),

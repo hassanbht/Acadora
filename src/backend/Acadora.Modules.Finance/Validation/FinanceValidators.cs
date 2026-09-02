@@ -99,6 +99,10 @@ public sealed record CreateTeacherContractDto(
     decimal RevenueSharePercentage = 0,
     string? Iban = null);
 
+public sealed record GeneratePayrollDto(
+    Guid TeacherPersonId,
+    Guid PayrollPeriodId);
+
 public sealed record CreatePayrollPeriodDto(
     int JalaliYear,
     int JalaliMonth,
