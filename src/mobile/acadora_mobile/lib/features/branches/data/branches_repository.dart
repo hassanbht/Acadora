@@ -16,6 +16,7 @@ class BranchModel {
   final int roomsCount;
   final int activeClassesCount;
   final bool isCurrent;
+  final bool isOnline;
 
   BranchModel({
     required this.branchId,
@@ -25,26 +26,37 @@ class BranchModel {
     required this.roomsCount,
     required this.activeClassesCount,
     this.isCurrent = false,
+    this.isOnline = false,
   });
 
   BranchModel copyWith({
+    String? branchId,
+    String? name,
+    String? address,
+    String? phone,
+    int? roomsCount,
+    int? activeClassesCount,
     bool? isCurrent,
+    bool? isOnline,
   }) {
     return BranchModel(
-      branchId: branchId,
-      name: name,
-      address: address,
-      phone: phone,
-      roomsCount: roomsCount,
-      activeClassesCount: activeClassesCount,
+      branchId: branchId ?? this.branchId,
+      name: name ?? this.name,
+      address: address ?? this.address,
+      phone: phone ?? this.phone,
+      roomsCount: roomsCount ?? this.roomsCount,
+      activeClassesCount: activeClassesCount ?? this.activeClassesCount,
       isCurrent: isCurrent ?? this.isCurrent,
+      isOnline: isOnline ?? this.isOnline,
     );
   }
 }
 
 class RoomScheduleModel {
   final String roomId;
+  final String branchId;
   final String roomName; // 'آتلیه طراحی و نقاشی ۱', 'کارگاه سفال و مجسمه‌سازی', 'سایت انیمیشن و کامپیوتر', 'استودیو صدا و موسیقی'
+  final String roomType; // 'art_studio', 'digital_lab', 'pottery_workshop', 'voice_studio', 'general_class'
   final int capacity;
   final String? currentClassTitle;
   final String? instructorName;
@@ -53,13 +65,39 @@ class RoomScheduleModel {
 
   RoomScheduleModel({
     required this.roomId,
+    this.branchId = 'br-01',
     required this.roomName,
+    this.roomType = 'art_studio',
     required this.capacity,
     this.currentClassTitle,
     this.instructorName,
     required this.timeSlotJalali,
     required this.status,
   });
+
+  RoomScheduleModel copyWith({
+    String? roomId,
+    String? branchId,
+    String? roomName,
+    String? roomType,
+    int? capacity,
+    String? currentClassTitle,
+    String? instructorName,
+    String? timeSlotJalali,
+    String? status,
+  }) {
+    return RoomScheduleModel(
+      roomId: roomId ?? this.roomId,
+      branchId: branchId ?? this.branchId,
+      roomName: roomName ?? this.roomName,
+      roomType: roomType ?? this.roomType,
+      capacity: capacity ?? this.capacity,
+      currentClassTitle: currentClassTitle ?? this.currentClassTitle,
+      instructorName: instructorName ?? this.instructorName,
+      timeSlotJalali: timeSlotJalali ?? this.timeSlotJalali,
+      status: status ?? this.status,
+    );
+  }
 }
 
 class TeacherDispatchModel {
@@ -119,6 +157,7 @@ class BranchesRepository {
       roomsCount: 10,
       activeClassesCount: 22,
       isCurrent: false,
+      isOnline: true,
     ),
   ];
 

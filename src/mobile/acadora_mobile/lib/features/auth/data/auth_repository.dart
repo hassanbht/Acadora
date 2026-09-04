@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/local_database.dart';
+import '../../../core/device/device_identity.dart';
 import '../../../core/jalali_utils.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
@@ -50,9 +51,14 @@ class AuthRepository {
     final cleanPassword = JalaliUtils.toEnglishDigits(password.trim());
 
     // 1. Try backend API first
+    final deviceId = await DeviceIdentity.instance.getOrCreateDeviceId();
     final result = await _apiClient.post<AuthSessionResult>(
       ApiEndpoints.loginWithPassword,
-      data: {'username': cleanUsername, 'password': cleanPassword},
+      data: {
+        'username': cleanUsername,
+        'password': cleanPassword,
+        'deviceId': deviceId,
+      },
       fromJson: (json) => AuthSessionResult.fromJson(json as Map<String, dynamic>),
     );
 
@@ -164,9 +170,10 @@ class AuthRepository {
   }
 
   Future<Result<AuthSessionResult>> verifyOtp(String phoneNumber, String otpCode) async {
+    final deviceId = await DeviceIdentity.instance.getOrCreateDeviceId();
     final result = await _apiClient.post<AuthSessionResult>(
       ApiEndpoints.verifyOtp,
-      data: {'phoneNumber': phoneNumber, 'code': otpCode},
+      data: {'phoneNumber': phoneNumber, 'code': otpCode, 'deviceId': deviceId},
       fromJson: (json) => AuthSessionResult.fromJson(json as Map<String, dynamic>),
     );
 

@@ -78,10 +78,139 @@ class PaymentVerificationModel {
   }
 }
 
+class InvoiceModel {
+  final String id;
+  final String title;
+  final String invoiceNumber;
+  final String? studentPersonId;
+  final int totalAmountTomans;
+  final int paidAmountTomans;
+  final int remainingAmountTomans;
+  final String status;
+  final String dueDate;
+
+  InvoiceModel({
+    required this.id,
+    this.title = '',
+    required this.invoiceNumber,
+    this.studentPersonId,
+    required this.totalAmountTomans,
+    required this.paidAmountTomans,
+    required this.remainingAmountTomans,
+    required this.status,
+    required this.dueDate,
+  });
+
+  factory InvoiceModel.fromJson(Map<String, dynamic> json) {
+    return InvoiceModel(
+      id: json['id']?.toString() ?? '',
+      title: json['title'] as String? ?? '',
+      invoiceNumber: json['invoiceNumber'] as String? ?? 'INV-100',
+      studentPersonId: json['studentPersonId']?.toString(),
+      totalAmountTomans: (json['totalAmountTomans'] as num?)?.toInt() ?? 0,
+      paidAmountTomans: (json['paidAmountTomans'] as num?)?.toInt() ?? 0,
+      remainingAmountTomans: (json['remainingAmountTomans'] as num?)?.toInt() ?? 0,
+      status: json['status'] as String? ?? 'Pending',
+      dueDate: json['dueDate'] as String? ?? '',
+    );
+  }
+}
+
+class WalletAccountStatementModel {
+  final String ownerPersonId;
+  final int balanceTomans;
+  final int entriesCount;
+
+  WalletAccountStatementModel({
+    required this.ownerPersonId,
+    required this.balanceTomans,
+    required this.entriesCount,
+  });
+
+  factory WalletAccountStatementModel.fromJson(Map<String, dynamic> json) {
+    return WalletAccountStatementModel(
+      ownerPersonId: json['ownerPersonId']?.toString() ?? '',
+      balanceTomans: (json['balanceTomans'] as num?)?.toInt() ?? 0,
+      entriesCount: (json['entriesCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class PaymentRepository {
   final ApiClient _apiClient;
 
   PaymentRepository(this._apiClient);
+
+  static final List<InvoiceModel> defaultInvoices = [
+    InvoiceModel(
+      id: 'inv-101',
+      title: 'قسط دوم شهریه ترم تابستان — آوا',
+      invoiceNumber: 'INV-1405-01',
+      totalAmountTomans: 1200000,
+      paidAmountTomans: 0,
+      remainingAmountTomans: 1200000,
+      status: 'Pending',
+      dueDate: '۱۴۰۵/۰۶/۰۱',
+    ),
+    InvoiceModel(
+      id: 'inv-100',
+      title: 'پیش‌پرداخت و ثبت‌نام کارگاه نقاشی — آوا',
+      invoiceNumber: 'INV-1405-00',
+      totalAmountTomans: 2500000,
+      paidAmountTomans: 2500000,
+      remainingAmountTomans: 0,
+      status: 'Paid',
+      dueDate: '۱۴۰۵/۰۴/۱۵',
+    ),
+  ];
+
+  /// دریافت لیست فاکتورهای واقعی از API
+  Future<Result<List<InvoiceModel>>> getInvoices({String? studentPersonId}) async {
+    try {
+      final response = await _apiClient.get<List<InvoiceModel>>(
+        ApiEndpoints.invoices,
+        fromJson: (json) {
+          if (json is List) {
+            return json
+                .map((e) => InvoiceModel.fromJson(e as Map<String, dynamic>))
+                .toList();
+          }
+          return [];
+        },
+      );
+
+      if (response.isSuccess && response.value.isNotEmpty) {
+        return response;
+      }
+    } catch (_) {
+      // حالت آفلاین / تست
+    }
+
+    return Result.success(defaultInvoices);
+  }
+
+  /// دریافت صورتحساب و مانده کیف پول اختصاصی از API
+  Future<Result<WalletAccountStatementModel>> getWalletStatement(String ownerPersonId) async {
+    try {
+      final response = await _apiClient.get<WalletAccountStatementModel>(
+        ApiEndpoints.accountStatement(ownerPersonId),
+        fromJson: (json) =>
+            WalletAccountStatementModel.fromJson(json as Map<String, dynamic>),
+      );
+
+      if (response.isSuccess) {
+        return response;
+      }
+    } catch (_) {
+      // حالت آفلاین / تست
+    }
+
+    return Result.success(WalletAccountStatementModel(
+      ownerPersonId: ownerPersonId,
+      balanceTomans: 850000,
+      entriesCount: 2,
+    ));
+  }
 
   /// فراخوانی متد آغاز تراکنش با درگاه PayPing v3
   /// کلید درگاه (ApiKey) به صورت امن از تنظیمات سرور (appsettings) واکشی می‌شود

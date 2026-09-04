@@ -1,3 +1,4 @@
+using Acadora.Infrastructure.Services;
 using Acadora.Modules.Core.Domain;
 using Xunit;
 
@@ -48,17 +49,16 @@ public class Phase16AutomationAndEnterpriseTests
     }
 
     [Fact]
-    public void WebhookDispatcher_ComputesValidHmacSignature()
+    public void WebhookDispatcherEngine_ComputesValidHmacSignature()
     {
         // Arrange
-        var dispatcher = new WebhookDispatcher();
         var secretKey = "super-secret-hmac-key";
         var payloadJson = "{\"eventId\":\"123\",\"eventName\":\"invoice.paid\"}";
 
         // Act
-        var sig1 = dispatcher.ComputeHmacSignature(payloadJson, secretKey);
-        var sig2 = dispatcher.ComputeHmacSignature(payloadJson, secretKey);
-        var sigDifferentKey = dispatcher.ComputeHmacSignature(payloadJson, "other-key");
+        var sig1 = WebhookDispatcherEngine.ComputeHmacSignature(payloadJson, secretKey);
+        var sig2 = WebhookDispatcherEngine.ComputeHmacSignature(payloadJson, secretKey);
+        var sigDifferentKey = WebhookDispatcherEngine.ComputeHmacSignature(payloadJson, "other-key");
 
         // Assert
         Assert.NotEmpty(sig1);

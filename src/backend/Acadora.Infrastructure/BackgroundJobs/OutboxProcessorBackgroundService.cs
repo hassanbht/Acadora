@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Acadora.Infrastructure.Persistence;
+using Acadora.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -6,6 +8,14 @@ using Microsoft.Extensions.Logging;
 
 namespace Acadora.Infrastructure.BackgroundJobs;
 
+/// <summary>
+/// AppDbContext.SaveChangesAsync پیام Outbox واقعی می‌نویسد (از AggregateRoot.DomainEvents، مثلاً
+/// SessionFinalizedDomainEvent) و این سرویس آن را واقعاً Retry/Dead-letter می‌کرد — اما تا این اصلاح،
+/// DispatchMessageAsync یک no-op صریح بود («Safe dispatch simulation») که همیشه پیام را «موفق» علامت
+/// می‌زد بدون اینکه هرگز چیزی واقعاً تحویل داده شود. الان هر پیام به همان اشتراک‌های webhook تننت
+/// (بر اساس EventType) تحویل داده می‌شود — دقیقاً همان مسیر واقعی که DispatchWebhookEventAsync در
+/// Program.cs برای رویدادهای دستی استفاده می‌کند.
+/// </summary>
 public sealed class OutboxProcessorBackgroundService : BackgroundService
 {
     private readonly IServiceProvider _serviceProvider;
@@ -34,8 +44,9 @@ public sealed class OutboxProcessorBackgroundService : BackgroundService
             {
                 using var scope = _serviceProvider.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var webhooks = scope.ServiceProvider.GetRequiredService<WebhookDispatcherEngine>();
 
-                await ProcessPendingMessagesAsync(db, stoppingToken);
+                await ProcessPendingMessagesAsync(db, webhooks, stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
@@ -48,7 +59,7 @@ public sealed class OutboxProcessorBackgroundService : BackgroundService
         _logger.LogInformation("Outbox Processor Service stopped.");
     }
 
-    public static async Task<int> ProcessPendingMessagesAsync(AppDbContext db, CancellationToken ct = default)
+    public static async Task<int> ProcessPendingMessagesAsync(AppDbContext db, WebhookDispatcherEngine webhooks, CancellationToken ct = default)
     {
         var nowUtc = DateTime.UtcNow;
 
@@ -69,8 +80,7 @@ public sealed class OutboxProcessorBackgroundService : BackgroundService
         {
             try
             {
-                // Dispatch domain event based on type (e.g., SMS alerts, webhook notifications)
-                await DispatchMessageAsync(message, ct);
+                await DispatchMessageAsync(db, webhooks, message, ct);
 
                 message.ProcessedAtUtc = nowUtc;
                 message.ErrorMessage = null;
@@ -87,14 +97,30 @@ public sealed class OutboxProcessorBackgroundService : BackgroundService
         return processedCount;
     }
 
-    private static Task DispatchMessageAsync(OutboxMessage message, CancellationToken ct)
+    private static async Task DispatchMessageAsync(AppDbContext db, WebhookDispatcherEngine webhooks, OutboxMessage message, CancellationToken ct)
     {
-        // Safe dispatch simulation for SMS / Email / Push Notifications
         if (string.IsNullOrWhiteSpace(message.EventType))
         {
             throw new InvalidOperationException("Outbox message event type is missing.");
         }
 
-        return Task.CompletedTask;
+        var subscriptions = await db.WebhookSubscriptions
+            .Where(s => s.TenantId == message.TenantId && s.IsActive)
+            .ToListAsync(ct);
+
+        var matching = subscriptions.Where(s => s.IsSubscribedTo(message.EventType)).ToList();
+        if (matching.Count == 0)
+        {
+            return;
+        }
+
+        // Payload آماده رشته JSON است (SaveChangesAsync آن را سریالایز کرده) — با JsonElement دوباره‌سازی
+        // می‌شود تا WebhookDispatcherEngine.DispatchAsync آن را دوباره encode نکند (که رشته escape‌شده می‌سازد).
+        var payload = JsonSerializer.Deserialize<JsonElement>(message.Payload);
+
+        foreach (var subscription in matching)
+        {
+            await webhooks.DispatchAsync(subscription.TargetUrl, message.EventType, payload, subscription.SecretKey, ct);
+        }
     }
 }

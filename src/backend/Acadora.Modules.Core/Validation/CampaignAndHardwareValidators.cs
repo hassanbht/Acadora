@@ -36,6 +36,16 @@ public sealed class CreateCampaignLandingRequestValidator : AbstractValidator<Cr
     }
 }
 
+public sealed class SubmitLandingLeadRequestValidator : AbstractValidator<SubmitLandingLeadRequestDto>
+{
+    public SubmitLandingLeadRequestValidator()
+    {
+        RuleFor(x => x.LandingPageId).NotEmpty().WithMessage("شناسه صفحه فرود الزامی است");
+        RuleFor(x => x.StudentName).NotEmpty().WithMessage("نام هنرجو الزامی است");
+        RuleFor(x => x.PhoneNumber).NotEmpty().WithMessage("شماره موبایل الزامی است");
+    }
+}
+
 public sealed class BindNfcCardRequestValidator : AbstractValidator<BindNfcCardRequestDto>
 {
     public BindNfcCardRequestValidator()

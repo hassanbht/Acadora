@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../database/local_database.dart';
+import '../device/device_identity.dart';
 import '../network/api_client.dart';
 import '../result.dart';
 
@@ -77,8 +78,6 @@ class PullChangesResult {
 class OfflineSyncEngine {
   final ApiClient _apiClient;
   final LocalAppDatabase _database;
-  final String _deviceId =
-      'device-flutter-${DateTime.now().millisecondsSinceEpoch}';
 
   OfflineSyncEngine(this._apiClient, this._database);
 
@@ -96,10 +95,11 @@ class OfflineSyncEngine {
       ));
     }
 
+    final deviceId = await DeviceIdentity.instance.getOrCreateDeviceId();
     final payload = {
-      'deviceId': _deviceId,
+      'deviceId': deviceId,
       'commands':
-          pendingCommands.map((c) => c.toServerEnvelope(_deviceId)).toList(),
+          pendingCommands.map((c) => c.toServerEnvelope(deviceId)).toList(),
     };
 
     final result = await _apiClient.post<Map<String, dynamic>>(

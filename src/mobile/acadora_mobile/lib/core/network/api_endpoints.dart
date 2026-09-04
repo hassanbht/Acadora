@@ -1,4 +1,4 @@
-﻿class ApiEndpoints {
+class ApiEndpoints {
   static const String baseUrl = 'http://10.128.172.76:8512';
 
   // Auth
@@ -15,12 +15,13 @@
   static String resetPassword(String userId) => '/api/v1/users/$userId/reset-password';
 
   // Academic & Attendance
-  static const String todaySessions = '/api/v1/academic/sessions/today';
+  static const String todaySessions = '/api/v1/academic/attendance/sessions/today';
   static String sessionAttendance(String id) => '/api/v1/academic/sessions/$id/attendance';
   static String finalizeSession(String id) => '/api/v1/academic/sessions/$id/finalize';
   static String confirmSession(String id) => '/api/v1/academic/sessions/$id/confirm';
   static String quickMarkAllAttendance(String id) => '/api/v1/academic/attendance/sessions/$id/quick-mark-all';
   static const String courses = '/api/v1/academic/courses';
+  static const String classes = '/api/v1/academic/classes';
 
   // Holidays
   static const String holidays = '/api/v1/academic/holidays';
@@ -36,6 +37,11 @@
   static const String initiatePayment = '/api/v1/finance/payments/initiate';
   static const String verifyPayment = '/api/v1/finance/payments/verify';
   static const String wallet = '/api/v1/finance/wallet';
+  static String accountStatement(String ownerPersonId) => '/api/v1/finance/accounts/$ownerPersonId/statement';
+
+  // Parent Portal & B2C
+  static String parentDashboard(String guardianId) => '/api/v1/b2c/parents/$guardianId/dashboard';
+  static const String parentInstallments = '/api/v1/parent/installments';
 
   // Teacher Payroll
   static const String teacherContracts = '/api/v1/finance/teacher-contracts';

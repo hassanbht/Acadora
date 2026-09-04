@@ -46,16 +46,17 @@ final crmControllerProvider = StateNotifierProvider<CrmController, CrmState>((re
 class CrmController extends StateNotifier<CrmState> {
   final CrmRepository _repository;
 
-  CrmController(this._repository) : super(const CrmState()) {
+  CrmController(this._repository)
+      : super(CrmState(
+          stages: _repository.getPipelineStages(),
+          leads: CrmRepository.defaultLeads,
+        )) {
     loadPipeline();
   }
 
   Future<void> loadPipeline() async {
-    final stages = _repository.getPipelineStages();
-    state = state.copyWith(stages: stages);
-
     final result = await _repository.getLeads();
-    if (result.isSuccess) {
+    if (result.isSuccess && result.value.isNotEmpty) {
       state = state.copyWith(leads: result.value);
     }
   }

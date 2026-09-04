@@ -1,6 +1,7 @@
 using Acadora.Infrastructure.BackgroundJobs;
 using Acadora.Infrastructure.Persistence;
 using Acadora.Infrastructure.Services;
+using Acadora.Modules.Core.Domain;
 using Acadora.Modules.Finance.Domain.Gateways;
 using Acadora.SharedKernel;
 using Microsoft.EntityFrameworkCore;
@@ -46,7 +47,7 @@ public class OutboxAndPaymentGatewayTests
         db.OutboxMessages.AddRange(msg1, msg2);
         await db.SaveChangesAsync();
 
-        var processedCount = await OutboxProcessorBackgroundService.ProcessPendingMessagesAsync(db);
+        var processedCount = await OutboxProcessorBackgroundService.ProcessPendingMessagesAsync(db, new WebhookDispatcherEngine());
 
         Assert.Equal(2, processedCount);
 
@@ -56,6 +57,47 @@ public class OutboxAndPaymentGatewayTests
         Assert.NotNull(refreshedMsg1?.ProcessedAtUtc);
         Assert.Null(refreshedMsg1?.ErrorMessage);
         Assert.NotNull(refreshedMsg2?.ProcessedAtUtc);
+    }
+
+    [Fact]
+    public async Task OutboxProcessor_DeliversMessageToSubscribedWebhook_NotJustMarksProcessed()
+    {
+        using var db = CreateInMemoryDbContext();
+        var tenantId = Guid.NewGuid();
+
+        db.WebhookSubscriptions.Add(WebhookSubscription.Create(tenantId, "https://partner.example.test/outbox-hook", "SessionFinalizedDomainEvent", "outbox-secret"));
+
+        var message = new OutboxMessage
+        {
+            TenantId = tenantId,
+            EventType = "SessionFinalizedDomainEvent",
+            Payload = "{\"sessionId\":\"abc-123\"}",
+            OccurredAtUtc = DateTime.UtcNow.AddMinutes(-1)
+        };
+        db.OutboxMessages.Add(message);
+        await db.SaveChangesAsync();
+
+        HttpRequestMessage? capturedRequest = null;
+        string? capturedBody = null;
+        var handler = new MockHttpMessageHandler(req =>
+        {
+            capturedRequest = req;
+            capturedBody = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("{}") };
+        });
+        var webhooks = new WebhookDispatcherEngine(new HttpClient(handler));
+
+        var processedCount = await OutboxProcessorBackgroundService.ProcessPendingMessagesAsync(db, webhooks);
+
+        Assert.Equal(1, processedCount);
+        Assert.NotNull(capturedRequest);
+        Assert.Equal("https://partner.example.test/outbox-hook", capturedRequest!.RequestUri!.ToString());
+        Assert.Equal("SessionFinalizedDomainEvent", capturedRequest.Headers.GetValues("X-Acadora-Event").Single());
+        Assert.True(WebhookDispatcherEngine.VerifyHmacSignature(capturedBody!, capturedRequest.Headers.GetValues("X-Acadora-Signature").Single(), "outbox-secret"));
+        Assert.Contains("abc-123", capturedBody);
+
+        var refreshed = await db.OutboxMessages.FindAsync(message.Id);
+        Assert.NotNull(refreshed?.ProcessedAtUtc);
     }
 
     [Fact]
@@ -75,7 +117,7 @@ public class OutboxAndPaymentGatewayTests
         db.OutboxMessages.Add(exceededMsg);
         await db.SaveChangesAsync();
 
-        var count = await OutboxProcessorBackgroundService.ProcessPendingMessagesAsync(db);
+        var count = await OutboxProcessorBackgroundService.ProcessPendingMessagesAsync(db, new WebhookDispatcherEngine());
 
         Assert.Equal(0, count);
         var item = await db.OutboxMessages.FindAsync(exceededMsg.Id);

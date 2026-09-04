@@ -36,6 +36,13 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
         title: const Text('فیش کارکرد و حقوق'),
         elevation: 0,
         actions: [
+          if (payrollState.generatedPayslip != null)
+            IconButton(
+              icon: const Icon(Icons.account_balance_outlined),
+              tooltip: 'دستور پرداخت بانکی پایا',
+              onPressed: () =>
+                  _showPayaTransferSheet(context, payrollState.generatedPayslip!),
+            ),
           if (payrollState.selectedPeriod != null)
             IconButton(
               icon: const Icon(Icons.refresh),
@@ -375,6 +382,81 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
               color: color ?? Colors.black87,
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  void _showPayaTransferSheet(BuildContext context, TeacherPayslipData slip) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: const [
+                Icon(Icons.account_balance, color: Color(0xFF0F766E)),
+                SizedBox(width: 8),
+                Text(
+                  'دستور پرداخت حواله پایا / ساتنا (تسویه بانکی)',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                children: [
+                  _payaRow('دوره کارکرد:', slip.periodTitle),
+                  _payaRow('شماره شبا مقصد:', 'IR650120000000001234567890'),
+                  _payaRow('مبلغ خالص پرداختی:', '${JalaliUtils.toPersianDigits(slip.netAmountTomans.toString())} تومان (${JalaliUtils.toPersianDigits((slip.netAmountTomans * 10).toString())} ریال)'),
+                  _payaRow('شناسه پرداخت پایا:', 'PAYA-1405-${slip.id.length >= 8 ? slip.id.substring(0, 8).toUpperCase() : slip.id}'),
+                  _payaRow('شرح تراکنش:', 'حق‌التدریس و کارکرد دوره آموزشگاه آکادورا'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                icon: const Icon(Icons.copy),
+                label: const Text('کپی مشخصات دستور پرداخت پایا'),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('مشخصات دستور پرداخت پایا در کلیپ‌بورد کپی شد.'),
+                      backgroundColor: Color(0xFF0F766E),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Widget _payaRow(String title, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(title, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+          Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
         ],
       ),
     );

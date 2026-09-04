@@ -26,9 +26,9 @@ public class Phase12ProvisioningAndBackupTests
     }
 
     [Fact]
-    public async Task TenantDatabaseProvisioner_ProvisionsTenant_WithCentralBranchAndRoles()
+    public async Task TenantDatabaseProvisioner_ProvisionsTenant_WithCentralBranchRolesAndOwnerLogin()
     {
-        var provisioner = new TenantDatabaseProvisioner(_db, _clock);
+        var provisioner = new TenantDatabaseProvisioner(_db, _clock, new PasswordHasher());
 
         var result = await provisioner.ProvisionTenantAsync(
             tenantName: "آکادمی هنر و انیمیشن مهرگان",
@@ -55,6 +55,19 @@ public class Phase12ProvisioningAndBackupTests
 
         var roles = await _db.Roles.Where(r => r.TenantId == result.TenantId).ToListAsync();
         Assert.Equal(8, roles.Count);
+
+        // Owner must be able to log in via OTP right after onboarding — verify-otp resolves by mobile phone
+        // + an existing AppUser row, so provisioning without one would leave the owner permanently locked out.
+        var ownerPerson = await _db.Persons.FirstOrDefaultAsync(p => p.Id == result.OwnerPersonId);
+        Assert.NotNull(ownerPerson);
+        Assert.Equal("09123334455", ownerPerson!.MobilePhone!.Value);
+
+        var ownerUser = await _db.Users.FirstOrDefaultAsync(u => u.Id == result.OwnerUserId);
+        Assert.NotNull(ownerUser);
+        Assert.Equal(result.OwnerPersonId, ownerUser!.PersonId);
+        var ownerRole = roles.First(r => r.Name == "AcademyOwner");
+        Assert.Contains(ownerRole.Id, ownerUser.RoleIds);
+        Assert.Contains(branch.Id, ownerUser.AssignedBranchIds);
     }
 
     [Fact]

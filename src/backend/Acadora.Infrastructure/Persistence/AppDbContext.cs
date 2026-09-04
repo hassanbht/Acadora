@@ -218,6 +218,9 @@ public sealed class AppDbContext : DbContext
     public DbSet<StudentSelfServiceRequest> StudentSelfServiceRequests => Set<StudentSelfServiceRequest>();
     public DbSet<CorporateOrganization> CorporateOrganizations => Set<CorporateOrganization>();
     public DbSet<CorporateEmployee> CorporateEmployees => Set<CorporateEmployee>();
+    public DbSet<CampaignLandingPage> CampaignLandingPages => Set<CampaignLandingPage>();
+    public DbSet<LandingLeadConversion> LandingLeadConversions => Set<LandingLeadConversion>();
+    public DbSet<LoyaltyPointLedgerEntry> LoyaltyPointLedgerEntries => Set<LoyaltyPointLedgerEntry>();
 
     // Advanced Core & Security
     public DbSet<WebAuthnCredential> WebAuthnCredentials => Set<WebAuthnCredential>();
@@ -1248,6 +1251,30 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("general_feedback");
             b.HasKey(x => x.Id);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<CampaignLandingPage>(b =>
+        {
+            b.ToTable("campaign_landing_page");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.Slug }).IsUnique();
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<LandingLeadConversion>(b =>
+        {
+            b.ToTable("landing_lead_conversion");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.LandingPageId });
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<LoyaltyPointLedgerEntry>(b =>
+        {
+            b.ToTable("loyalty_point_ledger_entry");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.StudentPersonId, x.CreatedAtUtc });
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
         });
 

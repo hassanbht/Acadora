@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/repository/push_token_repository.dart';
 import '../../firebase_options.dart';
+import '../device/device_identity.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -94,7 +95,11 @@ class PushNotificationService {
   /// Sends the retrieved FCM token to the backend API.
   Future<void> _registerTokenWithBackend(String token) async {
     try {
-      final res = await _pushTokenRepository.registerDeviceToken(fcmToken: token);
+      final deviceId = await DeviceIdentity.instance.getOrCreateDeviceId();
+      final res = await _pushTokenRepository.registerDeviceToken(
+        fcmToken: token,
+        deviceId: deviceId,
+      );
       if (res.isSuccess) {
         debugPrint('FCM token successfully registered on server.');
       } else {

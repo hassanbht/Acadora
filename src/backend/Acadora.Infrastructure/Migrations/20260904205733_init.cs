@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
@@ -40,6 +42,49 @@ namespace Acadora.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "announcement",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Title = table.Column<string>(type: "text", nullable: false),
+                    Content = table.Column<string>(type: "text", nullable: false),
+                    Category = table.Column<int>(type: "integer", nullable: false),
+                    TargetBranchId = table.Column<Guid>(type: "uuid", nullable: true),
+                    TargetClassGroupId = table.Column<Guid>(type: "uuid", nullable: true),
+                    IsUrgent = table.Column<bool>(type: "boolean", nullable: false),
+                    ExpiresAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    AuthorStaffId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_announcement", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "announcement_read_log",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    AnnouncementId = table.Column<Guid>(type: "uuid", nullable: false),
+                    UserPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ReadAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_announcement_read_log", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "app_role",
                 columns: table => new
                 {
@@ -48,6 +93,7 @@ namespace Acadora.Infrastructure.Migrations
                     DisplayName = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                     Description = table.Column<string>(type: "text", nullable: true),
                     IsSystemRole = table.Column<bool>(type: "boolean", nullable: false),
+                    permissions = table.Column<List<string>>(type: "text[]", nullable: false),
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
@@ -70,6 +116,8 @@ namespace Acadora.Infrastructure.Migrations
                     PasswordHash = table.Column<string>(type: "text", nullable: false),
                     IsActive = table.Column<bool>(type: "boolean", nullable: false),
                     LastLoginAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    assigned_branch_ids = table.Column<List<Guid>>(type: "uuid[]", nullable: false),
+                    role_ids = table.Column<List<Guid>>(type: "uuid[]", nullable: false),
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
@@ -79,6 +127,31 @@ namespace Acadora.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_app_user", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "attendance_correction",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    AttendanceRecordId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ClassSessionId = table.Column<Guid>(type: "uuid", nullable: false),
+                    StudentPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    OldStatus = table.Column<int>(type: "integer", nullable: false),
+                    NewStatus = table.Column<int>(type: "integer", nullable: false),
+                    Reason = table.Column<string>(type: "text", nullable: false),
+                    CorrectedByUserId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CorrectedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    FinancialReversalApplied = table.Column<bool>(type: "boolean", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_attendance_correction", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -108,6 +181,50 @@ namespace Acadora.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_audit_log", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "automation_execution_log",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    RuleId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TriggerEvent = table.Column<string>(type: "text", nullable: false),
+                    PayloadJson = table.Column<string>(type: "text", nullable: false),
+                    IsSuccess = table.Column<bool>(type: "boolean", nullable: false),
+                    ExecutionResult = table.Column<string>(type: "text", nullable: true),
+                    ExecutedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_automation_execution_log", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "automation_rule",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    RuleName = table.Column<string>(type: "text", nullable: false),
+                    TriggerEvent = table.Column<string>(type: "text", nullable: false),
+                    ConditionExpressionJson = table.Column<string>(type: "text", nullable: true),
+                    ActionType = table.Column<int>(type: "integer", nullable: false),
+                    ActionConfigJson = table.Column<string>(type: "text", nullable: false),
+                    IsEnabled = table.Column<bool>(type: "boolean", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_automation_rule", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -147,6 +264,30 @@ namespace Acadora.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_billing_account", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "campaign_landing_page",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Slug = table.Column<string>(type: "text", nullable: false),
+                    Title = table.Column<string>(type: "text", nullable: false),
+                    CourseId = table.Column<Guid>(type: "uuid", nullable: false),
+                    HeroHeadline = table.Column<string>(type: "text", nullable: false),
+                    Description = table.Column<string>(type: "text", nullable: true),
+                    IsPublished = table.Column<bool>(type: "boolean", nullable: false),
+                    TotalVisits = table.Column<int>(type: "integer", nullable: false),
+                    TotalLeads = table.Column<int>(type: "integer", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_campaign_landing_page", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -209,7 +350,9 @@ namespace Acadora.Infrastructure.Migrations
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     BranchId = table.Column<Guid>(type: "uuid", nullable: false),
                     CourseLevelId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CourseOfferingId = table.Column<Guid>(type: "uuid", nullable: true),
                     TeacherPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    AssistantTeacherPersonId = table.Column<Guid>(type: "uuid", nullable: true),
                     RoomId = table.Column<Guid>(type: "uuid", nullable: true),
                     Title = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                     Code = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
@@ -222,6 +365,8 @@ namespace Acadora.Infrastructure.Migrations
                     StartDateUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     EndDateUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     TotalPlannedSessions = table.Column<int>(type: "integer", nullable: false),
+                    DurationHours = table.Column<int>(type: "integer", nullable: false),
+                    Syllabus = table.Column<string>(type: "text", nullable: true),
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
@@ -282,6 +427,49 @@ namespace Acadora.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "corporate_employee",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    OrganizationId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ContractId = table.Column<Guid>(type: "uuid", nullable: false),
+                    StudentPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    EnrollmentId = table.Column<Guid>(type: "uuid", nullable: false),
+                    EmployeeFullName = table.Column<string>(type: "text", nullable: false),
+                    IsActive = table.Column<bool>(type: "boolean", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_corporate_employee", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "corporate_organization",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    OrgName = table.Column<string>(type: "text", nullable: false),
+                    RegistrationNumber = table.Column<string>(type: "text", nullable: false),
+                    ContactPhone = table.Column<string>(type: "text", nullable: false),
+                    Email = table.Column<string>(type: "text", nullable: true),
+                    IsActive = table.Column<bool>(type: "boolean", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_corporate_organization", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "coupon",
                 columns: table => new
                 {
@@ -313,13 +501,22 @@ namespace Acadora.Infrastructure.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    DepartmentId = table.Column<Guid>(type: "uuid", nullable: true),
                     CategoryId = table.Column<Guid>(type: "uuid", nullable: true),
                     Title = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                     Code = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
                     Description = table.Column<string>(type: "text", nullable: true),
                     Syllabus = table.Column<string>(type: "text", nullable: true),
+                    DifficultyLevel = table.Column<int>(type: "integer", nullable: false),
+                    MinAge = table.Column<int>(type: "integer", nullable: true),
+                    MaxAge = table.Column<int>(type: "integer", nullable: true),
                     DefaultDurationMinutes = table.Column<int>(type: "integer", nullable: false),
                     DefaultSessionsCount = table.Column<int>(type: "integer", nullable: false),
+                    AllowOnlineRegistration = table.Column<bool>(type: "boolean", nullable: false),
+                    AllowInstallment = table.Column<bool>(type: "boolean", nullable: false),
+                    AllowDiscount = table.Column<bool>(type: "boolean", nullable: false),
+                    RequirePlacement = table.Column<bool>(type: "boolean", nullable: false),
+                    RequireApproval = table.Column<bool>(type: "boolean", nullable: false),
                     CertificateEnabled = table.Column<bool>(type: "boolean", nullable: false),
                     Status = table.Column<int>(type: "integer", nullable: false),
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -338,6 +535,8 @@ namespace Acadora.Infrastructure.Migrations
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    DepartmentId = table.Column<Guid>(type: "uuid", nullable: true),
+                    ParentCategoryId = table.Column<Guid>(type: "uuid", nullable: true),
                     Name = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     Slug = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     Description = table.Column<string>(type: "text", nullable: true),
@@ -353,6 +552,56 @@ namespace Acadora.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_course_category", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "course_nps_survey",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    CourseId = table.Column<Guid>(type: "uuid", nullable: false),
+                    StudentPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    NpsScore = table.Column<int>(type: "integer", nullable: false),
+                    FeedbackReason = table.Column<string>(type: "text", nullable: true),
+                    SubmittedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_course_nps_survey", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "course_offering",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    CourseId = table.Column<Guid>(type: "uuid", nullable: false),
+                    BranchId = table.Column<Guid>(type: "uuid", nullable: false),
+                    AcademicTermId = table.Column<Guid>(type: "uuid", nullable: true),
+                    StartDateUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    EndDateUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    SessionCount = table.Column<int>(type: "integer", nullable: false),
+                    SessionDurationMinutes = table.Column<int>(type: "integer", nullable: false),
+                    Capacity = table.Column<int>(type: "integer", nullable: false),
+                    BasePrice = table.Column<long>(type: "bigint", nullable: false),
+                    RegistrationFee = table.Column<long>(type: "bigint", nullable: false),
+                    MaterialFee = table.Column<long>(type: "bigint", nullable: false),
+                    IsActive = table.Column<bool>(type: "boolean", nullable: false),
+                    Notes = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_course_offering", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -402,16 +651,110 @@ namespace Acadora.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "custom_field_definition",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    EntityType = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    FieldKey = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    LabelFa = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                    LabelEn = table.Column<string>(type: "text", nullable: true),
+                    DataType = table.Column<int>(type: "integer", nullable: false),
+                    IsRequired = table.Column<bool>(type: "boolean", nullable: false),
+                    OptionsJson = table.Column<string>(type: "text", nullable: true),
+                    DefaultValue = table.Column<string>(type: "text", nullable: true),
+                    DisplayOrder = table.Column<int>(type: "integer", nullable: false),
+                    IsActive = table.Column<bool>(type: "boolean", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_custom_field_definition", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "custom_field_value",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    DefinitionId = table.Column<Guid>(type: "uuid", nullable: false),
+                    EntityId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ValueText = table.Column<string>(type: "text", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_custom_field_value", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "department",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Name = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: false),
+                    Code = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: true),
+                    Description = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
+                    ManagerPersonId = table.Column<Guid>(type: "uuid", nullable: true),
+                    IsActive = table.Column<bool>(type: "boolean", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_department", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "digital_contract",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     StudentId = table.Column<Guid>(type: "uuid", nullable: false),
                     CourseId = table.Column<Guid>(type: "uuid", nullable: false),
-                    ContractTrackingCode = table.Column<string>(type: "text", nullable: false),
+                    ContractTrackingCode = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     TermsAndConditionsText = table.Column<string>(type: "text", nullable: false),
-                    ParentSignatureBase64 = table.Column<string>(type: "text", nullable: true),
+                    StudentFullName = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                    FatherName = table.Column<string>(type: "text", nullable: false),
+                    StudentNationalCode = table.Column<string>(type: "text", nullable: false),
+                    StudentBirthDateJalali = table.Column<string>(type: "text", nullable: false),
+                    HomeAddress = table.Column<string>(type: "text", nullable: false),
+                    LandlinePhone = table.Column<string>(type: "text", nullable: false),
+                    MobilePhone = table.Column<string>(type: "text", nullable: false),
+                    ReferralSources = table.Column<string>(type: "text", nullable: false),
+                    Motivation = table.Column<string>(type: "text", nullable: false),
+                    HealthAndAllergies = table.Column<string>(type: "text", nullable: false),
+                    LivingSituation = table.Column<string>(type: "text", nullable: false),
+                    LivingSituationDetails = table.Column<string>(type: "text", nullable: false),
+                    RulesAccepted = table.Column<bool>(type: "boolean", nullable: false),
+                    ConductAccepted = table.Column<bool>(type: "boolean", nullable: false),
+                    ParentName = table.Column<string>(type: "text", nullable: false),
                     ParentNationalCode = table.Column<string>(type: "text", nullable: true),
+                    ParentSignatureBase64 = table.Column<string>(type: "text", nullable: true),
+                    StudentSignatureBase64 = table.Column<string>(type: "text", nullable: true),
+                    StaffSignatureBase64 = table.Column<string>(type: "text", nullable: true),
+                    ClassName = table.Column<string>(type: "text", nullable: false),
+                    TeacherName = table.Column<string>(type: "text", nullable: false),
+                    ScheduleDays = table.Column<string>(type: "text", nullable: false),
+                    ScheduleHours = table.Column<string>(type: "text", nullable: false),
+                    TuitionFeeRials = table.Column<long>(type: "bigint", nullable: false),
+                    DiscountRials = table.Column<long>(type: "bigint", nullable: false),
+                    FinalPayableRials = table.Column<long>(type: "bigint", nullable: false),
+                    PaymentMethod = table.Column<string>(type: "text", nullable: false),
+                    PaymentRefNumber = table.Column<string>(type: "text", nullable: false),
+                    Sha256IntegrityHash = table.Column<string>(type: "text", nullable: false),
+                    FormAnswersJson = table.Column<string>(type: "text", nullable: false),
                     IsSigned = table.Column<bool>(type: "boolean", nullable: false),
                     SignedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -547,6 +890,57 @@ namespace Acadora.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "exhibition_artwork",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    StudentPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CourseId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Title = table.Column<string>(type: "text", nullable: false),
+                    Description = table.Column<string>(type: "text", nullable: false),
+                    MediumOrSoftware = table.Column<string>(type: "text", nullable: false),
+                    ImageUrl = table.Column<string>(type: "text", nullable: false),
+                    LikesCount = table.Column<int>(type: "integer", nullable: false),
+                    IsFeaturedOfMonth = table.Column<bool>(type: "boolean", nullable: false),
+                    IsApprovedByTeacher = table.Column<bool>(type: "boolean", nullable: false),
+                    ApprovedByTeacherPersonId = table.Column<Guid>(type: "uuid", nullable: true),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_exhibition_artwork", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "expense",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    BranchId = table.Column<Guid>(type: "uuid", nullable: true),
+                    Title = table.Column<string>(type: "text", nullable: false),
+                    Description = table.Column<string>(type: "text", nullable: true),
+                    Category = table.Column<int>(type: "integer", nullable: false),
+                    Amount = table.Column<long>(type: "bigint", nullable: false),
+                    ExpenseDateUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    ReceiptAttachmentPath = table.Column<string>(type: "text", nullable: true),
+                    CreatedByPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Status = table.Column<int>(type: "integer", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_expense", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "form_submission",
                 columns: table => new
                 {
@@ -584,6 +978,7 @@ namespace Acadora.Infrastructure.Migrations
                     WorkflowKey = table.Column<string>(type: "text", nullable: true),
                     IsActive = table.Column<bool>(type: "boolean", nullable: false),
                     RequiresSignature = table.Column<bool>(type: "boolean", nullable: false),
+                    fields_json = table.Column<string>(type: "text", nullable: false),
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
@@ -593,6 +988,28 @@ namespace Acadora.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_form_template", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "general_feedback",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    TargetType = table.Column<int>(type: "integer", nullable: false),
+                    Rating = table.Column<int>(type: "integer", nullable: false),
+                    Comment = table.Column<string>(type: "text", nullable: true),
+                    StudentPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CourseOfferingId = table.Column<Guid>(type: "uuid", nullable: true),
+                    SubmittedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_general_feedback", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -606,6 +1023,11 @@ namespace Acadora.Infrastructure.Migrations
                     IsPrimaryContact = table.Column<bool>(type: "boolean", nullable: false),
                     CanPickup = table.Column<bool>(type: "boolean", nullable: false),
                     HasFinancialAccess = table.Column<bool>(type: "boolean", nullable: false),
+                    HasEducationalAccess = table.Column<bool>(type: "boolean", nullable: false),
+                    IsEmergencyContact = table.Column<bool>(type: "boolean", nullable: false),
+                    CanConsentMedia = table.Column<bool>(type: "boolean", nullable: false),
+                    PriorityOrder = table.Column<int>(type: "integer", nullable: false),
+                    Notes = table.Column<string>(type: "text", nullable: true),
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
@@ -615,6 +1037,77 @@ namespace Acadora.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_guardian_student_link", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "holiday",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Date = table.Column<DateOnly>(type: "date", nullable: false),
+                    Title = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                    IsOfficial = table.Column<bool>(type: "boolean", nullable: false),
+                    BranchId = table.Column<Guid>(type: "uuid", nullable: true),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_holiday", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "homework_assignment",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    ClassGroupId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CourseId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TeacherPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Title = table.Column<string>(type: "text", nullable: false),
+                    Description = table.Column<string>(type: "text", nullable: false),
+                    AttachmentUrl = table.Column<string>(type: "text", nullable: true),
+                    DueDateUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    MaxScore = table.Column<int>(type: "integer", nullable: false),
+                    IsActive = table.Column<bool>(type: "boolean", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_homework_assignment", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "homework_submission",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    HomeworkAssignmentId = table.Column<Guid>(type: "uuid", nullable: false),
+                    StudentPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    SubmissionDateUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    FileAttachmentUrl = table.Column<string>(type: "text", nullable: true),
+                    StudentNotes = table.Column<string>(type: "text", nullable: true),
+                    Score = table.Column<int>(type: "integer", nullable: true),
+                    TeacherFeedback = table.Column<string>(type: "text", nullable: true),
+                    Sticker = table.Column<int>(type: "integer", nullable: false),
+                    ReviewedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    ReviewedByTeacherPersonId = table.Column<Guid>(type: "uuid", nullable: true),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_homework_submission", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -695,6 +1188,29 @@ namespace Acadora.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "landing_lead_conversion",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    LandingPageId = table.Column<Guid>(type: "uuid", nullable: false),
+                    StudentName = table.Column<string>(type: "text", nullable: false),
+                    PhoneNumber = table.Column<string>(type: "text", nullable: false),
+                    UtmSource = table.Column<string>(type: "text", nullable: true),
+                    UtmMedium = table.Column<string>(type: "text", nullable: true),
+                    UtmCampaign = table.Column<string>(type: "text", nullable: true),
+                    IsEnrolled = table.Column<bool>(type: "boolean", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_landing_lead_conversion", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "lead",
                 columns: table => new
                 {
@@ -724,16 +1240,16 @@ namespace Acadora.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "lead_activity",
+                name: "loyalty_point_ledger_entry",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    LeadId = table.Column<Guid>(type: "uuid", nullable: false),
-                    ActivityType = table.Column<int>(type: "integer", nullable: false),
-                    Notes = table.Column<string>(type: "text", nullable: false),
-                    PerformedByStaffPersonId = table.Column<Guid>(type: "uuid", nullable: false),
-                    NextFollowUpAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                    ActivityDateUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    StudentPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Type = table.Column<int>(type: "integer", nullable: false),
+                    PointsChange = table.Column<int>(type: "integer", nullable: false),
+                    BalanceAfter = table.Column<int>(type: "integer", nullable: false),
+                    Description = table.Column<string>(type: "text", nullable: false),
+                    ReferenceId = table.Column<string>(type: "text", nullable: true),
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
@@ -742,7 +1258,7 @@ namespace Acadora.Infrastructure.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_lead_activity", x => x.Id);
+                    table.PrimaryKey("PK_loyalty_point_ledger_entry", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -771,6 +1287,36 @@ namespace Acadora.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "manual_payment_receipt",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    InvoiceId = table.Column<Guid>(type: "uuid", nullable: false),
+                    BillingAccountId = table.Column<Guid>(type: "uuid", nullable: false),
+                    StudentPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Amount = table.Column<long>(type: "bigint", nullable: false),
+                    Method = table.Column<int>(type: "integer", nullable: false),
+                    TrackingNumber = table.Column<string>(type: "text", nullable: false),
+                    CardLast4Digits = table.Column<string>(type: "text", nullable: true),
+                    PaidAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    ReceiptAttachmentPath = table.Column<string>(type: "text", nullable: true),
+                    Notes = table.Column<string>(type: "text", nullable: true),
+                    Status = table.Column<int>(type: "integer", nullable: false),
+                    ReviewedByStaffPersonId = table.Column<Guid>(type: "uuid", nullable: true),
+                    ReviewedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    RejectionReason = table.Column<string>(type: "text", nullable: true),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_manual_payment_receipt", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "nfc_card_binding",
                 columns: table => new
                 {
@@ -789,6 +1335,60 @@ namespace Acadora.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_nfc_card_binding", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "notification_message",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    RecipientPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TemplateKey = table.Column<string>(type: "text", nullable: true),
+                    ChannelUsed = table.Column<int>(type: "integer", nullable: false),
+                    Title = table.Column<string>(type: "text", nullable: false),
+                    Body = table.Column<string>(type: "text", nullable: false),
+                    Priority = table.Column<int>(type: "integer", nullable: false),
+                    Status = table.Column<int>(type: "integer", nullable: false),
+                    SentAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    ReadAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    ExternalTrackingId = table.Column<string>(type: "text", nullable: true),
+                    ErrorMessage = table.Column<string>(type: "text", nullable: true),
+                    SmsPartsCount = table.Column<int>(type: "integer", nullable: false),
+                    Cost = table.Column<long>(type: "bigint", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_notification_message", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "notification_template",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Key = table.Column<string>(type: "text", nullable: false),
+                    TitleFa = table.Column<string>(type: "text", nullable: false),
+                    TitleEn = table.Column<string>(type: "text", nullable: false),
+                    BodyTemplateFa = table.Column<string>(type: "text", nullable: false),
+                    BodyTemplateEn = table.Column<string>(type: "text", nullable: true),
+                    PreferredChannel = table.Column<int>(type: "integer", nullable: false),
+                    AllowSmsFallback = table.Column<bool>(type: "boolean", nullable: false),
+                    IsSystem = table.Column<bool>(type: "boolean", nullable: false),
+                    IsActive = table.Column<bool>(type: "boolean", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_notification_template", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -811,6 +1411,27 @@ namespace Acadora.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_online_classroom_session", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "otp_challenge",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Phone = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    CodeHash = table.Column<string>(type: "text", nullable: false),
+                    ExpiresAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    Attempts = table.Column<int>(type: "integer", nullable: false),
+                    ConsumedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_otp_challenge", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -839,8 +1460,11 @@ namespace Acadora.Infrastructure.Migrations
                     InvoiceId = table.Column<Guid>(type: "uuid", nullable: false),
                     Amount = table.Column<long>(type: "bigint", nullable: false),
                     GatewayProvider = table.Column<string>(type: "text", nullable: false),
+                    Authority = table.Column<string>(type: "text", nullable: true),
+                    PaymentCode = table.Column<string>(type: "text", nullable: true),
                     TrackingCode = table.Column<string>(type: "text", nullable: true),
                     ReferenceId = table.Column<string>(type: "text", nullable: true),
+                    CardNumberMasked = table.Column<string>(type: "text", nullable: true),
                     Status = table.Column<int>(type: "integer", nullable: false),
                     IdempotencyKey = table.Column<string>(type: "text", nullable: false),
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -1029,6 +1653,79 @@ namespace Acadora.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "refresh_token",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    UserId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TokenHash = table.Column<string>(type: "text", nullable: false),
+                    ExpiresAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    RevokedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    ReplacedByTokenId = table.Column<Guid>(type: "uuid", nullable: true),
+                    DeviceId = table.Column<string>(type: "text", nullable: true),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_refresh_token", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "refund_record",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    InvoiceId = table.Column<Guid>(type: "uuid", nullable: false),
+                    BillingAccountId = table.Column<Guid>(type: "uuid", nullable: false),
+                    StudentPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Amount = table.Column<long>(type: "bigint", nullable: false),
+                    Reason = table.Column<string>(type: "text", nullable: false),
+                    CorrelationId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ApprovedByStaffPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Status = table.Column<int>(type: "integer", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_refund_record", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "renewal_offer",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    StudentId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CurrentClassGroupId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TargetCourseId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TargetClassGroupId = table.Column<Guid>(type: "uuid", nullable: true),
+                    DiscountPercentage = table.Column<decimal>(type: "numeric", nullable: false),
+                    SpecialPrice = table.Column<long>(type: "bigint", nullable: false),
+                    OfferedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    ExpiresAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    AcceptedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    Status = table.Column<int>(type: "integer", nullable: false),
+                    Notes = table.Column<string>(type: "text", nullable: true),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_renewal_offer", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "reward_store_item",
                 columns: table => new
                 {
@@ -1046,6 +1743,60 @@ namespace Acadora.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_reward_store_item", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "room_booking",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    RoomId = table.Column<Guid>(type: "uuid", nullable: false),
+                    BranchId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Title = table.Column<string>(type: "text", nullable: false),
+                    ReservedByStaffId = table.Column<Guid>(type: "uuid", nullable: false),
+                    StartTimeUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    EndTimeUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    Purpose = table.Column<int>(type: "integer", nullable: false),
+                    IsConfirmed = table.Column<bool>(type: "boolean", nullable: false),
+                    Notes = table.Column<string>(type: "text", nullable: true),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_room_booking", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "safety_alert",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    StudentPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ClassSessionId = table.Column<Guid>(type: "uuid", nullable: true),
+                    AlertType = table.Column<int>(type: "integer", nullable: false),
+                    Severity = table.Column<int>(type: "integer", nullable: false),
+                    Status = table.Column<int>(type: "integer", nullable: false),
+                    Title = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: false),
+                    Description = table.Column<string>(type: "text", nullable: false),
+                    RaisedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    AcknowledgedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    AcknowledgedByStaffPersonId = table.Column<Guid>(type: "uuid", nullable: true),
+                    ResolvedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    ResolvedByStaffPersonId = table.Column<Guid>(type: "uuid", nullable: true),
+                    ResolutionNotes = table.Column<string>(type: "text", nullable: true),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_safety_alert", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -1095,6 +1846,31 @@ namespace Acadora.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "sms_campaign",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Title = table.Column<string>(type: "text", nullable: false),
+                    MessageTemplate = table.Column<string>(type: "text", nullable: false),
+                    TargetAudience = table.Column<int>(type: "integer", nullable: false),
+                    RecipientsCount = table.Column<int>(type: "integer", nullable: false),
+                    DeliveredCount = table.Column<int>(type: "integer", nullable: false),
+                    TotalCost = table.Column<long>(type: "bigint", nullable: false),
+                    Status = table.Column<int>(type: "integer", nullable: false),
+                    SentByStaffId = table.Column<Guid>(type: "uuid", nullable: false),
+                    SentAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_sms_campaign", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "staff_profile",
                 columns: table => new
                 {
@@ -1103,6 +1879,7 @@ namespace Acadora.Infrastructure.Migrations
                     RoleType = table.Column<int>(type: "integer", nullable: false),
                     JobTitle = table.Column<string>(type: "text", nullable: true),
                     IsActive = table.Column<bool>(type: "boolean", nullable: false),
+                    assigned_branch_ids = table.Column<List<Guid>>(type: "uuid[]", nullable: false),
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
@@ -1112,6 +1889,29 @@ namespace Acadora.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_staff_profile", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "student_activity_timeline",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    StudentPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ActivityType = table.Column<int>(type: "integer", nullable: false),
+                    Title = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
+                    Description = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: true),
+                    MetadataJson = table.Column<string>(type: "text", nullable: true),
+                    PerformedByUserId = table.Column<Guid>(type: "uuid", nullable: true),
+                    OccurredAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_student_activity_timeline", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -1187,6 +1987,33 @@ namespace Acadora.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "student_self_service_request",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    StudentPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    GuardianPersonId = table.Column<Guid>(type: "uuid", nullable: true),
+                    RequestType = table.Column<int>(type: "integer", nullable: false),
+                    ClassGroupId = table.Column<Guid>(type: "uuid", nullable: true),
+                    SessionId = table.Column<Guid>(type: "uuid", nullable: true),
+                    Reason = table.Column<string>(type: "text", nullable: false),
+                    AttachmentPath = table.Column<string>(type: "text", nullable: true),
+                    Status = table.Column<int>(type: "integer", nullable: false),
+                    ReviewedByStaffPersonId = table.Column<Guid>(type: "uuid", nullable: true),
+                    DecisionNotes = table.Column<string>(type: "text", nullable: true),
+                    ReviewedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_student_self_service_request", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "student_wallet",
                 columns: table => new
                 {
@@ -1203,6 +2030,46 @@ namespace Acadora.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_student_wallet", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "sync_change_feed",
+                columns: table => new
+                {
+                    SequenceNumber = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    EntityType = table.Column<string>(type: "text", nullable: false),
+                    EntityId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Action = table.Column<string>(type: "text", nullable: false),
+                    DataJson = table.Column<string>(type: "text", nullable: false),
+                    OccurredAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_sync_change_feed", x => x.SequenceNumber);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "sync_command_log",
+                columns: table => new
+                {
+                    CommandId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    UserId = table.Column<Guid>(type: "uuid", nullable: false),
+                    DeviceId = table.Column<string>(type: "text", nullable: true),
+                    CommandType = table.Column<string>(type: "text", nullable: false),
+                    PayloadJson = table.Column<string>(type: "text", nullable: false),
+                    Result = table.Column<string>(type: "text", nullable: false),
+                    AppliedResultJson = table.Column<string>(type: "text", nullable: true),
+                    ServerStateJson = table.Column<string>(type: "text", nullable: true),
+                    ErrorMessage = table.Column<string>(type: "text", nullable: true),
+                    ClientCreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    ReceivedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_sync_command_log", x => x.CommandId);
                 });
 
             migrationBuilder.CreateTable(
@@ -1309,6 +2176,33 @@ namespace Acadora.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "teacher_private_feedback",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    TeacherPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CourseId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ClassGroupId = table.Column<Guid>(type: "uuid", nullable: false),
+                    StudentPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    MasteryScore = table.Column<int>(type: "integer", nullable: false),
+                    TeachingDeliveryScore = table.Column<int>(type: "integer", nullable: false),
+                    EthicsAndCommunicationScore = table.Column<int>(type: "integer", nullable: false),
+                    PunctualityScore = table.Column<int>(type: "integer", nullable: false),
+                    HomeworkFollowUpScore = table.Column<int>(type: "integer", nullable: false),
+                    PrivateNotes = table.Column<string>(type: "text", nullable: true),
+                    SubmittedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_teacher_private_feedback", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "teacher_profile",
                 columns: table => new
                 {
@@ -1323,6 +2217,8 @@ namespace Acadora.Infrastructure.Migrations
                     ContractNumber = table.Column<string>(type: "text", nullable: true),
                     ContractStartUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     ContractEndUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    assigned_branch_ids = table.Column<List<Guid>>(type: "uuid[]", nullable: false),
+                    skills = table.Column<List<string>>(type: "text[]", nullable: false),
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
@@ -1357,6 +2253,71 @@ namespace Acadora.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_tenant", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "tenant_sms_wallet",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Balance = table.Column<long>(type: "bigint", nullable: false),
+                    TotalSmsSentCount = table.Column<int>(type: "integer", nullable: false),
+                    UnitPricePerSmsPart = table.Column<long>(type: "bigint", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_tenant_sms_wallet", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "term",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Name = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                    Code = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: true),
+                    StartsOn = table.Column<DateOnly>(type: "date", nullable: false),
+                    EndsOn = table.Column<DateOnly>(type: "date", nullable: false),
+                    RegistrationStartsOn = table.Column<DateOnly>(type: "date", nullable: true),
+                    RegistrationEndsOn = table.Column<DateOnly>(type: "date", nullable: true),
+                    Status = table.Column<int>(type: "integer", nullable: false),
+                    IsActive = table.Column<bool>(type: "boolean", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_term", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "UserDeviceTokens",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    UserId = table.Column<Guid>(type: "uuid", nullable: false),
+                    FcmToken = table.Column<string>(type: "text", nullable: false),
+                    DeviceType = table.Column<string>(type: "text", nullable: false),
+                    DeviceId = table.Column<string>(type: "text", nullable: true),
+                    IsActive = table.Column<bool>(type: "boolean", nullable: false),
+                    LastSeenAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_UserDeviceTokens", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -1402,6 +2363,48 @@ namespace Acadora.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "workflow_definition",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    Key = table.Column<string>(type: "text", nullable: false),
+                    Title = table.Column<string>(type: "text", nullable: false),
+                    IsActive = table.Column<bool>(type: "boolean", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_workflow_definition", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "workflow_instance",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    WorkflowKey = table.Column<string>(type: "text", nullable: false),
+                    ReferenceId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ReferenceType = table.Column<string>(type: "text", nullable: false),
+                    CurrentStepOrder = table.Column<int>(type: "integer", nullable: false),
+                    CurrentRoleRequired = table.Column<string>(type: "text", nullable: false),
+                    Status = table.Column<int>(type: "integer", nullable: false),
+                    DueDateUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_workflow_instance", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "account_ledger",
                 columns: table => new
                 {
@@ -1429,7 +2432,7 @@ namespace Acadora.Infrastructure.Migrations
                         column: x => x.BillingAccountId,
                         principalTable: "billing_account",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
@@ -1456,7 +2459,7 @@ namespace Acadora.Infrastructure.Migrations
                         column: x => x.ClassGroupId,
                         principalTable: "class_group",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
@@ -1642,6 +2645,34 @@ namespace Acadora.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "lead_activity",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    LeadId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ActivityType = table.Column<int>(type: "integer", nullable: false),
+                    Notes = table.Column<string>(type: "text", nullable: false),
+                    PerformedByStaffPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    NextFollowUpAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    ActivityDateUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_lead_activity", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_lead_activity_lead_LeadId",
+                        column: x => x.LeadId,
+                        principalTable: "lead",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "WhiteboardRecordingArchive",
                 columns: table => new
                 {
@@ -1670,6 +2701,34 @@ namespace Acadora.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "wallet_transaction",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    WalletId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Type = table.Column<int>(type: "integer", nullable: false),
+                    Amount = table.Column<long>(type: "bigint", nullable: false),
+                    BalanceAfter = table.Column<long>(type: "bigint", nullable: false),
+                    ReferenceId = table.Column<string>(type: "text", nullable: true),
+                    Description = table.Column<string>(type: "text", nullable: true),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_wallet_transaction", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_wallet_transaction_student_wallet_WalletId",
+                        column: x => x.WalletId,
+                        principalTable: "student_wallet",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "branch",
                 columns: table => new
                 {
@@ -1694,6 +2753,92 @@ namespace Acadora.Infrastructure.Migrations
                         name: "FK_branch_tenant_TenantId",
                         column: x => x.TenantId,
                         principalTable: "tenant",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "sms_wallet_transaction",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    WalletId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Type = table.Column<int>(type: "integer", nullable: false),
+                    Amount = table.Column<long>(type: "bigint", nullable: false),
+                    BalanceAfter = table.Column<long>(type: "bigint", nullable: false),
+                    Description = table.Column<string>(type: "text", nullable: false),
+                    ReferenceId = table.Column<string>(type: "text", nullable: true),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_sms_wallet_transaction", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_sms_wallet_transaction_tenant_sms_wallet_WalletId",
+                        column: x => x.WalletId,
+                        principalTable: "tenant_sms_wallet",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "workflow_step",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    WorkflowDefinitionId = table.Column<Guid>(type: "uuid", nullable: false),
+                    StepOrder = table.Column<int>(type: "integer", nullable: false),
+                    StepKey = table.Column<string>(type: "text", nullable: false),
+                    Title = table.Column<string>(type: "text", nullable: false),
+                    RoleRequired = table.Column<string>(type: "text", nullable: false),
+                    SlaHours = table.Column<int>(type: "integer", nullable: false),
+                    allowed_actions = table.Column<List<string>>(type: "text[]", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_workflow_step", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_workflow_step_workflow_definition_WorkflowDefinitionId",
+                        column: x => x.WorkflowDefinitionId,
+                        principalTable: "workflow_definition",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "workflow_activity_log",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    WorkflowInstanceId = table.Column<Guid>(type: "uuid", nullable: false),
+                    StepOrder = table.Column<int>(type: "integer", nullable: false),
+                    RoleAtStep = table.Column<string>(type: "text", nullable: false),
+                    ActionTaken = table.Column<string>(type: "text", nullable: false),
+                    ActorPersonId = table.Column<Guid>(type: "uuid", nullable: false),
+                    DecisionNotes = table.Column<string>(type: "text", nullable: true),
+                    LoggedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_workflow_activity_log", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_workflow_activity_log_workflow_instance_WorkflowInstanceId",
+                        column: x => x.WorkflowInstanceId,
+                        principalTable: "workflow_instance",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
                 });
@@ -1813,6 +2958,16 @@ namespace Acadora.Infrastructure.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_attendance_correction_TenantId_AttendanceRecordId",
+                table: "attendance_correction",
+                columns: new[] { "TenantId", "AttendanceRecordId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_attendance_correction_TenantId_ClassSessionId_StudentPerson~",
+                table: "attendance_correction",
+                columns: new[] { "TenantId", "ClassSessionId", "StudentPersonId" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_attendance_record_ClassSessionId",
                 table: "attendance_record",
                 column: "ClassSessionId");
@@ -1828,6 +2983,16 @@ namespace Acadora.Infrastructure.Migrations
                 columns: new[] { "TenantId", "OccurredAtUtc" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_automation_execution_log_RuleId",
+                table: "automation_execution_log",
+                column: "RuleId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_automation_rule_TenantId_TriggerEvent",
+                table: "automation_rule",
+                columns: new[] { "TenantId", "TriggerEvent" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_billing_account_TenantId_OwnerPersonId",
                 table: "billing_account",
                 columns: new[] { "TenantId", "OwnerPersonId" });
@@ -1836,6 +3001,12 @@ namespace Acadora.Infrastructure.Migrations
                 name: "IX_branch_TenantId_Code",
                 table: "branch",
                 columns: new[] { "TenantId", "Code" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_campaign_landing_page_TenantId_Slug",
+                table: "campaign_landing_page",
+                columns: new[] { "TenantId", "Slug" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -1882,6 +3053,11 @@ namespace Acadora.Infrastructure.Migrations
                 columns: new[] { "TenantId", "OrganizationId" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_corporate_employee_TenantId_OrganizationId",
+                table: "corporate_employee",
+                columns: new[] { "TenantId", "OrganizationId" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_coupon_TenantId_Code",
                 table: "coupon",
                 columns: new[] { "TenantId", "Code" },
@@ -1906,10 +3082,43 @@ namespace Acadora.Infrastructure.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_course_offering_TenantId_CourseId_BranchId_AcademicTermId",
+                table: "course_offering",
+                columns: new[] { "TenantId", "CourseId", "BranchId", "AcademicTermId" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_course_prerequisite_CourseId_PrerequisiteCourseId",
                 table: "course_prerequisite",
                 columns: new[] { "CourseId", "PrerequisiteCourseId" },
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_custom_field_definition_TenantId_EntityType_FieldKey",
+                table: "custom_field_definition",
+                columns: new[] { "TenantId", "EntityType", "FieldKey" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_custom_field_value_TenantId_DefinitionId_EntityId",
+                table: "custom_field_value",
+                columns: new[] { "TenantId", "DefinitionId", "EntityId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_department_TenantId_Name",
+                table: "department",
+                columns: new[] { "TenantId", "Name" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_digital_contract_TenantId_ContractTrackingCode",
+                table: "digital_contract",
+                columns: new[] { "TenantId", "ContractTrackingCode" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_digital_contract_TenantId_StudentId",
+                table: "digital_contract",
+                columns: new[] { "TenantId", "StudentId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_enrollment_TenantId_ClassGroupId_StudentPersonId",
@@ -1925,6 +3134,12 @@ namespace Acadora.Infrastructure.Migrations
                 name: "IX_form_template_TenantId_Key_Version",
                 table: "form_template",
                 columns: new[] { "TenantId", "Key", "Version" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_holiday_TenantId_Date_BranchId",
+                table: "holiday",
+                columns: new[] { "TenantId", "Date", "BranchId" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_idempotency_record_TenantId_IdempotencyKey",
@@ -1964,6 +3179,11 @@ namespace Acadora.Infrastructure.Migrations
                 columns: new[] { "TenantId", "InvoiceId" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_landing_lead_conversion_TenantId_LandingPageId",
+                table: "landing_lead_conversion",
+                columns: new[] { "TenantId", "LandingPageId" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_lead_TenantId_Stage",
                 table: "lead",
                 columns: new[] { "TenantId", "Stage" });
@@ -1974,9 +3194,24 @@ namespace Acadora.Infrastructure.Migrations
                 column: "LeadId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_loyalty_point_ledger_entry_TenantId_StudentPersonId_Created~",
+                table: "loyalty_point_ledger_entry",
+                columns: new[] { "TenantId", "StudentPersonId", "CreatedAtUtc" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_makeup_session_request_TenantId_StudentPersonId",
                 table: "makeup_session_request",
                 columns: new[] { "TenantId", "StudentPersonId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_manual_payment_receipt_TenantId_InvoiceId",
+                table: "manual_payment_receipt",
+                columns: new[] { "TenantId", "InvoiceId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_otp_challenge_Phone_ExpiresAtUtc",
+                table: "otp_challenge",
+                columns: new[] { "Phone", "ExpiresAtUtc" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_package_addon_CoursePackageId",
@@ -2000,10 +3235,30 @@ namespace Acadora.Infrastructure.Migrations
                 columns: new[] { "TenantId", "StudentPersonId", "CourseId" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_refresh_token_UserId",
+                table: "refresh_token",
+                column: "UserId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_refund_record_TenantId_InvoiceId",
+                table: "refund_record",
+                columns: new[] { "TenantId", "InvoiceId" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_room_BranchId_Code",
                 table: "room",
                 columns: new[] { "BranchId", "Code" },
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_safety_alert_TenantId_Status",
+                table: "safety_alert",
+                columns: new[] { "TenantId", "Status" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_safety_alert_TenantId_StudentPersonId",
+                table: "safety_alert",
+                columns: new[] { "TenantId", "StudentPersonId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_sayad_cheque_TenantId_SayadId16Digits",
@@ -2016,10 +3271,25 @@ namespace Acadora.Infrastructure.Migrations
                 columns: new[] { "TenantId", "StudentId", "ClassGroupId" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_sms_wallet_transaction_TenantId_WalletId",
+                table: "sms_wallet_transaction",
+                columns: new[] { "TenantId", "WalletId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_sms_wallet_transaction_WalletId",
+                table: "sms_wallet_transaction",
+                column: "WalletId");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_staff_profile_TenantId_PersonId",
                 table: "staff_profile",
                 columns: new[] { "TenantId", "PersonId" },
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_student_activity_timeline_TenantId_StudentPersonId_Occurred~",
+                table: "student_activity_timeline",
+                columns: new[] { "TenantId", "StudentPersonId", "OccurredAtUtc" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_student_profile_TenantId_PersonId",
@@ -2032,6 +3302,16 @@ namespace Acadora.Infrastructure.Migrations
                 table: "student_wallet",
                 columns: new[] { "TenantId", "StudentPersonId" },
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_sync_change_feed_TenantId_SequenceNumber",
+                table: "sync_change_feed",
+                columns: new[] { "TenantId", "SequenceNumber" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_sync_command_log_TenantId",
+                table: "sync_command_log",
+                column: "TenantId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_teacher_course_qualification_TenantId_TeacherPersonId_Cours~",
@@ -2057,9 +3337,46 @@ namespace Acadora.Infrastructure.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_tenant_sms_wallet_TenantId",
+                table: "tenant_sms_wallet",
+                column: "TenantId",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_wallet_transaction_TenantId_WalletId_CreatedAtUtc",
+                table: "wallet_transaction",
+                columns: new[] { "TenantId", "WalletId", "CreatedAtUtc" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_wallet_transaction_WalletId",
+                table: "wallet_transaction",
+                column: "WalletId");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_WhiteboardRecordingArchive_OnlineClassroomSessionId",
                 table: "WhiteboardRecordingArchive",
                 column: "OnlineClassroomSessionId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_workflow_activity_log_WorkflowInstanceId",
+                table: "workflow_activity_log",
+                column: "WorkflowInstanceId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_workflow_definition_TenantId_Key",
+                table: "workflow_definition",
+                columns: new[] { "TenantId", "Key" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_workflow_instance_TenantId_CurrentRoleRequired_Status",
+                table: "workflow_instance",
+                columns: new[] { "TenantId", "CurrentRoleRequired", "Status" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_workflow_step_WorkflowDefinitionId",
+                table: "workflow_step",
+                column: "WorkflowDefinitionId");
         }
 
         /// <inheritdoc />
@@ -2072,10 +3389,19 @@ namespace Acadora.Infrastructure.Migrations
                 name: "account_ledger");
 
             migrationBuilder.DropTable(
+                name: "announcement");
+
+            migrationBuilder.DropTable(
+                name: "announcement_read_log");
+
+            migrationBuilder.DropTable(
                 name: "app_role");
 
             migrationBuilder.DropTable(
                 name: "app_user");
+
+            migrationBuilder.DropTable(
+                name: "attendance_correction");
 
             migrationBuilder.DropTable(
                 name: "attendance_record");
@@ -2084,7 +3410,16 @@ namespace Acadora.Infrastructure.Migrations
                 name: "audit_log");
 
             migrationBuilder.DropTable(
+                name: "automation_execution_log");
+
+            migrationBuilder.DropTable(
+                name: "automation_rule");
+
+            migrationBuilder.DropTable(
                 name: "badge_award");
+
+            migrationBuilder.DropTable(
+                name: "campaign_landing_page");
 
             migrationBuilder.DropTable(
                 name: "certificate");
@@ -2102,6 +3437,12 @@ namespace Acadora.Infrastructure.Migrations
                 name: "corporate_contract");
 
             migrationBuilder.DropTable(
+                name: "corporate_employee");
+
+            migrationBuilder.DropTable(
+                name: "corporate_organization");
+
+            migrationBuilder.DropTable(
                 name: "coupon");
 
             migrationBuilder.DropTable(
@@ -2111,10 +3452,25 @@ namespace Acadora.Infrastructure.Migrations
                 name: "course_level");
 
             migrationBuilder.DropTable(
+                name: "course_nps_survey");
+
+            migrationBuilder.DropTable(
+                name: "course_offering");
+
+            migrationBuilder.DropTable(
                 name: "course_prerequisite");
 
             migrationBuilder.DropTable(
                 name: "course_waitlist");
+
+            migrationBuilder.DropTable(
+                name: "custom_field_definition");
+
+            migrationBuilder.DropTable(
+                name: "custom_field_value");
+
+            migrationBuilder.DropTable(
+                name: "department");
 
             migrationBuilder.DropTable(
                 name: "digital_contract");
@@ -2135,13 +3491,31 @@ namespace Acadora.Infrastructure.Migrations
                 name: "event_registration");
 
             migrationBuilder.DropTable(
+                name: "exhibition_artwork");
+
+            migrationBuilder.DropTable(
+                name: "expense");
+
+            migrationBuilder.DropTable(
                 name: "form_submission");
 
             migrationBuilder.DropTable(
                 name: "form_template");
 
             migrationBuilder.DropTable(
+                name: "general_feedback");
+
+            migrationBuilder.DropTable(
                 name: "guardian_student_link");
+
+            migrationBuilder.DropTable(
+                name: "holiday");
+
+            migrationBuilder.DropTable(
+                name: "homework_assignment");
+
+            migrationBuilder.DropTable(
+                name: "homework_submission");
 
             migrationBuilder.DropTable(
                 name: "idempotency_record");
@@ -2159,16 +3533,31 @@ namespace Acadora.Infrastructure.Migrations
                 name: "kiosk_device");
 
             migrationBuilder.DropTable(
-                name: "lead");
+                name: "landing_lead_conversion");
 
             migrationBuilder.DropTable(
                 name: "lead_activity");
 
             migrationBuilder.DropTable(
+                name: "loyalty_point_ledger_entry");
+
+            migrationBuilder.DropTable(
                 name: "makeup_session_request");
 
             migrationBuilder.DropTable(
+                name: "manual_payment_receipt");
+
+            migrationBuilder.DropTable(
                 name: "nfc_card_binding");
+
+            migrationBuilder.DropTable(
+                name: "notification_message");
+
+            migrationBuilder.DropTable(
+                name: "notification_template");
+
+            migrationBuilder.DropTable(
+                name: "otp_challenge");
 
             migrationBuilder.DropTable(
                 name: "outbox_message");
@@ -2201,10 +3590,25 @@ namespace Acadora.Infrastructure.Migrations
                 name: "referral_code");
 
             migrationBuilder.DropTable(
+                name: "refresh_token");
+
+            migrationBuilder.DropTable(
+                name: "refund_record");
+
+            migrationBuilder.DropTable(
+                name: "renewal_offer");
+
+            migrationBuilder.DropTable(
                 name: "reward_store_item");
 
             migrationBuilder.DropTable(
                 name: "room");
+
+            migrationBuilder.DropTable(
+                name: "room_booking");
+
+            migrationBuilder.DropTable(
+                name: "safety_alert");
 
             migrationBuilder.DropTable(
                 name: "sayad_cheque");
@@ -2213,7 +3617,16 @@ namespace Acadora.Infrastructure.Migrations
                 name: "session_credit_ledger");
 
             migrationBuilder.DropTable(
+                name: "sms_campaign");
+
+            migrationBuilder.DropTable(
+                name: "sms_wallet_transaction");
+
+            migrationBuilder.DropTable(
                 name: "staff_profile");
+
+            migrationBuilder.DropTable(
+                name: "student_activity_timeline");
 
             migrationBuilder.DropTable(
                 name: "student_assessment");
@@ -2225,7 +3638,13 @@ namespace Acadora.Infrastructure.Migrations
                 name: "student_profile");
 
             migrationBuilder.DropTable(
-                name: "student_wallet");
+                name: "student_self_service_request");
+
+            migrationBuilder.DropTable(
+                name: "sync_change_feed");
+
+            migrationBuilder.DropTable(
+                name: "sync_command_log");
 
             migrationBuilder.DropTable(
                 name: "teacher_course_qualification");
@@ -2240,10 +3659,22 @@ namespace Acadora.Infrastructure.Migrations
                 name: "teacher_payslip");
 
             migrationBuilder.DropTable(
+                name: "teacher_private_feedback");
+
+            migrationBuilder.DropTable(
                 name: "teacher_profile");
 
             migrationBuilder.DropTable(
                 name: "teacher_session_confirmation");
+
+            migrationBuilder.DropTable(
+                name: "term");
+
+            migrationBuilder.DropTable(
+                name: "UserDeviceTokens");
+
+            migrationBuilder.DropTable(
+                name: "wallet_transaction");
 
             migrationBuilder.DropTable(
                 name: "webauthn_credential");
@@ -2255,6 +3686,12 @@ namespace Acadora.Infrastructure.Migrations
                 name: "WhiteboardRecordingArchive");
 
             migrationBuilder.DropTable(
+                name: "workflow_activity_log");
+
+            migrationBuilder.DropTable(
+                name: "workflow_step");
+
+            migrationBuilder.DropTable(
                 name: "billing_account");
 
             migrationBuilder.DropTable(
@@ -2264,16 +3701,31 @@ namespace Acadora.Infrastructure.Migrations
                 name: "invoice");
 
             migrationBuilder.DropTable(
+                name: "lead");
+
+            migrationBuilder.DropTable(
                 name: "course_package");
 
             migrationBuilder.DropTable(
                 name: "branch");
 
             migrationBuilder.DropTable(
+                name: "tenant_sms_wallet");
+
+            migrationBuilder.DropTable(
                 name: "class_session");
 
             migrationBuilder.DropTable(
+                name: "student_wallet");
+
+            migrationBuilder.DropTable(
                 name: "online_classroom_session");
+
+            migrationBuilder.DropTable(
+                name: "workflow_instance");
+
+            migrationBuilder.DropTable(
+                name: "workflow_definition");
 
             migrationBuilder.DropTable(
                 name: "tenant");

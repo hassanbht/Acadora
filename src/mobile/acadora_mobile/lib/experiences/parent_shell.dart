@@ -46,7 +46,7 @@ class _ParentShellState extends ConsumerState<ParentShell> {
             ),
       body: switch (_selectedNavIndex) {
         0 => _buildHomeView(),
-        1 => const InvoicesAndWalletScreen(),
+        1 => const InvoicesAndWalletScreen(autoFetch: true),
         2 => const ParentRequestsScreen(),
         _ => const StudentReportCardScreen(),
       },
@@ -108,10 +108,21 @@ class _ParentShellState extends ConsumerState<ParentShell> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF10B981).withOpacity(0.2),
+                    color: (activeChild.todayAttendanceStatus.contains('حاضر')
+                            ? const Color(0xFF10B981)
+                            : Colors.cyan)
+                        .withOpacity(0.2),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.verified, color: Color(0xFF10B981), size: 28),
+                  child: Icon(
+                    activeChild.todayAttendanceStatus.contains('حاضر')
+                        ? Icons.verified
+                        : Icons.info_outline,
+                    color: activeChild.todayAttendanceStatus.contains('حاضر')
+                        ? const Color(0xFF10B981)
+                        : Colors.cyanAccent,
+                    size: 28,
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -119,12 +130,12 @@ class _ParentShellState extends ConsumerState<ParentShell> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'وضعیت تردد امروز: حاضر در آکادمی',
+                        'وضعیت تردد امروز: ${activeChild.todayAttendanceStatus}',
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'ورود با کارت هوشمند: ساعت ۱۵:۴۵ (آتلیه هنر ۲)',
+                        activeChild.todayAttendanceDetail,
                         style: const TextStyle(color: Colors.white70, fontSize: 11),
                       ),
                     ],

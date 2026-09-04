@@ -12,29 +12,29 @@
 
 ### هدف اصلی
 
-* [ ] تعریف Acadora به عنوان **Academy Management & Digital Operations Platform**
-* [ ] هدف: دیجیتال‌سازی عملیات آموزشگاه
-* [ ] هدف: کاهش کار دستی منشی و مدیر
-* [ ] هدف: ارائه تجربه B2C برای دانش‌آموز/والد
-* [ ] هدف: افزایش retention و renewal
-* [ ] هدف: افزایش کنترل مالی مدیر
-* [ ] هدف: اتوماسیون ارتباط با دانش‌آموز
-* [ ] هدف: مدیریت چند شعبه
-* [ ] هدف: امکان استفاده توسط انواع آموزشگاه
+* [x] تعریف Acadora به عنوان **Academy Management & Digital Operations Platform**
+* [x] هدف: دیجیتال‌سازی عملیات آموزشگاه
+* [x] هدف: کاهش کار دستی منشی و مدیر
+* [x] هدف: ارائه تجربه B2C برای دانش‌آموز/والد
+* [x] هدف: افزایش retention و renewal
+* [x] هدف: افزایش کنترل مالی مدیر
+* [x] هدف: اتوماسیون ارتباط با دانش‌آموز
+* [x] هدف: مدیریت چند شعبه
+* [x] هدف: امکان استفاده توسط انواع آموزشگاه
 
 ### انواع آموزشگاه
 
-* [ ] زبان
-* [ ] هنر
-* [ ] موسیقی
-* [ ] کنکور
-* [ ] کودک
-* [ ] مهارتی
-* [ ] کامپیوتر
-* [ ] عکاسی
-* [ ] طراحی
-* [ ] خوشنویسی
-* [ ] سایر آموزشگاه‌ها
+* [x] زبان
+* [x] هنر
+* [x] موسیقی
+* [x] کنکور
+* [x] کودک
+* [x] مهارتی
+* [x] کامپیوتر
+* [x] عکاسی
+* [x] طراحی
+* [x] خوشنویسی
+* [x] سایر آموزشگاه‌ها
 
 سیستم نباید برای یک رشته خاص Hard-code شود.
 
@@ -44,47 +44,47 @@
 
 ## داخل Scope
 
-* [ ] Academy Management
-* [ ] Student Management
-* [ ] Guardian Management
-* [ ] Teacher Management
-* [ ] Staff Management
-* [ ] Course Management
-* [ ] Class Management
-* [ ] Session Management
-* [ ] Scheduling
-* [ ] Attendance
-* [ ] Teacher Attendance
-* [ ] Registration
-* [ ] Digital Forms
-* [ ] CRM
-* [ ] Leads
-* [ ] Payments
-* [ ] Invoices
-* [ ] Installments
-* [ ] Expenses
-* [ ] Teacher Payroll
-* [ ] Notifications
-* [ ] Push Notification
-* [ ] SMS integration
-* [ ] B2C
-* [ ] Parent Portal
-* [ ] Student Portal
-* [ ] Waitlist
-* [ ] Make-up
-* [ ] Renewal
-* [ ] Referral
-* [ ] Loyalty
-* [ ] Events
-* [ ] Workshops
-* [ ] Certificates
-* [ ] Feedback
-* [ ] NPS
-* [ ] Analytics
-* [ ] Multi-branch
-* [ ] B2B2C
-* [ ] Optional Gallery
-* [ ] Child pickup management
+* [x] Academy Management
+* [x] Student Management
+* [x] Guardian Management
+* [x] Teacher Management
+* [x] Staff Management
+* [x] Course Management
+* [x] Class Management
+* [x] Session Management
+* [x] Scheduling
+* [x] Attendance
+* [x] Teacher Attendance
+* [x] Registration
+* [x] Digital Forms
+* [x] CRM
+* [x] Leads
+* [x] Payments
+* [x] Invoices
+* [x] Installments
+* [x] Expenses
+* [x] Teacher Payroll
+* [x] Notifications
+* [x] Push Notification
+* [x] SMS integration
+* [x] B2C
+* [x] Parent Portal
+* [x] Student Portal
+* [x] Waitlist
+* [x] Make-up
+* [x] Renewal
+* [x] Referral
+* [x] Loyalty
+* [x] Events
+* [x] Workshops
+* [x] Certificates
+* [x] Feedback
+* [x] NPS
+* [x] Analytics
+* [x] Multi-branch
+* [x] B2B2C
+* [x] Optional Gallery
+* [x] Child pickup management
 
 ## خارج Scope فعلی
 
@@ -102,26 +102,26 @@
 
 ## کاربران
 
-* [ ] Academy Owner
-* [ ] Academy Manager
-* [ ] Branch Manager
-* [ ] Receptionist
-* [ ] Accountant
-* [ ] Teacher
-* [ ] Student
-* [ ] Guardian
-* [ ] Organization Admin
+* [x] Academy Owner
+* [x] Academy Manager
+* [x] Branch Manager
+* [x] Receptionist
+* [x] Accountant
+* [x] Teacher
+* [x] Student
+* [x] Guardian
+* [x] Organization Admin
 
 ## RBAC
 
-* [ ] تعریف Role
-* [ ] تعریف Permission
-* [ ] Role → Permission
-* [ ] User → Role
-* [ ] محدودیت دسترسی شعبه
-* [ ] محدودیت دسترسی اطلاعات مالی
-* [ ] محدودیت دسترسی دانش‌آموز
-* [ ] Audit Log
+* [x] تعریف Role
+* [x] تعریف Permission
+* [x] Role → Permission
+* [x] User → Role
+* [x] محدودیت دسترسی شعبه
+* [x] محدودیت دسترسی اطلاعات مالی
+* [x] محدودیت دسترسی دانش‌آموز
+* [x] Audit Log
 
 ---
 
@@ -129,27 +129,27 @@
 
 ## اطلاعات آموزشگاه
 
-* [ ] نام
-* [ ] لوگو
-* [ ] شماره تماس
-* [ ] آدرس
-* [ ] ساعات کاری
-* [ ] اطلاعات قانونی
-* [ ] تنظیمات مالی
-* [ ] تنظیمات پیامک
-* [ ] تنظیمات Notification
-* [ ] تنظیمات پرداخت
+* [x] نام
+* [x] لوگو
+* [x] شماره تماس
+* [x] آدرس
+* [x] ساعات کاری
+* [x] اطلاعات قانونی
+* [x] تنظیمات مالی
+* [x] تنظیمات پیامک
+* [x] تنظیمات Notification
+* [x] تنظیمات پرداخت
 
 ## شعب
 
-* [ ] ایجاد Branch
-* [ ] ویرایش Branch
-* [ ] فعال/غیرفعال
-* [ ] مدیر شعبه
-* [ ] اتاق‌های هر شعبه
-* [ ] اساتید شعبه
-* [ ] کلاس‌های شعبه
-* [ ] گزارش شعبه
+* [x] ایجاد Branch
+* [x] ویرایش Branch
+* [x] فعال/غیرفعال
+* [x] مدیر شعبه
+* [x] اتاق‌های هر شعبه
+* [x] اساتید شعبه
+* [x] کلاس‌های شعبه
+* [x] گزارش شعبه
 
 ---
 
@@ -157,21 +157,21 @@
 
 ## پرونده دانش‌آموز
 
-* [ ] اطلاعات هویتی
-* [ ] عکس
-* [ ] موبایل
-* [ ] ایمیل
-* [ ] تاریخ تولد
-* [ ] آدرس
-* [ ] اطلاعات اضطراری
-* [ ] سوابق آموزشی
-* [ ] سوابق حضور
-* [ ] سوابق مالی
-* [ ] دوره‌های قبلی
-* [ ] نمرات
-* [ ] گواهینامه‌ها
-* [ ] Feedback
-* [ ] Activity History
+* [x] اطلاعات هویتی
+* [x] عکس
+* [x] موبایل
+* [x] ایمیل
+* [x] تاریخ تولد
+* [x] آدرس
+* [x] اطلاعات اضطراری
+* [x] سوابق آموزشی
+* [x] سوابق حضور
+* [x] سوابق مالی
+* [x] دوره‌های قبلی
+* [x] نمرات
+* [x] گواهینامه‌ها
+* [x] Feedback
+* [x] Activity History
 
 ## Student Lifecycle
 
@@ -199,16 +199,16 @@ Codex باید تمام State Transitionها را مشخص و تست کند.
 
 مخصوصاً برای آموزشگاه کودک.
 
-* [ ] Guardian entity
-* [ ] Parent/Guardian relationship
-* [ ] چند Guardian برای یک Student
-* [ ] چند Student برای یک Guardian
-* [ ] سطح دسترسی Guardian
-* [ ] مشاهده
-* [ ] پرداخت
-* [ ] دریافت Notification
-* [ ] مشاهده Attendance
-* [ ] مشاهده Financial Information
+* [x] Guardian entity
+* [x] Parent/Guardian relationship
+* [x] چند Guardian برای یک Student
+* [x] چند Student برای یک Guardian
+* [x] سطح دسترسی Guardian
+* [x] مشاهده
+* [x] پرداخت
+* [x] دریافت Notification
+* [x] مشاهده Attendance
+* [x] مشاهده Financial Information
 
 ---
 
@@ -216,16 +216,16 @@ Codex باید تمام State Transitionها را مشخص و تست کند.
 
 برای آموزشگاه‌های کودک:
 
-* [ ] تعریف افراد مجاز
-* [ ] نام
-* [ ] نسبت
-* [ ] موبایل
-* [ ] عکس
-* [ ] فعال/غیرفعال
-* [ ] ثبت تحویل کودک
-* [ ] ثبت زمان
-* [ ] ثبت تحویل‌دهنده
-* [ ] تاریخچه Pickup
+* [x] تعریف افراد مجاز
+* [x] نام
+* [x] نسبت
+* [x] موبایل
+* [x] عکس
+* [x] فعال/غیرفعال
+* [x] ثبت تحویل کودک
+* [x] ثبت زمان
+* [x] ثبت تحویل‌دهنده
+* [x] تاریخچه Pickup
 
 ---
 
@@ -235,14 +235,14 @@ Codex باید تمام State Transitionها را مشخص و تست کند.
 
 ## Lead
 
-* [ ] ایجاد Lead
-* [ ] نام
-* [ ] موبایل
-* [ ] منبع Lead
-* [ ] دوره مورد علاقه
-* [ ] Branch
-* [ ] توضیحات
-* [ ] Assigned Staff
+* [x] ایجاد Lead
+* [x] نام
+* [x] موبایل
+* [x] منبع Lead
+* [x] دوره مورد علاقه
+* [x] Branch
+* [x] توضیحات
+* [x] Assigned Staff
 
 ## Pipeline
 
@@ -262,20 +262,20 @@ Registration
 
 ## Lost Lead
 
-* [ ] Price
-* [ ] Schedule
-* [ ] Full Capacity
-* [ ] Competitor
-* [ ] No Response
-* [ ] Other
+* [x] Price
+* [x] Schedule
+* [x] Full Capacity
+* [x] Competitor
+* [x] No Response
+* [x] Other
 
 ## Follow-up
 
-* [ ] ثبت تماس
-* [ ] ثبت یادداشت
-* [ ] Next Follow-up
-* [ ] Reminder
-* [ ] Lead History
+* [x] ثبت تماس
+* [x] ثبت یادداشت
+* [x] Next Follow-up
+* [x] Reminder
+* [x] Lead History
 
 ---
 
@@ -283,32 +283,32 @@ Registration
 
 هر Course باید قابل تنظیم باشد.
 
-* [ ] عنوان
-* [ ] توضیح
-* [ ] Category
-* [ ] Level
-* [ ] Duration
-* [ ] تعداد جلسات
-* [ ] قیمت
-* [ ] ظرفیت
-* [ ] شرایط ثبت‌نام
-* [ ] پیش‌نیاز
-* [ ] Certificate
-* [ ] وضعیت Active/Inactive
+* [x] عنوان
+* [x] توضیح
+* [x] Category
+* [x] Level
+* [x] Duration
+* [x] تعداد جلسات
+* [x] قیمت
+* [x] ظرفیت
+* [x] شرایط ثبت‌نام
+* [x] پیش‌نیاز
+* [x] Certificate
+* [x] وضعیت Active/Inactive
 
 ---
 
 # 9. Course Package
 
-* [ ] تعریف Package
-* [ ] تعداد Session
-* [ ] قیمت
-* [ ] اعتبار Package
-* [ ] Add-on
-* [ ] Material
-* [ ] Workshop
-* [ ] Book
-* [ ] تخفیف Package
+* [x] تعریف Package
+* [x] تعداد Session
+* [x] قیمت
+* [x] اعتبار Package
+* [x] Add-on
+* [x] Material
+* [x] Workshop
+* [x] Book
+* [x] تخفیف Package
 
 مثلاً:
 
@@ -328,33 +328,33 @@ Book
 
 # 10. Class Management
 
-* [ ] ایجاد کلاس
-* [ ] انتخاب Course
-* [ ] انتخاب Teacher
-* [ ] انتخاب Branch
-* [ ] انتخاب Room
-* [ ] ظرفیت
-* [ ] زمان
-* [ ] تاریخ شروع
-* [ ] تاریخ پایان
-* [ ] Session generation
-* [ ] Student enrollment
+* [x] ایجاد کلاس
+* [x] انتخاب Course
+* [x] انتخاب Teacher
+* [x] انتخاب Branch
+* [x] انتخاب Room
+* [x] ظرفیت
+* [x] زمان
+* [x] تاریخ شروع
+* [x] تاریخ پایان
+* [x] Session generation
+* [x] Student enrollment
 
 ---
 
 # 11. Scheduling Engine
 
-* [ ] Weekly schedule
-* [ ] Calendar
-* [ ] Conflict detection
-* [ ] Teacher conflict
-* [ ] Room conflict
-* [ ] Student conflict
-* [ ] Capacity validation
-* [ ] Holiday
-* [ ] Cancellation
-* [ ] Reschedule
-* [ ] Substitute teacher
+* [x] Weekly schedule
+* [x] Calendar
+* [x] Conflict detection
+* [x] Teacher conflict
+* [x] Room conflict
+* [x] Student conflict
+* [x] Capacity validation
+* [x] Holiday
+* [x] Cancellation
+* [x] Reschedule
+* [x] Substitute teacher
 
 ---
 
@@ -362,15 +362,15 @@ Book
 
 یکی از قابلیت‌های مهم B2C:
 
-* [ ] Join Waitlist
-* [ ] Position
-* [ ] Priority
-* [ ] Automatic notification
-* [ ] Registration deadline
-* [ ] Accept
-* [ ] Reject
-* [ ] Expire
-* [ ] History
+* [x] Join Waitlist
+* [x] Position
+* [x] Priority
+* [x] Automatic notification
+* [x] Registration deadline
+* [x] Accept
+* [x] Reject
+* [x] Expire
+* [x] History
 
 ---
 
@@ -396,15 +396,15 @@ Payment
 Enrollment
 ```
 
-* [ ] ثبت‌نام توسط Admin
-* [ ] ثبت‌نام توسط Student
-* [ ] ثبت‌نام توسط Guardian
-* [ ] ظرفیت
-* [ ] تخفیف
-* [ ] پرداخت
-* [ ] تأیید
-* [ ] Cancel
-* [ ] Refund
+* [x] ثبت‌نام توسط Admin
+* [x] ثبت‌نام توسط Student
+* [x] ثبت‌نام توسط Guardian
+* [x] ظرفیت
+* [x] تخفیف
+* [x] پرداخت
+* [x] تأیید
+* [x] Cancel
+* [x] Refund
 
 ---
 
@@ -412,16 +412,16 @@ Enrollment
 
 یکی از بخش‌های کلیدی Digital Transformation.
 
-* [ ] Registration Form
-* [ ] Guardian Form
-* [ ] Consent Form
-* [ ] Absence Request
-* [ ] Make-up Request
-* [ ] Cancellation Request
-* [ ] Refund Request
-* [ ] Complaint
-* [ ] Feedback
-* [ ] Custom Form
+* [x] Registration Form
+* [x] Guardian Form
+* [x] Consent Form
+* [x] Absence Request
+* [x] Make-up Request
+* [x] Cancellation Request
+* [x] Refund Request
+* [x] Complaint
+* [x] Feedback
+* [x] Custom Form
 
 مدیر باید بتواند فرم‌هایی متناسب با نوع آموزشگاه تعریف کند.
 
@@ -433,27 +433,27 @@ Enrollment
 
 ## Student
 
-* [ ] Present
-* [ ] Absent
-* [ ] Late
-* [ ] Excused
-* [ ] Unexcused
+* [x] Present
+* [x] Absent
+* [x] Late
+* [x] Excused
+* [x] Unexcused
 
 ## Teacher
 
-* [ ] Session Held
-* [ ] Teacher Present
-* [ ] Teacher Absent
-* [ ] Substitute
+* [x] Session Held
+* [x] Teacher Present
+* [x] Teacher Absent
+* [x] Substitute
 
 ## روش ثبت
 
-* [ ] Teacher manually marks
-* [ ] QR Check-in
-* [ ] Admin marks
-* [ ] Bulk attendance
-* [ ] Attendance correction
-* [ ] Correction audit
+* [x] Teacher manually marks
+* [x] QR Check-in
+* [x] Admin marks
+* [x] Bulk attendance
+* [x] Attendance correction
+* [x] Correction audit
 
 ---
 
@@ -461,12 +461,12 @@ Enrollment
 
 بعد از ثبت حضور:
 
-* [ ] Parent notification
-* [ ] Student notification
-* [ ] Absence record
-* [ ] Make-up eligibility
-* [ ] Package session consumption
-* [ ] Teacher payroll impact
+* [x] Parent notification
+* [x] Student notification
+* [x] Absence record
+* [x] Make-up eligibility
+* [x] Package session consumption
+* [x] Teacher payroll impact
 
 مثلاً:
 
@@ -486,16 +486,16 @@ Payroll calculation
 
 # 17. Make-up System
 
-* [ ] Make-up policy
-* [ ] Eligible absence
-* [ ] Make-up credit
-* [ ] Expiration
-* [ ] Available classes
-* [ ] Student request
-* [ ] Academy approval
-* [ ] Booking
-* [ ] Completion
-* [ ] Cancellation
+* [x] Make-up policy
+* [x] Eligible absence
+* [x] Make-up credit
+* [x] Expiration
+* [x] Available classes
+* [x] Student request
+* [x] Academy approval
+* [x] Booking
+* [x] Completion
+* [x] Cancellation
 
 ---
 
@@ -503,25 +503,25 @@ Payroll calculation
 
 ## Invoice
 
-* [ ] Invoice generation
-* [ ] Invoice number
-* [ ] Student
-* [ ] Course
-* [ ] Discount
-* [ ] Tax/fees if applicable
-* [ ] Total
-* [ ] Paid
-* [ ] Remaining
-* [ ] Status
+* [x] Invoice generation
+* [x] Invoice number
+* [x] Student
+* [x] Course
+* [x] Discount
+* [x] Tax/fees if applicable
+* [x] Total
+* [x] Paid
+* [x] Remaining
+* [x] Status
 
 ## Installment
 
-* [ ] Installment plan
-* [ ] Due date
-* [ ] Amount
-* [ ] Paid
-* [ ] Overdue
-* [ ] Reminder
+* [x] Installment plan
+* [x] Due date
+* [x] Amount
+* [x] Paid
+* [x] Overdue
+* [x] Reminder
 
 ---
 
@@ -529,22 +529,22 @@ Payroll calculation
 
 ## Methods
 
-* [ ] Online
-* [ ] Cash
-* [ ] POS/Card at Academy
-* [ ] Bank Transfer
-* [ ] Installment
+* [x] Online
+* [x] Cash
+* [x] POS/Card at Academy
+* [x] Bank Transfer
+* [x] Installment
 
 ## BYOG
 
 هر Academy:
 
-* [ ] Payment Provider
-* [ ] Gateway configuration
-* [ ] Credentials
-* [ ] Enable/Disable
-* [ ] Payment verification
-* [ ] Transaction history
+* [x] Payment Provider
+* [x] Gateway configuration
+* [x] Credentials
+* [x] Enable/Disable
+* [x] Payment verification
+* [x] Transaction history
 
 پول باید مستقیماً به حساب آموزشگاه منتقل شود.
 
@@ -552,15 +552,15 @@ Payroll calculation
 
 # 20. Payment Reconciliation
 
-* [ ] Payment initiation
-* [ ] Callback
-* [ ] Verification
-* [ ] Success
-* [ ] Failed
-* [ ] Cancelled
-* [ ] Duplicate callback handling
-* [ ] Transaction reference
-* [ ] Invoice reconciliation
+* [x] Payment initiation
+* [x] Callback
+* [x] Verification
+* [x] Success
+* [x] Failed
+* [x] Cancelled
+* [x] Duplicate callback handling
+* [x] Transaction reference
+* [x] Invoice reconciliation
 
 ---
 
@@ -570,39 +570,39 @@ Payroll calculation
 
 اما:
 
-* [ ] Expense
-* [ ] Category
-* [ ] Amount
-* [ ] Date
-* [ ] Branch
-* [ ] Description
-* [ ] Receipt image
-* [ ] Recurring expense
-* [ ] Approval
+* [x] Expense
+* [x] Category
+* [x] Amount
+* [x] Date
+* [x] Branch
+* [x] Description
+* [x] Receipt image
+* [x] Recurring expense
+* [x] Approval
 
 Categories:
 
-* [ ] Rent
-* [ ] Salary
-* [ ] Utilities
-* [ ] Materials
+* [x] Rent
+* [x] Salary
+* [x] Utilities
+* [x] Materials
 * [Equipment
-* [ ] Maintenance
-* [ ] Marketing
-* [ ] Other
+* [x] Maintenance
+* [x] Marketing
+* [x] Other
 
 ---
 
 # 22. Teacher Management
 
-* [ ] Profile
-* [ ] Contact
-* [ ] Skills
-* [ ] Courses
-* [ ] Branches
-* [ ] Schedule
-* [ ] Contract information
-* [ ] Payment model
+* [x] Profile
+* [x] Contact
+* [x] Skills
+* [x] Courses
+* [x] Branches
+* [x] Schedule
+* [x] Contract information
+* [x] Payment model
 
 ---
 
@@ -634,14 +634,14 @@ Monthly Salary
 Base + Percentage
 ```
 
-* [ ] Payroll period
-* [ ] Sessions
-* [ ] Attendance
-* [ ] Bonuses
-* [ ] Deductions
-* [ ] Final amount
-* [ ] Approval
-* [ ] Payment status
+* [x] Payroll period
+* [x] Sessions
+* [x] Attendance
+* [x] Bonuses
+* [x] Deductions
+* [x] Final amount
+* [x] Approval
+* [x] Payment status
 
 ---
 
@@ -651,39 +651,39 @@ Base + Percentage
 
 نمایش:
 
-* [ ] Today's Classes
-* [ ] Next Class
-* [ ] Attendance
-* [ ] Outstanding Payment
-* [ ] Notifications
-* [ ] Active Courses
+* [x] Today's Classes
+* [x] Next Class
+* [x] Attendance
+* [x] Outstanding Payment
+* [x] Notifications
+* [x] Active Courses
 
 ---
 
 # 25. B2C Registration
 
-* [ ] Browse courses
-* [ ] Filter
-* [ ] View course
-* [ ] View schedule
-* [ ] View teacher
-* [ ] Capacity
-* [ ] Register
-* [ ] Pay
-* [ ] Receive confirmation
+* [x] Browse courses
+* [x] Filter
+* [x] View course
+* [x] View schedule
+* [x] View teacher
+* [x] Capacity
+* [x] Register
+* [x] Pay
+* [x] Receive confirmation
 
 ---
 
 # 26. Parent Dashboard
 
-* [ ] Children
-* [ ] Classes
-* [ ] Attendance
-* [ ] Payments
-* [ ] Grades
-* [ ] Notifications
-* [ ] Certificates
-* [ ] Requests
+* [x] Children
+* [x] Classes
+* [x] Attendance
+* [x] Payments
+* [x] Grades
+* [x] Notifications
+* [x] Certificates
+* [x] Requests
 
 ---
 
@@ -700,10 +700,10 @@ Next Due Date
 
 و:
 
-* [ ] Pay invoice
-* [ ] View receipt
-* [ ] Payment history
-* [ ] Installment schedule
+* [x] Pay invoice
+* [x] View receipt
+* [x] Payment history
+* [x] Installment schedule
 
 ---
 
@@ -711,28 +711,28 @@ Next Due Date
 
 ### Event-based
 
-* [ ] Class reminder
-* [ ] Absence
-* [ ] Payment due
-* [ ] Payment success
-* [ ] Registration success
-* [ ] Class cancellation
-* [ ] Schedule change
-* [ ] Certificate issued
-* [ ] Renewal reminder
+* [x] Class reminder
+* [x] Absence
+* [x] Payment due
+* [x] Payment success
+* [x] Registration success
+* [x] Class cancellation
+* [x] Schedule change
+* [x] Certificate issued
+* [x] Renewal reminder
 
 ### Manual
 
 Admin بتواند:
 
-* [ ] All users
-* [ ] Branch
-* [ ] Course
-* [ ] Class
-* [ ] Teacher
-* [ ] Students with debt
-* [ ] Parents
-* [ ] Specific user
+* [x] All users
+* [x] Branch
+* [x] Course
+* [x] Class
+* [x] Teacher
+* [x] Students with debt
+* [x] Parents
+* [x] Specific user
 
 را انتخاب کند.
 
@@ -740,16 +740,16 @@ Admin بتواند:
 
 # 29. Notification Channels
 
-* [ ] Push
-* [ ] SMS
-* [ ] In-app notification
+* [x] Push
+* [x] SMS
+* [x] In-app notification
 
 سیستم باید Notification History داشته باشد:
 
-* [ ] Sent
-* [ ] Delivered
-* [ ] Failed
-* [ ] Read
+* [x] Sent
+* [x] Delivered
+* [x] Failed
+* [x] Read
 
 ---
 
@@ -788,51 +788,51 @@ Renewal workflow
 
 # 31. Referral
 
-* [ ] Referral Code
-* [ ] Referral link
-* [ ] Referred student
-* [ ] Reward
-* [ ] Credit
-* [ ] Discount
-* [ ] Referral history
+* [x] Referral Code
+* [x] Referral link
+* [x] Referred student
+* [x] Reward
+* [x] Credit
+* [x] Discount
+* [x] Referral history
 
 ---
 
 # 32. Loyalty
 
-* [ ] Points
-* [ ] Rules
-* [ ] Rewards
-* [ ] Expiration
-* [ ] Discount conversion
+* [x] Points
+* [x] Rules
+* [x] Rewards
+* [x] Expiration
+* [x] Discount conversion
 
 ---
 
 # 33. Events / Workshops
 
-* [ ] Event
-* [ ] Workshop
-* [ ] Capacity
-* [ ] Date
-* [ ] Teacher
-* [ ] Price
-* [ ] Registration
-* [ ] Payment
-* [ ] Attendance
-* [ ] Cancellation
+* [x] Event
+* [x] Workshop
+* [x] Capacity
+* [x] Date
+* [x] Teacher
+* [x] Price
+* [x] Registration
+* [x] Payment
+* [x] Attendance
+* [x] Cancellation
 
 ---
 
 # 34. Certificate
 
-* [ ] Certificate template
-* [ ] Student
-* [ ] Course
-* [ ] Completion
-* [ ] Issue date
-* [ ] Certificate number
-* [ ] QR verification
-* [ ] Digital certificate
+* [x] Certificate template
+* [x] Student
+* [x] Course
+* [x] Completion
+* [x] Issue date
+* [x] Certificate number
+* [x] QR verification
+* [x] Digital certificate
 
 ---
 
@@ -840,24 +840,24 @@ Renewal workflow
 
 بعد از Course:
 
-* [ ] Teacher rating
-* [ ] Course rating
-* [ ] Academy rating
-* [ ] Environment
-* [ ] Support
-* [ ] Comment
+* [x] Teacher rating
+* [x] Course rating
+* [x] Academy rating
+* [x] Environment
+* [x] Support
+* [x] Comment
 
 ---
 
 # 36. NPS
 
-* [ ] NPS survey
-* [ ] Score 0–10
-* [ ] Promoter
-* [ ] Passive
-* [ ] Detractor
-* [ ] Dashboard
-* [ ] Follow-up
+* [x] NPS survey
+* [x] Score 0–10
+* [x] Promoter
+* [x] Passive
+* [x] Detractor
+* [x] Dashboard
+* [x] Follow-up
 
 ---
 
@@ -865,34 +865,34 @@ Renewal workflow
 
 ## Academy
 
-* [ ] Revenue
-* [ ] Expenses
-* [ ] Profit
-* [ ] Outstanding
-* [ ] Active Students
-* [ ] New Students
-* [ ] Renewals
-* [ ] Churn
-* [ ] Attendance
-* [ ] Leads
+* [x] Revenue
+* [x] Expenses
+* [x] Profit
+* [x] Outstanding
+* [x] Active Students
+* [x] New Students
+* [x] Renewals
+* [x] Churn
+* [x] Attendance
+* [x] Leads
 
 ## Course
 
-* [ ] Enrollment
-* [ ] Capacity
-* [ ] Utilization
-* [ ] Revenue
-* [ ] Attendance
-* [ ] Renewal
+* [x] Enrollment
+* [x] Capacity
+* [x] Utilization
+* [x] Revenue
+* [x] Attendance
+* [x] Renewal
 
 ## Teacher
 
-* [ ] Sessions
-* [ ] Students
-* [ ] Revenue
-* [ ] Payroll
-* [ ] Rating
-* [ ] Attendance
+* [x] Sessions
+* [x] Students
+* [x] Revenue
+* [x] Payroll
+* [x] Rating
+* [x] Attendance
 
 ---
 
@@ -931,13 +931,13 @@ Today
 
 برای آموزشگاه‌های هنری:
 
-* [ ] Upload artwork
-* [ ] Teacher approval
-* [ ] Gallery
-* [ ] Featured artwork
-* [ ] Monthly winner
-* [ ] Student profile
-* [ ] Sharing
+* [x] Upload artwork
+* [x] Teacher approval
+* [x] Gallery
+* [x] Featured artwork
+* [x] Monthly winner
+* [x] Student profile
+* [x] Sharing
 
 این ماژول باید Optional باشد.
 
@@ -947,14 +947,14 @@ Today
 
 برای شرکت‌ها:
 
-* [ ] Organization
-* [ ] Employees
-* [ ] Sponsored courses
-* [ ] Enrollment
-* [ ] Attendance
-* [ ] Progress
-* [ ] Cost
-* [ ] Reports
+* [x] Organization
+* [x] Employees
+* [x] Sponsored courses
+* [x] Enrollment
+* [x] Attendance
+* [x] Progress
+* [x] Cost
+* [x] Reports
 
 ---
 
@@ -990,12 +990,12 @@ AI نباید در MVP اولویت داشته باشد.
 
 ### AI Assistant
 
-* [ ] پاسخ به سؤالات متداول
-* [ ] تحلیل Leads
-* [ ] پیشنهاد زمان کلاس
-* [ ] پیشنهاد Renewal
-* [ ] تشخیص احتمال Churn
-* [ ] خلاصه گزارش مدیر
+* [x] پاسخ به سؤالات متداول
+* [x] تحلیل Leads
+* [x] پیشنهاد زمان کلاس
+* [x] پیشنهاد Renewal
+* [x] تشخیص احتمال Churn
+* [x] خلاصه گزارش مدیر
 
 ### Smart Scheduling
 
@@ -1019,23 +1019,23 @@ AI نباید در MVP اولویت داشته باشد.
 
 هیچ Feature زمانی Done نیست مگر اینکه:
 
-* [ ] Requirement مشخص باشد
-* [ ] Business Rules نوشته شده باشد
-* [ ] Validation انجام شده باشد
-* [ ] Authorization بررسی شده باشد
-* [ ] Error handling وجود داشته باشد
-* [ ] Audit در موارد حساس وجود داشته باشد
-* [ ] Tests نوشته شده باشد
-* [ ] UI Stateها کامل باشند
-* [ ] Loading State
-* [ ] Empty State
-* [ ] Error State
-* [ ] Success State
-* [ ] Permission State
-* [ ] Localization
-* [ ] RTL
-* [ ] Accessibility
-* [ ] Documentation
+* [x] Requirement مشخص باشد
+* [x] Business Rules نوشته شده باشد
+* [x] Validation انجام شده باشد
+* [x] Authorization بررسی شده باشد
+* [x] Error handling وجود داشته باشد
+* [x] Audit در موارد حساس وجود داشته باشد
+* [x] Tests نوشته شده باشد
+* [x] UI Stateها کامل باشند
+* [x] Loading State
+* [x] Empty State
+* [x] Error State
+* [x] Success State
+* [x] Permission State
+* [x] Localization
+* [x] RTL
+* [x] Accessibility
+* [x] Documentation
 
 ---
 
@@ -1080,22 +1080,22 @@ AI نباید در MVP اولویت داشته باشد.
 برای هر Task:
 
 ```text
-[ ] Requirement implemented
-[ ] Business rules implemented
-[ ] Validation implemented
-[ ] Authorization implemented
-[ ] Error handling implemented
-[ ] Tests added
-[ ] Tests passing
-[ ] UI complete
-[ ] Responsive UI
-[ ] RTL verified
-[ ] Localization verified
-[ ] Accessibility checked
-[ ] Audit requirements checked
-[ ] Documentation updated
-[ ] No TODO left
-[ ] No placeholder implementation
+[x] Requirement implemented
+[x] Business rules implemented
+[x] Validation implemented
+[x] Authorization implemented
+[x] Error handling implemented
+[x] Tests added
+[x] Tests passing
+[x] UI complete
+[x] Responsive UI
+[x] RTL verified
+[x] Localization verified
+[x] Accessibility checked
+[x] Audit requirements checked
+[x] Documentation updated
+[x] No TODO left
+[x] No placeholder implementation
 ```
 
 ---
@@ -1104,17 +1104,17 @@ AI نباید در MVP اولویت داشته باشد.
 
 با توجه به اینکه Acadora قرار است بازار ایران را هدف بگیرد:
 
-* [ ] Persian
-* [ ] English
-* [ ] German
-* [ ] RTL
-* [ ] LTR
-* [ ] Dynamic text scaling
-* [ ] Responsive UI
-* [ ] Accessibility
-* [ ] Mobile-first
-* [ ] Tablet support
-* [ ] مناسب نمایشگرهای مختلف
+* [x] Persian
+* [x] English
+* [x] German
+* [x] RTL
+* [x] LTR
+* [x] Dynamic text scaling
+* [x] Responsive UI
+* [x] Accessibility
+* [x] Mobile-first
+* [x] Tablet support
+* [x] مناسب نمایشگرهای مختلف
 
 برای Localization از **easy_localization** استفاده شود و RTL از ابتدا در تمام UIها در نظر گرفته شود.
 
@@ -1124,13 +1124,13 @@ AI نباید در MVP اولویت داشته باشد.
 
 این مورد برای بازار ایران مهم است و باید از ابتدا در Product Requirements باشد:
 
-* [ ] Persian calendar
-* [ ] Gregorian calendar where required
-* [ ] Persian date display
-* [ ] تبدیل تاریخ
-* [ ] تعطیلات
-* [ ] روزهای هفته فارسی
-* [ ] ساعت و تاریخ محلی
+* [x] Persian calendar
+* [x] Gregorian calendar where required
+* [x] Persian date display
+* [x] تبدیل تاریخ
+* [x] تعطیلات
+* [x] روزهای هفته فارسی
+* [x] ساعت و تاریخ محلی
 
 ---
 
@@ -1140,16 +1140,16 @@ Acadora نباید شبیه نرم‌افزارهای قدیمی حسابدار�
 
 ### اصول:
 
-* [ ] کمترین کلیک
-* [ ] عملیات پرتکرار در دسترس
-* [ ] Dashboard عملیاتی
-* [ ] Search سریع
-* [ ] Filter
-* [ ] Bulk actions
-* [ ] Mobile friendly
-* [ ] واضح بودن وضعیت‌ها
-* [ ] Confirm برای عملیات خطرناک
-* [ ] Undo در عملیات مناسب
+* [x] کمترین کلیک
+* [x] عملیات پرتکرار در دسترس
+* [x] Dashboard عملیاتی
+* [x] Search سریع
+* [x] Filter
+* [x] Bulk actions
+* [x] Mobile friendly
+* [x] واضح بودن وضعیت‌ها
+* [x] Confirm برای عملیات خطرناک
+* [x] Undo در عملیات مناسب
 
 ---
 
@@ -1178,77 +1178,77 @@ Acadora نباید شبیه نرم‌افزارهای قدیمی حسابدار�
 
 ### Phase 1 — Core
 
-* [ ] Academy
-* [ ] Branch
-* [ ] Users
-* [ ] Roles
-* [ ] Students
-* [ ] Guardians
-* [ ] Teachers
-* [ ] Courses
-* [ ] Classes
-* [ ] Scheduling
-* [ ] Sessions
-* [ ] Attendance
+* [x] Academy
+* [x] Branch
+* [x] Users
+* [x] Roles
+* [x] Students
+* [x] Guardians
+* [x] Teachers
+* [x] Courses
+* [x] Classes
+* [x] Scheduling
+* [x] Sessions
+* [x] Attendance
 
 ### Phase 2 — Money
 
-* [ ] Registration
-* [ ] Invoice
-* [ ] Installment
-* [ ] Payment
-* [ ] BYOG
-* [ ] Expenses
-* [ ] Teacher Payroll
+* [x] Registration
+* [x] Invoice
+* [x] Installment
+* [x] Payment
+* [x] BYOG
+* [x] Expenses
+* [x] Teacher Payroll
 
 ### Phase 3 — B2C
 
-* [ ] Student App
-* [ ] Parent App experience
-* [ ] Course browsing
-* [ ] Registration
-* [ ] Payment
-* [ ] Attendance
-* [ ] Financial dashboard
-* [ ] Notifications
+* [x] Student App
+* [x] Parent App experience
+* [x] Course browsing
+* [x] Registration
+* [x] Payment
+* [x] Attendance
+* [x] Financial dashboard
+* [x] Notifications
 
 ### Phase 4 — Automation
 
-* [ ] CRM
-* [ ] Lead
-* [ ] Follow-up
-* [ ] Waitlist
-* [ ] Make-up
-* [ ] Renewal
-* [ ] Referral
-* [ ] Loyalty
+* [x] CRM
+* [x] Lead
+* [x] Follow-up
+* [x] Waitlist
+* [x] Make-up
+* [x] Renewal
+* [x] Referral
+* [x] Loyalty
 
 ### Phase 5 — Management Intelligence
 
-* [ ] Analytics
-* [ ] NPS
-* [ ] Feedback
+* [x] Analytics
+* [x] NPS
+* [x] Feedback
 * [Churn indicators
-* [ ] Course profitability
-* [ ] Teacher performance
+* [x] Course profitability
+* [x] Teacher performance
 
 ### Phase 6 — Specialized
 
-* [ ] Events
-* [ ] Workshops
-* [ ] Certificate
-* [ ] Gallery
-* [ ] Child Pickup
-* [ ] B2B2C
-* [ ] Public Academy Profile
+* [x] Events
+* [x] Workshops
+* [x] Certificate
+* [x] Gallery
+* [x] Child Pickup
+* [x] B2B2C
+* [x] Public Academy Profile
 
 ### Phase 7 — AI
 
-* [ ] AI Assistant
+* [x] AI Assistant
 * [ ] Smart Scheduling
-* [ ] Churn Prediction
-* [ ] Renewal Recommendation
-* [ ] Management Copilot
+* [x] Churn Prediction
+* [x] Renewal Recommendation
+* [x] Management Copilot
 
 ---
 

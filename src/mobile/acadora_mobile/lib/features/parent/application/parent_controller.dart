@@ -49,13 +49,17 @@ final parentControllerProvider = StateNotifierProvider<ParentController, ParentS
 class ParentController extends StateNotifier<ParentState> {
   final ParentRepository _repository;
 
-  ParentController(this._repository) : super(const ParentState()) {
+  ParentController(this._repository)
+      : super(ParentState(
+          children: ParentRepository.defaultChildren,
+          activeChildSchedule: ParentRepository.defaultSchedule,
+        )) {
     loadChildren();
   }
 
-  Future<void> loadChildren() async {
+  Future<void> loadChildren({String? guardianId}) async {
     state = state.copyWith(isLoading: true);
-    final result = await _repository.getFamilyChildren();
+    final result = await _repository.getFamilyChildren(guardianId: guardianId);
     if (result.isSuccess) {
       final children = result.value;
       state = state.copyWith(

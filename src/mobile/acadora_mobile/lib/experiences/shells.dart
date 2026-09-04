@@ -31,6 +31,7 @@ import '../features/requests/presentation/requests_approval_center_screen.dart';
 import '../features/evaluations/presentation/teacher_report_cards_management_screen.dart';
 import '../features/assignments/presentation/teacher_assignments_screen.dart';
 import '../features/certificates/presentation/course_certificates_management_screen.dart';
+import '../features/attendance/data/safety_alert_repository.dart';
 
 // =========================================================================
 // 1. STUDENT SHELL (پرتال هنرجو)
@@ -170,7 +171,10 @@ class _StudentShellState extends ConsumerState<StudentShell> {
     final academicRepo = ref.watch(academicRepositoryProvider);
     final classGroups = academicRepo.classGroups;
     final authState = ref.watch(authControllerProvider);
-    final studentName = authState.session?.user.fullName ?? 'آوا کاظمی';
+    final studentName = authState.session?.user.fullName ?? 'هنرجوی آکادمی';
+    final activeCourseTitle = classGroups.isNotEmpty
+        ? classGroups.first.title
+        : 'دوره‌های تخصصی هنرهای دیجیتال';
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -193,9 +197,9 @@ class _StudentShellState extends ConsumerState<StudentShell> {
                 style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'هنرجوی فعال ترم تابستان ۱۴۰۳ • دوره تصویرسازی و انیمیشن',
-                style: TextStyle(color: Colors.white70, fontSize: 13),
+              Text(
+                'هنرجوی فعال • $activeCourseTitle',
+                style: const TextStyle(color: Colors.white70, fontSize: 13),
               ),
             ],
           ),
@@ -680,6 +684,9 @@ class _StaffShellState extends ConsumerState<StaffShell> {
   // TAB 0: CONSOLE DASHBOARD VIEW
   // -------------------------------------------------------------
   Widget _buildConsoleDashboardTab(BuildContext context, int totalClassesCount) {
+    final alertState = ref.watch(safetyAlertControllerProvider);
+    final activeAlertsCount = alertState.activeCount;
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -811,7 +818,13 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               children: [
                 _buildDashboardRow('کلاس‌های تعریف‌شده در سیستم', '${JalaliUtils.toPersianDigits(totalClassesCount.toString())} کلاس فعال'),
                 const Divider(),
-                _buildDashboardRow('غیبت‌های نیازمند پیگیری تلفنی', 'ثبت‌شده در کارتابل', isWarning: false),
+                _buildDashboardRow(
+                  'غیبت‌ها و هشدارهای نیازمند پیگیری',
+                  activeAlertsCount > 0
+                      ? '${JalaliUtils.toPersianDigits(activeAlertsCount.toString())} هشدار ایمنی فعال'
+                      : 'کلیه هشدارها رسیدگی شده است',
+                  isWarning: activeAlertsCount > 0,
+                ),
                 const Divider(),
                 _buildDashboardRow('وضعیت صندوق و کارتخوان', 'متصل و فعال', isWarning: false),
               ],

@@ -9,9 +9,12 @@ namespace Acadora.Modules.Core.Validation;
 public sealed record CreateTenantDto(
     string Name,
     string Slug,
+    string OwnerFullName,
+    string OwnerMobile,
     string? DisplayName,
     string? ContactPhone,
     string? ContactEmail,
+    string? OwnerEmail,
     string? Address);
 
 public sealed record UpdateTenantProfileDto(
@@ -211,7 +214,10 @@ public sealed class CreateTenantValidator : AbstractValidator<CreateTenantDto>
     {
         RuleFor(x => x.Name).NotEmpty().WithMessage("نام آموزشگاه الزامی است").MaximumLength(128);
         RuleFor(x => x.Slug).NotEmpty().WithMessage("شناسه یکتا (slug) الزامی است").MaximumLength(64).Matches("^[a-z0-9-]+$").WithMessage("اسلاگ فقط می‌تواند شامل حروف کوچک انگلیسی، اعداد و خط تیره باشد");
+        RuleFor(x => x.OwnerFullName).NotEmpty().WithMessage("نام و نام‌خانوادگی مالک آموزشگاه الزامی است").MaximumLength(128);
+        RuleFor(x => x.OwnerMobile).NotEmpty().WithMessage("شماره موبایل مالک آموزشگاه الزامی است");
         RuleFor(x => x.ContactEmail).EmailAddress().When(x => !string.IsNullOrEmpty(x.ContactEmail)).WithMessage("فرمت ایمیل نامعتبر است");
+        RuleFor(x => x.OwnerEmail).EmailAddress().When(x => !string.IsNullOrEmpty(x.OwnerEmail)).WithMessage("فرمت ایمیل مالک نامعتبر است");
     }
 }
 

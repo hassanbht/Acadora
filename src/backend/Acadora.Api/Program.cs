@@ -6,6 +6,7 @@ using System.Text.Json;
 using Acadora.Api.Authorization;
 using Acadora.Api.Middleware;
 using Acadora.Infrastructure.Adapters;
+using Acadora.Infrastructure.BackgroundJobs;
 using Acadora.Infrastructure.Services;
 using Acadora.Infrastructure.Persistence;
 using Acadora.Modules.Academic.Domain;
@@ -46,13 +47,17 @@ builder.Services.AddSingleton<AcademicAssessmentService>();
 builder.Services.AddSingleton<ChurnPredictionEngine>();
 builder.Services.AddSingleton<ExecutiveAnalyticsService>();
 builder.Services.AddScoped<ISyncStateProvider, EfSyncStateProvider>();
+builder.Services.AddScoped<TenantDatabaseProvisioner>();
+builder.Services.AddScoped<ScheduledReminderEngine>();
 builder.Services.AddSingleton<OfflineSyncEngine>();
 builder.Services.AddSingleton<IIranSmsGateway, MockIranSmsGateway>();
 // RlsSecurityGuard: حذف شد — dead code، در هیچ endpoint/middleware استفاده نمی‌شد
 builder.Services.AddSingleton<RateLimitingEngine>();
 builder.Services.AddSingleton<SystemHealthService>();
 builder.Services.AddSingleton<AutomationEngine>();
-builder.Services.AddSingleton<WebhookDispatcher>();
+// WebhookDispatcher (fake — کامنت خودش می‌گفت "In production, this would make an HTTP POST request")
+// حذف شد؛ WebhookDispatcherEngine واقعی (HttpClient واقعی + HMAC signing واقعی) جایگزین آن است.
+builder.Services.AddHttpClient<WebhookDispatcherEngine>();
 builder.Services.AddSingleton<TenantFeatureFlagManager>();
 builder.Services.AddSingleton<TenantDataExportService>();
 builder.Services.AddSingleton<TotpQrSecurityEngine>();
@@ -90,7 +95,9 @@ builder.Services.AddValidatorsFromAssemblyContaining<CreateInvoiceValidator>();
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
 // Postgres Interceptor and EF Core DbContext
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<PostgresTenantCommandInterceptor>();
+builder.Services.AddScoped<AuditSaveChangesInterceptor>();
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
     var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
@@ -99,13 +106,14 @@ builder.Services.AddDbContext<AppDbContext>((sp, options) =>
     if (isTesting)
     {
         var dbName = builder.Configuration.GetValue<string>("InMemoryDbName") ?? "AcadoraTestDb";
-        options.UseInMemoryDatabase(dbName);
+        options.UseInMemoryDatabase(dbName)
+               .AddInterceptors(sp.GetRequiredService<AuditSaveChangesInterceptor>());
     }
     else
     {
         var conn = connectionString ?? "Host=localhost;Port=5432;Database=acadora_db;Username=postgres;Password=postgres;Include Error Detail=true;";
         options.UseNpgsql(conn)
-               .AddInterceptors(sp.GetRequiredService<PostgresTenantCommandInterceptor>());
+               .AddInterceptors(sp.GetRequiredService<PostgresTenantCommandInterceptor>(), sp.GetRequiredService<AuditSaveChangesInterceptor>());
     }
 });
 
@@ -161,6 +169,15 @@ builder.Services.AddSwaggerGen(c =>
         BearerFormat = "JWT"
     });
 });
+
+// P0-020/P0-039/P1-057: هر دو BackgroundService (Outbox، یادآوری‌های زمان‌بندی‌شده) قبلاً نوشته شده
+// بودند ولی هیچ‌کدام `AddHostedService` نداشتند — یعنی هرگز واقعاً اجرا نمی‌شدند. در محیط تست ثبت
+// نمی‌شوند تا یک حلقه پس‌زمینه با DB مشترک InMemory تست‌ها را غیرقطعی نکند.
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddHostedService<OutboxProcessorBackgroundService>();
+    builder.Services.AddHostedService<ScheduledReminderBackgroundService>();
+}
 
 var app = builder.Build();
 
@@ -257,6 +274,22 @@ static string IssueRefreshToken(AppDbContext db, IPasswordHasher hasher, Guid te
     return $"{entity.Id}.{secret}";
 }
 
+// P3-009: قبلاً `WebhookSubscription` واقعاً ذخیره می‌شد ولی `WebhookDispatcherEngine.DispatchAsync`
+// (موتور واقعی با HMAC signing و HTTP POST) از هیچ‌جای Program.cs صدا زده نمی‌شد — یعنی اشتراک ثبت
+// می‌شد ولی هیچ رویدادی هرگز واقعاً ارسال نمی‌شد. این helper به تدریج در نقاط رویداد واقعی صدا زده می‌شود.
+// خطای تحویل یک اشتراک هرگز نباید عملیات اصلی کاربر را fail کند — best-effort، لاگ نمی‌شود مسدودکننده نیست.
+static async Task DispatchWebhookEventAsync(AppDbContext db, WebhookDispatcherEngine dispatcher, Guid tenantId, string eventName, object payload, CancellationToken ct = default)
+{
+    var subscriptions = await db.WebhookSubscriptions
+        .Where(s => s.TenantId == tenantId && s.IsActive)
+        .ToListAsync(ct);
+
+    foreach (var sub in subscriptions.Where(s => s.IsSubscribedTo(eventName)))
+    {
+        await dispatcher.DispatchAsync(sub.TargetUrl, eventName, payload, sub.SecretKey, ct);
+    }
+}
+
 auth.MapPost("/login", async (AuthLoginRequest req, AppDbContext db, IPasswordHasher hasher, IClock clock, RateLimitingEngine rateLimiter) =>
 {
     var rateKey = $"login:{(req.Username ?? string.Empty).Trim().ToLowerInvariant()}";
@@ -278,7 +311,7 @@ auth.MapPost("/login", async (AuthLoginRequest req, AppDbContext db, IPasswordHa
     var person = await db.Persons.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == user.PersonId);
     var (role, permissions) = await ResolveRoleAndPermissionsAsync(user, db);
     var (accessToken, expiresInSeconds) = IssueAccessToken(user.Id, user.TenantId, req.Username, role, permissions, keyBytes);
-    var refreshToken = IssueRefreshToken(db, hasher, user.TenantId, user.Id, clock.UtcNow);
+    var refreshToken = IssueRefreshToken(db, hasher, user.TenantId, user.Id, clock.UtcNow, req.DeviceId);
 
     user.RecordLogin(clock.UtcNow);
     await db.SaveChangesAsync();
@@ -379,7 +412,7 @@ auth.MapPost("/verify-otp", async (VerifyOtpRequest req, AppDbContext db, IPassw
 
     var (role, permissions) = await ResolveRoleAndPermissionsAsync(user, db);
     var (accessToken, expiresInSeconds) = IssueAccessToken(user.Id, user.TenantId, phone, role, permissions, keyBytes);
-    var refreshToken = IssueRefreshToken(db, hasher, user.TenantId, user.Id, clock.UtcNow);
+    var refreshToken = IssueRefreshToken(db, hasher, user.TenantId, user.Id, clock.UtcNow, req.DeviceId);
     user.RecordLogin(clock.UtcNow);
     await db.SaveChangesAsync();
 
@@ -435,6 +468,18 @@ auth.MapPost("/refresh", async (RefreshTokenRequestDto req, AppDbContext db, IPa
         return ProblemWithCode("Refresh token منقضی شده است", 401, "auth.refresh_expired");
     }
 
+    // Device binding: اگر توکن هنگام صدور به یک دستگاه مشخص گره خورده بود، تمدید از دستگاه دیگر
+    // مشکوک به سرقت توکن است — دقیقاً مثل تشخیص reuse بالا، کل زنجیره باطل می‌شود.
+    if (!string.IsNullOrEmpty(stored.DeviceId) && stored.DeviceId != req.DeviceId)
+    {
+        var activeFamily = await db.RefreshTokens.IgnoreQueryFilters()
+            .Where(t => t.UserId == stored.UserId && t.RevokedAtUtc == null)
+            .ToListAsync();
+        foreach (var t in activeFamily) t.Revoke(now);
+        await db.SaveChangesAsync();
+        return ProblemWithCode("این نشست به دستگاه دیگری تعلق دارد — لطفاً دوباره وارد شوید", 401, "auth.device_mismatch");
+    }
+
     var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == stored.UserId && u.DeletedAtUtc == null);
     if (user == null || !user.IsActive)
     {
@@ -464,6 +509,50 @@ auth.MapGet("/me", (ITenantContext tenant) =>
         allowedBranchIds = tenant.AllowedBranchIds
     });
 }).RequireAuthorization();
+
+// 1a. Platform Onboarding — public SaaS signup for a brand-new academy tenant (no JWT exists yet).
+// Wires together TenantDatabaseProvisioner (tenant + branch + rooms + owner person/login + AppRole.CreateDefaultSystemRoles),
+// which previously existed but was never called from any endpoint — new tenants had no seeded roles/capabilities.
+var platformOnboarding = app.MapGroup("/api/v1/platform").WithTags("Platform Onboarding").AllowAnonymous();
+
+platformOnboarding.MapPost("/tenants/onboard", async (
+    CreateTenantDto dto,
+    IValidator<CreateTenantDto> validator,
+    TenantDatabaseProvisioner provisioner,
+    RateLimitingEngine rateLimiter) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var rateCheck = rateLimiter.CheckAndRecordAttempt($"tenant-onboard:{dto.OwnerMobile}", maxAttemptsPerWindow: 3, windowSeconds: 3600);
+    if (!rateCheck.IsAllowed)
+        return ProblemWithCode("تعداد درخواست ثبت‌نام آموزشگاه بیش از حد مجاز است. کمی صبر کنید", 429, "onboarding.rate_limited");
+
+    ProvisioningResult result;
+    try
+    {
+        result = await provisioner.ProvisionTenantAsync(
+            dto.Name, dto.Slug, dto.OwnerFullName, dto.OwnerMobile, dto.OwnerEmail ?? dto.ContactEmail ?? string.Empty);
+    }
+    catch (InvalidOperationException ex)
+    {
+        return ProblemWithCode(ex.Message, 400, "onboarding.failed");
+    }
+
+    if (!result.IsSuccess)
+        return ProblemWithCode(result.Message ?? "خطا در راه‌اندازی آموزشگاه", 409, "onboarding.slug_taken");
+
+    return Results.Created($"/api/v1/platform/tenants/{result.TenantId}", new
+    {
+        tenantId = result.TenantId,
+        tenantName = result.TenantName,
+        centralBranchId = result.CentralBranchId,
+        ownerPersonId = result.OwnerPersonId,
+        seededRolesCount = result.SeededRolesCount,
+        message = "آموزشگاه با موفقیت ایجاد شد. برای ورود، از شماره موبایل مالک در صفحه ورود با کد یکبار‌مصرف (OTP) استفاده کنید."
+    });
+}).WithName("OnboardTenant");
 
 // 2. Tenant / Academy Management Endpoints (ACD-0001)
 var tenants = app.MapGroup("/api/v1/admin/tenants").WithTags("Tenants").RequireCapability(AppPermissions.AcademySettings);
@@ -708,7 +797,7 @@ people.MapGet("/students", async (AppDbContext db, ITenantContext tenant) =>
     return Results.Ok(result);
 }).RequireCapability(AppPermissions.StudentsRead);
 
-people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStudentDto> validator, AppDbContext db, ITenantContext tenant) =>
+people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStudentDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -758,6 +847,14 @@ people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStuden
     await db.SaveChangesAsync();
 
     var studentNumber = $"STU-{personResult.Value.Id.ToString()[..4].ToUpper()}";
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "student.created", new
+    {
+        personId = personResult.Value.Id,
+        fullName = $"{personResult.Value.FirstName} {personResult.Value.LastName}",
+        mobile = personResult.Value.MobilePhone?.Value,
+        studentNumber
+    });
 
     return Results.Created($"/api/v1/people/students/{personResult.Value.Id}", new
     {
@@ -1994,7 +2091,7 @@ classes.MapPost("/{id:guid}/generate-sessions", async (Guid id, GenerateSessions
 
 // اصلاح بحرانی: ClassSession.CancelSession()/RescheduleSession() قبلاً واقعی و تست‌شده بودند
 // ولی هیچ endpoint آن‌ها را صدا نمی‌زد (کد مرده) — checklist P1-015 را [x] اعلام کرده بود بدون هیچ پیاده‌سازی واقعی.
-classes.MapPost("/sessions/{sessionId:guid}/cancel", async (Guid sessionId, CancelSessionDto dto, IValidator<CancelSessionDto> validator, AppDbContext db, ITenantContext tenant) =>
+classes.MapPost("/sessions/{sessionId:guid}/cancel", async (Guid sessionId, CancelSessionDto dto, IValidator<CancelSessionDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2008,7 +2105,38 @@ classes.MapPost("/sessions/{sessionId:guid}/cancel", async (Guid sessionId, Canc
     if (cancelResult.IsFailure)
         return Results.Conflict(new { error = cancelResult.Error });
 
+    // P1-057: اعلان لغو کلاس — قبلاً هیچ trigger واقعی نداشت. به هنرجویان ثبت‌نام‌شده و اولیای آن‌ها اطلاع داده می‌شود.
+    var enrolledStudentIds = await db.Enrollments
+        .Where(e => e.ClassGroupId == session.ClassGroupId && (e.Status == EnrollmentStatus.Confirmed || e.Status == EnrollmentStatus.PendingPayment))
+        .Select(e => e.StudentPersonId)
+        .ToListAsync();
+
+    if (enrolledStudentIds.Count > 0)
+    {
+        var guardianIds = await db.GuardianStudentLinks
+            .Where(l => enrolledStudentIds.Contains(l.StudentPersonId))
+            .Select(l => l.GuardianPersonId)
+            .Distinct()
+            .ToListAsync();
+
+        var body = $"جلسه شماره {session.SessionNumber} به دلیل «{dto.Reason}» لغو شد.";
+        foreach (var recipientId in enrolledStudentIds.Concat(guardianIds).Distinct())
+        {
+            db.NotificationMessages.Add(NotificationMessage.Create(
+                session.TenantId, recipientId, NotificationChannel.InApp, "لغو کلاس", body,
+                NotificationPriority.High, templateKey: "session.cancelled"));
+        }
+    }
+
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, session.TenantId, "session.cancelled", new
+    {
+        sessionId = session.Id,
+        classGroupId = session.ClassGroupId,
+        reason = dto.Reason,
+        affectedStudentCount = enrolledStudentIds.Count
+    });
 
     return Results.Ok(new
     {
@@ -2018,7 +2146,7 @@ classes.MapPost("/sessions/{sessionId:guid}/cancel", async (Guid sessionId, Canc
     });
 }).RequireCapability(AppPermissions.ClassesSchedule);
 
-classes.MapPost("/sessions/{sessionId:guid}/reschedule", async (Guid sessionId, RescheduleSessionDto dto, IValidator<RescheduleSessionDto> validator, AppDbContext db, ScheduleConflictDetector conflictDetector, ITenantContext tenant) =>
+classes.MapPost("/sessions/{sessionId:guid}/reschedule", async (Guid sessionId, RescheduleSessionDto dto, IValidator<RescheduleSessionDto> validator, AppDbContext db, ScheduleConflictDetector conflictDetector, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2050,6 +2178,15 @@ classes.MapPost("/sessions/{sessionId:guid}/reschedule", async (Guid sessionId, 
 
     db.ClassSessions.Add(rescheduleResult.Value);
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "session.rescheduled", new
+    {
+        oldSessionId = session.Id,
+        newSessionId = rescheduleResult.Value.Id,
+        classGroupId = session.ClassGroupId,
+        newStartUtc = rescheduleResult.Value.ScheduledStartUtc,
+        newEndUtc = rescheduleResult.Value.ScheduledEndUtc
+    });
 
     return Results.Ok(new
     {
@@ -2233,7 +2370,7 @@ enrollments.MapGet("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext
     });
 }).RequireCapability(AppPermissions.StudentsRead);
 
-enrollments.MapPost("/", async (CreateEnrollmentDto dto, IValidator<CreateEnrollmentDto> validator, AppDbContext db, ITenantContext tenant) =>
+enrollments.MapPost("/", async (CreateEnrollmentDto dto, IValidator<CreateEnrollmentDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2262,6 +2399,15 @@ enrollments.MapPost("/", async (CreateEnrollmentDto dto, IValidator<CreateEnroll
 
     db.Enrollments.Add(enrollment.Value);
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "enrollment.created", new
+    {
+        enrollmentId = enrollment.Value.Id,
+        studentPersonId = dto.StudentPersonId,
+        classGroupId = dto.ClassGroupId,
+        status = enrollment.Value.Status.ToString(),
+        tuitionTomans = enrollment.Value.FinalTuitionAmount.ToTomans()
+    });
 
     return Results.Created($"/api/v1/academic/enrollments/{enrollment.Value.Id}", new
     {
@@ -2759,7 +2905,7 @@ attendance.MapGet("/sessions/today", async (AppDbContext db, ITenantContext tena
     }));
 }).RequireCapability(AppPermissions.AttendanceRead);
 
-attendance.MapPost("/sessions/{sessionId:guid}/mark", async (Guid sessionId, MarkAttendanceDto dto, IValidator<MarkAttendanceDto> validator, AppDbContext db, IClock clock, ITenantContext tenant) =>
+attendance.MapPost("/sessions/{sessionId:guid}/mark", async (Guid sessionId, MarkAttendanceDto dto, IValidator<MarkAttendanceDto> validator, AppDbContext db, IClock clock, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2793,6 +2939,15 @@ attendance.MapPost("/sessions/{sessionId:guid}/mark", async (Guid sessionId, Mar
     }
 
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, session.TenantId, "attendance.marked", new
+    {
+        sessionId,
+        studentPersonId = dto.StudentPersonId,
+        status = dto.Status.ToString(),
+        channel = dto.Channel.ToString(),
+        lateMinutes = dto.LateMinutes
+    });
 
     return Results.Ok(new
     {
@@ -2988,7 +3143,7 @@ attendance.MapPost("/sessions/{sessionId:guid}/confirm", async (Guid sessionId, 
     });
 }).RequireCapability(AppPermissions.AttendanceMark);
 
-attendance.MapPost("/sessions/{sessionId:guid}/finalize", async (Guid sessionId, AppDbContext db, IClock clock, ITenantContext tenant) =>
+attendance.MapPost("/sessions/{sessionId:guid}/finalize", async (Guid sessionId, AppDbContext db, IClock clock, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var session = await db.ClassSessions.FirstOrDefaultAsync(s => s.Id == sessionId);
     if (session == null)
@@ -3034,6 +3189,38 @@ attendance.MapPost("/sessions/{sessionId:guid}/finalize", async (Guid sessionId,
         });
     }
 
+    // P1-057: اعلان غیبت/تأخیر — قبلاً هیچ trigger واقعی برای این رویدادها نبود (نه NotificationEngine
+    // و نه هیچ endpoint دیگری صدا زده می‌شد). به هنرجو و اولیای او همزمان با نهایی‌شدن جلسه اطلاع داده می‌شود.
+    var absentAndLateRecords = await db.AttendanceRecords
+        .Where(a => a.ClassSessionId == sessionId && (a.Status == AttendanceStatus.Absent || a.Status == AttendanceStatus.Late))
+        .ToListAsync();
+
+    if (absentAndLateRecords.Count > 0)
+    {
+        var affectedStudentIds = absentAndLateRecords.Select(a => a.StudentPersonId).ToList();
+        var guardianLinks = await db.GuardianStudentLinks
+            .Where(l => affectedStudentIds.Contains(l.StudentPersonId))
+            .ToListAsync();
+
+        foreach (var att in absentAndLateRecords)
+        {
+            var (studentTitle, studentBody, guardianBody) = att.Status == AttendanceStatus.Absent
+                ? ("غیبت ثبت شد", $"غیبت شما در جلسه شماره {session.SessionNumber} ثبت شد.", $"غیبت فرزند شما در جلسه شماره {session.SessionNumber} ثبت شد.")
+                : ("تأخیر ثبت شد", $"تأخیر {att.LateMinutes} دقیقه‌ای شما در جلسه شماره {session.SessionNumber} ثبت شد.", $"تأخیر {att.LateMinutes} دقیقه‌ای فرزند شما در جلسه شماره {session.SessionNumber} ثبت شد.");
+
+            db.NotificationMessages.Add(NotificationMessage.Create(
+                session.TenantId, att.StudentPersonId, NotificationChannel.InApp, studentTitle, studentBody,
+                NotificationPriority.Normal, templateKey: "attendance.absent_or_late"));
+
+            foreach (var guardianId in guardianLinks.Where(l => l.StudentPersonId == att.StudentPersonId).Select(l => l.GuardianPersonId).Distinct())
+            {
+                db.NotificationMessages.Add(NotificationMessage.Create(
+                    session.TenantId, guardianId, NotificationChannel.InApp, studentTitle, guardianBody,
+                    NotificationPriority.Normal, templateKey: "attendance.absent_or_late"));
+            }
+        }
+    }
+
     session.FinalizeSession(clock);
 
     // P1-038: افزودن به فید تغییرات تا موبایل‌های دیگر بتوانند از /sync/pull این نهایی‌سازی را دریافت کنند
@@ -3048,6 +3235,15 @@ attendance.MapPost("/sessions/{sessionId:guid}/finalize", async (Guid sessionId,
     });
 
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, session.TenantId, "attendance.finalized", new
+    {
+        sessionId,
+        classGroupId = session.ClassGroupId,
+        attendedCount = attendedRecords.Count,
+        absentOrLateCount = absentAndLateRecords.Count,
+        finalizedAtUtc = clock.UtcNow
+    });
 
     return Results.Ok(new
     {
@@ -3862,7 +4058,7 @@ finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, AppDb
 }).RequireCapability(AppPermissions.FinanceCollect);
 
 // --- PayPing API v3: Payment Verification & Settlement ---
-finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbContext db, PayPingPaymentGateway paypingGateway, PayPingSandboxGateway sandboxGateway, IConfiguration config, IClock clock, ITenantContext tenant) =>
+finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbContext db, PayPingPaymentGateway paypingGateway, PayPingSandboxGateway sandboxGateway, IConfiguration config, IClock clock, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     if (string.IsNullOrWhiteSpace(dto.PaymentCode))
     {
@@ -3951,6 +4147,18 @@ finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbCont
             }
         }
         await db.SaveChangesAsync();
+
+        if (invoice != null && invoice.Status == InvoiceStatus.Paid)
+        {
+            await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "invoice.paid", new
+            {
+                invoiceId = invoice.Id,
+                paidAmountTomans = tx.Amount.ToTomans(),
+                trackingCode,
+                gateway = "PayPing",
+                paidAtUtc = clock.UtcNow
+            });
+        }
     }
 
     var resObj = new
@@ -4052,7 +4260,7 @@ finance.MapPost("/payments/receipts", async (SubmitManualReceiptDto dto, IValida
     });
 }).RequireCapability(AppPermissions.FinanceCollect);
 
-finance.MapPost("/payments/receipts/{id:guid}/review", async (Guid id, ReviewManualReceiptDto dto, AppDbContext db, IClock clock, ITenantContext tenant) =>
+finance.MapPost("/payments/receipts/{id:guid}/review", async (Guid id, ReviewManualReceiptDto dto, AppDbContext db, IClock clock, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var receipt = await db.ManualPaymentReceipts.FirstOrDefaultAsync(r => r.Id == id);
     if (receipt == null)
@@ -4072,6 +4280,18 @@ finance.MapPost("/payments/receipts/{id:guid}/review", async (Guid id, ReviewMan
             $"تأیید رسید پرداخت دستی (پیگیری: {receipt.TrackingNumber})", "ManualPaymentReceipt", receipt.Id);
 
         await db.SaveChangesAsync();
+
+        if (invoice != null && invoice.Status == InvoiceStatus.Paid)
+        {
+            await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "invoice.paid", new
+            {
+                invoiceId = invoice.Id,
+                paidAmountTomans = receipt.Amount.ToTomans(),
+                trackingNumber = receipt.TrackingNumber,
+                gateway = "ManualReceipt",
+                paidAtUtc = clock.UtcNow
+            });
+        }
 
         return Results.Ok(new
         {
@@ -4136,7 +4356,7 @@ finance.MapPost("/expenses", async (CreateExpenseDto dto, IValidator<CreateExpen
     });
 }).RequireCapability(AppPermissions.FinanceInvoicesManage); // TODO(authz): no dedicated finance.expenses permission exists; FinanceInvoicesManage is the closest bar (Accountant/AcademyManager both hold it).
 
-finance.MapPost("/refunds", async (CreateRefundDto dto, IValidator<CreateRefundDto> validator, AppDbContext db, ITenantContext tenant) =>
+finance.MapPost("/refunds", async (CreateRefundDto dto, IValidator<CreateRefundDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -4182,6 +4402,15 @@ finance.MapPost("/refunds", async (CreateRefundDto dto, IValidator<CreateRefundD
 
     db.RefundRecords.Add(refund.Value);
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "refund.issued", new
+    {
+        refundId = refund.Value.Id,
+        invoiceId = dto.InvoiceId,
+        studentPersonId = dto.StudentPersonId,
+        amountTomans = amount.ToTomans(),
+        reason = dto.Reason
+    });
 
     return Results.Ok(new
     {
@@ -4255,7 +4484,7 @@ finance.MapPost("/payroll/periods", async (CreatePayrollPeriodDto dto, IValidato
     });
 }).RequireCapability(AppPermissions.FinancePayrollManage);
 
-finance.MapPost("/payroll/generate", async (GeneratePayrollDto dto, AppDbContext db, TeacherPayrollCalculator calculator, ITenantContext tenant) =>
+finance.MapPost("/payroll/generate", async (GeneratePayrollDto dto, AppDbContext db, TeacherPayrollCalculator calculator, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var period = await db.TeacherPayrollPeriods.FirstOrDefaultAsync(p => p.Id == dto.PayrollPeriodId);
     if (period == null)
@@ -4302,6 +4531,14 @@ finance.MapPost("/payroll/generate", async (GeneratePayrollDto dto, AppDbContext
     var payslip = payslipResult.Value;
     db.TeacherPayslips.Add(payslip);
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "payroll.generated", new
+    {
+        payslipId = payslip.Id,
+        teacherPersonId = payslip.TeacherPersonId,
+        payrollPeriodId = period.Id,
+        netAmountTomans = payslip.NetAmount.ToTomans()
+    });
 
     return Results.Ok(new
     {
@@ -4808,7 +5045,7 @@ workflows.MapGet("/inbox/{role}", async (string role, AppDbContext db, ITenantCo
     return Results.Ok(inbox);
 }).RequireAuthorization();
 
-workflows.MapPost("/instances/{id:guid}/transition", async (Guid id, WorkflowTransitionDto dto, IValidator<WorkflowTransitionDto> validator, AppDbContext db, ITenantContext tenant) =>
+workflows.MapPost("/instances/{id:guid}/transition", async (Guid id, WorkflowTransitionDto dto, IValidator<WorkflowTransitionDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -4819,11 +5056,20 @@ workflows.MapPost("/instances/{id:guid}/transition", async (Guid id, WorkflowTra
     if (instance == null)
         return Results.NotFound(new { error = "نمونه گردش کار مورد نظر یافت نشد" });
 
+    var fromStatus = instance.Status.ToString();
     var transitionResult = instance.Transition(dto.ActionTaken, dto.ActorPersonId, dto.NextRoleRequired, dto.IsFinalStep, dto.DecisionNotes, dto.NextSlaHours);
     if (transitionResult.IsFailure)
         return Results.Conflict(new { error = transitionResult.Error });
 
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "workflow.transitioned", new
+    {
+        workflowInstanceId = id,
+        fromState = fromStatus,
+        toState = instance.Status.ToString(),
+        transitionedByPersonId = dto.ActorPersonId
+    });
 
     return Results.Ok(new
     {
@@ -4839,7 +5085,7 @@ workflows.MapPost("/instances/{id:guid}/transition", async (Guid id, WorkflowTra
 // --- Phase 10: CRM, B2C Portals, Renewal & Referral Engine ---
 var crm = app.MapGroup("/api/v1/crm").WithTags("CRM & Leads");
 
-crm.MapPost("/leads", async (CreateLeadDto dto, IValidator<CreateLeadDto> validator, AppDbContext db, ITenantContext tenant) =>
+crm.MapPost("/leads", async (CreateLeadDto dto, IValidator<CreateLeadDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -4863,6 +5109,15 @@ crm.MapPost("/leads", async (CreateLeadDto dto, IValidator<CreateLeadDto> valida
     db.Leads.Add(lead.Value);
     await db.SaveChangesAsync();
 
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "lead.created", new
+    {
+        id = lead.Value.Id,
+        fullName = lead.Value.FullName,
+        mobile = lead.Value.Mobile.Value,
+        source = lead.Value.Source.ToString(),
+        stage = lead.Value.Stage.ToString()
+    });
+
     return Results.Created($"/api/v1/crm/leads/{lead.Value.Id}", new
     {
         id = lead.Value.Id,
@@ -4871,6 +5126,65 @@ crm.MapPost("/leads", async (CreateLeadDto dto, IValidator<CreateLeadDto> valida
         source = lead.Value.Source.ToString(),
         stage = lead.Value.Stage.ToString(),
         message = "سرنخ جدید با موفقیت در سیستم CRM ثبت شد"
+    });
+}).RequireCapability(AppPermissions.CrmLeadsManage);
+
+crm.MapGet("/leads", async (AppDbContext db, ITenantContext tenant, LeadPipelineStage? status) =>
+{
+    var query = db.Leads.Include(l => l.Activities).AsQueryable();
+    if (status.HasValue)
+        query = query.Where(l => l.Stage == status.Value);
+
+    var leads = await query.OrderByDescending(l => l.CreatedAtUtc).ToListAsync();
+    return Results.Ok(leads.Select(l => new
+    {
+        leadId = l.Id.ToString(),
+        fullName = l.FullName,
+        phoneNumber = l.Mobile.Value,
+        source = l.Source.ToString().ToLowerInvariant(),
+        stage = l.Stage.ToString().ToLowerInvariant(),
+        interestedCourseTitle = "دوره تخصصی هنر و تصویرسازی",
+        assignedStaffName = "مسئول ثبت‌نام",
+        nextFollowupJalali = l.NextFollowUpAtUtc.HasValue ? l.NextFollowUpAtUtc.Value.ToString("yyyy/MM/dd") : "امروز",
+        notes = l.Activities.FirstOrDefault()?.Notes,
+        lostReason = l.LostReason?.ToString()
+    }));
+}).RequireCapability(AppPermissions.CrmLeadsRead);
+
+crm.MapPut("/leads/{id:guid}/stage", async (Guid id, UpdateLeadStageDto dto, IValidator<UpdateLeadStageDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id);
+    if (lead == null)
+        return Results.NotFound(new { error = "سرنخ مورد نظر یافت نشد" });
+
+    var fromStage = lead.Stage.ToString();
+    lead.UpdateStage(dto.Stage, dto.LostReason, dto.LostNotes);
+    await db.SaveChangesAsync();
+
+    var stagePayload = new
+    {
+        leadId = id,
+        fromStage,
+        toStage = lead.Stage.ToString(),
+        lostReason = lead.LostReason?.ToString()
+    };
+
+    var eventName = lead.Stage == LeadPipelineStage.Lost ? "lead.lost" : "lead.stage_changed";
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, eventName, stagePayload);
+    if (lead.Stage == LeadPipelineStage.Lost)
+    {
+        await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "lead.stage_changed", stagePayload);
+    }
+
+    return Results.Ok(new
+    {
+        leadId = id,
+        stage = lead.Stage.ToString(),
+        message = "مرحله سرنخ با موفقیت تغییر یافت"
     });
 }).RequireCapability(AppPermissions.CrmLeadsManage);
 
@@ -4897,7 +5211,7 @@ crm.MapPost("/leads/{id:guid}/activities", async (Guid id, AddLeadActivityDto dt
     });
 }).RequireCapability(AppPermissions.CrmLeadsManage);
 
-crm.MapPost("/leads/{id:guid}/convert", async (Guid id, ConvertLeadDto dto, IValidator<ConvertLeadDto> validator, LeadService leadService, AppDbContext db, ITenantContext tenant) =>
+crm.MapPost("/leads/{id:guid}/convert", async (Guid id, ConvertLeadDto dto, IValidator<ConvertLeadDto> validator, LeadService leadService, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -4916,6 +5230,15 @@ crm.MapPost("/leads/{id:guid}/convert", async (Guid id, ConvertLeadDto dto, IVal
     db.Persons.Add(conversion.Value.Person);
     db.StudentProfiles.Add(student);
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "lead.converted", new
+    {
+        leadId = id,
+        studentId = student.Id,
+        personId = student.PersonId,
+        leadFullName = lead.FullName,
+        leadSource = lead.Source.ToString()
+    });
 
     return Results.Ok(new
     {
@@ -5063,7 +5386,7 @@ referrals.MapPost("/generate", async (GenerateReferralCodeDto dto, IValidator<Ge
     });
 }).RequireCapability(AppPermissions.CrmLeadsManage);
 
-referrals.MapPost("/apply", async (ApplyReferralCodeDto dto, RenewalAndLoyaltyService loyaltyService, AppDbContext db, ITenantContext tenant) =>
+referrals.MapPost("/apply", async (ApplyReferralCodeDto dto, RenewalAndLoyaltyService loyaltyService, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     // اصلاح بحرانی: قبلاً کد معرف و حساب خانواده کاملاً جعلی (Guid.NewGuid()) بودند — کد واقعی dto.ReferralCode هیچ‌وقت lookup نمی‌شد
     var referralCode = await db.ReferralCodes.FirstOrDefaultAsync(r => r.TenantId == tenant.TenantId && r.Code == dto.ReferralCode);
@@ -5095,6 +5418,14 @@ referrals.MapPost("/apply", async (ApplyReferralCodeDto dto, RenewalAndLoyaltySe
 
     await db.SaveChangesAsync();
 
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "referral.redeemed", new
+    {
+        referralCode = dto.ReferralCode,
+        newStudentPersonId = dto.NewStudentPersonId,
+        newStudentDiscountTomans = result.Value.studentDiscount.ToTomans(),
+        referrerRewardCreditedTomans = ledgerEntry.Amount.ToTomans()
+    });
+
     return Results.Ok(new
     {
         referralCode = dto.ReferralCode,
@@ -5120,7 +5451,7 @@ certificates.MapGet("/verify/{code}", async (string code, AcademicAssessmentServ
     return Results.Ok(verification);
 }).AllowAnonymous();
 
-certificates.MapPost("/", (IssueCertificateDto dto, IValidator<IssueCertificateDto> validator, ITenantContext tenant) =>
+certificates.MapPost("/", async (IssueCertificateDto dto, IValidator<IssueCertificateDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -5142,6 +5473,20 @@ certificates.MapPost("/", (IssueCertificateDto dto, IValidator<IssueCertificateD
 
     if (cert.IsFailure)
         return Results.BadRequest(new { error = cert.Error });
+
+    // اصلاح بحرانی: قبلاً این endpoint اصلاً AppDbContext نداشت — گواهینامه هرگز ذخیره نمی‌شد،
+    // فقط یک پاسخ ۲۰۱ با کد اعتبارسنجی ساختگی برمی‌گشت که هیچ‌وقت در دیتابیس وجود نداشت.
+    db.Certificates.Add(cert.Value);
+    await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "certificate.issued", new
+    {
+        certificateId = cert.Value.Id,
+        studentPersonId = dto.StudentPersonId,
+        courseTitle = cert.Value.CourseTitle,
+        verificationCode = cert.Value.VerificationCode,
+        scorePercent = dto.ScorePercent
+    });
 
     return Results.Created($"/api/v1/certificates/{cert.Value.Id}", new
     {
@@ -6155,7 +6500,7 @@ documents.MapPost("/upload", (UploadPersonDocumentRequestDto dto, IValidator<Upl
     });
 }).RequireAuthorization();
 
-documents.MapPut("/{id:guid}/verify", (Guid id, VerifyPersonDocumentRequestDto dto, ITenantContext tenant) =>
+documents.MapPut("/{id:guid}/verify", async (Guid id, VerifyPersonDocumentRequestDto dto, ITenantContext tenant, AppDbContext db, WebhookDispatcherEngine webhooks) =>
 {
     var doc = PersonDocument.Create(
         tenant.TenantId,
@@ -6176,6 +6521,14 @@ documents.MapPut("/{id:guid}/verify", (Guid id, VerifyPersonDocumentRequestDto d
         if (rejectResult.IsFailure)
             return Results.BadRequest(new { error = rejectResult.Error.Message });
     }
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "document.verified", new
+    {
+        documentId = doc.Id,
+        status = doc.Status.ToString(),
+        verifiedAtUtc = doc.VerifiedAtUtc,
+        rejectionReason = doc.RejectionReason
+    });
 
     return Results.Ok(new
     {
@@ -6211,7 +6564,7 @@ waitlist.MapPost("/join", (JoinWaitlistRequestDto dto, IValidator<JoinWaitlistRe
     });
 }).RequireAuthorization();
 
-waitlist.MapPost("/promote-next", (Guid courseId, CourseWaitlistManager waitlistManager, ITenantContext tenant) =>
+waitlist.MapPost("/promote-next", async (Guid courseId, CourseWaitlistManager waitlistManager, ITenantContext tenant, AppDbContext db, WebhookDispatcherEngine webhooks) =>
 {
     var sampleWaitlist = new[]
     {
@@ -6222,6 +6575,15 @@ waitlist.MapPost("/promote-next", (Guid courseId, CourseWaitlistManager waitlist
     var promoted = waitlistManager.PromoteNextCandidate(sampleWaitlist, TimeSpan.FromHours(24));
     if (promoted == null)
         return Results.NotFound(new { message = "هیچ فردی در صف انتظار یافت نشد" });
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "waitlist.promoted", new
+    {
+        courseId,
+        promotedStudentId = promoted.StudentId,
+        priorityIndex = promoted.PriorityIndex,
+        status = promoted.Status.ToString(),
+        offerExpiresAtUtc = promoted.SeatOfferExpiryUtc
+    });
 
     return Results.Ok(new
     {
@@ -6334,7 +6696,7 @@ cheques.MapGet("/sayad", async (AppDbContext db, ITenantContext tenant) =>
     }));
 }).RequireCapability(AppPermissions.FinanceRead);
 
-cheques.MapPost("/sayad/{id:guid}/status", async (Guid id, UpdateChequeStatusRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+cheques.MapPost("/sayad/{id:guid}/status", async (Guid id, UpdateChequeStatusRequestDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var cheque = await db.SayadCheques.FirstOrDefaultAsync(c => c.Id == id);
     if (cheque == null)
@@ -6353,6 +6715,12 @@ cheques.MapPost("/sayad/{id:guid}/status", async (Guid id, UpdateChequeStatusReq
         return Results.Conflict(new { error = result.Error.Message });
 
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "cheque.status_changed", new
+    {
+        chequeId = cheque.Id,
+        newStatus = cheque.Status.ToString()
+    });
 
     return Results.Ok(new
     {
@@ -6419,7 +6787,7 @@ wallet.MapPost("/pay-invoice", async (WalletPayInvoiceRequestDto dto, AppDbConte
     });
 });
 
-wallet.MapPost("/refund", async (WalletRefundRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+wallet.MapPost("/refund", async (WalletRefundRequestDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var studentWallet = await db.StudentWallets.FirstOrDefaultAsync(w => w.StudentPersonId == dto.StudentPersonId);
     if (studentWallet == null)
@@ -6430,6 +6798,14 @@ wallet.MapPost("/refund", async (WalletRefundRequestDto dto, AppDbContext db, IT
         return Results.Conflict(new { error = refundResult.Error.Message });
 
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "wallet.refunded", new
+    {
+        walletId = studentWallet.Id,
+        studentPersonId = dto.StudentPersonId,
+        refundedTomans = Money.FromRials(dto.AmountRials).ToTomans(),
+        transactionId = refundResult.Value.Id
+    });
 
     return Results.Ok(new
     {
@@ -6603,7 +6979,7 @@ branding.MapPut("/config", (UpdateBrandingConfigRequest request, ITenantContext 
 
 var branchTransfer = app.MapGroup("/api/v1/branches").WithTags("Branch Transfers");
 
-branchTransfer.MapPost("/transfer-request", (CreateBranchTransferRequestDto request, ITenantContext tenant) =>
+branchTransfer.MapPost("/transfer-request", async (CreateBranchTransferRequestDto request, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var transferResult = BranchTransferRequest.Create(
         tenant.TenantId,
@@ -6617,6 +6993,14 @@ branchTransfer.MapPost("/transfer-request", (CreateBranchTransferRequestDto requ
         return Results.BadRequest(new { error = transferResult.Error.Message });
 
     var transfer = transferResult.Value;
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "branch_transfer.requested", new
+    {
+        studentId = transfer.StudentId,
+        sourceBranchId = transfer.SourceBranchId,
+        destinationBranchId = transfer.DestinationBranchId
+    });
+
     return Results.Created($"/api/v1/branches/transfer-request/{transfer.Id}", new
     {
         id = transfer.Id,
@@ -6631,7 +7015,7 @@ branchTransfer.MapPost("/transfer-request", (CreateBranchTransferRequestDto requ
 // --- Phase 21: Marketing Campaign Landing Builder, NFC Gateways & PKI Digital Signatures ---
 var marketing = app.MapGroup("/api/v1/marketing").WithTags("Marketing Campaigns");
 
-marketing.MapPost("/landing-pages", (CreateCampaignLandingRequestDto dto, IValidator<CreateCampaignLandingRequestDto> validator, ITenantContext tenant) =>
+marketing.MapPost("/landing-pages", async (CreateCampaignLandingRequestDto dto, IValidator<CreateCampaignLandingRequestDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -6645,6 +7029,9 @@ marketing.MapPost("/landing-pages", (CreateCampaignLandingRequestDto dto, IValid
         dto.HeroHeadline,
         dto.Description);
 
+    db.CampaignLandingPages.Add(landing);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/marketing/landing-pages/{landing.Id}", new
     {
         id = landing.Id,
@@ -6654,17 +7041,49 @@ marketing.MapPost("/landing-pages", (CreateCampaignLandingRequestDto dto, IValid
     });
 }).RequireCapability(AppPermissions.CrmLeadsManage);
 
-// Public lead-capture form — hit by anonymous visitors landing on a marketing campaign page, before they're even a lead.
-marketing.MapPost("/landing-leads", (SubmitLandingLeadRequestDto dto, ITenantContext tenant) =>
+marketing.MapGet("/landing-pages/{id:guid}/performance", async (Guid id, AppDbContext db, CampaignRoiCalculator calculator) =>
 {
+    var landing = await db.CampaignLandingPages.FirstOrDefaultAsync(x => x.Id == id);
+    if (landing == null)
+        return Results.NotFound(new { error = "landing_page.not_found", message = "صفحه فرود یافت نشد" });
+
+    var leads = await db.LandingLeadConversions.Where(x => x.LandingPageId == id).ToListAsync();
+    var report = calculator.CalculatePerformance(leads);
+
+    return Results.Ok(new
+    {
+        landingPageId = landing.Id,
+        totalVisits = landing.TotalVisits,
+        totalLeads = report.TotalLeads,
+        totalEnrolled = report.TotalEnrolled,
+        conversionRatePercentage = report.ConversionRatePercentage,
+        leadsBySource = report.LeadsBySource
+    });
+}).RequireCapability(AppPermissions.CrmLeadsManage);
+
+// Public lead-capture form — hit by anonymous visitors landing on a marketing campaign page, before they're even a lead.
+marketing.MapPost("/landing-leads", async (SubmitLandingLeadRequestDto dto, IValidator<SubmitLandingLeadRequestDto> validator, AppDbContext db) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var landing = await db.CampaignLandingPages.FirstOrDefaultAsync(x => x.Id == dto.LandingPageId);
+    if (landing == null)
+        return Results.NotFound(new { error = "landing_page.not_found", message = "صفحه فرود یافت نشد" });
+
     var lead = LandingLeadConversion.Create(
-        tenant.TenantId,
+        landing.TenantId,
         dto.LandingPageId,
         dto.StudentName,
         dto.PhoneNumber,
         dto.UtmSource,
         dto.UtmMedium,
         dto.UtmCampaign);
+
+    db.LandingLeadConversions.Add(lead);
+    landing.RecordLead();
+    await db.SaveChangesAsync();
 
     return Results.Created($"/api/v1/marketing/landing-leads/{lead.Id}", new
     {
@@ -7011,11 +7430,28 @@ clearing.MapPost("/settle-branches", (SettleInterBranchRevenueRequestDto dto, IV
 // so gated at "any authenticated tenant user" rather than a specific capability.
 var gamification = app.MapGroup("/api/v1/gamification").WithTags("Academy Gamification & Rewards").RequireAuthorization();
 
-gamification.MapPost("/award-points", (AwardGamificationPointsRequestDto dto, ITenantContext tenant) =>
+gamification.MapPost("/award-points", async (AwardGamificationPointsRequestDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
-    var profile = StudentGamificationProfile.Create(tenant.TenantId, dto.StudentPersonId);
+    var profile = await db.StudentGamificationProfiles.FirstOrDefaultAsync(p => p.StudentPersonId == dto.StudentPersonId);
+    if (profile == null)
+    {
+        profile = StudentGamificationProfile.Create(tenant.TenantId, dto.StudentPersonId);
+        db.StudentGamificationProfiles.Add(profile);
+    }
+
     profile.AwardPoints(dto.Points, dto.Reason);
     profile.AwardBadge(BadgeType.TopArtist, "هنرمند برتر ماه");
+
+    await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "gamification.points_awarded", new
+    {
+        studentPersonId = profile.StudentPersonId,
+        points = dto.Points,
+        reason = dto.Reason,
+        totalPoints = profile.TotalEarnedPoints,
+        availablePoints = profile.CurrentAvailablePoints
+    });
 
     return Results.Ok(new
     {
@@ -7027,16 +7463,28 @@ gamification.MapPost("/award-points", (AwardGamificationPointsRequestDto dto, IT
     });
 });
 
-gamification.MapPost("/redeem-reward", (RedeemGamificationRewardRequestDto dto, ITenantContext tenant) =>
+gamification.MapPost("/redeem-reward", async (RedeemGamificationRewardRequestDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
-    var profile = StudentGamificationProfile.Create(tenant.TenantId, dto.StudentPersonId);
-    profile.AwardPoints(500, "امتیازهای ترم قبل");
+    var profile = await db.StudentGamificationProfiles.FirstOrDefaultAsync(p => p.StudentPersonId == dto.StudentPersonId);
+    if (profile == null)
+        return Results.BadRequest(new { error = "پروفایل گیمیفیکیشن هنرجو یافت نشد یا هنوز امتیازی ثبت نکرده است" });
 
-    var rewardItem = RewardStoreItem.Create(tenant.TenantId, "جعبه مدادرنگی ۲۴ رنگ آریا", costInPoints: 300, availableStock: 5);
+    var rewardItem = await db.RewardStoreItems.FirstOrDefaultAsync(r => r.Id == dto.RewardItemId);
+    if (rewardItem == null)
+        return Results.NotFound(new { error = "جایزه مورد نظر در فروشگاه جوایز یافت نشد" });
 
     var redeemResult = profile.RedeemReward(rewardItem);
     if (redeemResult.IsFailure)
         return Results.BadRequest(new { error = redeemResult.Error.Message });
+
+    await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "gamification.reward_redeemed", new
+    {
+        studentPersonId = profile.StudentPersonId,
+        rewardId = rewardItem.Id,
+        pointsSpent = rewardItem.CostInPoints
+    });
 
     return Results.Ok(new
     {
@@ -7283,7 +7731,7 @@ finance.MapGet("/invoices/{id:guid}/installments", async (Guid id, AppDbContext 
     }));
 }).RequireCapability(AppPermissions.FinanceRead);
 
-finance.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallmentDto dto, AppDbContext db, ITenantContext tenant) =>
+finance.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallmentDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var inst = await db.Installments.FirstOrDefaultAsync(i => i.Id == id);
     if (inst == null)
@@ -7298,6 +7746,14 @@ finance.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallmentDto
     }
 
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "installment.paid", new
+    {
+        installmentId = id,
+        invoiceId = inst.InvoiceId,
+        paidAmountTomans = inst.Amount.ToTomans()
+    });
+
     return Results.Ok(new
     {
         installmentId = id,
@@ -7324,7 +7780,7 @@ academic.MapGet("/makeup/eligible-classes", async (AppDbContext db, ITenantConte
     }));
 }).RequireCapability(AppPermissions.ClassesRead);
 
-academic.MapPost("/makeup/requests", async (CreateMakeupRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+academic.MapPost("/makeup/requests", async (CreateMakeupRequestDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var req = MakeupSessionRequest.Create(
         tenant.TenantId,
@@ -7340,6 +7796,14 @@ academic.MapPost("/makeup/requests", async (CreateMakeupRequestDto dto, AppDbCon
     db.MakeupSessionRequests.Add(req.Value);
     await db.SaveChangesAsync();
 
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "makeup.requested", new
+    {
+        id = req.Value.Id,
+        studentPersonId = dto.StudentPersonId,
+        originalClassSessionId = dto.OriginalClassSessionId,
+        expiresAtUtc = req.Value.ExpiresAtUtc
+    });
+
     return Results.Created($"/api/v1/academic/makeup/requests/{req.Value.Id}", new
     {
         id = req.Value.Id,
@@ -7349,7 +7813,7 @@ academic.MapPost("/makeup/requests", async (CreateMakeupRequestDto dto, AppDbCon
     });
 }).RequireAuthorization();
 
-academic.MapPost("/makeup/requests/{id:guid}/approve", async (Guid id, ApproveMakeupRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+academic.MapPost("/makeup/requests/{id:guid}/approve", async (Guid id, ApproveMakeupRequestDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var req = await db.MakeupSessionRequests.FirstOrDefaultAsync(r => r.Id == id);
     if (req == null)
@@ -7360,6 +7824,14 @@ academic.MapPost("/makeup/requests/{id:guid}/approve", async (Guid id, ApproveMa
         return Results.BadRequest(new { error = appRes.Error });
 
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "makeup.approved", new
+    {
+        makeupRequestId = req.Id,
+        studentPersonId = req.StudentPersonId,
+        targetSessionId = dto.TargetClassSessionId
+    });
+
     return Results.Ok(new
     {
         id = req.Id,
@@ -7417,7 +7889,7 @@ academic.MapPost("/renewals/offers", async (CreateRenewalOfferDto dto, AppDbCont
     });
 }).RequireCapability(AppPermissions.CrmLeadsManage);
 
-academic.MapPost("/renewals/offers/{id:guid}/accept", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+academic.MapPost("/renewals/offers/{id:guid}/accept", async (Guid id, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var offer = await db.RenewalOffers.FirstOrDefaultAsync(o => o.Id == id);
     if (offer == null)
@@ -7428,6 +7900,14 @@ academic.MapPost("/renewals/offers/{id:guid}/accept", async (Guid id, AppDbConte
         return Results.BadRequest(new { error = acceptRes.Error });
 
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "renewal.accepted", new
+    {
+        offerId = offer.Id,
+        studentId = offer.StudentId,
+        targetClassGroupId = offer.TargetClassGroupId
+    });
+
     return Results.Ok(new
     {
         id = offer.Id,
@@ -7770,7 +8250,7 @@ people.MapGet("/students/{id:guid}/pickup-guardians", async (Guid id, AppDbConte
     }));
 }).RequireCapability(AppPermissions.StudentsRead);
 
-attendance.MapPost("/child-pickup/verify", async (VerifyChildPickupDto dto, AppDbContext db, ITenantContext tenant) =>
+attendance.MapPost("/child-pickup/verify", async (VerifyChildPickupDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var log = ChildPickupLog.Create(
         tenant.TenantId,
@@ -7787,6 +8267,14 @@ attendance.MapPost("/child-pickup/verify", async (VerifyChildPickupDto dto, AppD
 
     db.ChildPickupLogs.Add(log.Value);
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "child_pickup.verified", new
+    {
+        logId = log.Value.Id,
+        studentPersonId = log.Value.StudentPersonId,
+        pickupPersonName = log.Value.PickedUpByPersonName,
+        pickupTimeUtc = log.Value.PickedUpAtUtc
+    });
 
     return Results.Ok(new
     {
@@ -7956,7 +8444,7 @@ homeworkOps.MapPost("/assignments", async (CreateHomeworkAssignmentDto dto, AppD
     });
 }).RequireCapability(AppPermissions.AttendanceMark);
 
-homeworkOps.MapPost("/submissions", async (SubmitHomeworkDto dto, AppDbContext db, ITenantContext tenant) =>
+homeworkOps.MapPost("/submissions", async (SubmitHomeworkDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var submission = HomeworkSubmission.Submit(
         tenant.TenantId,
@@ -7972,6 +8460,14 @@ homeworkOps.MapPost("/submissions", async (SubmitHomeworkDto dto, AppDbContext d
     db.HomeworkSubmissions.Add(submission.Value);
     await db.SaveChangesAsync();
 
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "homework.submitted", new
+    {
+        submissionId = submission.Value.Id,
+        assignmentId = submission.Value.HomeworkAssignmentId,
+        studentPersonId = submission.Value.StudentPersonId,
+        submittedAtUtc = submission.Value.SubmissionDateUtc
+    });
+
     return Results.Created($"/api/v1/academic/homework/submissions/{submission.Value.Id}", new
     {
         id = submission.Value.Id,
@@ -7980,7 +8476,7 @@ homeworkOps.MapPost("/submissions", async (SubmitHomeworkDto dto, AppDbContext d
     });
 }).RequireAuthorization();
 
-homeworkOps.MapPost("/submissions/{id:guid}/review", async (Guid id, ReviewHomeworkDto dto, AppDbContext db, ITenantContext tenant) =>
+homeworkOps.MapPost("/submissions/{id:guid}/review", async (Guid id, ReviewHomeworkDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var sub = await db.HomeworkSubmissions.FirstOrDefaultAsync(s => s.Id == id);
     if (sub == null)
@@ -7991,6 +8487,15 @@ homeworkOps.MapPost("/submissions/{id:guid}/review", async (Guid id, ReviewHomew
         return Results.BadRequest(new { error = reviewRes.Error });
 
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "homework.reviewed", new
+    {
+        submissionId = sub.Id,
+        score = sub.Score,
+        reviewedByPersonId = tenant.UserId ?? Guid.Empty,
+        feedback = sub.TeacherFeedback
+    });
+
     return Results.Ok(new
     {
         submissionId = sub.Id,
@@ -8086,14 +8591,30 @@ crmOps.MapPost("/referral/apply", async (ApplyReferralDto dto, AppDbContext db, 
     });
 });
 
-crmOps.MapGet("/loyalty/points-summary", (ITenantContext tenant) =>
+crmOps.MapGet("/loyalty/points-summary", async (AppDbContext db, ITenantContext tenant) =>
 {
+    var userId = tenant.UserId ?? Guid.NewGuid();
+    var lastEntry = await db.LoyaltyPointLedgerEntries
+        .Where(x => x.StudentPersonId == userId)
+        .OrderByDescending(x => x.CreatedAtUtc)
+        .FirstOrDefaultAsync();
+
+    var availablePoints = lastEntry?.BalanceAfter ?? 0;
+    const decimal pointsToTomanRate = 100m; // هر امتیاز = ۱۰۰ تومان
+    var (tierLevel, nextTierRemainingPoints) = availablePoints switch
+    {
+        >= 1000 => ("هنرمند پلاتینیوم (Platinum)", 0),
+        >= 500 => ("هنرمند طلایی (Gold)", 1000 - availablePoints),
+        >= 200 => ("هنرمند نقره‌ای (Silver)", 500 - availablePoints),
+        _ => ("هنرمند برنزی (Bronze)", 200 - availablePoints)
+    };
+
     return Results.Ok(new
     {
-        availablePoints = 450,
-        pointsValueTomans = 45000,
-        tierLevel = "هنرمند طلایی (Gold)",
-        nextTierRemainingPoints = 50,
+        availablePoints,
+        pointsValueTomans = (long)(availablePoints * pointsToTomanRate),
+        tierLevel,
+        nextTierRemainingPoints,
         availableRewards = new[]
         {
             new { id = "rew-1", title = "کد تخفیف ۵۰ هزار تومانی ثبت‌نام", costPoints = 500 },
@@ -8126,7 +8647,7 @@ facilityOps.MapGet("/rooms/availability", async (Guid branchId, AppDbContext db)
     });
 }).RequireCapability(AppPermissions.RoomsRead);
 
-facilityOps.MapPost("/room-bookings", async (CreateRoomBookingDto dto, AppDbContext db, ITenantContext tenant) =>
+facilityOps.MapPost("/room-bookings", async (CreateRoomBookingDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var booking = RoomBooking.Book(
         tenant.TenantId,
@@ -8146,6 +8667,15 @@ facilityOps.MapPost("/room-bookings", async (CreateRoomBookingDto dto, AppDbCont
     db.RoomBookings.Add(booking.Value);
     await db.SaveChangesAsync();
 
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "room.booked", new
+    {
+        bookingId = booking.Value.Id,
+        roomId = booking.Value.RoomId,
+        startUtc = booking.Value.StartTimeUtc,
+        endUtc = booking.Value.EndTimeUtc,
+        bookedByPersonId = booking.Value.ReservedByStaffId
+    });
+
     return Results.Created($"/api/v1/facilities/room-bookings/{booking.Value.Id}", new
     {
         id = booking.Value.Id,
@@ -8159,7 +8689,7 @@ facilityOps.MapPost("/room-bookings", async (CreateRoomBookingDto dto, AppDbCont
 // item, so this stays at "any authenticated tenant user".
 var messagingOps = app.MapGroup("/api/v1/messaging/announcements").WithTags("Noticeboard & Broadcast Messaging").RequireAuthorization();
 
-messagingOps.MapPost("/", async (CreateAnnouncementDto dto, AppDbContext db, ITenantContext tenant) =>
+messagingOps.MapPost("/", async (CreateAnnouncementDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var ann = Announcement.Create(
         tenant.TenantId,
@@ -8178,6 +8708,13 @@ messagingOps.MapPost("/", async (CreateAnnouncementDto dto, AppDbContext db, ITe
 
     db.Announcements.Add(ann.Value);
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "announcement.published", new
+    {
+        announcementId = ann.Value.Id,
+        title = ann.Value.Title,
+        targetAudience = ann.Value.Category.ToString()
+    });
 
     return Results.Created($"/api/v1/messaging/announcements/{ann.Value.Id}", new
     {
@@ -8274,7 +8811,7 @@ workshopOps.MapGet("/", async (AppDbContext db) =>
     }));
 }).RequireCapability(AppPermissions.CoursesRead);
 
-workshopOps.MapPost("/{id:guid}/register", async (Guid id, RegisterWorkshopDto dto, AppDbContext db, ITenantContext tenant) =>
+workshopOps.MapPost("/{id:guid}/register", async (Guid id, RegisterWorkshopDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var ev = await db.AcademyEvents.FirstOrDefaultAsync(e => e.Id == id);
     if (ev == null)
@@ -8286,6 +8823,14 @@ workshopOps.MapPost("/{id:guid}/register", async (Guid id, RegisterWorkshopDto d
 
     db.EventRegistrations.Add(regRes.Value);
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "workshop.registered", new
+    {
+        eventId = ev.Id,
+        studentPersonId = dto.StudentPersonId,
+        trackingNumber = regRes.Value.TrackingNumber
+    });
+
     return Results.Ok(new
     {
         eventId = ev.Id,
@@ -8525,7 +9070,7 @@ payrollOps.MapPost("/payslips/{id:guid}/approve", async (Guid id, AppDbContext d
     });
 });
 
-payrollOps.MapPost("/payslips/{id:guid}/pay", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+payrollOps.MapPost("/payslips/{id:guid}/pay", async (Guid id, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var payslip = await db.TeacherPayslips.FirstOrDefaultAsync(p => p.Id == id);
     if (payslip == null)
@@ -8536,6 +9081,13 @@ payrollOps.MapPost("/payslips/{id:guid}/pay", async (Guid id, AppDbContext db, I
         return Results.Conflict(new { error = res.Error });
 
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "payroll.payslip_paid", new
+    {
+        payslipId = payslip.Id,
+        teacherPersonId = payslip.TeacherPersonId,
+        netAmountTomans = payslip.NetAmount.ToTomans()
+    });
 
     return Results.Ok(new
     {
@@ -8952,7 +9504,7 @@ contractOps.MapPost("/full-registration", async (
     });
 }).RequireCapability(AppPermissions.StudentsCreate);
 
-contractOps.MapPost("/{id:guid}/sign", async (Guid id, SignContractDto dto, AppDbContext db) =>
+contractOps.MapPost("/{id:guid}/sign", async (Guid id, SignContractDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var contract = await db.DigitalEnrollmentContracts.FirstOrDefaultAsync(c => c.Id == id);
     if (contract == null)
@@ -8963,6 +9515,14 @@ contractOps.MapPost("/{id:guid}/sign", async (Guid id, SignContractDto dto, AppD
         return Results.BadRequest(new { error = signRes.Error });
 
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "contract.signed", new
+    {
+        contractId = contract.Id,
+        trackingCode = contract.ContractTrackingCode,
+        signedAtUtc = contract.SignedAtUtc
+    });
+
     return Results.Ok(new
     {
         contractId = contract.Id,
@@ -9183,7 +9743,7 @@ b2bOps.MapPost("/corporate-accounts", async (CreateCorporateOrganizationRequestD
     });
 });
 
-b2bOps.MapPost("/bulk-enroll", async (BulkCorporateEnrollmentDto dto, AppDbContext db, ITenantContext tenant, IClock clock) =>
+b2bOps.MapPost("/bulk-enroll", async (BulkCorporateEnrollmentDto dto, AppDbContext db, ITenantContext tenant, IClock clock, WebhookDispatcherEngine webhooks) =>
 {
     if (dto.EmployeeNames.Count == 0)
         return Results.BadRequest(new { error = "bulk_enroll.no_employees", message = "حداقل یک نفر پرسنل باید معرفی شود" });
@@ -9263,6 +9823,14 @@ b2bOps.MapPost("/bulk-enroll", async (BulkCorporateEnrollmentDto dto, AppDbConte
     }
 
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "b2b.bulk_enrolled", new
+    {
+        corporateContractId = contract.Id,
+        classGroupId = classGroup.Id,
+        enrolledCount = enrolledEmployees.Count,
+        totalSponsorshipTomans = dto.TotalAmountTomans
+    });
 
     return Results.Ok(new
     {
@@ -9378,7 +9946,7 @@ equipOps.MapGet("/active", async (AppDbContext db) =>
     }));
 });
 
-equipOps.MapPost("/checkout", async (CheckoutEquipmentDto dto, AppDbContext db, ITenantContext tenant) =>
+equipOps.MapPost("/checkout", async (CheckoutEquipmentDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var loanRes = EquipmentLoanRecord.Create(
         tenant.TenantId,
@@ -9395,6 +9963,14 @@ equipOps.MapPost("/checkout", async (CheckoutEquipmentDto dto, AppDbContext db, 
     db.EquipmentLoanRecords.Add(loanRes.Value);
     await db.SaveChangesAsync();
 
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "equipment.checked_out", new
+    {
+        loanId = loanRes.Value.Id,
+        assetId = loanRes.Value.AssetId,
+        studentOrTeacherPersonId = loanRes.Value.BorrowerPersonId,
+        dueDateUtc = loanRes.Value.DueDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
+    });
+
     return Results.Created($"/api/v1/equipment/loans/{loanRes.Value.Id}", new
     {
         id = loanRes.Value.Id,
@@ -9404,7 +9980,7 @@ equipOps.MapPost("/checkout", async (CheckoutEquipmentDto dto, AppDbContext db, 
     });
 });
 
-equipOps.MapPost("/{id:guid}/return", async (Guid id, AppDbContext db) =>
+equipOps.MapPost("/{id:guid}/return", async (Guid id, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var loan = await db.EquipmentLoanRecords.FirstOrDefaultAsync(l => l.Id == id);
     if (loan == null)
@@ -9412,6 +9988,15 @@ equipOps.MapPost("/{id:guid}/return", async (Guid id, AppDbContext db) =>
 
     loan.CompleteReturn(DateOnly.FromDateTime(DateTime.UtcNow), Money.FromTomans(20_000));
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, loan.TenantId, "equipment.returned", new
+    {
+        loanId = loan.Id,
+        assetId = loan.AssetId,
+        studentOrTeacherPersonId = loan.BorrowerPersonId,
+        returnedAtUtc = DateTime.UtcNow,
+        overdueFineTomans = loan.OverdueFinePaid.ToTomans()
+    });
 
     return Results.Ok(new
     {
@@ -10295,7 +10880,7 @@ eventsGroup.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantCont
     return Results.Ok(new { message = "کارگاه / رویداد با موفقیت حذف گردید" });
 }).WithName("DeleteEvent").RequireCapability(AppPermissions.CoursesManage);
 
-eventsGroup.MapPost("/{id:guid}/register", async (Guid id, RegisterEventAttendeeRequest req, AppDbContext db, ITenantContext tenant) =>
+eventsGroup.MapPost("/{id:guid}/register", async (Guid id, RegisterEventAttendeeRequest req, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var ev = await db.AcademyEvents.FirstOrDefaultAsync(e => e.Id == id && e.TenantId == tenant.TenantId && e.DeletedAtUtc == null);
     if (ev == null)
@@ -10308,6 +10893,14 @@ eventsGroup.MapPost("/{id:guid}/register", async (Guid id, RegisterEventAttendee
         return Results.BadRequest(new { error = regResult.Error.Code, message = regResult.Error.Message });
 
     await db.SaveChangesAsync();
+
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "event.registered", new
+    {
+        registrationId = regResult.Value.Id,
+        eventId = ev.Id,
+        attendeePersonId = req.AttendeePersonId,
+        trackingNumber = regResult.Value.TrackingNumber
+    });
 
     return Results.Ok(new
     {
@@ -10332,10 +10925,10 @@ public sealed record NormalizeTextRequest(string Text);
 public sealed record ValidateNationalIdRequest(string NationalId);
 public sealed record ValidateIbanRequest(string Iban);
 public sealed record SendPatternSmsRequest(string Receptor, string PatternCode, Dictionary<string, string> Tokens);
-public sealed record AuthLoginRequest(string Username, string Password, string? Role);
+public sealed record AuthLoginRequest(string Username, string Password, string? Role, string? DeviceId = null);
 public sealed record SendOtpRequest(string PhoneNumber);
-public sealed record VerifyOtpRequest(string PhoneNumber, string Code);
-public sealed record RefreshTokenRequestDto(string RefreshToken);
+public sealed record VerifyOtpRequest(string PhoneNumber, string Code, string? DeviceId = null);
+public sealed record RefreshTokenRequestDto(string RefreshToken, string? DeviceId = null);
 public sealed record ChangeTenantStatusRequest(TenantStatus Status);
 public sealed record InitiatePaymentRequest(Guid InvoiceId, long AmountRials, string? Gateway);
 public sealed record VerifyPaymentRequest(Guid InvoiceId, long AmountRials, string RefId);

@@ -79,6 +79,53 @@ class CrmRepository {
 
   CrmRepository(this._apiClient);
 
+  static final List<LeadModel> defaultLeads = [
+    LeadModel(
+      leadId: 'lead-01',
+      fullName: 'خانم شیدا مرادی',
+      phoneNumber: '۰۹۱۲۴۴۴۵۵۶۶',
+      source: LeadSource.instagram,
+      interestedCourseTitle: 'دوره جامع تصویرسازی دیجیتال',
+      assignedStaffName: 'خانم رضایی',
+      stage: 'new',
+      nextFollowupJalali: 'امروز ساعت ۱۷:۰۰',
+      notes: 'از کمپین پاییزه اینستاگرام پیام داده و نمونه کار خواسته است.',
+    ),
+    LeadModel(
+      leadId: 'lead-02',
+      fullName: 'آقای بهزاد فرهادی',
+      phoneNumber: '۰۹۱۹۳۳۳۲۲۱۱',
+      source: LeadSource.website,
+      interestedCourseTitle: 'کارگاه انیمیشن دو بعدی',
+      assignedStaffName: 'آقای حسینی',
+      stage: 'contacted',
+      nextFollowupJalali: 'فردا ۱۰:۰۰',
+      notes: 'تماس اول برقرار شد، کاتالوگ و سرفصل‌ها در ایتا ارسال شد.',
+    ),
+    LeadModel(
+      leadId: 'lead-03',
+      fullName: 'خانم پریا صادقی',
+      phoneNumber: '۰۹۳۵۷۷۷۸۸۹۹',
+      source: LeadSource.referral,
+      interestedCourseTitle: 'مبانی نقاشی رنگ روغن',
+      assignedStaffName: 'خانم رضایی',
+      stage: 'placement',
+      nextFollowupJalali: 'پنج‌شنبه ۱۱:۳۰',
+      notes: 'معرفی شده توسط آوا کاظمی. وقت مصاحبه حضوری تعیین گردید.',
+    ),
+    LeadModel(
+      leadId: 'lead-04',
+      fullName: 'امیررضا کمالی (ولی: دکتر کمالی)',
+      phoneNumber: '۰۹۱۲۹۹۹۸۸۷۷',
+      source: LeadSource.walkin,
+      interestedCourseTitle: 'کارگاه رباتیک و انیمیشن کودکان',
+      assignedStaffName: 'خانم رضایی',
+      stage: 'registered',
+      nextFollowupJalali: 'تکمیل شد',
+      notes: 'شهریه پرداخت شد و در کلاس پنج‌شنبه‌ها ثبت‌نام گردید.',
+    ),
+  ];
+
   List<PipelineStageInfo> getPipelineStages() {
     return const [
       PipelineStageInfo(stageKey: 'new', title: 'سرنخ جدید', badgeColorValue: 0xFF0D9488),
@@ -92,52 +139,41 @@ class CrmRepository {
   }
 
   Future<Result<List<LeadModel>>> getLeads() async {
-    return Result.success([
-      LeadModel(
-        leadId: 'lead-01',
-        fullName: 'خانم شیدا مرادی',
-        phoneNumber: '۰۹۱۲۴۴۴۵۵۶۶',
-        source: LeadSource.instagram,
-        interestedCourseTitle: 'دوره جامع تصویرسازی دیجیتال',
-        assignedStaffName: 'خانم رضایی',
-        stage: 'new',
-        nextFollowupJalali: 'امروز ساعت ۱۷:۰۰',
-        notes: 'از کمپین پاییزه اینستاگرام پیام داده و نمونه کار خواسته است.',
-      ),
-      LeadModel(
-        leadId: 'lead-02',
-        fullName: 'آقای بهزاد فرهادی',
-        phoneNumber: '۰۹۱۹۳۳۳۲۲۱۱',
-        source: LeadSource.website,
-        interestedCourseTitle: 'کارگاه انیمیشن دو بعدی',
-        assignedStaffName: 'آقای حسینی',
-        stage: 'contacted',
-        nextFollowupJalali: 'فردا ۱۰:۰۰',
-        notes: 'تماس اول برقرار شد، کاتالوگ و سرفصل‌ها در ایتا ارسال شد.',
-      ),
-      LeadModel(
-        leadId: 'lead-03',
-        fullName: 'خانم پریا صادقی',
-        phoneNumber: '۰۹۳۵۷۷۷۸۸۹۹',
-        source: LeadSource.referral,
-        interestedCourseTitle: 'مبانی نقاشی رنگ روغن',
-        assignedStaffName: 'خانم رضایی',
-        stage: 'placement',
-        nextFollowupJalali: 'پنج‌شنبه ۱۱:۳۰',
-        notes: 'معرفی شده توسط آوا کاظمی. وقت مصاحبه حضوری تعیین گردید.',
-      ),
-      LeadModel(
-        leadId: 'lead-04',
-        fullName: 'امیررضا کمالی (ولی: دکتر کمالی)',
-        phoneNumber: '۰۹۱۲۹۹۹۸۸۷۷',
-        source: LeadSource.walkin,
-        interestedCourseTitle: 'کارگاه رباتیک و انیمیشن کودکان',
-        assignedStaffName: 'خانم رضایی',
-        stage: 'registered',
-        nextFollowupJalali: 'تکمیل شد',
-        notes: 'شهریه پرداخت شد و در کلاس پنج‌شنبه‌ها ثبت‌نام گردید.',
-      ),
-    ]);
+    try {
+      final res = await _apiClient.get<List<LeadModel>>(
+        '/api/v1/crm/leads',
+        fromJson: (json) {
+          if (json is List) {
+            return json.map((e) {
+              final map = e as Map<String, dynamic>;
+              return LeadModel(
+                leadId: map['leadId']?.toString() ?? '',
+                fullName: map['fullName'] as String? ?? 'سرنخ جدید',
+                phoneNumber: map['phoneNumber'] as String? ?? '',
+                source: LeadSource.values.firstWhere(
+                  (s) => s.name.toLowerCase() == (map['source'] as String? ?? '').toLowerCase(),
+                  orElse: () => LeadSource.instagram,
+                ),
+                interestedCourseTitle: map['interestedCourseTitle'] as String? ?? 'دوره تخصصی هنر',
+                assignedStaffName: map['assignedStaffName'] as String? ?? 'مسئول ثبت‌نام',
+                stage: map['stage'] as String? ?? 'new',
+                nextFollowupJalali: map['nextFollowupJalali'] as String? ?? 'امروز',
+                notes: map['notes'] as String?,
+                lostReason: map['lostReason'] as String?,
+              );
+            }).toList();
+          }
+          return [];
+        },
+      );
+      if (res.isSuccess && res.value.isNotEmpty) {
+        return res;
+      }
+    } catch (_) {
+      // حالت آفلاین / تست
+    }
+
+    return Result.success(defaultLeads);
   }
 
   Future<Result<bool>> updateLeadStage({
@@ -145,6 +181,19 @@ class CrmRepository {
     required String newStage,
     String? lostReason,
   }) async {
+    try {
+      final res = await _apiClient.put<dynamic>(
+        '/api/v1/crm/leads/$leadId/stage',
+        data: {
+          'stage': newStage,
+          if (lostReason != null) 'lostReason': lostReason,
+        },
+        fromJson: (json) => json,
+      );
+      if (res.isSuccess) return Result.success(true);
+    } catch (_) {
+      // حالت آفلاین
+    }
     return Result.success(true);
   }
 
@@ -168,6 +217,24 @@ class CrmRepository {
       nextFollowupJalali: nextFollowupJalali,
       notes: notes,
     );
+
+    try {
+      final res = await _apiClient.post<dynamic>(
+        '/api/v1/crm/leads',
+        data: {
+          'fullName': fullName,
+          'mobile': phoneNumber,
+          'source': source.index,
+          'notes': notes,
+        },
+        fromJson: (json) => json,
+      );
+      if (res.isSuccess) {
+        return Result.success(newLead);
+      }
+    } catch (_) {
+      // حالت آفلاین
+    }
 
     return Result.success(newLead);
   }

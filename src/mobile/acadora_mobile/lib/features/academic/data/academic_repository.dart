@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_endpoints.dart';
+import '../../../core/result.dart';
 
 final academicRepositoryProvider = ChangeNotifierProvider<AcademicRepository>((ref) {
   return AcademicRepository.instance;
@@ -588,5 +591,74 @@ class AcademicRepository extends ChangeNotifier {
     _classGroups.removeWhere((c) => c.id == classId);
     notifyListeners();
     return null; // Success
+  }
+
+  /// همگام‌سازی و دریافت دوره‌ها و کلاس‌های واقعی از API سرور
+  Future<void> syncFromApi(ApiClient apiClient) async {
+    try {
+      final coursesRes = await apiClient.get<List<dynamic>>(
+        ApiEndpoints.courses,
+        fromJson: (json) => json is List ? json : [],
+      );
+      if (coursesRes.isSuccess && coursesRes.value.isNotEmpty) {
+        for (final item in coursesRes.value) {
+          if (item is Map<String, dynamic>) {
+            final id = item['id']?.toString() ?? '';
+            final title = item['title'] as String? ?? item['name'] as String? ?? '';
+            final code = item['code'] as String? ?? 'CRS-100';
+            if (id.isNotEmpty && title.isNotEmpty) {
+              final exists = _courses.any((c) => c.id == id);
+              if (!exists) {
+                _courses.add(CourseItem(
+                  id: id,
+                  title: title,
+                  code: code,
+                  description: item['description'] as String?,
+                  syllabus: item['syllabus'] as String?,
+                ));
+              }
+            }
+          }
+        }
+      }
+
+      final classesRes = await apiClient.get<List<dynamic>>(
+        ApiEndpoints.classes,
+        fromJson: (json) => json is List ? json : [],
+      );
+      if (classesRes.isSuccess && classesRes.value.isNotEmpty) {
+        for (final item in classesRes.value) {
+          if (item is Map<String, dynamic>) {
+            final id = item['id']?.toString() ?? '';
+            final title = item['title'] as String? ?? '';
+            final code = item['code'] as String? ?? 'CLS-100';
+            if (id.isNotEmpty && title.isNotEmpty) {
+              final exists = _classGroups.any((c) => c.id == id);
+              if (!exists) {
+                _classGroups.add(ClassGroupItem(
+                  id: id,
+                  courseId: item['courseId']?.toString() ?? '',
+                  courseTitle: item['courseTitle'] as String? ?? title,
+                  courseCode: code,
+                  teacherId: item['teacherPersonId']?.toString() ?? '',
+                  teacherName: item['teacherName'] as String? ?? 'استاد دوره',
+                  title: title,
+                  code: code,
+                  capacity: (item['capacity'] as num?)?.toInt() ?? 12,
+                  startDateJalali: item['startDateJalali'] as String? ?? '۱۴۰۵/۰۱/۱۵',
+                  durationHours: (item['durationHours'] as num?)?.toInt() ?? 36,
+                  roomName: item['roomName'] as String? ?? 'آتلیه اصلی',
+                  syllabus: item['syllabus'] as String? ?? '',
+                  schedulePatterns: [],
+                ));
+              }
+            }
+          }
+        }
+      }
+      notifyListeners();
+    } catch (_) {
+      // حفظ داده‌های محلی در صورت عدم دسترسی موقت به شبکه
+    }
   }
 }

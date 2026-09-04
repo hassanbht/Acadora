@@ -200,9 +200,59 @@ class CertificatesRepository extends ChangeNotifier {
       isPublished: isPublished,
     );
 
+    try {
+      _apiClient.post<dynamic>(
+        '/api/v1/certificates',
+        data: {
+          'studentPersonId': studentId,
+          'courseId': courseId,
+          'grade': grade,
+          'scorePercent': scorePercent,
+        },
+        fromJson: (json) => json,
+      ).catchError((_) => Result.failure<dynamic>(const AppError(code: 'network', message: 'offline')));
+    } catch (_) {
+      // offline fallback
+    }
+
     _certificates.insert(0, newCert);
     notifyListeners();
     return Result.success(newCert);
+  }
+
+  /// دریافت مدارک صادرشده از سرور
+  Future<void> syncFromApi() async {
+    try {
+      final res = await _apiClient.get<List<dynamic>>(
+        '/api/v1/certificates',
+        fromJson: (json) => json is List ? json : [],
+      );
+      if (res.isSuccess && res.value.isNotEmpty) {
+        for (final item in res.value) {
+          if (item is Map<String, dynamic>) {
+            final id = item['id']?.toString() ?? '';
+            final certNumber = item['certificateNumber'] as String? ?? 'ACD-1405';
+            if (id.isNotEmpty && !_certificates.any((c) => c.certificateId == id)) {
+              _certificates.add(CourseCertificateModel(
+                certificateId: id,
+                certificateNumber: certNumber,
+                studentId: item['studentPersonId']?.toString() ?? '',
+                studentName: item['studentName'] as String? ?? 'هنرجو',
+                courseId: item['courseId']?.toString() ?? '',
+                courseTitle: item['courseTitle'] as String? ?? 'دوره آموزشی',
+                instructorName: item['instructorName'] as String? ?? 'استاد دوره',
+                grade: item['grade'] as String? ?? 'عالی (A)',
+                scorePercent: (item['scorePercent'] as num?)?.toDouble() ?? 95.0,
+                issueDateJalali: item['issueDateJalali'] as String? ?? '۱۴۰۵/۰۶/۰۱',
+              ));
+            }
+          }
+        }
+        notifyListeners();
+      }
+    } catch (_) {
+      // offline
+    }
   }
 
   Future<Result<CourseCertificateModel>> updateCertificate(

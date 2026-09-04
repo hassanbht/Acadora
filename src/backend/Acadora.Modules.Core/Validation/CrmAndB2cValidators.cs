@@ -65,6 +65,14 @@ public sealed class CreateLeadValidator : AbstractValidator<CreateLeadDto>
     }
 }
 
+public sealed class UpdateLeadStageValidator : AbstractValidator<UpdateLeadStageDto>
+{
+    public UpdateLeadStageValidator()
+    {
+        RuleFor(x => x.Stage).IsInEnum().WithMessage("مرحله سرنخ نامعتبر است");
+    }
+}
+
 public sealed class AddLeadActivityValidator : AbstractValidator<AddLeadActivityDto>
 {
     public AddLeadActivityValidator()

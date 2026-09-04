@@ -99,4 +99,86 @@ class BranchesController extends StateNotifier<BranchesState> {
       roomSchedules: roomsRes.isSuccess ? roomsRes.value : [],
     );
   }
+
+  Future<void> createBranch({
+    required String name,
+    required String address,
+    required String phone,
+    bool isOnline = false,
+  }) async {
+    final newBranch = BranchModel(
+      branchId: 'br-${DateTime.now().millisecondsSinceEpoch}',
+      name: name,
+      address: address,
+      phone: phone,
+      roomsCount: 0,
+      activeClassesCount: 0,
+      isCurrent: false,
+      isOnline: isOnline,
+    );
+    final updatedList = [...state.branches, newBranch];
+    state = state.copyWith(branches: updatedList, isSuccess: true);
+  }
+
+  Future<void> updateBranch(BranchModel updated) async {
+    final updatedList = state.branches.map((b) => b.branchId == updated.branchId ? updated : b).toList();
+    BranchModel? current = state.currentBranch;
+    if (current != null && current.branchId == updated.branchId) {
+      current = updated;
+    }
+    state = state.copyWith(
+      branches: updatedList,
+      currentBranch: current,
+      isSuccess: true,
+    );
+  }
+
+  Future<void> createRoom({
+    required String branchId,
+    required String roomName,
+    required int capacity,
+    String roomType = 'art_studio',
+    String status = 'available',
+    required String timeSlotJalali,
+    String? currentClassTitle,
+    String? instructorName,
+  }) async {
+    final newRoom = RoomScheduleModel(
+      roomId: 'rm-${DateTime.now().millisecondsSinceEpoch}',
+      branchId: branchId,
+      roomName: roomName,
+      capacity: capacity,
+      roomType: roomType,
+      status: status,
+      timeSlotJalali: timeSlotJalali,
+      currentClassTitle: currentClassTitle,
+      instructorName: instructorName,
+    );
+    final updatedRooms = [...state.roomSchedules, newRoom];
+    final updatedBranches = state.branches.map((b) {
+      if (b.branchId == branchId) {
+        return b.copyWith(roomsCount: b.roomsCount + 1);
+      }
+      return b;
+    }).toList();
+    BranchModel? current = state.currentBranch;
+    if (current != null && current.branchId == branchId) {
+      current = current.copyWith(roomsCount: current.roomsCount + 1);
+    }
+    state = state.copyWith(
+      roomSchedules: updatedRooms,
+      branches: updatedBranches,
+      currentBranch: current,
+      isSuccess: true,
+    );
+  }
+
+  Future<void> updateRoom(RoomScheduleModel updated) async {
+    final updatedList = state.roomSchedules.map((r) => r.roomId == updated.roomId ? updated : r).toList();
+    state = state.copyWith(
+      roomSchedules: updatedList,
+      isSuccess: true,
+    );
+  }
 }
+

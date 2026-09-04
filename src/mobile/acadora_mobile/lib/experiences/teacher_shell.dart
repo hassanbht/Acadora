@@ -10,6 +10,7 @@ import '../features/requests/presentation/requests_approval_center_screen.dart';
 import '../features/requests/data/requests_repository.dart';
 import '../features/evaluations/presentation/teacher_report_cards_management_screen.dart';
 import '../features/assignments/presentation/teacher_assignments_screen.dart';
+import '../features/staff/teacher_payslip_screen.dart';
 
 class TeacherShell extends ConsumerStatefulWidget {
   const TeacherShell({super.key});
@@ -174,10 +175,17 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
                 },
               ),
               const Divider(height: 1),
-              const ListTile(
-                leading: Icon(Icons.receipt_long),
-                title: Text('فیش‌های حقوقی و کارکرد ماهانه'),
-                trailing: Icon(Icons.chevron_left),
+              ListTile(
+                leading: const Icon(Icons.receipt_long, color: Color(0xFF0F766E)),
+                title: const Text('فیش‌های حقوقی و کارکرد ماهانه'),
+                subtitle: const Text('محاسبه آنلاین حقوق، کسورات و ریز جلسات تاییدشده'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const TeacherPayslipScreen()),
+                  );
+                },
               ),
               const Divider(height: 1),
               const ListTile(
