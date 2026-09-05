@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/local_database.dart';
 import '../../../../core/jalali_utils.dart';
 import '../../data/academic_repository.dart';
 
-class TeacherManagementDialog extends StatefulWidget {
+class TeacherManagementDialog extends ConsumerStatefulWidget {
   final Function(TeacherItem createdTeacher)? onTeacherCreated;
 
   const TeacherManagementDialog({
@@ -15,10 +16,10 @@ class TeacherManagementDialog extends StatefulWidget {
   });
 
   @override
-  State<TeacherManagementDialog> createState() => _TeacherManagementDialogState();
+  ConsumerState<TeacherManagementDialog> createState() => _TeacherManagementDialogState();
 }
 
-class _TeacherManagementDialogState extends State<TeacherManagementDialog> {
+class _TeacherManagementDialogState extends ConsumerState<TeacherManagementDialog> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _mobileController = TextEditingController();
@@ -132,7 +133,7 @@ class _TeacherManagementDialogState extends State<TeacherManagementDialog> {
                           final username = 'tch_${cleanPhoneEng.length >= 4 ? cleanPhoneEng.substring(cleanPhoneEng.length - 4) : cleanPhoneEng}';
                           final userId = 'usr-tch-${DateTime.now().millisecondsSinceEpoch}';
 
-                          final db = LocalAppDatabase();
+                          final db = ref.read(localDatabaseProvider);
                           await db.upsertUser(
                             LocalUsersCompanion.insert(
                               userId: userId,

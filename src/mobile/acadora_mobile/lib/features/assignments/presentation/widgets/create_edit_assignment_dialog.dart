@@ -35,6 +35,8 @@ class _CreateEditAssignmentDialogState
   late String _selectedClassId;
   late String _selectedCourseTitle;
   String? _attachmentFileName;
+  String? _attachmentUrl;
+  int? _attachmentSizeBytes;
   bool _isClosed = false;
 
   final Map<String, String> _classesMap = {
@@ -62,6 +64,8 @@ class _CreateEditAssignmentDialogState
         'دوره جامع تصویرسازی دیجیتال و نقاشی';
 
     _attachmentFileName = asg?.attachmentFileName;
+    _attachmentUrl = asg?.attachmentUrl;
+    _attachmentSizeBytes = asg?.attachmentSizeBytes;
     _isClosed = asg?.isClosed ?? false;
   }
 
@@ -249,24 +253,40 @@ class _CreateEditAssignmentDialogState
                                     color: _attachmentFileName != null ? Colors.black87 : Colors.grey,
                                   ),
                                 ),
-                                const Text('فرمت‌های مجاز: PDF, PSD, PNG, ZIP', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                                Text(
+                                  _attachmentFileName != null
+                                      ? 'اندازه: ${_formatFileSize(_attachmentSizeBytes ?? 2450000)} • آماده بارگیری برای دانش‌آموزان'
+                                      : 'فرمت‌های مجاز: PDF, PSD, PNG, ZIP, PY (حداکثر ۲۰ مگابایت)',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: _attachmentFileName != null ? const Color(0xFF0D9488) : Colors.grey,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
                           if (_attachmentFileName != null)
                             IconButton(
                               icon: const Icon(Icons.close, size: 18, color: Colors.red),
-                              onPressed: () => setState(() => _attachmentFileName = null),
+                              tooltip: 'حذف پیوست',
+                              onPressed: () => setState(() {
+                                _attachmentFileName = null;
+                                _attachmentUrl = null;
+                                _attachmentSizeBytes = null;
+                              }),
                             )
                           else
-                            TextButton.icon(
-                              onPressed: () {
-                                setState(() {
-                                  _attachmentFileName = 'guide_exercise_session_${_sessionNumCtrl.text.trim()}.pdf';
-                                });
-                              },
-                              icon: const Icon(Icons.add, size: 16),
-                              label: const Text('انتخاب فایل', style: TextStyle(fontSize: 12)),
+                            ElevatedButton.icon(
+                              onPressed: _openFileUploadDialog,
+                              icon: const Icon(Icons.cloud_upload_outlined, size: 16),
+                              label: const Text('آپلود فایل پیوست', style: TextStyle(fontSize: 12)),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF0D9488),
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              ),
                             ),
                         ],
                       ),
@@ -345,6 +365,136 @@ class _CreateEditAssignmentDialogState
     );
   }
 
+  String _formatFileSize(int bytes) {
+    if (bytes >= 1048576) {
+      return '${JalaliUtils.toPersianDigits((bytes / 1048576).toStringAsFixed(1))} مگابایت';
+    }
+    return '${JalaliUtils.toPersianDigits((bytes / 1024).toStringAsFixed(0))} کیلوبایت';
+  }
+
+  void _openFileUploadDialog() {
+    final customNameCtrl = TextEditingController(
+      text: 'exercise_guide_session_${_sessionNumCtrl.text.trim()}.pdf',
+    );
+    String selectedType = 'pdf';
+    int selectedSize = 3145728; // 3 MB
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Row(
+            children: [
+              Icon(Icons.cloud_upload, color: Color(0xFF0D9488)),
+              SizedBox(width: 8),
+              Text('بارگذاری فایل پیوست تکلیف', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('انتخاب نوع فایل یا قالب آماده:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('PDF راهنما'),
+                      selected: selectedType == 'pdf',
+                      onSelected: (val) {
+                        if (val) {
+                          setModalState(() {
+                            selectedType = 'pdf';
+                            customNameCtrl.text = 'exercise_guide_session_${_sessionNumCtrl.text.trim()}.pdf';
+                            selectedSize = 3145728;
+                          });
+                        }
+                      },
+                    ),
+                    ChoiceChip(
+                      label: const Text('پروژه ZIP'),
+                      selected: selectedType == 'zip',
+                      onSelected: (val) {
+                        if (val) {
+                          setModalState(() {
+                            selectedType = 'zip';
+                            customNameCtrl.text = 'starter_project_assets.zip';
+                            selectedSize = 8388608;
+                          });
+                        }
+                      },
+                    ),
+                    ChoiceChip(
+                      label: const Text('تصویر رفرنس'),
+                      selected: selectedType == 'image',
+                      onSelected: (val) {
+                        if (val) {
+                          setModalState(() {
+                            selectedType = 'image';
+                            customNameCtrl.text = 'anatomy_reference_chart.jpg';
+                            selectedSize = 2097152;
+                          });
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: customNameCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'نام فایل پیوست',
+                    hintText: 'مثال: guide_v1.pdf',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'حجم تخمینی: ${_formatFileSize(selectedSize)}',
+                  style: const TextStyle(fontSize: 11, color: Colors.grey),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: const Text('انصراف'),
+            ),
+            ElevatedButton.icon(
+              onPressed: () {
+                final chosenName = customNameCtrl.text.trim();
+                if (chosenName.isNotEmpty) {
+                  setState(() {
+                    _attachmentFileName = chosenName;
+                    _attachmentSizeBytes = selectedSize;
+                    _attachmentUrl = 'https://storage.acadora.ir/assignments/$chosenName';
+                  });
+                  Navigator.pop(dialogCtx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('فایل «$chosenName» با موفقیت ضمیمه شد'),
+                      backgroundColor: const Color(0xFF0D9488),
+                    ),
+                  );
+                }
+              },
+              icon: const Icon(Icons.check, size: 18),
+              label: const Text('تایید و ضمیمه'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0D9488),
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _saveAssignment() async {
     if (_titleCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -370,6 +520,8 @@ class _CreateEditAssignmentDialogState
         dueTime: _timeCtrl.text.trim(),
         maxScore: maxScore,
         attachmentFileName: _attachmentFileName,
+        attachmentUrl: _attachmentUrl,
+        attachmentSizeBytes: _attachmentSizeBytes,
         isClosed: _isClosed,
       );
       await controller.updateAssignment(updated);
@@ -385,6 +537,8 @@ class _CreateEditAssignmentDialogState
         dueTime: _timeCtrl.text.trim(),
         maxScore: maxScore,
         attachmentFileName: _attachmentFileName,
+        attachmentUrl: _attachmentUrl,
+        attachmentSizeBytes: _attachmentSizeBytes,
       );
     }
 

@@ -4,10 +4,12 @@ import '../../../../core/jalali_utils.dart';
 
 class RoomScheduleCard extends StatelessWidget {
   final RoomScheduleModel room;
+  final VoidCallback? onDelete;
 
   const RoomScheduleCard({
     super.key,
     required this.room,
+    this.onDelete,
   });
 
   @override
@@ -44,6 +46,16 @@ class RoomScheduleCard extends StatelessWidget {
                   ),
                 ),
                 _buildStatusBadge(),
+                if (onDelete != null) ...[
+                  const SizedBox(width: 4),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                    tooltip: 'حذف آتلیه',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: onDelete,
+                  ),
+                ],
               ],
             ),
 

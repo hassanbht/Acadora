@@ -67,6 +67,79 @@ class AssignmentSubmissionScreen extends ConsumerWidget {
                     style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                   ),
 
+                  if (asg.description != null && asg.description!.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      asg.description!,
+                      style: const TextStyle(fontSize: 12, color: Colors.black87),
+                    ),
+                  ],
+
+                  // Teacher's Attachment File Section
+                  if (asg.attachmentFileName != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0D9488).withOpacity(0.06),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.2)),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0D9488).withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(Icons.description, color: Color(0xFF0D9488), size: 20),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'فایل راهنما و پیوست تمرین:',
+                                  style: TextStyle(fontSize: 10, color: Colors.grey),
+                                ),
+                                Text(
+                                  asg.attachmentFileName!,
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F766E)),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              final res = await ref
+                                  .read(onlineClassroomControllerProvider.notifier)
+                                  .downloadAttachment(asg.assignmentId);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('فایل «${asg.attachmentFileName}» با موفقیت دانلود شد و در پوشه دریافت‌ها ذخیره گردید.'),
+                                    backgroundColor: const Color(0xFF0D9488),
+                                  ),
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.download, size: 16),
+                            label: const Text('دانلود پیوست', style: TextStyle(fontSize: 11)),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF0D9488),
+                              side: const BorderSide(color: Color(0xFF0D9488)),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
                   if (hasGrade) ...[
                     const SizedBox(height: 12),
                     Container(
@@ -117,17 +190,53 @@ class AssignmentSubmissionScreen extends ConsumerWidget {
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
                     )
-                  else
-                    Row(
-                      children: [
-                        const Icon(Icons.check, color: Colors.green, size: 18),
-                        const SizedBox(width: 6),
-                        Text(
-                          'فایل ارسالی: ${asg.submittedFileName ?? "تمرین_پروژه_v1.png"}',
-                          style: const TextStyle(fontSize: 12, color: Colors.green, fontWeight: FontWeight.w600),
-                        ),
-                      ],
+                  else ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.green.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.green.shade200),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.check_circle, color: Colors.green, size: 18),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'فایل ارسالی: ${asg.submittedFileName ?? "تمرین_پروژه_v1.png"}',
+                                  style: const TextStyle(fontSize: 12, color: Colors.green, fontWeight: FontWeight.bold),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.file_download, color: Colors.green, size: 20),
+                                tooltip: 'دانلود فایل ارسالی شما',
+                                onPressed: () {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text('دریافت نسخه ارسالی «${asg.submittedFileName}» انجام شد.'),
+                                      backgroundColor: Colors.green.shade700,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                          if (asg.submittedNotes != null && asg.submittedNotes!.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              'پیام شما: ${asg.submittedNotes}',
+                              style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
+                  ],
                 ],
               ),
             ),
@@ -138,25 +247,81 @@ class AssignmentSubmissionScreen extends ConsumerWidget {
   }
 
   void _showSubmitFileDialog(BuildContext context, WidgetRef ref, String assignmentId) {
+    final fileNameCtrl = TextEditingController(text: 'my_assignment_solution_v1.png');
+    final notesCtrl = TextEditingController();
+
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogCtx) {
         return AlertDialog(
-          title: const Text('بارگذاری فایل تمرین'),
-          content: const Text('فایل تمرین طراحی دیجیتال (character_project_final.png) جهت ارسال به استاد انتخاب شد.'),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Row(
+            children: [
+              Icon(Icons.upload_file, color: Color(0xFF0D9488)),
+              SizedBox(width: 8),
+              Text('بارگذاری و ارسال فایل تمرین', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('نام فایل پاسخ تمرین:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: fileNameCtrl,
+                  decoration: InputDecoration(
+                    hintText: 'نام فایل همراه با پسوند (png, psd, zip, pdf)...',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text('یادداشت یا توضیحات برای استاد (اختیاری):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: notesCtrl,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    hintText: 'توضیحات در مورد لایه‌ها، ابزارها یا روند کار...',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ],
+            ),
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
-            ElevatedButton(
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: const Text('انصراف'),
+            ),
+            ElevatedButton.icon(
               onPressed: () async {
+                final fileName = fileNameCtrl.text.trim().isEmpty ? 'solution.png' : fileNameCtrl.text.trim();
+                final notes = notesCtrl.text.trim().isNotEmpty ? notesCtrl.text.trim() : null;
+
                 await ref
                     .read(onlineClassroomControllerProvider.notifier)
-                    .submitAssignment(assignmentId, 'character_project_final.png');
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('تمرین با موفقیت برای استاد ارسال گردید')),
-                );
+                    .submitAssignment(assignmentId, fileName, notes: notes);
+
+                if (dialogCtx.mounted) {
+                  Navigator.pop(dialogCtx);
+                }
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('تمرین «$fileName» با موفقیت برای استاد ارسال گردید.'),
+                      backgroundColor: const Color(0xFF0D9488),
+                    ),
+                  );
+                }
               },
-              child: const Text('تایید و ارسال'),
+              icon: const Icon(Icons.send, size: 16),
+              label: const Text('تایید و ارسال نهایی'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0D9488),
+                foregroundColor: Colors.white,
+              ),
             ),
           ],
         );

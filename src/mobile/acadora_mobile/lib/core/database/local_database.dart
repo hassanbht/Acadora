@@ -83,11 +83,17 @@ class LocalAppDatabase {
   static LocalAppDatabase? _instance;
   factory LocalAppDatabase([AppDatabase? driftDb]) {
     if (driftDb != null) {
-      return LocalAppDatabase._internal(driftDb);
+      _instance = LocalAppDatabase._internal(driftDb);
+      return _instance!;
     }
     return _instance ??= LocalAppDatabase._internal(AppDatabase());
   }
   LocalAppDatabase._internal(this._driftDb);
+
+  @visibleForTesting
+  static void resetInstanceForTesting() {
+    _instance = null;
+  }
 
   final AppDatabase _driftDb;
   AppDatabase get driftDb => _driftDb;

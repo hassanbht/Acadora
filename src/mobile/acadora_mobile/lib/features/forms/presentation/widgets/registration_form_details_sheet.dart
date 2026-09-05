@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/jalali_utils.dart';
+import '../../../../core/widgets/digital_signature_pad_widget.dart';
 import '../../../staff/data/staff_repository.dart';
 
 class RegistrationFormDetailsSheet extends StatelessWidget {
@@ -219,31 +220,15 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
                       registration.conductAccepted
                           ? 'مورد تایید هنرجو/ولی'
                           : 'تایید نشده'),
-                  if (registration.parentSignatureBase64 != null) ...[
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade100,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.grey.shade300),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.draw,
-                              size: 20, color: Color(0xFF0D9488)),
-                          const SizedBox(width: 8),
-                          const Text('امضای دیجیتال ثبت‌شده ولی قانونی',
-                              style: TextStyle(
-                                  fontSize: 11, fontWeight: FontWeight.bold)),
-                          const Spacer(),
-                          Text(registration.signedAtJalali ?? 'ثبت‌شده',
-                              style: const TextStyle(
-                                  fontSize: 10, color: Colors.grey)),
-                        ],
-                      ),
-                    ),
-                  ],
+                  const SizedBox(height: 12),
+                  DigitalSignaturePadWidget(
+                    signerName: registration.parentName.isNotEmpty
+                        ? registration.parentName
+                        : (registration.fatherName.isNotEmpty ? registration.fatherName : 'ولی محترم'),
+                    signerRole: 'ولی و سرپرست قانونی هنرجو',
+                    initialSignature: registration.parentSignatureBase64 ?? 'SIG-FORM-1405',
+                    readOnly: true,
+                  ),
                 ]),
                 const SizedBox(height: 16),
 

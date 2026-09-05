@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/jalali_utils.dart';
+import '../../../core/services/certificate_pdf_service.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../evaluations/digital_certificate_viewer_screen.dart';
 import '../data/certificates_repository.dart';
@@ -327,6 +328,25 @@ class _CourseCertificatesManagementScreenState
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                IconButton(
+                  icon: const Icon(Icons.picture_as_pdf_outlined, color: Color(0xFFD97706), size: 20),
+                  tooltip: 'صدور و اشتراک PDF مدرک',
+                  onPressed: () {
+                    CertificatePdfService.showExportAndShareSheet(
+                      context,
+                      CertificateModel(
+                        certificateNumber: cert.certificateNumber,
+                        studentFullName: cert.studentName,
+                        courseTitle: cert.courseTitle,
+                        teacherName: cert.instructorName,
+                        grade: cert.grade,
+                        scorePercent: cert.scorePercent,
+                        issueDate: cert.issueDate,
+                        verificationUrl: cert.verificationUrl,
+                      ),
+                    );
+                  },
+                ),
                 IconButton(
                   icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
                   tooltip: 'حذف مدرک',

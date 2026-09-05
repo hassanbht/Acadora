@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/branches_controller.dart';
 import '../data/branches_repository.dart';
+import '../../academic/data/academic_repository.dart';
 import 'widgets/room_schedule_card.dart';
 import 'widgets/branch_switcher_dropdown.dart';
 import '../../../../core/jalali_utils.dart';
@@ -37,9 +38,14 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
     return Scaffold(
       appBar: AppBar(
         title: const Text('مدیریت شعب، آتلیه‌ها و استقرار اساتید'),
-        actions: const [
-          BranchSwitcherDropdown(),
-          SizedBox(width: 12),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add_business_outlined),
+            tooltip: 'تعریف یا حذف شعب',
+            onPressed: () => _showBranchCrudDialog(context, state),
+          ),
+          const BranchSwitcherDropdown(),
+          const SizedBox(width: 8),
         ],
         bottom: TabBar(
           controller: _tabController,
@@ -49,6 +55,18 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
             Tab(icon: Icon(Icons.badge_outlined), text: 'استقرار و اعزام اساتید'),
           ],
         ),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () {
+          if (_tabController.index == 0) {
+            _showAddRoomDialog(context, current?.branchId ?? 'br-01');
+          } else {
+            _showAddDispatchDialog(context);
+          }
+        },
+        icon: const Icon(Icons.add),
+        label: Text(_tabController.index == 0 ? 'افزودن آتلیه جدید' : 'تخصیص استاد به شعبه'),
+        backgroundColor: const Color(0xFF0D9488),
       ),
       body: current == null
           ? const Center(child: CircularProgressIndicator())
@@ -135,7 +153,10 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                               itemCount: state.roomSchedules.length,
                               itemBuilder: (context, index) {
                                 final room = state.roomSchedules[index];
-                                return RoomScheduleCard(room: room);
+                                return RoomScheduleCard(
+                                  room: room,
+                                  onDelete: () => _confirmDeleteRoom(context, room),
+                                );
                               },
                             ),
 
@@ -176,6 +197,11 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                                                   ),
                                                 ],
                                               ),
+                                            ),
+                                            IconButton(
+                                              icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                                              tooltip: 'لغو استقرار استاد',
+                                              onPressed: () => _confirmDeleteDispatch(context, dispatch),
                                             ),
                                           ],
                                         ),
@@ -218,4 +244,344 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
             ),
     );
   }
+
+  void _showBranchCrudDialog(BuildContext context, BranchesState state) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetCtx) => Container(
+        padding: const EdgeInsets.all(20),
+        height: MediaQuery.of(context).size.height * 0.75,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('مدیریت شعب آموزشگاه آکادورا', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheetCtx);
+                    _showAddBranchDialog(context);
+                  },
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('شعبه جدید', style: TextStyle(fontSize: 12)),
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488), foregroundColor: Colors.white),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text('بر اساس قوانین پایداری سیستم، شعب دارای کلاس‌های فعال قابل حذف فیزیکی نیستند.', style: TextStyle(fontSize: 11, color: Colors.amber.shade900)),
+            const Divider(height: 20),
+            Expanded(
+              child: ListView.separated(
+                itemCount: state.branches.length,
+                separatorBuilder: (_, __) => const Divider(height: 12),
+                itemBuilder: (ctx, i) {
+                  final b = state.branches[i];
+                  final hasActiveClasses = b.activeClassesCount > 0;
+
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      backgroundColor: b.isOnline ? Colors.purple.shade50 : const Color(0xFF0D9488).withOpacity(0.12),
+                      child: Icon(b.isOnline ? Icons.laptop_chromebook : Icons.business, color: const Color(0xFF0D9488)),
+                    ),
+                    title: Text(b.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    subtitle: Text('${b.address}\nکلاس‌های فعال: ${b.activeClassesCount} • آتلیه‌ها: ${b.roomsCount}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                    trailing: IconButton(
+                      icon: Icon(Icons.delete_outline, color: hasActiveClasses ? Colors.grey : Colors.red),
+                      tooltip: hasActiveClasses ? 'غیرقابل حذف (کلاس فعال دارد)' : 'حذف شعبه',
+                      onPressed: () {
+                        if (hasActiveClasses) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('خطای Invariant: شعبه «${b.name}» به علت داشتن ${b.activeClassesCount} کلاس فعال در جریان، قابل حذف نیست.'),
+                              backgroundColor: Colors.red.shade800,
+                            ),
+                          );
+                        } else {
+                          _confirmDeleteBranch(context, b);
+                        }
+                      },
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showAddBranchDialog(BuildContext context) {
+    final nameCtrl = TextEditingController();
+    final addressCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    bool isOnline = false;
+
+    showDialog(
+      context: context,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (context, setDState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Text('تعریف شعبه جدید آموزشگاه', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'نام شعبه *', prefixIcon: Icon(Icons.business))),
+                const SizedBox(height: 10),
+                TextField(controller: addressCtrl, decoration: const InputDecoration(labelText: 'آدرس کامل *', prefixIcon: Icon(Icons.place_outlined))),
+                const SizedBox(height: 10),
+                TextField(controller: phoneCtrl, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'شماره تلفن ثابت', prefixIcon: Icon(Icons.phone))),
+                const SizedBox(height: 10),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('شعبه آموزش مجازی / آنلاین', style: TextStyle(fontSize: 12)),
+                  value: isOnline,
+                  onChanged: (val) => setDState(() => isOnline = val ?? false),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('انصراف')),
+            ElevatedButton(
+              onPressed: () async {
+                final name = nameCtrl.text.trim();
+                final address = addressCtrl.text.trim();
+                if (name.isEmpty || address.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نام و آدرس شعبه الزامی است')));
+                  return;
+                }
+                Navigator.pop(dCtx);
+                await ref.read(branchesControllerProvider.notifier).createBranch(
+                  name: name,
+                  address: address,
+                  phone: phoneCtrl.text.trim(),
+                  isOnline: isOnline,
+                );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شعبه جدید با موفقیت ایجاد گردید'), backgroundColor: Color(0xFF0D9488)));
+                }
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488), foregroundColor: Colors.white),
+              child: const Text('ایجاد شعبه'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _confirmDeleteBranch(BuildContext context, BranchModel b) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف شعبه آموزشگاه'),
+        content: Text('آیا از حذف شعبه «${b.name}» اطمینان دارید؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final res = await ref.read(branchesControllerProvider.notifier).deleteBranch(b.branchId);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(res.isSuccess ? 'شعبه با موفقیت حذف گردید' : res.error.message),
+                    backgroundColor: res.isSuccess ? Colors.green : Colors.red,
+                  ),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            child: const Text('تایید حذف'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAddRoomDialog(BuildContext context, String branchId) {
+    final roomNameCtrl = TextEditingController();
+    final capacityCtrl = TextEditingController(text: '12');
+    String selectedType = 'art_studio';
+
+    showDialog(
+      context: context,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (context, setDState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Text('تعریف آتلیه / کارگاه جدید', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: roomNameCtrl, decoration: const InputDecoration(labelText: 'نام آتلیه / کارگاه *', prefixIcon: Icon(Icons.meeting_room))),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: selectedType,
+                  decoration: const InputDecoration(labelText: 'کاربری آتلیه', prefixIcon: Icon(Icons.category)),
+                  items: const [
+                    DropdownMenuItem(value: 'art_studio', child: Text('آتلیه طراحی و نقاشی')),
+                    DropdownMenuItem(value: 'digital_lab', child: Text('سایت دیجیتال و کامپیوتر')),
+                    DropdownMenuItem(value: 'pottery_workshop', child: Text('کارگاه سفال و مجسمه‌سازی')),
+                    DropdownMenuItem(value: 'voice_studio', child: Text('استودیو دوبلاژ و صدا')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setDState(() => selectedType = val);
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(controller: capacityCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'ظرفیت نفرات *', prefixIcon: Icon(Icons.people_outline))),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('انصراف')),
+            ElevatedButton(
+              onPressed: () async {
+                final name = roomNameCtrl.text.trim();
+                final capacity = int.tryParse(capacityCtrl.text.trim()) ?? 10;
+                if (name.isEmpty) return;
+                Navigator.pop(dCtx);
+                await ref.read(branchesControllerProvider.notifier).createRoom(
+                  branchId: branchId,
+                  roomName: name,
+                  capacity: capacity,
+                  roomType: selectedType,
+                  timeSlotJalali: 'آماده تخصیص سانس',
+                );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('آتلیه جدید با موفقیت اضافه شد'), backgroundColor: Color(0xFF0D9488)));
+                }
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488), foregroundColor: Colors.white),
+              child: const Text('افزودن آتلیه'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _confirmDeleteRoom(BuildContext context, RoomScheduleModel room) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف آتلیه / کارگاه'),
+        content: Text('آیا از حذف «${room.roomName}» اطمینان دارید؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final res = await ref.read(branchesControllerProvider.notifier).deleteRoom(room.roomId);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(res.isSuccess ? 'آتلیه با موفقیت حذف گردید' : res.error.message),
+                    backgroundColor: res.isSuccess ? Colors.green : Colors.red,
+                  ),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            child: const Text('تایید حذف'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAddDispatchDialog(BuildContext context) {
+    final teachers = AcademicRepository.instance.teachers;
+    String selectedTeacherId = teachers.isNotEmpty ? teachers.first.id : 'tch-01';
+    final branches = ref.read(branchesControllerProvider).branches;
+    final selectedBranchNames = <String>[branches.isNotEmpty ? branches.first.name : 'شعبه مرکزی ونک'];
+    final scheduleCtrl = TextEditingController(text: 'شنبه و دوشنبه: عصر');
+
+    showDialog(
+      context: context,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (context, setDState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Text('تخصیص و اعزام استاد به شعب', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  value: selectedTeacherId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'انتخاب استاد', prefixIcon: Icon(Icons.person)),
+                  items: teachers.map((t) => DropdownMenuItem(value: t.id, child: Text('${t.fullName} (${t.skills ?? "مدرس"})', style: const TextStyle(fontSize: 12)))).toList(),
+                  onChanged: (val) {
+                    if (val != null) setDState(() => selectedTeacherId = val);
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(controller: scheduleCtrl, decoration: const InputDecoration(labelText: 'برنامه روزها و سانس‌های هفتگی *', prefixIcon: Icon(Icons.calendar_month))),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('انصراف')),
+            ElevatedButton(
+              onPressed: () async {
+                final teacher = teachers.firstWhere((t) => t.id == selectedTeacherId);
+                Navigator.pop(dCtx);
+                await ref.read(branchesControllerProvider.notifier).addTeacherDispatch(
+                  teacherId: teacher.id,
+                  teacherName: teacher.fullName,
+                  specialty: teacher.skills ?? 'مدرس تخصصی',
+                  assignedBranches: selectedBranchNames,
+                  weeklyScheduleSummary: scheduleCtrl.text.trim(),
+                );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('استقرار استاد با موفقیت ثبت شد'), backgroundColor: Color(0xFF0D9488)));
+                }
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488), foregroundColor: Colors.white),
+              child: const Text('ثبت استقرار'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _confirmDeleteDispatch(BuildContext context, TeacherDispatchModel dispatch) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('لغو اعزام و استقرار استاد'),
+        content: Text('آیا از لغو استقرار «${dispatch.teacherName}» اطمینان دارید؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final res = await ref.read(branchesControllerProvider.notifier).deleteTeacherDispatch(dispatch.teacherId);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(res.isSuccess ? 'استقرار با موفقیت لغو شد' : 'خطا در لغو استقرار'),
+                    backgroundColor: res.isSuccess ? Colors.green : Colors.red,
+                  ),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            child: const Text('تایید لغو'),
+          ),
+        ],
+      ),
+    );
+  }
 }
+

@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/events_controller.dart';
 import '../data/events_repository.dart';
 import 'event_types_management_screen.dart';
+import 'events_comprehensive_report_screen.dart';
+import '../../academic/data/academic_repository.dart';
+import '../../branches/data/branches_repository.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../../core/theme.dart';
 import '../../../core/jalali_utils.dart';
@@ -71,6 +74,16 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
             icon: const Icon(Icons.analytics_outlined),
             tooltip: 'گزارش تجمیعی کارگاه‌ها',
             onPressed: () => _showGlobalSummaryReport(context, state.events),
+          ),
+          IconButton(
+            icon: const Icon(Icons.table_chart_outlined),
+            tooltip: 'گزارش تحلیلی و جامع رویدادها',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const EventsComprehensiveReportScreen()),
+              );
+            },
           ),
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -476,17 +489,74 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                       const SizedBox(height: 12),
                       TextField(
                         controller: instructorController,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'نام اساتید / مدرسان *',
-                          prefixIcon: Icon(Icons.person_pin_outlined),
+                          prefixIcon: const Icon(Icons.person_pin_outlined),
+                          suffixIcon: PopupMenuButton<String>(
+                            icon: const Icon(Icons.arrow_drop_down_circle_outlined, color: Color(0xFF0D9488)),
+                            tooltip: 'انتخاب از لیست اساتید آکادمی',
+                            onSelected: (teacherName) {
+                              setDialogState(() {
+                                final current = instructorController.text.trim();
+                                if (current.isEmpty) {
+                                  instructorController.text = teacherName;
+                                } else if (!current.contains(teacherName)) {
+                                  instructorController.text = '$current، $teacherName';
+                                }
+                              });
+                            },
+                            itemBuilder: (ctx) => AcademicRepository.instance.teachers.map((t) {
+                              return PopupMenuItem<String>(
+                                value: t.fullName,
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.person, size: 16, color: Color(0xFF0D9488)),
+                                    const SizedBox(width: 8),
+                                    Text('${t.fullName} (${t.skills ?? "مدرس تخصصی"})'),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
                       TextField(
                         controller: locationController,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'محل برگزاری (آتلیه / شعبه / لینک)',
-                          prefixIcon: Icon(Icons.place_outlined),
+                          prefixIcon: const Icon(Icons.place_outlined),
+                          suffixIcon: PopupMenuButton<String>(
+                            icon: const Icon(Icons.room_outlined, color: Color(0xFF0D9488)),
+                            tooltip: 'انتخاب از آتلیه‌ها و شعب تعریف‌شده',
+                            onSelected: (locName) {
+                              setDialogState(() {
+                                locationController.text = locName;
+                              });
+                            },
+                            itemBuilder: (ctx) => [
+                              ...BranchesRepository.sampleBranches.map((b) => PopupMenuItem<String>(
+                                value: b.name,
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.domain, size: 16, color: Color(0xFF0F766E)),
+                                    const SizedBox(width: 8),
+                                    Text(b.name),
+                                  ],
+                                ),
+                              )),
+                              ...BranchesRepository.sampleRoomSchedules.map((r) => PopupMenuItem<String>(
+                                value: '${r.roomName} (ظرفیت ${r.capacity})',
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.meeting_room, size: 16, color: Color(0xFF0D9488)),
+                                    const SizedBox(width: 8),
+                                    Text('${r.roomName} (ظرفیت ${r.capacity})'),
+                                  ],
+                                ),
+                              )),
+                            ],
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),

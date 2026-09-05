@@ -88,6 +88,10 @@ class InvoiceModel {
   final int remainingAmountTomans;
   final String status;
   final String dueDate;
+  final String? receiptImageUrl;
+  final String? receiptFileName;
+  final String? receiptUploadedAtJalali;
+  final String? receiptTrackingNumber;
 
   InvoiceModel({
     required this.id,
@@ -99,7 +103,43 @@ class InvoiceModel {
     required this.remainingAmountTomans,
     required this.status,
     required this.dueDate,
+    this.receiptImageUrl,
+    this.receiptFileName,
+    this.receiptUploadedAtJalali,
+    this.receiptTrackingNumber,
   });
+
+  InvoiceModel copyWith({
+    String? id,
+    String? title,
+    String? invoiceNumber,
+    String? studentPersonId,
+    int? totalAmountTomans,
+    int? paidAmountTomans,
+    int? remainingAmountTomans,
+    String? status,
+    String? dueDate,
+    String? receiptImageUrl,
+    String? receiptFileName,
+    String? receiptUploadedAtJalali,
+    String? receiptTrackingNumber,
+  }) {
+    return InvoiceModel(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      invoiceNumber: invoiceNumber ?? this.invoiceNumber,
+      studentPersonId: studentPersonId ?? this.studentPersonId,
+      totalAmountTomans: totalAmountTomans ?? this.totalAmountTomans,
+      paidAmountTomans: paidAmountTomans ?? this.paidAmountTomans,
+      remainingAmountTomans: remainingAmountTomans ?? this.remainingAmountTomans,
+      status: status ?? this.status,
+      dueDate: dueDate ?? this.dueDate,
+      receiptImageUrl: receiptImageUrl ?? this.receiptImageUrl,
+      receiptFileName: receiptFileName ?? this.receiptFileName,
+      receiptUploadedAtJalali: receiptUploadedAtJalali ?? this.receiptUploadedAtJalali,
+      receiptTrackingNumber: receiptTrackingNumber ?? this.receiptTrackingNumber,
+    );
+  }
 
   factory InvoiceModel.fromJson(Map<String, dynamic> json) {
     return InvoiceModel(
@@ -112,6 +152,10 @@ class InvoiceModel {
       remainingAmountTomans: (json['remainingAmountTomans'] as num?)?.toInt() ?? 0,
       status: json['status'] as String? ?? 'Pending',
       dueDate: json['dueDate'] as String? ?? '',
+      receiptImageUrl: json['receiptImageUrl'] as String?,
+      receiptFileName: json['receiptFileName'] as String?,
+      receiptUploadedAtJalali: json['receiptUploadedAtJalali'] as String?,
+      receiptTrackingNumber: json['receiptTrackingNumber'] as String?,
     );
   }
 }
@@ -161,6 +205,10 @@ class PaymentRepository {
       remainingAmountTomans: 0,
       status: 'Paid',
       dueDate: '۱۴۰۵/۰۴/۱۵',
+      receiptFileName: 'pos_receipt_INV-1405-00.jpg',
+      receiptImageUrl: 'https://storage.acadora.ir/receipts/pos_receipt_INV-1405-00.jpg',
+      receiptTrackingNumber: 'TRK-981245-POS',
+      receiptUploadedAtJalali: '۱۴۰۵/۰۴/۱۵ ساعت ۱۰:۳۰',
     ),
   ];
 

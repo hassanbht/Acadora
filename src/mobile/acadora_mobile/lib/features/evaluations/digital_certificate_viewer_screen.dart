@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/jalali_utils.dart';
+import '../../core/services/certificate_pdf_service.dart';
 import '../../core/theme.dart';
 
 class CertificateModel {
@@ -53,15 +54,18 @@ class DigitalCertificateViewerScreen extends StatelessWidget {
         title: const Text('گواهی‌نامه رسمی پایان دوره'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            tooltip: 'دریافت نسخه PDF گواهی‌نامه',
+            onPressed: () {
+              CertificatePdfService.showExportAndShareSheet(context, cert);
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.share),
+            tooltip: 'اشتراک‌گذاری مدرک',
             onPressed: () {
               onShare?.call();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('لینک اصالت‌سنجی مدرک در حافظه کپی شد.'),
-                  backgroundColor: AcadoraTheme.successColor,
-                ),
-              );
+              CertificatePdfService.showExportAndShareSheet(context, cert);
             },
           ),
         ],

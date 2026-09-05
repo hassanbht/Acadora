@@ -92,16 +92,34 @@ class OnlineClassroomController extends StateNotifier<OnlineClassroomState> {
     state = state.copyWith(chatMessages: updated);
   }
 
-  Future<Result<bool>> submitAssignment(String assignmentId, String fileName) async {
-    final result = await _repository.submitAssignment(assignmentId, fileName);
+  Future<Result<String>> downloadAttachment(String assignmentId) async {
+    return _repository.downloadAssignmentAttachment(assignmentId);
+  }
+
+  Future<Result<String>> downloadSubmittedFile(String assignmentId) async {
+    return _repository.downloadSubmittedSolution(assignmentId);
+  }
+
+  Future<Result<bool>> submitAssignment(
+    String assignmentId,
+    String fileName, {
+    int? fileSizeBytes,
+    String? notes,
+  }) async {
+    final result = await _repository.submitAssignment(
+      assignmentId,
+      fileName,
+      fileSizeBytes: fileSizeBytes,
+      notes: notes,
+    );
     if (result.isSuccess) {
       final updatedAssignments = state.assignments.map((a) {
         if (a.assignmentId == assignmentId) {
-          return StudentAssignmentItem(
-            assignmentId: a.assignmentId,
-            title: a.title,
-            dueDate: a.dueDate,
+          return a.copyWith(
             submittedFileName: fileName,
+            submittedFileUrl: 'https://storage.acadora.ir/submissions/$fileName',
+            submittedFileSizeBytes: fileSizeBytes ?? 2621440,
+            submittedNotes: notes,
             isSubmitted: true,
           );
         }

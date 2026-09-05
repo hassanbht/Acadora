@@ -83,6 +83,8 @@ class AssignmentsController extends StateNotifier<AssignmentsState> {
     DateTime? dueDate,
     int maxScore = 100,
     String? attachmentFileName,
+    String? attachmentUrl,
+    int? attachmentSizeBytes,
     int totalStudentsCount = 5,
   }) async {
     state = state.copyWith(isSubmitting: true);
@@ -98,10 +100,24 @@ class AssignmentsController extends StateNotifier<AssignmentsState> {
       dueDate: dueDate,
       maxScore: maxScore,
       attachmentFileName: attachmentFileName,
+      attachmentUrl: attachmentUrl,
+      attachmentSizeBytes: attachmentSizeBytes,
       totalStudentsCount: totalStudentsCount,
     );
     state = state.copyWith(isSubmitting: false);
     return result;
+  }
+
+  Future<Result<Map<String, dynamic>>> uploadAttachment(String fileName, int sizeBytes) async {
+    return _repository.uploadAssignmentAttachment(fileName: fileName, fileSizeBytes: sizeBytes);
+  }
+
+  Future<Result<String>> downloadAttachment(String assignmentId) async {
+    return _repository.downloadAssignmentAttachment(assignmentId);
+  }
+
+  Future<Result<String>> downloadSubmission(String submissionId) async {
+    return _repository.downloadSubmissionFile(submissionId);
   }
 
   Future<Result<AssignmentModel>> updateAssignment(AssignmentModel assignment) async {

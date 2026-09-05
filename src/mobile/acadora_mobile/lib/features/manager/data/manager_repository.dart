@@ -69,6 +69,12 @@ class PosReconciliationModel {
   final int totalPosTransactionsCount;
   final int totalPosAmountTomans;
   final int totalCashAmountTomans;
+  final int actualPosSlipAmountTomans;
+  final int actualCashCountTomans;
+  final int discrepancyTomans;
+  final String? notes;
+  final String? supervisorName;
+  final String? settledAtJalali;
   final String settlementStatusJalali;
   final bool isSettled;
 
@@ -77,19 +83,50 @@ class PosReconciliationModel {
     required this.totalPosTransactionsCount,
     required this.totalPosAmountTomans,
     required this.totalCashAmountTomans,
+    int? actualPosSlipAmountTomans,
+    int? actualCashCountTomans,
+    int? discrepancyTomans,
+    this.notes,
+    this.supervisorName,
+    this.settledAtJalali,
     required this.settlementStatusJalali,
     required this.isSettled,
-  });
+  })  : actualPosSlipAmountTomans = actualPosSlipAmountTomans ?? totalPosAmountTomans,
+        actualCashCountTomans = actualCashCountTomans ?? totalCashAmountTomans,
+        discrepancyTomans = discrepancyTomans ??
+            ((actualPosSlipAmountTomans ?? totalPosAmountTomans) +
+                    (actualCashCountTomans ?? totalCashAmountTomans) -
+                    (totalPosAmountTomans + totalCashAmountTomans));
+
+  int get systemTotalAmountTomans => totalPosAmountTomans + totalCashAmountTomans;
+  int get actualTotalAmountTomans => actualPosSlipAmountTomans + actualCashCountTomans;
 
   PosReconciliationModel copyWith({
     bool? isSettled,
     String? settlementStatusJalali,
+    int? actualPosSlipAmountTomans,
+    int? actualCashCountTomans,
+    int? discrepancyTomans,
+    String? notes,
+    String? supervisorName,
+    String? settledAtJalali,
   }) {
+    final newActualPos = actualPosSlipAmountTomans ?? this.actualPosSlipAmountTomans;
+    final newActualCash = actualCashCountTomans ?? this.actualCashCountTomans;
+    final newDiscrepancy = discrepancyTomans ??
+        ((newActualPos + newActualCash) - (totalPosAmountTomans + totalCashAmountTomans));
+
     return PosReconciliationModel(
       terminalId: terminalId,
       totalPosTransactionsCount: totalPosTransactionsCount,
       totalPosAmountTomans: totalPosAmountTomans,
       totalCashAmountTomans: totalCashAmountTomans,
+      actualPosSlipAmountTomans: newActualPos,
+      actualCashCountTomans: newActualCash,
+      discrepancyTomans: newDiscrepancy,
+      notes: notes ?? this.notes,
+      supervisorName: supervisorName ?? this.supervisorName,
+      settledAtJalali: settledAtJalali ?? this.settledAtJalali,
       settlementStatusJalali: settlementStatusJalali ?? this.settlementStatusJalali,
       isSettled: isSettled ?? this.isSettled,
     );

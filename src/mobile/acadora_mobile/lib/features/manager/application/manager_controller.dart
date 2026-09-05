@@ -93,12 +93,23 @@ class ManagerController extends StateNotifier<ManagerState> {
     }
   }
 
-  Future<Result<bool>> settleDailyShift() async {
+  Future<Result<bool>> settleDailyShift({
+    int? actualPosSlipAmountTomans,
+    int? actualCashCountTomans,
+    String? notes,
+    String? supervisorName,
+  }) async {
     final result = await _repository.settleDailyPos();
     if (result.isSuccess) {
+      final nowStr = 'تسویه شده در تاریخ ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, "0")}';
       final updatedRecon = state.reconciliation?.copyWith(
         isSettled: true,
         settlementStatusJalali: 'شیفت کاری با موفقیت بسته و تسویه شد',
+        actualPosSlipAmountTomans: actualPosSlipAmountTomans,
+        actualCashCountTomans: actualCashCountTomans,
+        notes: notes,
+        supervisorName: supervisorName ?? 'مدیریت کشیک',
+        settledAtJalali: nowStr,
       );
 
       state = state.copyWith(

@@ -126,6 +126,7 @@ class EventModel {
   int get priceTomans => ticketPriceTomans;
   int get capacityTotal => capacity;
   int get capacityRemaining => remainingCapacity;
+  bool get isPast => DateTime.now().isAfter(endDateTimeUtc);
   String get jalaliDate => '${JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(startDateTimeUtc))} • ${JalaliUtils.toPersianDigits(durationHours.toStringAsFixed(1))} ساعت';
 
   String get typePersian {

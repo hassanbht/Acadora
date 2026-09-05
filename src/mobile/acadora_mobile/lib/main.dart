@@ -14,14 +14,27 @@ void main() async {
   runApp(const ProviderScope(child: AcadoraApp()));
 }
 
-class AcadoraApp extends ConsumerWidget {
+class AcadoraApp extends ConsumerStatefulWidget {
   const AcadoraApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Start Firebase Push Notification listener asynchronously
-    ref.read(pushNotificationServiceProvider).initialize();
+  ConsumerState<AcadoraApp> createState() => _AcadoraAppState();
+}
 
+class _AcadoraAppState extends ConsumerState<AcadoraApp> {
+  @override
+  void initState() {
+    super.initState();
+    // Start Push Notification service once on app startup
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(pushNotificationServiceProvider).initialize();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final brandingState = ref.watch(brandingControllerProvider);
     final primaryColor = _hexToColor(brandingState.selectedPrimaryHex);
     final secondaryColor = _hexToColor(brandingState.selectedSecondaryHex);

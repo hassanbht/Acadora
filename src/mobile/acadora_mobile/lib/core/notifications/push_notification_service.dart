@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/repository/push_token_repository.dart';
 import '../../firebase_options.dart';
@@ -33,6 +34,21 @@ class PushNotificationService {
   /// Initializes Firebase and configures Messaging listeners & token registration.
   Future<void> initialize() async {
     if (_isInitialized) return;
+
+    // FCM push notifications are supported on Android, iOS, macOS, and Web.
+    // Desktop platforms (Windows / Linux) do not have native FCM platform channels in FlutterFire.
+    final isSupportedPlatform = kIsWeb ||
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS;
+
+    if (!isSupportedPlatform) {
+      debugPrint(
+        'PushNotificationService: FCM push notifications are not supported on ${defaultTargetPlatform.name}. Gracefully bypassed.',
+      );
+      _isInitialized = true;
+      return;
+    }
 
     try {
       // 1. Initialize Firebase Core
@@ -86,9 +102,14 @@ class PushNotificationService {
       }
 
       _isInitialized = true;
+    } on MissingPluginException catch (e) {
+      // Graceful fallback when plugin channel is missing or not registered on target
+      debugPrint('PushNotificationService bypassed: Missing plugin implementation on current target: $e');
+      _isInitialized = true;
     } catch (e) {
       // Graceful degradation when Google Play Services / Firebase is unavailable
       debugPrint('PushNotificationService initialization bypassed/failed: $e');
+      _isInitialized = true;
     }
   }
 

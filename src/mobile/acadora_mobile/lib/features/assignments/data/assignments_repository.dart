@@ -23,6 +23,8 @@ class AssignmentSubmissionModel {
   final String studentName;
   final String submittedAtJalali;
   final String submittedFileName;
+  final String? submittedFileUrl;
+  final int? submittedFileSizeBytes;
   final String? studentNotes;
   final int? score;
   final String? teacherFeedback;
@@ -36,6 +38,8 @@ class AssignmentSubmissionModel {
     required this.studentName,
     required this.submittedAtJalali,
     required this.submittedFileName,
+    this.submittedFileUrl,
+    this.submittedFileSizeBytes,
     this.studentNotes,
     this.score,
     this.teacherFeedback,
@@ -48,6 +52,10 @@ class AssignmentSubmissionModel {
     String? teacherFeedback,
     String? gradedAtJalali,
     SubmissionStatus? status,
+    String? submittedFileName,
+    String? submittedFileUrl,
+    int? submittedFileSizeBytes,
+    String? studentNotes,
   }) {
     return AssignmentSubmissionModel(
       submissionId: submissionId,
@@ -55,8 +63,10 @@ class AssignmentSubmissionModel {
       studentId: studentId,
       studentName: studentName,
       submittedAtJalali: submittedAtJalali,
-      submittedFileName: submittedFileName,
-      studentNotes: studentNotes,
+      submittedFileName: submittedFileName ?? this.submittedFileName,
+      submittedFileUrl: submittedFileUrl ?? this.submittedFileUrl,
+      submittedFileSizeBytes: submittedFileSizeBytes ?? this.submittedFileSizeBytes,
+      studentNotes: studentNotes ?? this.studentNotes,
       score: score ?? this.score,
       teacherFeedback: teacherFeedback ?? this.teacherFeedback,
       gradedAtJalali: gradedAtJalali ?? this.gradedAtJalali,
@@ -78,6 +88,8 @@ class AssignmentModel {
   final DateTime dueDate;
   final int maxScore;
   final String? attachmentFileName;
+  final String? attachmentUrl;
+  final int? attachmentSizeBytes;
   final int submissionsCount;
   final int totalStudentsCount;
   final bool isClosed;
@@ -97,6 +109,8 @@ class AssignmentModel {
     DateTime? dueDate,
     this.maxScore = 100,
     this.attachmentFileName,
+    this.attachmentUrl,
+    this.attachmentSizeBytes,
     this.submissionsCount = 0,
     this.totalStudentsCount = 6,
     this.isClosed = false,
@@ -118,6 +132,8 @@ class AssignmentModel {
     DateTime? dueDate,
     int? maxScore,
     String? attachmentFileName,
+    String? attachmentUrl,
+    int? attachmentSizeBytes,
     int? submissionsCount,
     int? totalStudentsCount,
     bool? isClosed,
@@ -136,6 +152,8 @@ class AssignmentModel {
       dueDate: dueDate ?? this.dueDate,
       maxScore: maxScore ?? this.maxScore,
       attachmentFileName: attachmentFileName ?? this.attachmentFileName,
+      attachmentUrl: attachmentUrl ?? this.attachmentUrl,
+      attachmentSizeBytes: attachmentSizeBytes ?? this.attachmentSizeBytes,
       submissionsCount: submissionsCount ?? this.submissionsCount,
       totalStudentsCount: totalStudentsCount ?? this.totalStudentsCount,
       isClosed: isClosed ?? this.isClosed,
@@ -296,6 +314,8 @@ class AssignmentsRepository extends ChangeNotifier {
     DateTime? dueDate,
     int maxScore = 100,
     String? attachmentFileName,
+    String? attachmentUrl,
+    int? attachmentSizeBytes,
     int totalStudentsCount = 5,
   }) async {
     final newAssignment = AssignmentModel(
@@ -311,6 +331,8 @@ class AssignmentsRepository extends ChangeNotifier {
       dueDate: dueDate,
       maxScore: maxScore,
       attachmentFileName: attachmentFileName,
+      attachmentUrl: attachmentUrl ?? (attachmentFileName != null ? 'https://storage.acadora.ir/assignments/$attachmentFileName' : null),
+      attachmentSizeBytes: attachmentSizeBytes ?? (attachmentFileName != null ? 3145728 : null),
       submissionsCount: 0,
       totalStudentsCount: totalStudentsCount,
       isClosed: false,
@@ -320,6 +342,91 @@ class AssignmentsRepository extends ChangeNotifier {
     _submissionsByAssignment[newAssignment.id] = [];
     notifyListeners();
     return Result.success(newAssignment);
+  }
+
+  /// شبیه‌سازی آپلود فایل پیوست تکلیف با بازگرداندن متادیتای ذخیره‌شده
+  Future<Result<Map<String, dynamic>>> uploadAssignmentAttachment({
+    required String fileName,
+    required int fileSizeBytes,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 300));
+    final fileUrl = 'https://storage.acadora.ir/assignments/$fileName';
+    return Result.success({
+      'fileName': fileName,
+      'fileUrl': fileUrl,
+      'fileSizeBytes': fileSizeBytes,
+      'uploadedAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  /// شبیه‌سازی دانلود فایل پیوست تکلیف
+  Future<Result<String>> downloadAssignmentAttachment(String assignmentId) async {
+    await Future.delayed(const Duration(milliseconds: 350));
+    final asg = _assignments.firstWhere(
+      (a) => a.id == assignmentId,
+      orElse: () => throw Exception('Assignment not found'),
+    );
+    if (asg.attachmentFileName == null) {
+      return Result.failure(AppError(code: 'no_attachment', message: 'این تکلیف فایل پیوست ندارد'));
+    }
+    return Result.success(asg.attachmentUrl ?? 'https://storage.acadora.ir/assignments/${asg.attachmentFileName}');
+  }
+
+  /// ثبت و ارسال فایل تمرین توسط دانش‌آموز
+  Future<Result<AssignmentSubmissionModel>> submitStudentHomework({
+    required String assignmentId,
+    required String studentId,
+    required String studentName,
+    required String submittedFileName,
+    String? submittedFileUrl,
+    int? submittedFileSizeBytes,
+    String? studentNotes,
+  }) async {
+    final list = _submissionsByAssignment.putIfAbsent(assignmentId, () => []);
+    final existingIdx = list.indexWhere((s) => s.studentId == studentId);
+
+    final submission = AssignmentSubmissionModel(
+      submissionId: 'sub-${DateTime.now().millisecondsSinceEpoch}',
+      assignmentId: assignmentId,
+      studentId: studentId,
+      studentName: studentName,
+      submittedAtJalali: '${JalaliUtils.formatJalali(DateTime.now())} ساعت ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')}',
+      submittedFileName: submittedFileName,
+      submittedFileUrl: submittedFileUrl ?? 'https://storage.acadora.ir/submissions/$submittedFileName',
+      submittedFileSizeBytes: submittedFileSizeBytes ?? 2097152,
+      studentNotes: studentNotes,
+      status: SubmissionStatus.submitted,
+    );
+
+    if (existingIdx != -1) {
+      list[existingIdx] = submission;
+    } else {
+      list.insert(0, submission);
+    }
+
+    // به‌روزرسانی تعداد ارسال‌ها در تکلیف
+    final asgIdx = _assignments.indexWhere((a) => a.id == assignmentId);
+    if (asgIdx != -1) {
+      _assignments[asgIdx] = _assignments[asgIdx].copyWith(
+        submissionsCount: list.length,
+      );
+    }
+
+    notifyListeners();
+    return Result.success(submission);
+  }
+
+  /// شبیه‌سازی دانلود فایل تمرین ارسالی هنرجو
+  Future<Result<String>> downloadSubmissionFile(String submissionId) async {
+    await Future.delayed(const Duration(milliseconds: 300));
+    for (final submissions in _submissionsByAssignment.values) {
+      for (final sub in submissions) {
+        if (sub.submissionId == submissionId) {
+          return Result.success(sub.submittedFileUrl ?? 'https://storage.acadora.ir/submissions/${sub.submittedFileName}');
+        }
+      }
+    }
+    return Result.failure(AppError(code: 'not_found', message: 'فایل تمرین ارسالی یافت نشد'));
   }
 
   Future<Result<AssignmentModel>> updateAssignment(AssignmentModel updatedAssignment) async {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../jalali_utils.dart';
 
@@ -105,9 +106,33 @@ class LocalEquipmentAssets extends Table {
 
 @DriftDatabase(tables: [LocalSyncOutbox, LocalClassSessions, LocalAttendanceRecords, LocalKeyValueCache, LocalUsers, LocalEquipmentAssets])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
+  static AppDatabase? _instance;
+
+  factory AppDatabase([QueryExecutor? executor]) {
+    if (executor != null) {
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      return AppDatabase._internal(executor);
+    }
+    return _instance ??= AppDatabase._internal(_openConnection());
+  }
+
+  AppDatabase._internal(super.executor);
+
+  @visibleForTesting
+  static void resetInstanceForTesting() {
+    _instance = null;
+  }
+
+  @override
+  Future<void> close() async {
+    if (identical(this, _instance)) {
+      _instance = null;
+    }
+    await super.close();
+  }
 
   static QueryExecutor _openConnection() {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     return driftDatabase(
       name: 'acadora_local',
       web: DriftWebOptions(
@@ -505,5 +530,9 @@ class AppDatabase extends _$AppDatabase {
 }
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
-  return AppDatabase();
+  final db = AppDatabase();
+  ref.onDispose(() {
+    db.close();
+  });
+  return db;
 });

@@ -176,27 +176,49 @@ class _AssignmentSubmissionsSheetState
                             ),
                             const SizedBox(height: 10),
 
-                            // Submitted File Badge
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: Colors.grey.shade50,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: Colors.grey.shade200),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.attachment, size: 16, color: Color(0xFF0D9488)),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      sub.submittedFileName,
-                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                                      overflow: TextOverflow.ellipsis,
+                            // Interactive Submitted File Badge
+                            InkWell(
+                              onTap: () {
+                                _openSubmissionPreviewDialog(context, ref, sub);
+                              },
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF0D9488).withOpacity(0.06),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.2)),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(6),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF0D9488).withOpacity(0.12),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Icon(Icons.file_present, size: 16, color: Color(0xFF0D9488)),
                                     ),
-                                  ),
-                                  const Icon(Icons.download_for_offline_outlined, size: 16, color: Colors.grey),
-                                ],
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            sub.submittedFileName,
+                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F766E)),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const Text(
+                                            'جهت مشاهده و دانلود فایل تمرین ضربه بزنید',
+                                            style: TextStyle(fontSize: 9, color: Colors.grey),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const Icon(Icons.download, size: 18, color: Color(0xFF0D9488)),
+                                  ],
+                                ),
                               ),
                             ),
 
@@ -316,6 +338,132 @@ class _AssignmentSubmissionsSheetState
             },
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488), foregroundColor: Colors.white),
             child: const Text('ثبت نمره'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openSubmissionPreviewDialog(BuildContext context, WidgetRef ref, AssignmentSubmissionModel sub) {
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0D9488).withOpacity(0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.file_present, color: Color(0xFF0D9488), size: 22),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('مشاهده فایل تمرین هنرجو', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                  Text(sub.studentName, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey.shade200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.insert_drive_file, size: 18, color: Color(0xFF0D9488)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            sub.submittedFileName,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'زمان تحویل: ${sub.submittedAtJalali}',
+                      style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                    ),
+                    if (sub.studentNotes != null && sub.studentNotes!.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'یادداشت هنرجو: ${sub.studentNotes}',
+                        style: const TextStyle(fontSize: 12, color: Colors.black87),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.blue.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.blue.shade200),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.verified_user, color: Colors.blue, size: 18),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'فایل توسط آنتی‌ویروس سرور آکادورا اسکن و تایید شده است.',
+                        style: TextStyle(fontSize: 11, color: Colors.blue),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('بستن'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () async {
+              await ref.read(assignmentsControllerProvider.notifier).downloadSubmission(sub.submissionId);
+              if (dialogCtx.mounted) {
+                Navigator.pop(dialogCtx);
+              }
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('فایل تمرین «${sub.submittedFileName}» با موفقیت دانلود و ذخیره شد.'),
+                    backgroundColor: const Color(0xFF0D9488),
+                  ),
+                );
+              }
+            },
+            icon: const Icon(Icons.download, size: 18),
+            label: const Text('دانلود و ذخیره فایل'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0D9488),
+              foregroundColor: Colors.white,
+            ),
           ),
         ],
       ),

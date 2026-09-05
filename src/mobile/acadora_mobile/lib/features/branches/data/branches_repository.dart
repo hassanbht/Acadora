@@ -200,30 +200,154 @@ class BranchesRepository {
     ),
   ];
 
+  // Mutable lists for in-memory operations and invariant checks
+  static final List<BranchModel> _branchesStore = List.from(sampleBranches);
+  static final List<RoomScheduleModel> _roomsStore = List.from(sampleRoomSchedules);
+  static final List<TeacherDispatchModel> _dispatchesStore = [
+    TeacherDispatchModel(
+      teacherId: 'tch-01',
+      teacherName: 'استاد علیرضا کاظمی',
+      specialty: 'انیمیشن و کانسپت آرت',
+      assignedBranches: ['شعبه مرکزی ونک', 'شعبه سعادت‌آباد'],
+      weeklyScheduleSummary: 'شنبه و دوشنبه: ونک • چهارشنبه: سعادت‌آباد',
+    ),
+    TeacherDispatchModel(
+      teacherId: 'tch-02',
+      teacherName: 'استاد سحر علیزاده',
+      specialty: 'طراحی فیگوراتیو و نقاشی',
+      assignedBranches: ['شعبه مرکزی ونک', 'شعبه نیاوران'],
+      weeklyScheduleSummary: 'یکشنبه و سه‌شنبه: نیاوران • پنج‌شنبه: ونک',
+    ),
+  ];
+
   Future<Result<List<BranchModel>>> getBranches() async {
-    return Result.success(sampleBranches);
+    return Result.success(List.from(_branchesStore));
   }
 
   Future<Result<List<RoomScheduleModel>>> getRoomSchedules(String branchId) async {
-    return Result.success(sampleRoomSchedules);
+    return Result.success(List.from(_roomsStore));
   }
 
   Future<Result<List<TeacherDispatchModel>>> getTeacherDispatches() async {
-    return Result.success([
-      TeacherDispatchModel(
-        teacherId: 'tch-01',
-        teacherName: 'استاد علیرضا کاظمی',
-        specialty: 'انیمیشن و کانسپت آرت',
-        assignedBranches: ['شعبه مرکزی ونک', 'شعبه سعادت‌آباد'],
-        weeklyScheduleSummary: 'شنبه و دوشنبه: ونک • چهارشنبه: سعادت‌آباد',
-      ),
-      TeacherDispatchModel(
-        teacherId: 'tch-02',
-        teacherName: 'استاد سحر علیزاده',
-        specialty: 'طراحی فیگوراتیو و نقاشی',
-        assignedBranches: ['شعبه مرکزی ونک', 'شعبه نیاوران'],
-        weeklyScheduleSummary: 'یکشنبه و سه‌شنبه: نیاوران • پنج‌شنبه: ونک',
-      ),
-    ]);
+    return Result.success(List.from(_dispatchesStore));
+  }
+
+  // --- BRANCH CRUD WITH INVARIANTS ---
+  Future<Result<BranchModel>> addBranch({
+    required String name,
+    required String address,
+    required String phone,
+    int roomsCount = 1,
+    bool isOnline = false,
+  }) async {
+    final newBranch = BranchModel(
+      branchId: 'br-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+      name: name,
+      address: address,
+      phone: phone,
+      roomsCount: roomsCount,
+      activeClassesCount: 0,
+      isOnline: isOnline,
+    );
+    _branchesStore.add(newBranch);
+    return Result.success(newBranch);
+  }
+
+  Future<Result<BranchModel>> updateBranch(BranchModel updated) async {
+    final index = _branchesStore.indexWhere((b) => b.branchId == updated.branchId);
+    if (index == -1) return Result.failure(const AppError(code: 'not_found', message: 'شعبه یافت نشد'));
+    _branchesStore[index] = updated;
+    return Result.success(updated);
+  }
+
+  /// Invariant Rule: حذف فیزیکی ممنوع / شعبه با کلاس‌های فعال قابل حذف نیست
+  Future<Result<bool>> deleteBranch(String branchId) async {
+    final branch = _branchesStore.firstWhere(
+      (b) => b.branchId == branchId,
+      orElse: () => BranchModel(branchId: '', name: '', address: '', phone: '', roomsCount: 0, activeClassesCount: 0),
+    );
+    if (branch.branchId.isEmpty) return Result.failure(const AppError(code: 'not_found', message: 'شعبه مورد نظر یافت نشد'));
+
+    // Invariant check: Active classes circulation
+    if (branch.activeClassesCount > 0) {
+      return Result.failure(AppError(
+        code: 'invariant.active_classes_exist',
+        message: 'امکان حذف این شعبه وجود ندارد زیرا دارای ${branch.activeClassesCount} کلاس و گردش آموزشی فعال است. ابتدا کلاس‌ها را منتقل یا بایگانی کنید.',
+      ));
+    }
+
+    _branchesStore.removeWhere((b) => b.branchId == branchId);
+    return Result.success(true);
+  }
+
+  // --- ROOM / STUDIO CRUD WITH INVARIANTS ---
+  Future<Result<RoomScheduleModel>> addRoom({
+    required String branchId,
+    required String roomName,
+    required String roomType,
+    required int capacity,
+  }) async {
+    final newRoom = RoomScheduleModel(
+      roomId: 'rm-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+      branchId: branchId,
+      roomName: roomName,
+      roomType: roomType,
+      capacity: capacity,
+      timeSlotJalali: 'آماده تخصیص سانس',
+      status: 'available',
+    );
+    _roomsStore.add(newRoom);
+    return Result.success(newRoom);
+  }
+
+  Future<Result<RoomScheduleModel>> updateRoom(RoomScheduleModel updated) async {
+    final index = _roomsStore.indexWhere((r) => r.roomId == updated.roomId);
+    if (index == -1) return Result.failure(const AppError(code: 'not_found', message: 'آتلیه یافت نشد'));
+    _roomsStore[index] = updated;
+    return Result.success(updated);
+  }
+
+  /// Invariant Rule: آتلیه‌ای که کلاس در جریان دارد یا سانس فعال دارد حذف نمی‌شود
+  Future<Result<bool>> deleteRoom(String roomId) async {
+    final room = _roomsStore.firstWhere(
+      (r) => r.roomId == roomId,
+      orElse: () => RoomScheduleModel(roomId: '', roomName: '', capacity: 0, timeSlotJalali: '', status: ''),
+    );
+    if (room.roomId.isEmpty) return Result.failure(const AppError(code: 'not_found', message: 'آتلیه مورد نظر یافت نشد'));
+
+    if (room.currentClassTitle != null || room.status == 'in_session') {
+      return Result.failure(AppError(
+        code: 'invariant.room_in_use',
+        message: 'امکان حذف این آتلیه وجود ندارد زیرا در حال حاضر کلاس «${room.currentClassTitle ?? "در حال برگزاری"}» در این مکان فعال است.',
+      ));
+    }
+
+    _roomsStore.removeWhere((r) => r.roomId == roomId);
+    return Result.success(true);
+  }
+
+  // --- TEACHER DISPATCH CRUD ---
+  Future<Result<TeacherDispatchModel>> addTeacherDispatch({
+    required String teacherId,
+    required String teacherName,
+    required String specialty,
+    required List<String> assignedBranches,
+    required String weeklyScheduleSummary,
+  }) async {
+    final newDispatch = TeacherDispatchModel(
+      teacherId: teacherId,
+      teacherName: teacherName,
+      specialty: specialty,
+      assignedBranches: assignedBranches,
+      weeklyScheduleSummary: weeklyScheduleSummary,
+    );
+    _dispatchesStore.add(newDispatch);
+    return Result.success(newDispatch);
+  }
+
+  Future<Result<bool>> deleteTeacherDispatch(String teacherId) async {
+    _dispatchesStore.removeWhere((d) => d.teacherId == teacherId);
+    return Result.success(true);
   }
 }
+

@@ -180,5 +180,68 @@ class BranchesController extends StateNotifier<BranchesState> {
       isSuccess: true,
     );
   }
+
+  Future<Result<bool>> deleteBranch(String branchId) async {
+    final res = await _repository.deleteBranch(branchId);
+    if (res.isSuccess) {
+      final updatedList = state.branches.where((b) => b.branchId != branchId).toList();
+      BranchModel? current = state.currentBranch;
+      if (current != null && current.branchId == branchId) {
+        current = updatedList.isNotEmpty ? updatedList.first : null;
+      }
+      state = state.copyWith(branches: updatedList, currentBranch: current, isSuccess: true);
+      return Result.success(true);
+    } else {
+      state = state.copyWith(errorMessage: res.error.message);
+      return res;
+    }
+  }
+
+  Future<Result<bool>> deleteRoom(String roomId) async {
+    final res = await _repository.deleteRoom(roomId);
+    if (res.isSuccess) {
+      final updatedRooms = state.roomSchedules.where((r) => r.roomId != roomId).toList();
+      state = state.copyWith(roomSchedules: updatedRooms, isSuccess: true);
+      return Result.success(true);
+    } else {
+      state = state.copyWith(errorMessage: res.error.message);
+      return res;
+    }
+  }
+
+  Future<Result<TeacherDispatchModel>> addTeacherDispatch({
+    required String teacherId,
+    required String teacherName,
+    required String specialty,
+    required List<String> assignedBranches,
+    required String weeklyScheduleSummary,
+  }) async {
+    final res = await _repository.addTeacherDispatch(
+      teacherId: teacherId,
+      teacherName: teacherName,
+      specialty: specialty,
+      assignedBranches: assignedBranches,
+      weeklyScheduleSummary: weeklyScheduleSummary,
+    );
+    if (res.isSuccess) {
+      state = state.copyWith(
+        teacherDispatches: [...state.teacherDispatches, res.value],
+        isSuccess: true,
+      );
+    }
+    return res;
+  }
+
+  Future<Result<bool>> deleteTeacherDispatch(String teacherId) async {
+    final res = await _repository.deleteTeacherDispatch(teacherId);
+    if (res.isSuccess) {
+      state = state.copyWith(
+        teacherDispatches: state.teacherDispatches.where((d) => d.teacherId != teacherId).toList(),
+        isSuccess: true,
+      );
+    }
+    return res;
+  }
 }
+
 
