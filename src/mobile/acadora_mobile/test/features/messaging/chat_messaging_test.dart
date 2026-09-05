@@ -12,7 +12,7 @@ void main() {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
-            home: ChatScreen(),
+            home: ChatScreen(teacherName: 'استاد علیرضا کاظمی'),
           ),
         ),
       );

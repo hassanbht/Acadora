@@ -12,6 +12,9 @@ import '../../../users/data/users_repository.dart';
 import '../../../users/application/user_management_controller.dart';
 import '../../../finance/application/academy_payment_settings_controller.dart';
 import '../../../finance/presentation/academy_payment_settings_screen.dart';
+import '../../../finance/application/discounts_controller.dart';
+import '../../../finance/presentation/discount_management_screen.dart';
+import '../../../branding/application/branding_controller.dart';
 
 class ComprehensiveEnrollmentScreen extends ConsumerStatefulWidget {
   final String? initialStudentName;
@@ -225,12 +228,13 @@ class _ComprehensiveEnrollmentScreenState
   // TAB 1: اطلاعات فردی و سکونت
   // ==========================================
   Widget _buildPersonalAndContactTab(ThemeData theme) {
+    final studentLabel = ref.watch(studentLabelProvider);
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         _buildSectionHeader(
-          '۱. اطلاعات فردی هنرجو',
-          'مشخصات سجلی و هویتی هنرجو مطابق کارت ملی / شناسنامه',
+          '۱. اطلاعات فردی $studentLabel',
+          'مشخصات سجلی و هویتی $studentLabel مطابق کارت ملی / شناسنامه',
           Icons.badge,
           theme,
         ),
@@ -240,10 +244,10 @@ class _ComprehensiveEnrollmentScreenState
             Expanded(
               child: TextFormField(
                 controller: _firstNameController,
-                decoration: const InputDecoration(
-                  labelText: 'نام هنرجو *',
-                  prefixIcon: Icon(Icons.person_outline),
-                  border: OutlineInputBorder(
+                decoration: InputDecoration(
+                  labelText: 'نام $studentLabel *',
+                  prefixIcon: const Icon(Icons.person_outline),
+                  border: const OutlineInputBorder(
                       borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
               ),
@@ -252,10 +256,10 @@ class _ComprehensiveEnrollmentScreenState
             Expanded(
               child: TextFormField(
                 controller: _lastNameController,
-                decoration: const InputDecoration(
-                  labelText: 'نام خانوادگی هنرجو *',
-                  prefixIcon: Icon(Icons.person_outline),
-                  border: OutlineInputBorder(
+                decoration: InputDecoration(
+                  labelText: 'نام خانوادگی $studentLabel *',
+                  prefixIcon: const Icon(Icons.person_outline),
+                  border: const OutlineInputBorder(
                       borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
               ),
@@ -281,10 +285,10 @@ class _ComprehensiveEnrollmentScreenState
               child: TextFormField(
                 controller: _nationalCodeController,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'کد ملی هنرجو (۱۰ رقم) *',
-                  prefixIcon: Icon(Icons.credit_card),
-                  border: OutlineInputBorder(
+                decoration: InputDecoration(
+                  labelText: 'کد ملی $studentLabel (۱۰ رقم) *',
+                  prefixIcon: const Icon(Icons.credit_card),
+                  border: const OutlineInputBorder(
                       borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
                 validator: (v) => JalaliUtils.validateIranianNationalCode(v,
@@ -802,25 +806,47 @@ class _ComprehensiveEnrollmentScreenState
     final code = _discountCodeController.text.trim().toUpperCase();
     if (code.isEmpty) return;
 
-    int discount = 0;
-    String label = '';
-
-    if (code == 'SIBAVA') {
-      discount = 300000;
-      label = 'کد تخفیف جشنواره سیب (۳۰۰,۰۰۰ تومان)';
-    } else if (code == 'NOROOZ1405' || code == 'NOROOZ') {
-      discount = (tuitionFee * 0.20).round();
-      label = 'کد تخفیف نوروز ۱۴۰۵ (۲۰٪)';
-    } else if (code == 'ART10' || code == 'HONAR10') {
-      discount = (tuitionFee * 0.10).round();
-      label = 'کد تخفیف هنری (۱۰٪)';
-    } else if (code == 'FAMILY') {
-      discount = (tuitionFee * 0.15).round();
-      label = 'تخفیف خانواده و بستگان (۱۵٪)';
-    } else {
-      discount = (tuitionFee * 0.10).round();
-      label = 'کد تخفیف معتبر ($code - ۱۰٪)';
+    final coupon =
+        ref.read(discountsControllerProvider.notifier).findActiveCoupon(code);
+    if (coupon == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('کد تخفیف وارد شده نامعتبر، منقضی شده یا غیرفعال است'),
+          backgroundColor: Colors.red,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
     }
+
+    if (coupon.minTuitionTomans != null &&
+        tuitionFee < coupon.minTuitionTomans!) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              'این کد تخفیف برای دوره‌های با شهریه حداقل ${_formatNumber(coupon.minTuitionTomans!)} تومان معتبر است'),
+          backgroundColor: Colors.amber.shade900,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    int discount = 0;
+    String valueDesc = '';
+    if (coupon.isPercentage) {
+      discount = (tuitionFee * (coupon.value / 100)).round();
+      if (coupon.maxDiscountTomans != null &&
+          discount > coupon.maxDiscountTomans!) {
+        discount = coupon.maxDiscountTomans!;
+      }
+      valueDesc = '${coupon.value.toInt()}٪';
+    } else {
+      discount = coupon.value.round();
+      valueDesc = '${_formatNumber(discount)} تومان';
+    }
+
+    final label = '${coupon.title} ($valueDesc)';
 
     setState(() {
       _discountTomans = discount.clamp(0, tuitionFee);
@@ -829,7 +855,7 @@ class _ComprehensiveEnrollmentScreenState
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('کد تخفیف با موفقیت اعمال شد: $label'),
+        content: Text('کد تخفیف «$label» با موفقیت اعمال شد'),
         backgroundColor: const Color(0xFF047857),
         behavior: SnackBarBehavior.floating,
       ),
@@ -980,7 +1006,7 @@ class _ComprehensiveEnrollmentScreenState
                     textAlign: TextAlign.left,
                     decoration: InputDecoration(
                       labelText: 'کد تخفیف',
-                      hintText: 'مثال: SIBAVA یا NOROOZ1405',
+                      hintText: 'کد تخفیف را وارد کنید',
                       prefixIcon: const Icon(Icons.local_offer_outlined),
                       border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12)),
@@ -1004,10 +1030,76 @@ class _ComprehensiveEnrollmentScreenState
                 ),
               ],
             ),
-            const SizedBox(height: 6),
-            const Text(
-              'کدهای تست فعال: SIBAVA (۳۰۰,۰۰۰ ت) • NOROOZ1405 (۲۰٪) • FAMILY (۱۵٪)',
-              style: TextStyle(fontSize: 11, color: Colors.blueGrey),
+            const SizedBox(height: 8),
+            Consumer(
+              builder: (context, ref, _) {
+                final discounts = ref
+                    .watch(discountsControllerProvider)
+                    .discounts
+                    .where((d) => d.isActive)
+                    .toList();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'کدهای تخفیف فعال آموزشگاه:',
+                          style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.blueGrey),
+                        ),
+                        TextButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      const DiscountManagementScreen()),
+                            );
+                          },
+                          icon: const Icon(Icons.tune, size: 14),
+                          label: const Text('مدیریت و تعریف تخفیف‌ها',
+                              style: TextStyle(fontSize: 11)),
+                          style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                        ),
+                      ],
+                    ),
+                    if (discounts.isEmpty)
+                      const Text(
+                        'در حال حاضر کد تخفیف فعالی وجود ندارد. از دکمه بالا می‌توانید کد جدید تعریف کنید.',
+                        style: TextStyle(fontSize: 11, color: Colors.grey),
+                      )
+                    else
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: discounts.map((coupon) {
+                          final valStr = coupon.isPercentage
+                              ? '${coupon.value.toInt()}٪'
+                              : '${_formatNumber(coupon.value.toInt())} ت';
+                          return ActionChip(
+                            avatar: const Icon(Icons.sell_outlined,
+                                size: 13, color: Color(0xFF0D9488)),
+                            label: Text(
+                              '${coupon.code} ($valStr)',
+                              style: const TextStyle(
+                                  fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                            backgroundColor: Colors.teal.shade50,
+                            side: BorderSide(color: Colors.teal.shade200),
+                            onPressed: () {
+                              _discountCodeController.text = coupon.code;
+                              _applyCouponCode(tuitionFee);
+                            },
+                          );
+                        }).toList(),
+                      ),
+                  ],
+                );
+              },
             ),
           ] else if (_discountType == 'referral') ...[
             TextFormField(
@@ -1242,12 +1334,14 @@ class _ComprehensiveEnrollmentScreenState
               Center(
                 child: Text(
                   JalaliUtils.toPersianDigits(cardConfig.formattedCardNumber),
+                  textDirection: TextDirection.ltr,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontFamily: 'monospace',
+                    fontFamily: 'Vazirmatn',
+                    fontFamilyFallback: ['Vazirmatn', 'Tahoma', 'sans-serif'],
                     fontWeight: FontWeight.bold,
                     fontSize: 20,
-                    letterSpacing: 2,
+                    letterSpacing: 2.5,
                   ),
                 ),
               ),
@@ -1261,10 +1355,12 @@ class _ComprehensiveEnrollmentScreenState
                 ),
                 child: Text(
                   'شبا: ${cardConfig.shabaNumber}',
+                  textDirection: TextDirection.ltr,
                   style: const TextStyle(
                     color: Colors.white70,
                     fontSize: 11,
-                    fontFamily: 'monospace',
+                    fontFamily: 'Vazirmatn',
+                    fontFamilyFallback: ['Vazirmatn', 'Tahoma', 'sans-serif'],
                   ),
                 ),
               ),

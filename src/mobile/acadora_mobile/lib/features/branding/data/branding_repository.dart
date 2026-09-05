@@ -37,6 +37,7 @@ class AcademyBrandingModel {
   final String smsSenderPatternName;
   final String receiptWatermarkText;
   final bool isDarkModeAllowed;
+  final String studentLabel; // e.g. 'هنرجو', 'زبان‌آموز', 'دانش‌آموز', 'کارآموز'
 
   AcademyBrandingModel({
     required this.tenantId,
@@ -51,6 +52,7 @@ class AcademyBrandingModel {
     required this.smsSenderPatternName,
     required this.receiptWatermarkText,
     required this.isDarkModeAllowed,
+    this.studentLabel = 'هنرجو',
   });
 
   AcademyBrandingModel copyWith({
@@ -65,6 +67,7 @@ class AcademyBrandingModel {
     String? smsSenderPatternName,
     String? receiptWatermarkText,
     bool? isDarkModeAllowed,
+    String? studentLabel,
   }) {
     return AcademyBrandingModel(
       tenantId: tenantId,
@@ -79,6 +82,7 @@ class AcademyBrandingModel {
       smsSenderPatternName: smsSenderPatternName ?? this.smsSenderPatternName,
       receiptWatermarkText: receiptWatermarkText ?? this.receiptWatermarkText,
       isDarkModeAllowed: isDarkModeAllowed ?? this.isDarkModeAllowed,
+      studentLabel: studentLabel ?? this.studentLabel,
     );
   }
 }

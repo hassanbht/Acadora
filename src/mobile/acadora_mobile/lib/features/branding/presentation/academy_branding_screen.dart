@@ -17,6 +17,14 @@ class _AcademyBrandingScreenState extends ConsumerState<AcademyBrandingScreen> {
   final _enNameController = TextEditingController();
   final _domainController = TextEditingController();
   final _watermarkController = TextEditingController();
+  final _studentLabelController = TextEditingController(text: 'هنرجو');
+
+  static const List<String> _commonStudentLabels = [
+    'هنرجو',
+    'زبان‌آموز',
+    'دانش‌آموز',
+    'کارآموز',
+  ];
 
   @override
   void initState() {
@@ -28,6 +36,7 @@ class _AcademyBrandingScreenState extends ConsumerState<AcademyBrandingScreen> {
         _enNameController.text = b.academyNameEnglish;
         _domainController.text = b.customDomain;
         _watermarkController.text = b.receiptWatermarkText;
+        _studentLabelController.text = b.studentLabel.isNotEmpty ? b.studentLabel : 'هنرجو';
       }
     });
   }
@@ -38,6 +47,7 @@ class _AcademyBrandingScreenState extends ConsumerState<AcademyBrandingScreen> {
     _enNameController.dispose();
     _domainController.dispose();
     _watermarkController.dispose();
+    _studentLabelController.dispose();
     super.dispose();
   }
 
@@ -230,6 +240,46 @@ class _AcademyBrandingScreenState extends ConsumerState<AcademyBrandingScreen> {
                     ),
 
                     const SizedBox(height: 24),
+                    const Text('عنوان و اصطلاح مخاطبان سامانه', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    const SizedBox(height: 4),
+                    Text(
+                      'عنوان و اصطلاحی که در فرم‌های ثبت‌نام، کارت ورود، لیست‌های حضور و غیاب و فاکتورها برای مخاطبان آموزشگاه به کار می‌رود:',
+                      style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _commonStudentLabels.map((label) {
+                        final isSelected = _studentLabelController.text == label;
+                        return ChoiceChip(
+                          label: Text(label),
+                          selected: isSelected,
+                          selectedColor: primaryColor.withOpacity(0.2),
+                          onSelected: (selected) {
+                            if (selected) {
+                              setState(() {
+                                _studentLabelController.text = label;
+                              });
+                            }
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      controller: _studentLabelController,
+                      decoration: InputDecoration(
+                        labelText: 'عنوان انتخابی مخاطب (مثلاً هنرجو، زبان‌آموز، دانش‌آموز یا عنوان دلخواه) *',
+                        prefixIcon: const Icon(Icons.badge_outlined, size: 20),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      ),
+                      onChanged: (v) => setState(() {}),
+                      validator: (v) => (v == null || v.trim().isEmpty) ? 'عنوان مخاطب نباید خالی باشد' : null,
+                    ),
+
+                    const SizedBox(height: 24),
                     const Text('سربرگ و پاورقی فاکتورها و مدارک', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                     const SizedBox(height: 12),
 
@@ -255,13 +305,14 @@ class _AcademyBrandingScreenState extends ConsumerState<AcademyBrandingScreen> {
                                   academyNameEnglish: _enNameController.text.trim(),
                                   customDomain: _domainController.text.trim(),
                                   receiptWatermarkText: _watermarkController.text.trim(),
+                                  studentLabel: _studentLabelController.text.trim(),
                                 );
 
                             if (res.isSuccess && mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   backgroundColor: Color(0xFF10B981),
-                                  content: Text('تغییرات هویت بصری و دامنه با موفقیت ذخیره و اعمال گردید.'),
+                                  content: Text('تنظیمات هویت بصری، عنوان مخاطبان و دامنه با موفقیت ذخیره شد.'),
                                 ),
                               );
                             }

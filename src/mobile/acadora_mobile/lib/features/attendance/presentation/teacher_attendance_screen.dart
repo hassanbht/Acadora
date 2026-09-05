@@ -463,8 +463,10 @@ class _TeacherAttendanceScreenState
                 const SizedBox(width: 4),
                 Text(
                   JalaliUtils.toPersianDigits(timeStr),
+                  textDirection: TextDirection.ltr,
                   style: const TextStyle(
-                      fontFamily: 'monospace',
+                      fontFamily: 'Vazirmatn',
+                      fontFamilyFallback: ['Vazirmatn', 'Tahoma', 'sans-serif'],
                       fontWeight: FontWeight.bold,
                       fontSize: 12),
                 ),

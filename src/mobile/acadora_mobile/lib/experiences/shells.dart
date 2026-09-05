@@ -33,6 +33,7 @@ import '../features/assignments/presentation/teacher_assignments_screen.dart';
 import '../features/certificates/presentation/course_certificates_management_screen.dart';
 import '../features/attendance/data/safety_alert_repository.dart';
 import '../features/finance/presentation/academy_payment_settings_screen.dart';
+import '../features/finance/presentation/discount_management_screen.dart';
 
 // =========================================================================
 // 1. STUDENT SHELL (پرتال هنرجو)
@@ -93,7 +94,8 @@ class _StudentShellState extends ConsumerState<StudentShell> {
           children: [
             NavigationRail(
               selectedIndex: _selectedIndex,
-              onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+              onDestinationSelected: (index) =>
+                  setState(() => _selectedIndex = index),
               labelType: NavigationRailLabelType.all,
               leading: const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
@@ -107,11 +109,26 @@ class _StudentShellState extends ConsumerState<StudentShell> {
                 child: ProfileSwitcherWidget(),
               ),
               destinations: const [
-                NavigationRailDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: Text('دوره‌های من')),
-                NavigationRailDestination(icon: Icon(Icons.videocam_outlined), selectedIcon: Icon(Icons.videocam), label: Text('کلاس آنلاین')),
-                NavigationRailDestination(icon: Icon(Icons.assignment_outlined), selectedIcon: Icon(Icons.assignment), label: Text('تکالیف')),
-                NavigationRailDestination(icon: Icon(Icons.stars_outlined), selectedIcon: Icon(Icons.stars), label: Text('باشگاه مهارت')),
-                NavigationRailDestination(icon: Icon(Icons.palette_outlined), selectedIcon: Icon(Icons.palette), label: Text('پورتفولیو')),
+                NavigationRailDestination(
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home),
+                    label: Text('دوره‌های من')),
+                NavigationRailDestination(
+                    icon: Icon(Icons.videocam_outlined),
+                    selectedIcon: Icon(Icons.videocam),
+                    label: Text('کلاس آنلاین')),
+                NavigationRailDestination(
+                    icon: Icon(Icons.assignment_outlined),
+                    selectedIcon: Icon(Icons.assignment),
+                    label: Text('تکالیف')),
+                NavigationRailDestination(
+                    icon: Icon(Icons.stars_outlined),
+                    selectedIcon: Icon(Icons.stars),
+                    label: Text('باشگاه مهارت')),
+                NavigationRailDestination(
+                    icon: Icon(Icons.palette_outlined),
+                    selectedIcon: Icon(Icons.palette),
+                    label: Text('پورتفولیو')),
               ],
             ),
             const VerticalDivider(thickness: 1, width: 1),
@@ -126,7 +143,9 @@ class _StudentShellState extends ConsumerState<StudentShell> {
                       onPressed: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (context) => const EventsCatalogScreen()),
+                          MaterialPageRoute(
+                              builder: (context) =>
+                                  const EventsCatalogScreen()),
                         );
                       },
                     ),
@@ -151,7 +170,8 @@ class _StudentShellState extends ConsumerState<StudentShell> {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const EventsCatalogScreen()),
+                MaterialPageRoute(
+                    builder: (context) => const EventsCatalogScreen()),
               );
             },
           ),
@@ -162,7 +182,8 @@ class _StudentShellState extends ConsumerState<StudentShell> {
       body: bodyWidget,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+        onDestinationSelected: (index) =>
+            setState(() => _selectedIndex = index),
         destinations: destinations,
       ),
     );
@@ -195,7 +216,10 @@ class _StudentShellState extends ConsumerState<StudentShell> {
             children: [
               Text(
                 'خوش آمدید، $studentName',
-                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               Text(
@@ -206,24 +230,29 @@ class _StudentShellState extends ConsumerState<StudentShell> {
           ),
         ),
         const SizedBox(height: 16),
-        const Text('دوره‌ها و کلاس‌های فعال من', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        const Text('دوره‌ها و کلاس‌های فعال من',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         if (classGroups.isEmpty)
           const Padding(
             padding: EdgeInsets.all(16),
             child: Center(
-              child: Text('در حال حاضر در کلاسی عضو نیستید', style: TextStyle(color: Colors.grey)),
+              child: Text('در حال حاضر در کلاسی عضو نیستید',
+                  style: TextStyle(color: Colors.grey)),
             ),
           )
         else
           ...classGroups.map(
             (cls) => Card(
               margin: const EdgeInsets.only(bottom: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
               child: ListTile(
-                leading: const Icon(Icons.palette_outlined, color: AcadoraTheme.primary),
+                leading: const Icon(Icons.palette_outlined,
+                    color: AcadoraTheme.primary),
                 title: Text(cls.title),
-                subtitle: Text('استاد: ${cls.teacherName} • روزهای ${cls.scheduleDaysFormatted} (${cls.scheduleTimeFormatted})'),
+                subtitle: Text(
+                    'استاد: ${cls.teacherName} • روزهای ${cls.scheduleDaysFormatted} (${cls.scheduleTimeFormatted})'),
                 trailing: const Icon(Icons.arrow_forward_ios, size: 16),
               ),
             ),
@@ -271,13 +300,33 @@ class _StaffShellState extends ConsumerState<StaffShell> {
             caps.contains('reports.finance') ||
             caps.contains('finance.report.executive'));
 
-    final canManageUsers = authState.isAdmin || caps.contains('users.manage') || role == 'owner';
-    final canManageBranding = authState.isAdmin || caps.contains('branding.manage') || caps.contains('academy.manage');
-    final canManageBranches = authState.isAdmin || caps.contains('branches.manage') || caps.contains('branch.manage') || role == 'manager';
-    final canManageCourses = authState.isAdmin || caps.contains('course.manage') || caps.contains('academic.manage') || role == 'manager' || role == 'staff';
-    final canManageEvents = authState.isAdmin || caps.contains('events.manage') || role == 'staff' || role == 'manager';
-    final canManagePOS = authState.isAdmin || caps.contains('finance.collect') || caps.contains('finance.manage') || role == 'staff';
-    final canManageForms = authState.isAdmin || caps.contains('forms.manage') || caps.contains('academy.manage') || role == 'staff' || role == 'manager';
+    final canManageUsers =
+        authState.isAdmin || caps.contains('users.manage') || role == 'owner';
+    final canManageBranding = authState.isAdmin ||
+        caps.contains('branding.manage') ||
+        caps.contains('academy.manage');
+    final canManageBranches = authState.isAdmin ||
+        caps.contains('branches.manage') ||
+        caps.contains('branch.manage') ||
+        role == 'manager';
+    final canManageCourses = authState.isAdmin ||
+        caps.contains('course.manage') ||
+        caps.contains('academic.manage') ||
+        role == 'manager' ||
+        role == 'staff';
+    final canManageEvents = authState.isAdmin ||
+        caps.contains('events.manage') ||
+        role == 'staff' ||
+        role == 'manager';
+    final canManagePOS = authState.isAdmin ||
+        caps.contains('finance.collect') ||
+        caps.contains('finance.manage') ||
+        role == 'staff';
+    final canManageForms = authState.isAdmin ||
+        caps.contains('forms.manage') ||
+        caps.contains('academy.manage') ||
+        role == 'staff' ||
+        role == 'manager';
     final canDispatchTeachers = authState.isAdmin || role == 'manager';
 
     final academicRepo = ref.watch(academicRepositoryProvider);
@@ -288,7 +337,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
     // Body content by active tab
     final Widget currentBody = switch (_selectedIndex) {
       0 => _buildConsoleDashboardTab(context, totalClassesCount),
-      1 => const ComprehensiveEnrollmentScreen(initialStudentName: 'هنرجوی جدید'),
+      1 => const ComprehensiveEnrollmentScreen(initialStudentName: ''),
       2 => const CrmKanbanBoardScreen(),
       _ => _buildModulesHubView(
           context,
@@ -325,7 +374,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
                       color: const Color(0xFF0D9488).withOpacity(0.04),
-                      border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+                      border: Border(
+                          bottom: BorderSide(color: Colors.grey.shade200)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,15 +388,23 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                                 color: const Color(0xFF0D9488),
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              child: const Icon(Icons.school, color: Colors.white, size: 20),
+                              child: const Icon(Icons.school,
+                                  color: Colors.white, size: 20),
                             ),
                             const SizedBox(width: 10),
                             const Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('آکادورا', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F766E))),
-                                  Text('کنسول پذیرش و مدیریت', style: TextStyle(fontSize: 11, color: Colors.grey), overflow: TextOverflow.ellipsis),
+                                  Text('آکادورا',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
+                                          color: Color(0xFF0F766E))),
+                                  Text('کنسول پذیرش و مدیریت',
+                                      style: TextStyle(
+                                          fontSize: 11, color: Colors.grey),
+                                      overflow: TextOverflow.ellipsis),
                                 ],
                               ),
                             ),
@@ -361,7 +419,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                   // Sidebar Nav Links
                   Expanded(
                     child: ListView(
-                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 12, horizontal: 8),
                       children: [
                         _buildSidebarNavItem(
                           index: 0,
@@ -387,89 +446,153 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                           activeIcon: Icons.grid_view_rounded,
                           title: 'ماژول‌ها و ابزارها',
                         ),
-
                         const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          padding:
+                              EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                           child: Divider(),
                         ),
                         const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                          child: Text('دسترسی‌های سریع', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey)),
+                          padding:
+                              EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                          child: Text('دسترسی‌های سریع',
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.grey)),
                         ),
-
                         if (canManageCourses)
                           _buildSidebarDirectLink(
                             icon: Icons.school_outlined,
                             title: 'دوره‌ها و کلاس‌ها',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CourseManagementScreen())),
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const CourseManagementScreen())),
                           ),
                         _buildSidebarDirectLink(
                           icon: Icons.rule_folder_outlined,
                           title: 'کارتابل مرخصی و جبرانی',
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RequestsApprovalCenterScreen())),
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      const RequestsApprovalCenterScreen())),
                         ),
                         _buildSidebarDirectLink(
                           icon: Icons.workspace_premium_outlined,
                           title: 'کارنامه توصیفی و نمرات',
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeacherReportCardsManagementScreen())),
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      const TeacherReportCardsManagementScreen())),
                         ),
                         _buildSidebarDirectLink(
                           icon: Icons.assignment_outlined,
                           title: 'تکالیف و تمرین‌های کلاسی',
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeacherAssignmentsScreen())),
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      const TeacherAssignmentsScreen())),
                         ),
                         _buildSidebarDirectLink(
                           icon: Icons.workspace_premium,
                           title: 'گواهی‌نامه‌های پایان دوره',
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CourseCertificatesManagementScreen())),
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      const CourseCertificatesManagementScreen())),
                         ),
                         if (canManageEvents)
                           _buildSidebarDirectLink(
                             icon: Icons.celebration_outlined,
                             title: 'رویدادها و کارگاه‌ها',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EventsManagementScreen())),
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const EventsManagementScreen())),
                           ),
                         if (canManageForms)
                           _buildSidebarDirectLink(
                             icon: Icons.dynamic_form_outlined,
                             title: 'فرم‌های ثبت‌نام دیجیتال',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DynamicFormScreen())),
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => const DynamicFormScreen())),
                           ),
                         if (canManagePOS)
                           _buildSidebarDirectLink(
                             icon: Icons.point_of_sale_outlined,
                             title: 'کارت‌خوان و پایانه‌های POS',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PosTerminalManagementScreen())),
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const PosTerminalManagementScreen())),
                           ),
                         if (canManagePOS)
                           _buildSidebarDirectLink(
                             icon: Icons.receipt_long_outlined,
                             title: 'تسویه شیفت صندوق',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CashierSettlementReportScreen())),
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const CashierSettlementReportScreen())),
                           ),
+                        _buildSidebarDirectLink(
+                          icon: Icons.discount_outlined,
+                          title: 'مدیریت کدهای تخفیف',
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      const DiscountManagementScreen())),
+                        ),
                         if (canViewFinancialReports)
                           _buildSidebarDirectLink(
                             icon: Icons.analytics_outlined,
                             title: 'داشبورد مدیریتی و مالی',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ManagerDashboardScreen())),
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const ManagerDashboardScreen())),
                           ),
                         if (canManageBranches)
                           _buildSidebarDirectLink(
                             icon: Icons.domain_outlined,
                             title: 'مدیریت شعب و آتلیه‌ها',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BranchManagementScreen())),
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const BranchManagementScreen())),
                           ),
                         if (canManageUsers)
                           _buildSidebarDirectLink(
                             icon: Icons.manage_accounts_outlined,
                             title: 'مدیریت کاربران و دسترسی',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UserManagementScreen())),
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const UserManagementScreen())),
                           ),
                         if (canManageBranding)
                           _buildSidebarDirectLink(
                             icon: Icons.palette_outlined,
                             title: 'هویت بصری و وایت‌لیبل',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AcademyBrandingScreen())),
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const AcademyBrandingScreen())),
                           ),
                       ],
                     ),
@@ -477,10 +600,12 @@ class _StaffShellState extends ConsumerState<StaffShell> {
 
                   // Bottom Profile Area
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                     decoration: BoxDecoration(
                       color: Colors.grey.shade50,
-                      border: Border(top: BorderSide(color: Colors.grey.shade200)),
+                      border:
+                          Border(top: BorderSide(color: Colors.grey.shade200)),
                     ),
                     child: const Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -490,14 +615,20 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                             CircleAvatar(
                               radius: 16,
                               backgroundColor: Color(0xFF0D9488),
-                              child: Icon(Icons.person, color: Colors.white, size: 18),
+                              child: Icon(Icons.person,
+                                  color: Colors.white, size: 18),
                             ),
                             SizedBox(width: 8),
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('کاربر فعال', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                                Text('پرتال سازمانی', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                                Text('کاربر فعال',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12)),
+                                Text('پرتال سازمانی',
+                                    style: TextStyle(
+                                        fontSize: 10, color: Colors.grey)),
                               ],
                             ),
                           ],
@@ -519,7 +650,9 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                     IconButton(
                       icon: const Icon(Icons.search),
                       tooltip: 'جستجوی سریع پرونده ۳۶۰ (Ctrl+K)',
-                      onPressed: () => showDialog(context: context, builder: (_) => const OmnisearchDialog()),
+                      onPressed: () => showDialog(
+                          context: context,
+                          builder: (_) => const OmnisearchDialog()),
                     ),
                     IconButton(
                       icon: const Icon(Icons.grid_view_rounded),
@@ -582,7 +715,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
       body: currentBody,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+        onDestinationSelected: (index) =>
+            setState(() => _selectedIndex = index),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.dashboard_outlined),
@@ -636,14 +770,17 @@ class _StaffShellState extends ConsumerState<StaffShell> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         margin: const EdgeInsets.only(bottom: 4),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFF0D9488).withOpacity(0.12) : Colors.transparent,
+          color: isSelected
+              ? const Color(0xFF0D9488).withOpacity(0.12)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
           children: [
             Icon(
               isSelected ? activeIcon : icon,
-              color: isSelected ? const Color(0xFF0D9488) : Colors.grey.shade700,
+              color:
+                  isSelected ? const Color(0xFF0D9488) : Colors.grey.shade700,
               size: 20,
             ),
             const SizedBox(width: 10),
@@ -695,7 +832,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
   // -------------------------------------------------------------
   // TAB 0: CONSOLE DASHBOARD VIEW
   // -------------------------------------------------------------
-  Widget _buildConsoleDashboardTab(BuildContext context, int totalClassesCount) {
+  Widget _buildConsoleDashboardTab(
+      BuildContext context, int totalClassesCount) {
     final alertState = ref.watch(safetyAlertControllerProvider);
     final activeAlertsCount = alertState.activeCount;
 
@@ -736,7 +874,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: Colors.grey.shade100,
                     borderRadius: BorderRadius.circular(8),
@@ -744,7 +883,10 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                   ),
                   child: const Text(
                     'Ctrl + K',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey),
+                    style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.grey),
                   ),
                 ),
               ],
@@ -753,7 +895,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
         ),
 
         const SizedBox(height: 20),
-        const Text('عملیات سریع پذیرش (Quick Actions)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        const Text('عملیات سریع پذیرش (Quick Actions)',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
 
         GridView.count(
@@ -773,7 +916,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => const ComprehensiveEnrollmentScreen(initialStudentName: 'هنرجوی جدید'),
+                    builder: (context) => const ComprehensiveEnrollmentScreen(
+                        initialStudentName: ''),
                   ),
                 );
               },
@@ -799,7 +943,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => const ComprehensiveEnrollmentScreen(initialStudentName: 'پذیرش و صدور فاکتور'),
+                    builder: (context) => const ComprehensiveEnrollmentScreen(
+                        initialStudentName: 'پذیرش و صدور فاکتور'),
                   ),
                 );
               },
@@ -812,7 +957,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const CrmKanbanBoardScreen()),
+                  MaterialPageRoute(
+                      builder: (context) => const CrmKanbanBoardScreen()),
                 );
               },
             ),
@@ -820,15 +966,18 @@ class _StaffShellState extends ConsumerState<StaffShell> {
         ),
 
         const SizedBox(height: 24),
-        const Text('داشبورد عملیاتی امروز', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        const Text('داشبورد عملیاتی امروز',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               children: [
-                _buildDashboardRow('کلاس‌های تعریف‌شده در سیستم', '${JalaliUtils.toPersianDigits(totalClassesCount.toString())} کلاس فعال'),
+                _buildDashboardRow('کلاس‌های تعریف‌شده در سیستم',
+                    '${JalaliUtils.toPersianDigits(totalClassesCount.toString())} کلاس فعال'),
                 const Divider(),
                 _buildDashboardRow(
                   'غیبت‌ها و هشدارهای نیازمند پیگیری',
@@ -838,7 +987,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                   isWarning: activeAlertsCount > 0,
                 ),
                 const Divider(),
-                _buildDashboardRow('وضعیت صندوق و کارتخوان', 'متصل و فعال', isWarning: false),
+                _buildDashboardRow('وضعیت صندوق و کارتخوان', 'متصل و فعال',
+                    isWarning: false),
               ],
             ),
           ),
@@ -875,35 +1025,52 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               subtitle: 'تعریف دروس، ظرفیت و برنامه کلاسی',
               icon: Icons.auto_stories_outlined,
               color: const Color(0xFF0D9488),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CourseManagementScreen())),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const CourseManagementScreen())),
             ),
           _ModuleItem(
             title: 'کارتابل مرخصی و جبرانی',
             subtitle: 'بررسی و تایید درخواست‌های اولیا',
             icon: Icons.rule_folder_outlined,
             color: const Color(0xFF0F766E),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RequestsApprovalCenterScreen())),
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const RequestsApprovalCenterScreen())),
           ),
           _ModuleItem(
             title: 'کارنامه توصیفی و نمرات',
             subtitle: 'نمره‌دهی مهارت‌ها و صدور کارنامه',
             icon: Icons.workspace_premium_outlined,
             color: const Color(0xFFD97706),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeacherReportCardsManagementScreen())),
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) =>
+                        const TeacherReportCardsManagementScreen())),
           ),
           _ModuleItem(
             title: 'تکالیف و تمرین‌های کلاسی',
             subtitle: 'تعریف تمرین، مهلت و ثبت بازخورد',
             icon: Icons.assignment_outlined,
             color: const Color(0xFF0D9488),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeacherAssignmentsScreen())),
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const TeacherAssignmentsScreen())),
           ),
           _ModuleItem(
             title: 'گواهی‌نامه‌های پایان دوره',
             subtitle: 'صدور، مهر اصالت و استعلام مدرک',
             icon: Icons.workspace_premium,
             color: const Color(0xFFB45309),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CourseCertificatesManagementScreen())),
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) =>
+                        const CourseCertificatesManagementScreen())),
           ),
           if (canManageEvents)
             _ModuleItem(
@@ -911,7 +1078,10 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               subtitle: 'مسترکلاس‌ها، وبینارها و بلیت‌فروشی',
               icon: Icons.celebration_outlined,
               color: Colors.purple,
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EventsManagementScreen())),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const EventsManagementScreen())),
             ),
           if (canManageForms)
             _ModuleItem(
@@ -919,7 +1089,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               subtitle: 'طراحی فرم، فیلدها و کارتابل امضا',
               icon: Icons.dynamic_form_outlined,
               color: Colors.blue.shade700,
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DynamicFormScreen())),
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const DynamicFormScreen())),
             ),
           if (canDispatchTeachers)
             _ModuleItem(
@@ -927,14 +1098,18 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               subtitle: 'تقسیم کار و اعزام به شعب',
               icon: Icons.badge_outlined,
               color: Colors.indigo,
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeacherDispatchManagementScreen())),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const TeacherDispatchManagementScreen())),
             ),
         ]),
 
         const SizedBox(height: 20),
 
         // Section 2: Finance & Cashier
-        _buildSectionTitle('مالی، صندوق و انبارداری', Icons.account_balance_wallet_outlined),
+        _buildSectionTitle(
+            'مالی، صندوق و انبارداری', Icons.account_balance_wallet_outlined),
         const SizedBox(height: 8),
         _buildModuleGrid(context, [
           if (canManagePOS)
@@ -943,7 +1118,10 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               subtitle: 'پیکربندی پایانه‌ها و دستگاه‌ها',
               icon: Icons.point_of_sale_outlined,
               color: Colors.green.shade700,
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PosTerminalManagementScreen())),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const PosTerminalManagementScreen())),
             ),
           if (canManagePOS)
             _ModuleItem(
@@ -951,14 +1129,30 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               subtitle: 'گزارش پایان شیفت و بستن صندوق',
               icon: Icons.receipt_long_outlined,
               color: Colors.amber.shade800,
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CashierSettlementReportScreen())),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const CashierSettlementReportScreen())),
             ),
           _ModuleItem(
             title: 'انبار اموال و تجهیزات',
             subtitle: 'اموال آتلیه‌ها، تجهیزات و استهلاک',
             icon: Icons.inventory_2_outlined,
             color: Colors.blueGrey,
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EquipmentInventoryScreen())),
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const EquipmentInventoryScreen())),
+          ),
+          _ModuleItem(
+            title: 'تخفیف‌ها و جشنواره‌ها',
+            subtitle: 'تعریف، ویرایش و حذف کوپن تخفیف',
+            icon: Icons.discount_outlined,
+            color: Colors.purple.shade700,
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const DiscountManagementScreen())),
           ),
           if (canViewFinancialReports)
             _ModuleItem(
@@ -966,7 +1160,10 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               subtitle: 'شاخص‌های کلیدی، درآمد و وصولی',
               icon: Icons.analytics_outlined,
               color: const Color(0xFF0F766E),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ManagerDashboardScreen())),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const ManagerDashboardScreen())),
             ),
         ]),
 
@@ -982,7 +1179,10 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               subtitle: 'تعریف شعب، اتاق‌ها و ظرفیت‌ها',
               icon: Icons.domain_outlined,
               color: Colors.teal.shade800,
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BranchManagementScreen())),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const BranchManagementScreen())),
             ),
           if (canManageUsers)
             _ModuleItem(
@@ -990,7 +1190,10 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               subtitle: 'نقش‌ها، منشی‌ها، اساتید و اولیا',
               icon: Icons.manage_accounts_outlined,
               color: Colors.indigo.shade800,
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UserManagementScreen())),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const UserManagementScreen())),
             ),
           if (canManageBranding)
             _ModuleItem(
@@ -998,14 +1201,20 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               subtitle: 'وایت‌لیبل، لوگو و پالت رنگی آموزشگاه',
               icon: Icons.palette_outlined,
               color: Colors.pink.shade700,
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AcademyBrandingScreen())),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const AcademyBrandingScreen())),
             ),
           _ModuleItem(
             title: 'تنظیمات کارت و حساب آموزشگاه',
             subtitle: 'شماره کارت و شبای واریز شهریه',
             icon: Icons.credit_card_outlined,
             color: Colors.teal.shade700,
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AcademyPaymentSettingsScreen())),
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const AcademyPaymentSettingsScreen())),
           ),
         ]),
       ],
@@ -1017,7 +1226,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
       children: [
         Icon(icon, size: 18, color: const Color(0xFF0D9488)),
         const SizedBox(width: 8),
-        Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+        Text(title,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
       ],
     );
   }
@@ -1041,7 +1251,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
         final item = items[index];
         return Card(
           elevation: 1.5,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           child: InkWell(
             onTap: item.onTap,
             borderRadius: BorderRadius.circular(14),
@@ -1064,14 +1275,16 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                     children: [
                       Text(
                         item.title,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 12),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 2),
                       Text(
                         item.subtitle,
-                        style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+                        style: TextStyle(
+                            fontSize: 10, color: Colors.grey.shade600),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -1123,18 +1336,24 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Row(
                         children: [
-                          Icon(Icons.grid_view_rounded, color: Color(0xFF0D9488)),
+                          Icon(Icons.grid_view_rounded,
+                              color: Color(0xFF0D9488)),
                           SizedBox(width: 8),
-                          Text('ماژول‌ها و ابزارهای سیستم', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                          Text('ماژول‌ها و ابزارهای سیستم',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 15)),
                         ],
                       ),
-                      IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                      IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(ctx)),
                     ],
                   ),
                 ),
@@ -1167,7 +1386,9 @@ class _StaffShellState extends ConsumerState<StaffShell> {
     );
   }
 
-  Widget _buildActionCard(BuildContext context, IconData icon, String title, Color color, {required VoidCallback onTap}) {
+  Widget _buildActionCard(
+      BuildContext context, IconData icon, String title, Color color,
+      {required VoidCallback onTap}) {
     return Card(
       elevation: 1,
       margin: EdgeInsets.zero,
@@ -1191,7 +1412,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               const Spacer(),
               Text(
                 title,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                style:
+                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -1202,7 +1424,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
     );
   }
 
-  Widget _buildDashboardRow(String title, String value, {bool isWarning = false}) {
+  Widget _buildDashboardRow(String title, String value,
+      {bool isWarning = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(

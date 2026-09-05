@@ -121,6 +121,7 @@ class BrandingController extends StateNotifier<BrandingState> {
     required String academyNameEnglish,
     required String customDomain,
     required String receiptWatermarkText,
+    String? studentLabel,
   }) async {
     state = state.copyWith(isSaving: true);
 
@@ -138,6 +139,7 @@ class BrandingController extends StateNotifier<BrandingState> {
           smsSenderPatternName: 'ACADORA',
           receiptWatermarkText: receiptWatermarkText,
           isDarkModeAllowed: true,
+          studentLabel: studentLabel ?? 'هنرجو',
         );
 
     final updated = current.copyWith(
@@ -147,6 +149,7 @@ class BrandingController extends StateNotifier<BrandingState> {
       secondaryColorHex: state.selectedSecondaryHex,
       customDomain: customDomain,
       receiptWatermarkText: receiptWatermarkText,
+      studentLabel: studentLabel ?? current.studentLabel,
     );
 
     final result = await _repository.updateBranding(updated);
@@ -175,3 +178,8 @@ class BrandingController extends StateNotifier<BrandingState> {
     return result;
   }
 }
+
+final studentLabelProvider = Provider<String>((ref) {
+  final branding = ref.watch(brandingControllerProvider).branding;
+  return branding?.studentLabel ?? 'هنرجو';
+});

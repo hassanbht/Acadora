@@ -453,12 +453,14 @@ class _AcademyPaymentSettingsScreenState
               displayedCard.isNotEmpty
                   ? JalaliUtils.toPersianDigits(displayedCard)
                   : '۶۳۹۶ - ۰۷۱۲ - ۳۳۴۳ - ۰۰۰۸',
+              textDirection: TextDirection.ltr,
               style: const TextStyle(
                 color: Colors.white,
-                fontFamily: 'monospace',
+                fontFamily: 'Vazirmatn',
+                fontFamilyFallback: ['Vazirmatn', 'Tahoma', 'sans-serif'],
                 fontWeight: FontWeight.bold,
                 fontSize: 20,
-                letterSpacing: 2,
+                letterSpacing: 2.5,
               ),
             ),
           ),
@@ -478,10 +480,12 @@ class _AcademyPaymentSettingsScreenState
                 const SizedBox(width: 4),
                 Text(
                   'شبا: ${_shabaController.text.isNotEmpty ? _shabaController.text : "IR880120000000019284729101"}',
+                  textDirection: TextDirection.ltr,
                   style: const TextStyle(
                     color: Colors.white70,
                     fontSize: 11,
-                    fontFamily: 'monospace',
+                    fontFamily: 'Vazirmatn',
+                    fontFamilyFallback: ['Vazirmatn', 'Tahoma', 'sans-serif'],
                   ),
                 ),
               ],
