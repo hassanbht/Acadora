@@ -54,25 +54,22 @@ class _CreateEditReportCardDialogState
     final card = widget.existingCard;
 
     _studentNameCtrl = TextEditingController(
-      text: card?.studentName ?? widget.defaultStudentName ?? 'آوا کاظمی',
+      text: card?.studentName ?? widget.defaultStudentName ?? '',
     );
     _termCtrl = TextEditingController(
-      text: card?.termJalali ?? 'ترم تابستان ۱۴۰۵',
+      text: card?.termJalali ?? '',
     );
     _strengthsCtrl = TextEditingController(
-      text: card?.strengths.join(' • ') ?? 'خلاقیت بالا در فضاسازی و ترکیب رنگ‌ها',
+      text: card?.strengths.join(' • ') ?? '',
     );
     _improvementsCtrl = TextEditingController(
-      text: card?.areasToImprove.join(' • ') ?? 'تمرین بیشتر روی خطوط محیطی و پرسپکتیو',
+      text: card?.areasToImprove.join(' • ') ?? '',
     );
     _feedbackCtrl = TextEditingController(
-      text: card?.overallFeedback ??
-          'هنرجو در طول ترم پیشرفت مهارتی بسیار چشمگیری داشته و پشتکار بالایی در انجام پروژه‌ها نشان داد.',
+      text: card?.overallFeedback ?? '',
     );
 
-    _selectedCourse = card?.courseTitle ??
-        widget.defaultCourseTitle ??
-        'دوره جامع تصویرسازی دیجیتال و نقاشی';
+    _selectedCourse = card?.courseTitle ?? widget.defaultCourseTitle ?? '';
 
     _selectedGrade = card?.overallGrade ?? _gradeOptions.first;
     if (!_gradeOptions.contains(_selectedGrade)) {
@@ -99,7 +96,8 @@ class _CreateEditReportCardDialogState
   double _calculateCurrentGpa() {
     if (_skills.isEmpty) return 0.0;
     final sum = _skills.map((s) => s.scoreOutOf10).fold(0, (a, b) => a + b);
-    return double.parse(((sum / (_skills.length * 10)) * 100).toStringAsFixed(1));
+    return double.parse(
+        ((sum / (_skills.length * 10)) * 100).toStringAsFixed(1));
   }
 
   void _addNewSkillMetric() {
@@ -117,7 +115,8 @@ class _CreateEditReportCardDialogState
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
           ElevatedButton(
             onPressed: () {
               if (skillNameCtrl.text.trim().isNotEmpty) {
@@ -133,7 +132,9 @@ class _CreateEditReportCardDialogState
                 Navigator.pop(ctx);
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488), foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0D9488),
+                foregroundColor: Colors.white),
             child: const Text('افزودن'),
           ),
         ],
@@ -160,16 +161,23 @@ class _CreateEditReportCardDialogState
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               decoration: BoxDecoration(
                 color: const Color(0xFF0D9488),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.workspace_premium, color: Colors.white, size: 24),
+                  const Icon(Icons.workspace_premium,
+                      color: Colors.white, size: 24),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      isEditing ? 'ویرایش کارنامه توصیفی و نمرات' : 'ثبت و صدور کارنامه توصیفی جدید',
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                      isEditing
+                          ? 'ویرایش کارنامه توصیفی و نمرات'
+                          : 'ثبت و صدور کارنامه توصیفی جدید',
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16),
                     ),
                   ),
                   IconButton(
@@ -188,7 +196,8 @@ class _CreateEditReportCardDialogState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Section 1: اطلاعات پایه هنرجو و دوره
-                    _buildSectionHeader('۱. مشخصات هنرجو و دوره تحصیلی', Icons.person_outline),
+                    _buildSectionHeader(
+                        '۱. مشخصات هنرجو و دوره تحصیلی', Icons.person_outline),
                     const SizedBox(height: 12),
 
                     Row(
@@ -198,7 +207,8 @@ class _CreateEditReportCardDialogState
                             controller: _studentNameCtrl,
                             decoration: InputDecoration(
                               labelText: 'نام و نام خانوادگی هنرجو',
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12)),
                             ),
                           ),
                         ),
@@ -208,7 +218,8 @@ class _CreateEditReportCardDialogState
                             controller: _termCtrl,
                             decoration: InputDecoration(
                               labelText: 'ترم تحصیلی',
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12)),
                             ),
                           ),
                         ),
@@ -220,7 +231,8 @@ class _CreateEditReportCardDialogState
                       value: _selectedCourse,
                       decoration: InputDecoration(
                         labelText: 'نام کلاس / دوره آموزشی',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                       items: [
                         'دوره جامع تصویرسازی دیجیتال و نقاشی',
@@ -235,7 +247,10 @@ class _CreateEditReportCardDialogState
                         ].contains(_selectedCourse))
                           _selectedCourse,
                       ]
-                          .map((c) => DropdownMenuItem(value: c, child: Text(c, style: const TextStyle(fontSize: 13))))
+                          .map((c) => DropdownMenuItem(
+                              value: c,
+                              child: Text(c,
+                                  style: const TextStyle(fontSize: 13))))
                           .toList(),
                       onChanged: (val) {
                         if (val != null) setState(() => _selectedCourse = val);
@@ -249,12 +264,15 @@ class _CreateEditReportCardDialogState
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Expanded(
-                          child: _buildSectionHeader('۲. نمره‌دهی شایستگی‌ها و مهارت‌های سرفصل', Icons.stars_rounded),
+                          child: _buildSectionHeader(
+                              '۲. نمره‌دهی شایستگی‌ها و مهارت‌های سرفصل',
+                              Icons.stars_rounded),
                         ),
                         TextButton.icon(
                           onPressed: _addNewSkillMetric,
                           icon: const Icon(Icons.add, size: 16),
-                          label: const Text('افزودن مهارت', style: TextStyle(fontSize: 12)),
+                          label: const Text('افزودن مهارت',
+                              style: TextStyle(fontSize: 12)),
                         ),
                       ],
                     ),
@@ -262,18 +280,21 @@ class _CreateEditReportCardDialogState
 
                     // Live GPA Badge
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 8),
                       decoration: BoxDecoration(
                         color: const Color(0xFF0D9488).withOpacity(0.08),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.3)),
+                        border: Border.all(
+                            color: const Color(0xFF0D9488).withOpacity(0.3)),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text(
                             'معدل مهارتی محاسبه‌شده:',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 13),
                           ),
                           Text(
                             '${JalaliUtils.toPersianDigits(gpa.toString())} از ۱۰۰',
@@ -298,17 +319,24 @@ class _CreateEditReportCardDialogState
                     const SizedBox(height: 24),
 
                     // Section 3: ارزیابی کیفی، رتبه و توصیفات استاد
-                    _buildSectionHeader('۳. رتبه کلی و توصیفات کیفی مربی', Icons.rate_review_outlined),
+                    _buildSectionHeader('۳. رتبه کلی و توصیفات کیفی مربی',
+                        Icons.rate_review_outlined),
                     const SizedBox(height: 12),
 
                     DropdownButtonFormField<String>(
                       value: _selectedGrade,
                       decoration: InputDecoration(
                         labelText: 'نتیجه و رتبه ارزیابی نهایی',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                       items: _gradeOptions
-                          .map((g) => DropdownMenuItem(value: g, child: Text(g, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold))))
+                          .map((g) => DropdownMenuItem(
+                              value: g,
+                              child: Text(g,
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold))))
                           .toList(),
                       onChanged: (val) {
                         if (val != null) setState(() => _selectedGrade = val);
@@ -321,7 +349,8 @@ class _CreateEditReportCardDialogState
                       decoration: InputDecoration(
                         labelText: 'نقاط قوت کلیدی هنرجو',
                         hintText: 'مثال: خلاقیت بالا، سرعت عمل، درک تناسبات',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -331,7 +360,8 @@ class _CreateEditReportCardDialogState
                       decoration: InputDecoration(
                         labelText: 'زمینه‌های تمرین و رشد',
                         hintText: 'مثال: کنترل خطوط، تمرین بیشتر روی جزئیات',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -340,9 +370,12 @@ class _CreateEditReportCardDialogState
                       controller: _feedbackCtrl,
                       maxLines: 3,
                       decoration: InputDecoration(
-                        labelText: 'توضیحات و پیام تفصیلی استاد برای اولیا و هنرجو',
-                        hintText: 'شرح عملکرد کلاسی، انگیزه و توصیه‌های ترم آینده...',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        labelText:
+                            'توضیحات و پیام تفصیلی استاد برای اولیا و هنرجو',
+                        hintText:
+                            'شرح عملکرد کلاسی، انگیزه و توصیه‌های ترم آینده...',
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -352,16 +385,23 @@ class _CreateEditReportCardDialogState
                       color: Colors.grey.shade50,
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 8),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: Colors.grey.shade300),
                         ),
                         child: SwitchListTile(
                           value: _publishDirectly,
-                          onChanged: (val) => setState(() => _publishDirectly = val),
-                          title: const Text('انتشار در پرتال اولیا', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                          subtitle: const Text('اولیا بلافاصله این کارنامه رسمی را در اپلیکیشن مشاهده می‌کنند', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                          onChanged: (val) =>
+                              setState(() => _publishDirectly = val),
+                          title: const Text('انتشار در پرتال اولیا',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 13)),
+                          subtitle: const Text(
+                              'اولیا بلافاصله این کارنامه رسمی را در اپلیکیشن مشاهده می‌کنند',
+                              style:
+                                  TextStyle(fontSize: 11, color: Colors.grey)),
                           contentPadding: EdgeInsets.zero,
                         ),
                       ),
@@ -389,12 +429,16 @@ class _CreateEditReportCardDialogState
                   ElevatedButton.icon(
                     onPressed: _saveReportCard,
                     icon: const Icon(Icons.save),
-                    label: Text(isEditing ? 'ذخیره تغییرات کارنامه' : 'صدور و ثبت کارنامه رسمی'),
+                    label: Text(isEditing
+                        ? 'ذخیره تغییرات کارنامه'
+                        : 'صدور و ثبت کارنامه رسمی'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF0D9488),
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 12),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                 ],
@@ -441,7 +485,8 @@ class _CreateEditReportCardDialogState
               Expanded(
                 child: Text(
                   skill.skillName,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 13),
                 ),
               ),
               Container(
@@ -461,7 +506,8 @@ class _CreateEditReportCardDialogState
               ),
               if (_skills.length > 1)
                 IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 18, color: Colors.grey),
+                  icon: const Icon(Icons.delete_outline,
+                      size: 18, color: Colors.grey),
                   tooltip: 'حذف این مهارت',
                   onPressed: () {
                     setState(() => _skills.removeAt(index));

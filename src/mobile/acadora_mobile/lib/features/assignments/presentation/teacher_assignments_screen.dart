@@ -42,7 +42,7 @@ class _TeacherAssignmentsScreenState
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
     final user = authState.session?.user;
-    final teacherName = user?.fullName ?? 'استاد علیرضا کاظمی';
+    final teacherName = user?.fullName ?? '';
 
     final assignmentsState = ref.watch(assignmentsControllerProvider);
     final assignments = assignmentsState.assignments.where((a) {
@@ -86,7 +86,8 @@ class _TeacherAssignmentsScreenState
               children: [
                 Expanded(
                   child: TextField(
-                    onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                    onChanged: (val) =>
+                        setState(() => _searchQuery = val.trim()),
                     decoration: InputDecoration(
                       hintText: 'جستجوی عنوان تکلیف یا جلسه...',
                       prefixIcon: const Icon(Icons.search, size: 20),
@@ -97,7 +98,8 @@ class _TeacherAssignmentsScreenState
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide(color: Colors.grey.shade300),
                       ),
-                      contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                      contentPadding: const EdgeInsets.symmetric(
+                          vertical: 8, horizontal: 12),
                     ),
                   ),
                 ),
@@ -106,12 +108,16 @@ class _TeacherAssignmentsScreenState
                   initialValue: _selectedFilter,
                   onSelected: (val) => setState(() => _selectedFilter = val),
                   itemBuilder: (ctx) => [
-                    const PopupMenuItem(value: 'all', child: Text('همه تکالیف')),
-                    const PopupMenuItem(value: 'active', child: Text('در جریان (فعال)')),
-                    const PopupMenuItem(value: 'closed', child: Text('بسته شده')),
+                    const PopupMenuItem(
+                        value: 'all', child: Text('همه تکالیف')),
+                    const PopupMenuItem(
+                        value: 'active', child: Text('در جریان (فعال)')),
+                    const PopupMenuItem(
+                        value: 'closed', child: Text('بسته شده')),
                   ],
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(12),
@@ -119,13 +125,17 @@ class _TeacherAssignmentsScreenState
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.filter_list, size: 18, color: Color(0xFF0D9488)),
+                        const Icon(Icons.filter_list,
+                            size: 18, color: Color(0xFF0D9488)),
                         const SizedBox(width: 4),
                         Text(
                           _selectedFilter == 'active'
                               ? 'در جریان'
-                              : (_selectedFilter == 'closed' ? 'بسته شده' : 'همه'),
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                              : (_selectedFilter == 'closed'
+                                  ? 'بسته شده'
+                                  : 'همه'),
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                       ],
                     ),
@@ -142,15 +152,19 @@ class _TeacherAssignmentsScreenState
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.assignment_outlined, size: 54, color: Colors.grey.shade400),
+                        Icon(Icons.assignment_outlined,
+                            size: 54, color: Colors.grey.shade400),
                         const SizedBox(height: 12),
-                        const Text('تکلیفی برای این کلاس ثبت نشده است', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                        const Text('تکلیفی برای این کلاس ثبت نشده است',
+                            style: TextStyle(color: Colors.grey, fontSize: 13)),
                         const SizedBox(height: 12),
                         ElevatedButton.icon(
                           onPressed: () => _openCreateDialog(teacherName),
                           icon: const Icon(Icons.add),
                           label: const Text('تعریف اولین تکلیف'),
-                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488), foregroundColor: Colors.white),
+                          style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0D9488),
+                              foregroundColor: Colors.white),
                         ),
                       ],
                     ),
@@ -184,7 +198,8 @@ class _TeacherAssignmentsScreenState
               CircleAvatar(
                 radius: 18,
                 backgroundColor: const Color(0xFF0D9488).withOpacity(0.12),
-                child: const Icon(Icons.edit_note, color: Color(0xFF0D9488), size: 20),
+                child: const Icon(Icons.edit_note,
+                    color: Color(0xFF0D9488), size: 20),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -193,7 +208,8 @@ class _TeacherAssignmentsScreenState
                   children: [
                     Text(
                       teacherName,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                     const Text(
                       'سامانه مدیریت و صدور تکالیف و تمرین‌های کلاسی',
@@ -203,14 +219,18 @@ class _TeacherAssignmentsScreenState
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: const Color(0xFF0D9488).withOpacity(0.1),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   '${JalaliUtils.toPersianDigits(totalAssignments.toString())} تکلیف فعال',
-                  style: const TextStyle(color: Color(0xFF0F766E), fontSize: 11, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                      color: Color(0xFF0F766E),
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold),
                 ),
               ),
             ],
@@ -220,7 +240,8 @@ class _TeacherAssignmentsScreenState
           // انتخاب کلاس
           Row(
             children: [
-              const Text('کلاس:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              const Text('کلاس:',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               const SizedBox(width: 8),
               Expanded(
                 child: SingleChildScrollView(
@@ -231,11 +252,19 @@ class _TeacherAssignmentsScreenState
                       return Padding(
                         padding: const EdgeInsets.only(left: 8),
                         child: ChoiceChip(
-                          label: Text(e.value, style: TextStyle(fontSize: 11, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+                          label: Text(e.value,
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: isSelected
+                                      ? FontWeight.bold
+                                      : FontWeight.normal)),
                           selected: isSelected,
-                          selectedColor: const Color(0xFF0D9488).withOpacity(0.15),
+                          selectedColor:
+                              const Color(0xFF0D9488).withOpacity(0.15),
                           labelStyle: TextStyle(
-                            color: isSelected ? const Color(0xFF0F766E) : Colors.black87,
+                            color: isSelected
+                                ? const Color(0xFF0F766E)
+                                : Colors.black87,
                           ),
                           onSelected: (val) {
                             if (val) setState(() => _selectedClassId = e.key);
@@ -264,7 +293,9 @@ class _TeacherAssignmentsScreenState
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: asg.isClosed ? Colors.grey.shade300 : const Color(0xFF0D9488).withOpacity(0.3),
+          color: asg.isClosed
+              ? Colors.grey.shade300
+              : const Color(0xFF0D9488).withOpacity(0.3),
           width: 1.2,
         ),
       ),
@@ -277,7 +308,8 @@ class _TeacherAssignmentsScreenState
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: const Color(0xFF0D9488).withOpacity(0.12),
                     borderRadius: BorderRadius.circular(8),
@@ -299,15 +331,20 @@ class _TeacherAssignmentsScreenState
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: asg.isClosed ? Colors.grey.shade100 : const Color(0xFF10B981).withOpacity(0.12),
+                    color: asg.isClosed
+                        ? Colors.grey.shade100
+                        : const Color(0xFF10B981).withOpacity(0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     asg.isClosed ? 'بسته شده' : 'در جریان',
                     style: TextStyle(
-                      color: asg.isClosed ? Colors.grey.shade700 : const Color(0xFF065F46),
+                      color: asg.isClosed
+                          ? Colors.grey.shade700
+                          : const Color(0xFF065F46),
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                     ),
@@ -327,7 +364,8 @@ class _TeacherAssignmentsScreenState
             // Description
             Text(
               asg.description,
-              style: TextStyle(fontSize: 12, height: 1.4, color: Colors.grey.shade800),
+              style: TextStyle(
+                  fontSize: 12, height: 1.4, color: Colors.grey.shade800),
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
             ),
@@ -345,11 +383,13 @@ class _TeacherAssignmentsScreenState
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.attach_file, size: 14, color: Color(0xFF0D9488)),
+                    const Icon(Icons.attach_file,
+                        size: 14, color: Color(0xFF0D9488)),
                     const SizedBox(width: 4),
                     Text(
                       asg.attachmentFileName!,
-                      style: TextStyle(fontSize: 10, color: Colors.grey.shade800),
+                      style:
+                          TextStyle(fontSize: 10, color: Colors.grey.shade800),
                     ),
                   ],
                 ),
@@ -365,7 +405,10 @@ class _TeacherAssignmentsScreenState
                 ),
                 Text(
                   '${JalaliUtils.toPersianDigits(asg.submissionsCount.toString())} از ${JalaliUtils.toPersianDigits(asg.totalStudentsCount.toString())} هنرجو',
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
+                  style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF0D9488)),
                 ),
               ],
             ),
@@ -387,7 +430,8 @@ class _TeacherAssignmentsScreenState
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 IconButton(
-                  icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                  icon: const Icon(Icons.delete_outline,
+                      color: Colors.red, size: 20),
                   tooltip: 'حذف تکلیف',
                   onPressed: () => _confirmDeleteAssignment(asg),
                 ),
@@ -397,18 +441,22 @@ class _TeacherAssignmentsScreenState
                   icon: const Icon(Icons.edit, size: 15),
                   label: const Text('ویرایش', style: TextStyle(fontSize: 12)),
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   ),
                 ),
                 const SizedBox(width: 8),
                 ElevatedButton.icon(
                   onPressed: () => _openSubmissionsSheet(asg),
                   icon: const Icon(Icons.inbox, size: 15),
-                  label: Text('ارسال‌ها (${JalaliUtils.toPersianDigits(asg.submissionsCount.toString())})', style: const TextStyle(fontSize: 12)),
+                  label: Text(
+                      'ارسال‌ها (${JalaliUtils.toPersianDigits(asg.submissionsCount.toString())})',
+                      style: const TextStyle(fontSize: 12)),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0D9488),
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                   ),
                 ),
               ],
@@ -455,7 +503,8 @@ class _TeacherAssignmentsScreenState
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('حذف تکلیف کلاسی'),
-        content: Text('آیا از حذف تکلیف «${asg.title}» در جلسه ${asg.sessionNumber} اطمینان دارید؟'),
+        content: Text(
+            'آیا از حذف تکلیف «${asg.title}» در جلسه ${asg.sessionNumber} اطمینان دارید؟'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -463,15 +512,19 @@ class _TeacherAssignmentsScreenState
           ),
           ElevatedButton(
             onPressed: () async {
-              await ref.read(assignmentsControllerProvider.notifier).deleteAssignment(asg.id);
+              await ref
+                  .read(assignmentsControllerProvider.notifier)
+                  .deleteAssignment(asg.id);
               Navigator.pop(ctx);
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('تکلیف کلاسی با موفقیت حذف گردید')),
+                  const SnackBar(
+                      content: Text('تکلیف کلاسی با موفقیت حذف گردید')),
                 );
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red, foregroundColor: Colors.white),
             child: const Text('تایید حذف'),
           ),
         ],
@@ -488,7 +541,9 @@ class _TeacherAssignmentsScreenState
           'اساتید محترم می‌توانند برای هر جلسه از دوره‌های آموزشی، تکالیف عملی، صورت پروژه‌ها و فایل‌های راهنما را تعریف نمایند. شاگردان در پرتال خود تمرین را تحویل داده و استاد می‌تواند نمره و بازخورد اختصاصی را ثبت کند.',
         ),
         actions: [
-          ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('متوجه شدم')),
+          ElevatedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('متوجه شدم')),
         ],
       ),
     );

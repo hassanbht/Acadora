@@ -36,6 +36,7 @@ class _AcademyPaymentSettingsScreenState
     'بانک رسالت',
     'بانک شهر',
     'بانک سپه',
+    'بانک سرمایه',
   ];
 
   @override

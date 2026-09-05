@@ -173,7 +173,7 @@ class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagem
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: ['بانک ملت', 'بانک سامان', 'بانک ملی', 'بانک پاسارگاد', 'بانک تجارت', 'سایر'].contains(bankCtrl.text)
+                      value: ['بانک ملت', 'بانک سامان', 'بانک ملی', 'بانک پاسارگاد', 'بانک تجارت', 'بانک سرمایه', 'سایر'].contains(bankCtrl.text)
                           ? bankCtrl.text
                           : 'بانک ملت',
                       decoration: InputDecoration(
@@ -187,6 +187,7 @@ class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagem
                         DropdownMenuItem(value: 'بانک ملی', child: Text('بانک ملی ایران')),
                         DropdownMenuItem(value: 'بانک پاسارگاد', child: Text('بانک پاسارگاد')),
                         DropdownMenuItem(value: 'بانک تجارت', child: Text('بانک تجارت')),
+                        DropdownMenuItem(value: 'بانک سرمایه', child: Text('بانک سرمایه')),
                       ],
                       onChanged: (val) {
                         if (val != null) bankCtrl.text = val;

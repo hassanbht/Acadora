@@ -499,9 +499,11 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
   void _uploadReceiptDialog(InvoiceModel invoice) {
     final trackingCodeController = TextEditingController();
     String simulatedImageName = 'receipt_${invoice.invoiceNumber}.jpg';
+    bool isSubmitting = false;
 
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -534,11 +536,13 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
 
                 // Simulated File Picker box
                 InkWell(
-                  onTap: () {
-                    setDialogState(() {
-                      simulatedImageName = 'pos_slip_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}.jpg';
-                    });
-                  },
+                  onTap: isSubmitting
+                      ? null
+                      : () {
+                          setDialogState(() {
+                            simulatedImageName = 'pos_slip_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}.jpg';
+                          });
+                        },
                   borderRadius: BorderRadius.circular(12),
                   child: Container(
                     width: double.infinity,
@@ -569,6 +573,7 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
                 const SizedBox(height: 16),
                 TextField(
                   controller: trackingCodeController,
+                  enabled: !isSubmitting,
                   textDirection: TextDirection.ltr,
                   decoration: const InputDecoration(
                     labelText: 'شماره پیگیری / کد ارجاع رسید',
@@ -582,36 +587,58 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
               child: const Text('انصراف'),
             ),
             ElevatedButton.icon(
-              onPressed: () {
-                final trackingCode = trackingCodeController.text.trim();
-                final nowJalali = JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(DateTime.now()));
-                setState(() {
-                  final index = _invoices.indexWhere((i) => i.id == invoice.id);
-                  if (index != -1) {
-                    _invoices[index] = _invoices[index].copyWith(
-                      receiptFileName: simulatedImageName,
-                      receiptImageUrl: 'https://storage.acadora.ir/receipts/$simulatedImageName',
-                      receiptTrackingNumber: trackingCode.isNotEmpty ? trackingCode : 'TRK-${DateTime.now().millisecondsSinceEpoch.toString().substring(6)}',
-                      receiptUploadedAtJalali: nowJalali,
-                    );
-                  }
-                });
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('عکس فیش واریزی با موفقیت به فاکتور الصاق گردید.'),
-                    backgroundColor: Color(0xFF0D9488),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.check, size: 16),
-              label: const Text('ثبت و ارسال فیش'),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        isSubmitting = true;
+                      });
+
+                      // Simulated network upload latency
+                      await Future.delayed(const Duration(milliseconds: 650));
+
+                      final trackingCode = trackingCodeController.text.trim();
+                      final nowJalali = JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(DateTime.now()));
+                      if (mounted) {
+                        setState(() {
+                          final index = _invoices.indexWhere((i) => i.id == invoice.id);
+                          if (index != -1) {
+                            _invoices[index] = _invoices[index].copyWith(
+                              receiptFileName: simulatedImageName,
+                              receiptImageUrl: 'https://storage.acadora.ir/receipts/$simulatedImageName',
+                              receiptTrackingNumber: trackingCode.isNotEmpty ? trackingCode : 'TRK-${DateTime.now().millisecondsSinceEpoch.toString().substring(6)}',
+                              receiptUploadedAtJalali: nowJalali,
+                            );
+                          }
+                        });
+                      }
+
+                      if (ctx.mounted) {
+                        Navigator.pop(ctx);
+                      }
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('عکس فیش واریزی با موفقیت به فاکتور الصاق گردید.'),
+                            backgroundColor: Color(0xFF0D9488),
+                          ),
+                        );
+                      }
+                    },
+              icon: isSubmitting
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(Icons.check, size: 16),
+              label: Text(isSubmitting ? 'در حال ارسال رسید...' : 'ثبت و ارسال فیش'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0D9488),
+                backgroundColor: isSubmitting ? Colors.grey.shade400 : const Color(0xFF0D9488),
                 foregroundColor: Colors.white,
               ),
             ),

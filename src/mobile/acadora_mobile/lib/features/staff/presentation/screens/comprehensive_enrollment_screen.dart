@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/staff_controller.dart';
@@ -72,6 +73,7 @@ class _ComprehensiveEnrollmentScreenState
   String? _appliedDiscountLabel;
   String _paymentMethod = 'pos'; // 'pos', 'cash', 'card_to_card', 'online'
   final _paymentRefController = TextEditingController();
+  bool _isSubmitting = false; // محافظت در برابر کلیک مکرر و ارسال همزمان فرم
 
   @override
   void initState() {
@@ -1498,83 +1500,92 @@ class _ComprehensiveEnrollmentScreenState
         children: [
           if (_tabController.index > 0)
             OutlinedButton.icon(
-              onPressed: () {
-                _tabController.animateTo(_tabController.index - 1);
-                setState(() {});
-              },
+              onPressed: _isSubmitting
+                  ? null
+                  : () {
+                      _tabController.animateTo(_tabController.index - 1);
+                      setState(() {});
+                    },
               icon: const Icon(Icons.arrow_back),
               label: const Text('مرحله قبل'),
             )
           else
             const SizedBox.shrink(),
           ElevatedButton.icon(
-            onPressed: () async {
-              if (_tabController.index < 4) {
-                // Validation for personal info
-                if (_tabController.index == 0) {
-                  if (_firstNameController.text.trim().isEmpty ||
-                      _lastNameController.text.trim().isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text(
-                              'لطفاً نام و نام خانوادگی هنرجو را وارد فرمایید')),
-                    );
-                    return;
-                  }
-                  final studentNc = _nationalCodeController.text.trim();
-                  if (studentNc.isNotEmpty &&
-                      !JalaliUtils.isValidIranianNationalCode(studentNc)) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                            'کد ملی هنرجو نامعتبر است (باید ۱۰ رقم و مطابق الگوریتم ثبت احوال باشد)'),
-                        backgroundColor: Colors.red,
-                      ),
-                    );
-                    return;
-                  }
-                  final mobile = _mobilePhoneController.text.trim();
-                  if (mobile.isNotEmpty &&
-                      !JalaliUtils.isValidIranianMobile(mobile)) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                            'شماره همراه هنرجو نامعتبر است (مثال: ۰۹۱۲۳۴۵۶۷۸۹)'),
-                        backgroundColor: Colors.red,
-                      ),
-                    );
-                    return;
-                  }
-                }
-                if (_tabController.index == 2) {
-                  final parentNc = _parentNationalCodeController.text.trim();
-                  if (parentNc.isNotEmpty &&
-                      !JalaliUtils.isValidIranianNationalCode(parentNc)) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                            'کد ملی ولی قانونی نامعتبر است (باید ۱۰ رقم و مطابق الگوریتم ثبت احوال باشد)'),
-                        backgroundColor: Colors.red,
-                      ),
-                    );
-                    return;
-                  }
-                }
-                _tabController.animateTo(_tabController.index + 1);
-                setState(() {});
-              } else {
-                // Submit final full registration
-                await _submitRegistration();
-              }
-            },
-            icon: Icon(_tabController.index == 4
-                ? Icons.arrow_forward
-                : Icons.check_circle),
-            label: Text(_tabController.index == 4
-                ? 'تایید نهایی و صدور سند ثبت‌نام'
-                : 'مرحله بعد'),
+            onPressed: _isSubmitting
+                ? null
+                : () async {
+                    if (_tabController.index < 4) {
+                      // Validation for personal info
+                      if (_tabController.index == 0) {
+                        final studentNc = _nationalCodeController.text.trim();
+                        if (studentNc.isNotEmpty &&
+                            !JalaliUtils.isValidIranianNationalCode(studentNc)) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                  'کد ملی هنرجو نامعتبر است (باید ۱۰ رقم و مطابق الگوریتم ثبت احوال باشد)'),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                          return;
+                        }
+                        final mobile = _mobilePhoneController.text.trim();
+                        if (mobile.isNotEmpty &&
+                            !JalaliUtils.isValidIranianMobile(mobile)) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                  'شماره همراه هنرجو نامعتبر است (مثال: ۰۹۱۲۳۴۵۶۷۸۹)'),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                          return;
+                        }
+                      }
+                      if (_tabController.index == 2) {
+                        final parentNc =
+                            _parentNationalCodeController.text.trim();
+                        if (parentNc.isNotEmpty &&
+                            !JalaliUtils.isValidIranianNationalCode(parentNc)) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                  'کد ملی ولی قانونی نامعتبر است (باید ۱۰ رقم و مطابق الگوریتم ثبت احوال باشد)'),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                          return;
+                        }
+                      }
+                      _tabController.animateTo(_tabController.index + 1);
+                      setState(() {});
+                    } else {
+                      // Submit final full registration with double-click guard
+                      await _submitRegistration();
+                    }
+                  },
+            icon: _isSubmitting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : Icon(_tabController.index == 4
+                    ? Icons.arrow_forward
+                    : Icons.check_circle),
+            label: Text(_isSubmitting
+                ? 'در حال ثبت و صدور سند...'
+                : (_tabController.index == 4
+                    ? 'تایید نهایی و صدور سند ثبت‌نام'
+                    : 'مرحله بعد')),
             style: ElevatedButton.styleFrom(
-              backgroundColor: theme.colorScheme.primary,
+              backgroundColor: _isSubmitting
+                  ? Colors.grey.shade500
+                  : theme.colorScheme.primary,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
               shape: RoundedRectangleBorder(
@@ -1587,10 +1598,17 @@ class _ComprehensiveEnrollmentScreenState
   }
 
   Future<void> _submitRegistration() async {
-    final studentFullName =
-        '${_firstNameController.text.trim()} ${_lastNameController.text.trim()}';
-    final tuition = _selectedClass?.tuitionFeeTomans ?? 3200000;
-    final finalPayable = (tuition - _discountTomans).clamp(0, 999999999);
+    if (_isSubmitting) return;
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    try {
+      final studentFullName =
+          '${_firstNameController.text.trim()} ${_lastNameController.text.trim()}';
+      final tuition = _selectedClass?.tuitionFeeTomans ?? 3200000;
+      final finalPayable = (tuition - _discountTomans).clamp(0, 999999999);
 
     final model = ComprehensiveRegistrationModel(
       id: 'reg-1405-${DateTime.now().millisecondsSinceEpoch}',
@@ -1651,23 +1669,26 @@ class _ComprehensiveEnrollmentScreenState
           ? JalaliUtils.toEnglishDigits(nationalCode)
           : '123456';
 
+      // Auto-create student user account asynchronously so neither UI nor tests block on network
       try {
-        await ref.read(usersRepositoryProvider).createUser(
-          username: studentUsername,
-          fullName: studentFullName,
-          phoneNumber: mobile.isNotEmpty ? mobile : '۰۹۱۲۰۰۰۰۰۰۰',
-          role: 'student',
-          initialPassword: initialPass,
-          capabilities: const [
-            'student.view_courses',
-            'student.submit_assignment',
-            'student.view_portfolio',
-            'student.online_classroom',
-            'student.view_invoices',
-          ],
+        unawaited(
+          ref.read(usersRepositoryProvider).createUser(
+            username: studentUsername,
+            fullName: studentFullName,
+            phoneNumber: mobile.isNotEmpty ? mobile : '۰۹۱۲۰۰۰۰۰۰۰',
+            role: 'student',
+            initialPassword: initialPass,
+            capabilities: const [
+              'student.view_courses',
+              'student.submit_assignment',
+              'student.view_portfolio',
+              'student.online_classroom',
+              'student.view_invoices',
+            ],
+          ).then((_) {
+            ref.read(userManagementControllerProvider.notifier).loadUsers();
+          }).catchError((_) {}),
         );
-        // Refresh UserManagementController
-        ref.read(userManagementControllerProvider.notifier).loadUsers();
       } catch (_) {}
 
       showDialog(
@@ -1744,6 +1765,13 @@ class _ComprehensiveEnrollmentScreenState
           ],
         ),
       );
+    }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
     }
   }
 

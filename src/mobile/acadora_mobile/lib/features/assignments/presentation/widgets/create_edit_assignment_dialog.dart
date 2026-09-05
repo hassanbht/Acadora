@@ -38,6 +38,7 @@ class _CreateEditAssignmentDialogState
   String? _attachmentUrl;
   int? _attachmentSizeBytes;
   bool _isClosed = false;
+  bool _isSaving = false;
 
   final Map<String, String> _classesMap = {
     'cls-101': 'دوره جامع تصویرسازی دیجیتال و نقاشی',
@@ -346,11 +347,19 @@ class _CreateEditAssignmentDialogState
                   ),
                   const SizedBox(width: 12),
                   ElevatedButton.icon(
-                    onPressed: _saveAssignment,
-                    icon: const Icon(Icons.save),
-                    label: Text(isEditing ? 'ذخیره تغییرات تکلیف' : 'تعریف و انتشار تکلیف'),
+                    onPressed: _isSaving ? null : _saveAssignment,
+                    icon: _isSaving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.save),
+                    label: Text(_isSaving
+                        ? 'در حال ذخیره...'
+                        : (isEditing ? 'ذخیره تغییرات تکلیف' : 'تعریف و انتشار تکلیف')),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0D9488),
+                      backgroundColor: _isSaving ? Colors.grey.shade400 : const Color(0xFF0D9488),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -496,6 +505,8 @@ class _CreateEditAssignmentDialogState
   }
 
   Future<void> _saveAssignment() async {
+    if (_isSaving) return;
+
     if (_titleCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('لطفاً عنوان تکلیف را وارد کنید')),
@@ -503,55 +514,67 @@ class _CreateEditAssignmentDialogState
       return;
     }
 
-    final controller = ref.read(assignmentsControllerProvider.notifier);
-    final instructor = widget.instructorName ?? 'استاد علیرضا کاظمی';
-    final sessionNum = int.tryParse(_sessionNumCtrl.text.trim()) ?? 1;
-    final maxScore = int.tryParse(_maxScoreCtrl.text.trim()) ?? 100;
+    setState(() {
+      _isSaving = true;
+    });
 
-    if (widget.existingAssignment != null) {
-      final updated = widget.existingAssignment!.copyWith(
-        classId: _selectedClassId,
-        courseTitle: _selectedCourseTitle,
-        instructorName: instructor,
-        sessionNumber: sessionNum,
-        title: _titleCtrl.text.trim(),
-        description: _descCtrl.text.trim(),
-        dueDateJalali: _dateCtrl.text.trim(),
-        dueTime: _timeCtrl.text.trim(),
-        maxScore: maxScore,
-        attachmentFileName: _attachmentFileName,
-        attachmentUrl: _attachmentUrl,
-        attachmentSizeBytes: _attachmentSizeBytes,
-        isClosed: _isClosed,
-      );
-      await controller.updateAssignment(updated);
-    } else {
-      await controller.createAssignment(
-        classId: _selectedClassId,
-        courseTitle: _selectedCourseTitle,
-        instructorName: instructor,
-        sessionNumber: sessionNum,
-        title: _titleCtrl.text.trim(),
-        description: _descCtrl.text.trim(),
-        dueDateJalali: _dateCtrl.text.trim(),
-        dueTime: _timeCtrl.text.trim(),
-        maxScore: maxScore,
-        attachmentFileName: _attachmentFileName,
-        attachmentUrl: _attachmentUrl,
-        attachmentSizeBytes: _attachmentSizeBytes,
-      );
-    }
+    try {
+      final controller = ref.read(assignmentsControllerProvider.notifier);
+      final instructor = widget.instructorName ?? 'استاد علیرضا کاظمی';
+      final sessionNum = int.tryParse(_sessionNumCtrl.text.trim()) ?? 1;
+      final maxScore = int.tryParse(_maxScoreCtrl.text.trim()) ?? 100;
 
-    if (mounted) {
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(widget.existingAssignment != null
-              ? 'تکلیف کلاسی با موفقیت ویرایش گردید'
-              : 'تکلیف کلاسی جدید با موفقیت تعریف و منتشر شد'),
-          backgroundColor: const Color(0xFF0D9488),
-        ),
-      );
+      if (widget.existingAssignment != null) {
+        final updated = widget.existingAssignment!.copyWith(
+          classId: _selectedClassId,
+          courseTitle: _selectedCourseTitle,
+          instructorName: instructor,
+          sessionNumber: sessionNum,
+          title: _titleCtrl.text.trim(),
+          description: _descCtrl.text.trim(),
+          dueDateJalali: _dateCtrl.text.trim(),
+          dueTime: _timeCtrl.text.trim(),
+          maxScore: maxScore,
+          attachmentFileName: _attachmentFileName,
+          attachmentUrl: _attachmentUrl,
+          attachmentSizeBytes: _attachmentSizeBytes,
+          isClosed: _isClosed,
+        );
+        await controller.updateAssignment(updated);
+      } else {
+        await controller.createAssignment(
+          classId: _selectedClassId,
+          courseTitle: _selectedCourseTitle,
+          instructorName: instructor,
+          sessionNumber: sessionNum,
+          title: _titleCtrl.text.trim(),
+          description: _descCtrl.text.trim(),
+          dueDateJalali: _dateCtrl.text.trim(),
+          dueTime: _timeCtrl.text.trim(),
+          maxScore: maxScore,
+          attachmentFileName: _attachmentFileName,
+          attachmentUrl: _attachmentUrl,
+          attachmentSizeBytes: _attachmentSizeBytes,
+        );
+      }
+
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(widget.existingAssignment != null
+                ? 'تکلیف کلاسی با موفقیت ویرایش گردید'
+                : 'تکلیف کلاسی جدید با موفقیت تعریف و منتشر شد'),
+            backgroundColor: const Color(0xFF0D9488),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
+      }
     }
   }
 }

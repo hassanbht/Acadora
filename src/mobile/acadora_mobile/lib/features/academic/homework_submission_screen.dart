@@ -73,8 +73,11 @@ class _HomeworkSubmissionScreenState extends State<HomeworkSubmissionScreen> {
     final notesCtrl = TextEditingController();
     String? selectedFileName;
 
+    bool isSubmitting = false;
+
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: Text('ارسال تمرین: ${hw.title}'),
@@ -89,17 +92,20 @@ class _HomeworkSubmissionScreenState extends State<HomeworkSubmissionScreen> {
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
-                  onPressed: () {
-                    setDialogState(() {
-                      selectedFileName = 'artin_character_v2.psd (4.8 MB)';
-                    });
-                  },
+                  onPressed: isSubmitting
+                      ? null
+                      : () {
+                          setDialogState(() {
+                            selectedFileName = 'artin_character_v2.psd (4.8 MB)';
+                          });
+                        },
                   icon: const Icon(Icons.attach_file),
                   label: Text(selectedFileName ?? 'انتخاب فایل تمرین (PSD, PNG, PDF)'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: notesCtrl,
+                  enabled: !isSubmitting,
                   maxLines: 3,
                   decoration: const InputDecoration(
                     labelText: 'توضیحات شما برای استاد (اختیاری)',
@@ -110,32 +116,57 @@ class _HomeworkSubmissionScreenState extends State<HomeworkSubmissionScreen> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+              child: const Text('انصراف'),
+            ),
             ElevatedButton(
-              onPressed: () {
-                widget.onSubmit?.call(hw.id, notesCtrl.text, selectedFileName);
-                setState(() {
-                  final idx = _homeworks.indexWhere((h) => h.id == hw.id);
-                  if (idx >= 0) {
-                    _homeworks[idx] = HomeworkItemModel(
-                      id: hw.id,
-                      title: hw.title,
-                      description: hw.description,
-                      dueDate: hw.dueDate,
-                      maxScore: hw.maxScore,
-                      isSubmitted: true,
-                    );
-                  }
-                });
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('تمرین «${hw.title}» با موفقیت برای استاد ارسال شد.'),
-                    backgroundColor: AcadoraTheme.successColor,
-                  ),
-                );
-              },
-              child: const Text('ارسال تمرین'),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        isSubmitting = true;
+                      });
+
+                      // Simulated network upload latency
+                      await Future.delayed(const Duration(milliseconds: 600));
+
+                      widget.onSubmit?.call(hw.id, notesCtrl.text, selectedFileName);
+                      if (mounted) {
+                        setState(() {
+                          final idx = _homeworks.indexWhere((h) => h.id == hw.id);
+                          if (idx >= 0) {
+                            _homeworks[idx] = HomeworkItemModel(
+                              id: hw.id,
+                              title: hw.title,
+                              description: hw.description,
+                              dueDate: hw.dueDate,
+                              maxScore: hw.maxScore,
+                              isSubmitted: true,
+                            );
+                          }
+                        });
+                      }
+
+                      if (ctx.mounted) {
+                        Navigator.pop(ctx);
+                      }
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('تمرین «${hw.title}» با موفقیت برای استاد ارسال شد.'),
+                            backgroundColor: AcadoraTheme.successColor,
+                          ),
+                        );
+                      }
+                    },
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('ارسال تمرین'),
             ),
           ],
         ),

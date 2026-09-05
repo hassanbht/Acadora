@@ -249,81 +249,109 @@ class AssignmentSubmissionScreen extends ConsumerWidget {
   void _showSubmitFileDialog(BuildContext context, WidgetRef ref, String assignmentId) {
     final fileNameCtrl = TextEditingController(text: 'my_assignment_solution_v1.png');
     final notesCtrl = TextEditingController();
+    bool isSubmitting = false;
 
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (dialogCtx) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Row(
-            children: [
-              Icon(Icons.upload_file, color: Color(0xFF0D9488)),
-              SizedBox(width: 8),
-              Text('بارگذاری و ارسال فایل تمرین', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('نام فایل پاسخ تمرین:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: fileNameCtrl,
-                  decoration: InputDecoration(
-                    hintText: 'نام فایل همراه با پسوند (png, psd, zip, pdf)...',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              title: const Row(
+                children: [
+                  Icon(Icons.upload_file, color: Color(0xFF0D9488)),
+                  SizedBox(width: 8),
+                  Text('بارگذاری و ارسال فایل تمرین', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('نام فایل پاسخ تمرین:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: fileNameCtrl,
+                      enabled: !isSubmitting,
+                      decoration: InputDecoration(
+                        hintText: 'نام فایل همراه با پسوند (png, psd, zip, pdf)...',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text('یادداشت یا توضیحات برای استاد (اختیاری):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: notesCtrl,
+                      enabled: !isSubmitting,
+                      maxLines: 2,
+                      decoration: InputDecoration(
+                        hintText: 'توضیحات در مورد لایه‌ها، ابزارها یا روند کار...',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                const Text('یادداشت یا توضیحات برای استاد (اختیاری):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: notesCtrl,
-                  maxLines: 2,
-                  decoration: InputDecoration(
-                    hintText: 'توضیحات در مورد لایه‌ها، ابزارها یا روند کار...',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSubmitting ? null : () => Navigator.pop(dialogCtx),
+                  child: const Text('انصراف'),
+                ),
+                ElevatedButton.icon(
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          setDialogState(() {
+                            isSubmitting = true;
+                          });
+
+                          try {
+                            final fileName = fileNameCtrl.text.trim().isEmpty ? 'solution.png' : fileNameCtrl.text.trim();
+                            final notes = notesCtrl.text.trim().isNotEmpty ? notesCtrl.text.trim() : null;
+
+                            await ref
+                                .read(onlineClassroomControllerProvider.notifier)
+                                .submitAssignment(assignmentId, fileName, notes: notes);
+
+                            if (dialogCtx.mounted) {
+                              Navigator.pop(dialogCtx);
+                            }
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('تمرین «$fileName» با موفقیت برای استاد ارسال گردید.'),
+                                  backgroundColor: const Color(0xFF0D9488),
+                                ),
+                              );
+                            }
+                          } finally {
+                            if (dialogCtx.mounted) {
+                              setDialogState(() {
+                                isSubmitting = false;
+                              });
+                            }
+                          }
+                        },
+                  icon: isSubmitting
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.send, size: 16),
+                  label: Text(isSubmitting ? 'در حال آپلود و ارسال...' : 'تایید و ارسال نهایی'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isSubmitting ? Colors.grey.shade400 : const Color(0xFF0D9488),
+                    foregroundColor: Colors.white,
                   ),
                 ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx),
-              child: const Text('انصراف'),
-            ),
-            ElevatedButton.icon(
-              onPressed: () async {
-                final fileName = fileNameCtrl.text.trim().isEmpty ? 'solution.png' : fileNameCtrl.text.trim();
-                final notes = notesCtrl.text.trim().isNotEmpty ? notesCtrl.text.trim() : null;
-
-                await ref
-                    .read(onlineClassroomControllerProvider.notifier)
-                    .submitAssignment(assignmentId, fileName, notes: notes);
-
-                if (dialogCtx.mounted) {
-                  Navigator.pop(dialogCtx);
-                }
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('تمرین «$fileName» با موفقیت برای استاد ارسال گردید.'),
-                      backgroundColor: const Color(0xFF0D9488),
-                    ),
-                  );
-                }
-              },
-              icon: const Icon(Icons.send, size: 16),
-              label: const Text('تایید و ارسال نهایی'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0D9488),
-                foregroundColor: Colors.white,
-              ),
-            ),
-          ],
+            );
+          },
         );
       },
     );
