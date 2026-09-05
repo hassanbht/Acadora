@@ -15,7 +15,6 @@ void main() {
         capabilities: [
           'finance.collect',
           'student.manage',
-          'finance.view',
           'events.manage',
         ],
       );
@@ -35,8 +34,9 @@ void main() {
       expect(staffUser.capabilities.contains('student.manage'), isTrue);
       expect(staffUser.capabilities.contains('events.manage'), isTrue);
 
-      // Inviolable Rule: Receptionist has NO executive financial reports and NO users management
+      // Inviolable Rule: Receptionist has NO executive financial reports, NO finance.view, and NO users management
       expect(staffUser.capabilities.contains('reports.finance'), isFalse);
+      expect(staffUser.capabilities.contains('finance.view'), isFalse);
       expect(staffUser.capabilities.contains('finance.report.executive'), isFalse);
       expect(staffUser.capabilities.contains('users.manage'), isFalse);
       expect(staffUser.capabilities.contains('academy.manage'), isFalse);

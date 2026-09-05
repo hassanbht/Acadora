@@ -321,7 +321,6 @@ class UsersRepository {
       'staff' => [
           'finance.collect',
           'student.manage',
-          'finance.view',
         ],
       'teacher' => [
           'attendance.mark',

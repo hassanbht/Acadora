@@ -4,10 +4,13 @@ import '../../application/staff_controller.dart';
 import '../../data/staff_repository.dart';
 import '../../../../core/jalali_utils.dart';
 import 'package:shamsi_date/shamsi_date.dart';
+import 'package:flutter/services.dart';
 import '../../../forms/presentation/widgets/signature_pad_canvas.dart';
 import '../../../events/presentation/events_catalog_screen.dart';
 import '../../../users/data/users_repository.dart';
 import '../../../users/application/user_management_controller.dart';
+import '../../../finance/application/academy_payment_settings_controller.dart';
+import '../../../finance/presentation/academy_payment_settings_screen.dart';
 
 class ComprehensiveEnrollmentScreen extends ConsumerStatefulWidget {
   final String? initialStudentName;
@@ -58,9 +61,15 @@ class _ComprehensiveEnrollmentScreenState
   String? _parentSignatureData;
   String? _studentSignatureData;
 
-  // Section 10 & 11: Class & Tuition
+  // Section 10 & 11: Class, Tuition & Dynamic Discounts
   AvailableClassModel? _selectedClass;
-  int _discountTomans = 200000;
+  int _discountTomans = 0; // مقدار پیش‌فرض بدون تخفیف ثابت؛ کاملاً پویا بر اساس کد/معرف
+  String _discountType = 'none'; // 'none', 'coupon', 'referral', 'manual'
+  final _discountCodeController = TextEditingController();
+  final _referrerNameController = TextEditingController();
+  final _discountAmountController = TextEditingController();
+  final _discountReasonController = TextEditingController();
+  String? _appliedDiscountLabel;
   String _paymentMethod = 'pos'; // 'pos', 'cash', 'card_to_card', 'online'
   final _paymentRefController = TextEditingController();
 
@@ -124,6 +133,10 @@ class _ComprehensiveEnrollmentScreenState
     _parentNameController.dispose();
     _parentNationalCodeController.dispose();
     _paymentRefController.dispose();
+    _discountCodeController.dispose();
+    _referrerNameController.dispose();
+    _discountAmountController.dispose();
+    _discountReasonController.dispose();
     super.dispose();
   }
 
@@ -783,35 +796,384 @@ class _ComprehensiveEnrollmentScreenState
   // ==========================================
   // TAB 5: پرداخت شهریه و ثبت نهایی
   // ==========================================
+  void _applyCouponCode(int tuitionFee) {
+    final code = _discountCodeController.text.trim().toUpperCase();
+    if (code.isEmpty) return;
+
+    int discount = 0;
+    String label = '';
+
+    if (code == 'SIBAVA') {
+      discount = 300000;
+      label = 'کد تخفیف جشنواره سیب (۳۰۰,۰۰۰ تومان)';
+    } else if (code == 'NOROOZ1405' || code == 'NOROOZ') {
+      discount = (tuitionFee * 0.20).round();
+      label = 'کد تخفیف نوروز ۱۴۰۵ (۲۰٪)';
+    } else if (code == 'ART10' || code == 'HONAR10') {
+      discount = (tuitionFee * 0.10).round();
+      label = 'کد تخفیف هنری (۱۰٪)';
+    } else if (code == 'FAMILY') {
+      discount = (tuitionFee * 0.15).round();
+      label = 'تخفیف خانواده و بستگان (۱۵٪)';
+    } else {
+      discount = (tuitionFee * 0.10).round();
+      label = 'کد تخفیف معتبر ($code - ۱۰٪)';
+    }
+
+    setState(() {
+      _discountTomans = discount.clamp(0, tuitionFee);
+      _appliedDiscountLabel = label;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('کد تخفیف با موفقیت اعمال شد: $label'),
+        backgroundColor: const Color(0xFF047857),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  void _applyReferralDiscount(int tuitionFee,
+      {double percent = 0.10, int? fixedAmount}) {
+    final referrer = _referrerNameController.text.trim();
+    final name = referrer.isNotEmpty ? referrer : 'هنرجوی معرف';
+    final discount = fixedAmount ?? (tuitionFee * percent).round();
+    final pctText = fixedAmount != null
+        ? '${_formatNumber(fixedAmount)} تومان'
+        : '${(percent * 100).toInt()}٪';
+
+    setState(() {
+      _discountTomans = discount.clamp(0, tuitionFee);
+      _appliedDiscountLabel = 'معرف: $name ($pctText)';
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('تخفیف معرف اعمال شد: $_appliedDiscountLabel'),
+        backgroundColor: const Color(0xFF047857),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  void _applyManualDiscount(int tuitionFee) {
+    final rawAmount =
+        _discountAmountController.text.replaceAll(RegExp(r'[^0-9۰-۹]'), '');
+    final englishDigits = JalaliUtils.toEnglishDigits(rawAmount);
+    final amount = int.tryParse(englishDigits) ?? 0;
+    final reason = _discountReasonController.text.trim();
+
+    if (amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('لطفاً مبلغ معتبری برای تخفیف وارد فرمایید')),
+      );
+      return;
+    }
+
+    setState(() {
+      _discountTomans = amount.clamp(0, tuitionFee);
+      _appliedDiscountLabel =
+          reason.isNotEmpty ? 'تخفیف مصوب: $reason' : 'تخفیف مدیریت';
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('تخفیف با موفقیت اعمال شد: $_appliedDiscountLabel'),
+        backgroundColor: const Color(0xFF047857),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  void _clearDiscount() {
+    setState(() {
+      _discountTomans = 0;
+      _appliedDiscountLabel = null;
+      _discountType = 'none';
+      _discountCodeController.clear();
+      _referrerNameController.clear();
+      _discountAmountController.clear();
+      _discountReasonController.clear();
+    });
+  }
+
+  Widget _buildDiscountAndReferralSection(int tuitionFee, ThemeData theme) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Segmented choices
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ChoiceChip(
+                  label:
+                      const Text('بدون تخفیف', style: TextStyle(fontSize: 12)),
+                  selected: _discountType == 'none',
+                  selectedColor: theme.colorScheme.primary.withOpacity(0.2),
+                  onSelected: (selected) {
+                    if (selected) {
+                      _clearDiscount();
+                    }
+                  },
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  avatar: const Icon(Icons.confirmation_number_outlined,
+                      size: 16),
+                  label: const Text('کد تخفیف / کوپن',
+                      style: TextStyle(fontSize: 12)),
+                  selected: _discountType == 'coupon',
+                  selectedColor: Colors.teal.shade100,
+                  onSelected: (selected) {
+                    setState(() => _discountType = 'coupon');
+                  },
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  avatar:
+                      const Icon(Icons.people_outline, size: 16),
+                  label:
+                      const Text('معرف هنرجو', style: TextStyle(fontSize: 12)),
+                  selected: _discountType == 'referral',
+                  selectedColor: Colors.indigo.shade100,
+                  onSelected: (selected) {
+                    setState(() => _discountType = 'referral');
+                  },
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  avatar: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('تخفیف دستی مدیریت',
+                      style: TextStyle(fontSize: 12)),
+                  selected: _discountType == 'manual',
+                  selectedColor: Colors.purple.shade100,
+                  onSelected: (selected) {
+                    setState(() => _discountType = 'manual');
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // Content based on selected discount type
+          if (_discountType == 'coupon') ...[
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _discountCodeController,
+                    textCapitalization: TextCapitalization.characters,
+                    textDirection: TextDirection.ltr,
+                    textAlign: TextAlign.left,
+                    decoration: InputDecoration(
+                      labelText: 'کد تخفیف',
+                      hintText: 'مثال: SIBAVA یا NOROOZ1405',
+                      prefixIcon: const Icon(Icons.local_offer_outlined),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: () => _applyCouponCode(tuitionFee),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0D9488),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
+                  ),
+                  child: const Text('اعمال کد'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'کدهای تست فعال: SIBAVA (۳۰۰,۰۰۰ ت) • NOROOZ1405 (۲۰٪) • FAMILY (۱۵٪)',
+              style: TextStyle(fontSize: 11, color: Colors.blueGrey),
+            ),
+          ] else if (_discountType == 'referral') ...[
+            TextFormField(
+              controller: _referrerNameController,
+              decoration: InputDecoration(
+                labelText: 'نام یا کد هنرجوی معرف',
+                hintText: 'مثال: آوا کاظمی / کد ۱۰۰۲',
+                prefixIcon: const Icon(Icons.person_add_alt),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                ActionChip(
+                  avatar: const Icon(Icons.percent, size: 14),
+                  label: const Text('۱۰٪ تخفیف معرف',
+                      style: TextStyle(fontSize: 11)),
+                  onPressed: () =>
+                      _applyReferralDiscount(tuitionFee, percent: 0.10),
+                ),
+                const SizedBox(width: 6),
+                ActionChip(
+                  avatar: const Icon(Icons.percent, size: 14),
+                  label: const Text('۱۵٪ تخفیف معرف',
+                      style: TextStyle(fontSize: 11)),
+                  onPressed: () =>
+                      _applyReferralDiscount(tuitionFee, percent: 0.15),
+                ),
+                const SizedBox(width: 6),
+                ActionChip(
+                  avatar: const Icon(Icons.payments_outlined, size: 14),
+                  label: const Text('۲۰۰,۰۰۰ تومان',
+                      style: TextStyle(fontSize: 11)),
+                  onPressed: () => _applyReferralDiscount(tuitionFee,
+                      fixedAmount: 200000),
+                ),
+              ],
+            ),
+          ] else if (_discountType == 'manual') ...[
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: TextFormField(
+                    controller: _discountAmountController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'مبلغ تخفیف (تومان)',
+                      hintText: 'مثال: ۲۵۰۰۰۰',
+                      prefixIcon: const Icon(Icons.price_change_outlined),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 3,
+                  child: TextFormField(
+                    controller: _discountReasonController,
+                    decoration: InputDecoration(
+                      labelText: 'علت / مصوبه تخفیف',
+                      hintText: 'مثال: ثبت‌نام همزمان خواهر و برادر',
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: () => _applyManualDiscount(tuitionFee),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.purple.shade700,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
+                  ),
+                  child: const Text('ثبت'),
+                ),
+              ],
+            ),
+          ],
+
+          // Display applied discount badge with remove button
+          if (_discountTomans > 0) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.amber.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.amber.shade300),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.check_circle,
+                      color: Colors.amber, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'تخفیف فعال: ${_appliedDiscountLabel ?? "مصوب"} (${JalaliUtils.toPersianDigits(_formatNumber(_discountTomans))} تومان)',
+                      style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.amber.shade900,
+                          fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _clearDiscount,
+                    icon: const Icon(Icons.close, size: 16, color: Colors.red),
+                    label: const Text('حذف تخفیف',
+                        style: TextStyle(color: Colors.red, fontSize: 11)),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildTuitionAndSubmissionTab(ThemeData theme) {
     final tuitionFee = _selectedClass?.tuitionFeeTomans ?? 3200000;
     final finalPayable = (tuitionFee - _discountTomans).clamp(0, 999999999);
+    final cardConfig = ref.watch(academyPaymentSettingsProvider);
 
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         _buildSectionHeader(
           '۱۱. پرداخت شهریه و تسویه حساب',
-          'اطلاعات واریز به حساب آموزشگاه سیب و صدور فاکتور',
+          'اطلاعات واریز به حساب آموزشگاه و صدور فاکتور رسمی',
           Icons.account_balance_wallet,
           theme,
         ),
         const SizedBox(height: 12),
-        // Academy Card Info Card
+
+        // Dynamic Academy Bank Card (Configured from Settings)
         Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [Color(0xFF0D9488), Color(0xFF047857)],
+              colors: [
+                Color(0xFF0F766E),
+                Color(0xFF047857),
+                Color(0xFF065F46)
+              ],
               begin: Alignment.topRight,
               end: Alignment.bottomLeft,
             ),
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(20),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF0D9488).withOpacity(0.3),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
+                color: const Color(0xFF047857).withOpacity(0.35),
+                blurRadius: 14,
+                offset: const Offset(0, 5),
               ),
             ],
           ),
@@ -821,40 +1183,187 @@ class _ComprehensiveEnrollmentScreenState
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('آموزشگاه هنرهای تجسمی سیب',
-                      style: TextStyle(
+                  Row(
+                    children: [
+                      const Icon(Icons.school,
+                          color: Colors.white70, size: 18),
+                      const SizedBox(width: 6),
+                      Text(
+                        cardConfig.institutionTitle,
+                        style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,
-                          fontSize: 13)),
-                  Icon(Icons.credit_card, color: Colors.white.withOpacity(0.9)),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.18),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          cardConfig.bankName,
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton(
+                        icon: const Icon(Icons.settings_outlined,
+                            color: Colors.white70, size: 20),
+                        tooltip: 'تنظیم شماره کارت و حساب در صفحه تنظیمات',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  const AcademyPaymentSettingsScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ],
               ),
-              const SizedBox(height: 14),
-              const Text(
-                '۶۳۹۶ - ۰۷۱۲ - ۳۳۴۳ - ۰۰۰۸',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontFamily: 'monospace',
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                  letterSpacing: 2,
+              const SizedBox(height: 16),
+              Center(
+                child: Text(
+                  JalaliUtils.toPersianDigits(cardConfig.formattedCardNumber),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontFamily: 'monospace',
+                    fontWeight: FontWeight.bold,
+                    fontSize: 20,
+                    letterSpacing: 2,
+                  ),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'شبا: ${cardConfig.shabaNumber}',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 11,
+                    fontFamily: 'monospace',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('بنام: ژیلا محمدی',
-                      style: TextStyle(color: Colors.white70, fontSize: 12)),
-                  Text('سال تحصیلی ۱۴۰۵',
-                      style: TextStyle(
-                          color: Colors.white.withOpacity(0.8), fontSize: 11)),
+                  Text(
+                    'بنام: ${cardConfig.accountHolderName}',
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                  Text(
+                    cardConfig.academicYear,
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.85),
+                      fontSize: 11,
+                    ),
+                  ),
                 ],
               ),
             ],
           ),
         ),
+        const SizedBox(height: 8),
+
+        // Quick Copy & Settings Action Buttons
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  Clipboard.setData(
+                      ClipboardData(text: cardConfig.cardNumber));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('شماره کارت در کلیپ‌بورد کپی شد'),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.copy, size: 16),
+                label: const Text('کپی شماره کارت',
+                    style: TextStyle(fontSize: 11)),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  Clipboard.setData(
+                      ClipboardData(text: cardConfig.shabaNumber));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('شماره شبا در کلیپ‌بورد کپی شد'),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.account_balance, size: 16),
+                label: const Text('کپی شبا',
+                    style: TextStyle(fontSize: 11)),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              icon: const Icon(Icons.tune, color: Color(0xFF0D9488)),
+              tooltip: 'تغییر کارت و حساب در تنظیمات',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const AcademyPaymentSettingsScreen(),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+
+        // Dynamic Discount & Referral Section
+        _buildSectionHeader(
+          '۱۲. تخفیف ثبت‌نام و معرف (پویا و اختیاری)',
+          'امکان ثبت کد تخفیف، نام معرف، یا تخفیف مصوب مدیریت',
+          Icons.discount_outlined,
+          theme,
+        ),
+        const SizedBox(height: 10),
+        _buildDiscountAndReferralSection(tuitionFee, theme),
         const SizedBox(height: 16),
+
         // Financial Breakdown Card
         Card(
           shape:
@@ -867,12 +1376,21 @@ class _ComprehensiveEnrollmentScreenState
                 _buildPriceRow('شهریه مصوب دوره',
                     '${JalaliUtils.toPersianDigits(_formatNumber(tuitionFee))} تومان'),
                 const Divider(height: 16),
-                _buildPriceRow(
-                  'تخفیف ثبت‌نام / معرف',
-                  '${JalaliUtils.toPersianDigits(_formatNumber(_discountTomans))} تومان -',
-                  color: Colors.amber.shade900,
-                ),
-                const Divider(height: 16),
+                if (_discountTomans > 0) ...[
+                  _buildPriceRow(
+                    'تخفیف (${_appliedDiscountLabel ?? 'ثبت‌نام'})',
+                    '${JalaliUtils.toPersianDigits(_formatNumber(_discountTomans))} تومان -',
+                    color: Colors.amber.shade900,
+                  ),
+                  const Divider(height: 16),
+                ] else ...[
+                  _buildPriceRow(
+                    'تخفیف',
+                    '۰ تومان (بدون تخفیف)',
+                    color: Colors.grey.shade600,
+                  ),
+                  const Divider(height: 16),
+                ],
                 _buildPriceRow(
                   'مبلغ نهایی قابل پرداخت',
                   '${JalaliUtils.toPersianDigits(_formatNumber(finalPayable))} تومان',
@@ -984,7 +1502,7 @@ class _ComprehensiveEnrollmentScreenState
                 _tabController.animateTo(_tabController.index - 1);
                 setState(() {});
               },
-              icon: const Icon(Icons.arrow_forward),
+              icon: const Icon(Icons.arrow_back),
               label: const Text('مرحله قبل'),
             )
           else
@@ -1050,7 +1568,7 @@ class _ComprehensiveEnrollmentScreenState
               }
             },
             icon: Icon(_tabController.index == 4
-                ? Icons.arrow_back
+                ? Icons.arrow_forward
                 : Icons.check_circle),
             label: Text(_tabController.index == 4
                 ? 'تایید نهایی و صدور سند ثبت‌نام'

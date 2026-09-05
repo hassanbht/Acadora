@@ -304,7 +304,6 @@ class AppDatabase extends _$AppDatabase {
         capabilitiesJson: Value(jsonEncode([
           'finance.collect',
           'student.manage',
-          'finance.view',
         ])),
         isInitialPassword: const Value(true),
         createdAtUtc: now,

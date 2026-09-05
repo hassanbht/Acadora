@@ -32,6 +32,7 @@ import '../features/evaluations/presentation/teacher_report_cards_management_scr
 import '../features/assignments/presentation/teacher_assignments_screen.dart';
 import '../features/certificates/presentation/course_certificates_management_screen.dart';
 import '../features/attendance/data/safety_alert_repository.dart';
+import '../features/finance/presentation/academy_payment_settings_screen.dart';
 
 // =========================================================================
 // 1. STUDENT SHELL (پرتال هنرجو)
@@ -253,11 +254,22 @@ class _StaffShellState extends ConsumerState<StaffShell> {
     final role = user?.role ?? 'staff';
 
     // Granular Capability & Role Checks
-    final canViewFinancialReports = authState.isAdmin ||
-        caps.contains('reports.finance') ||
-        caps.contains('finance.report.executive') ||
+    // دسترسی گزارش‌های مالی منحصراً برای مدیر (Manager / Admin / Owner) است و از منشی (Staff) سلب می‌گردد
+    final isStaff = role == 'staff' || authState.activeExperience == 'staff';
+    final isManagerOrAdmin = authState.isAdmin ||
         role == 'manager' ||
-        role == 'owner';
+        role == 'admin' ||
+        role == 'owner' ||
+        authState.activeExperience == 'manager';
+
+    final canViewFinancialReports = !isStaff &&
+        isManagerOrAdmin &&
+        (authState.isAdmin ||
+            role == 'manager' ||
+            role == 'admin' ||
+            role == 'owner' ||
+            caps.contains('reports.finance') ||
+            caps.contains('finance.report.executive'));
 
     final canManageUsers = authState.isAdmin || caps.contains('users.manage') || role == 'owner';
     final canManageBranding = authState.isAdmin || caps.contains('branding.manage') || caps.contains('academy.manage');
@@ -988,6 +1000,13 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               color: Colors.pink.shade700,
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AcademyBrandingScreen())),
             ),
+          _ModuleItem(
+            title: 'تنظیمات کارت و حساب آموزشگاه',
+            subtitle: 'شماره کارت و شبای واریز شهریه',
+            icon: Icons.credit_card_outlined,
+            color: Colors.teal.shade700,
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AcademyPaymentSettingsScreen())),
+          ),
         ]),
       ],
     );

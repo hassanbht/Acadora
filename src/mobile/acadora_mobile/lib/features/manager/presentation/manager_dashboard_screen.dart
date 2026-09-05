@@ -25,20 +25,19 @@ class ManagerDashboardScreen extends ConsumerWidget {
     final caps = user?.capabilities ?? const [];
 
     // Financial Privacy:
-    // وصولی امروز و درآمد کل آموزشگاه فقط توسط مدیریت و ادمین قابل مشاهده است و از پروفایل منشی (staff) پنهان می‌باشد.
+    // گزارش‌های مالی، وصولی امروز و درآمد کل آموزشگاه فقط توسط مدیریت و ادمین قابل مشاهده است و از دسترسی منشی (staff) سلب شده است.
     final isStaff = authState.activeExperience == 'staff' || role == 'staff';
-    final canViewRevenue = !isStaff &&
-        (authState.isAdmin ||
-            authState.activeExperience == 'manager' ||
-            caps.contains('reports.finance') ||
-            caps.contains('finance.report.executive') ||
-            role == 'manager' ||
-            role == 'admin' ||
-            role == 'owner');
+    final isManagerOrAdmin = authState.isAdmin ||
+        authState.activeExperience == 'manager' ||
+        role == 'manager' ||
+        role == 'admin' ||
+        role == 'owner';
+
+    final canViewRevenue = !isStaff && isManagerOrAdmin;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('داشبورد عملیاتی و مالی مدیریت'),
+        title: Text(isStaff ? 'میز کار و داشبورد پذیرش' : 'داشبورد عملیاتی و مالی مدیریت'),
         actions: [
           IconButton(
             icon: const Icon(Icons.calendar_month_outlined),
