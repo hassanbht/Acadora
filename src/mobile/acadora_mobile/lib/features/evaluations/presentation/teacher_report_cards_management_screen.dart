@@ -19,11 +19,10 @@ class TeacherReportCardsManagementScreen extends ConsumerStatefulWidget {
 
 class _TeacherReportCardsManagementScreenState
     extends ConsumerState<TeacherReportCardsManagementScreen> {
-  String _selectedClassId = 'cls-101';
+  String _selectedClassId = '';
   String _searchQuery = '';
 
-  // لیست هنرجویان پیش‌فرض کلاس‌ها
-  final Map<String, List<Map<String, String>>> _classStudents = {
+  static final Map<String, List<Map<String, String>>> _defaultClassStudents = {
     'cls-101': [
       {'id': 'child-1', 'name': 'آوا کاظمی', 'phone': '۰۹۱۲۱۱۱۰۰۰۱'},
       {'id': 'std-102', 'name': 'پرهام رضایی', 'phone': '۰۹۱۲۲۲۲۰۰۰۲'},
@@ -46,12 +45,26 @@ class _TeacherReportCardsManagementScreenState
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
     final user = authState.session?.user;
-    final teacherName = user?.fullName ?? 'استاد علیرضا کاظمی';
+    final teacherName = user?.fullName ?? '';
+
+    final academicRepo = ref.watch(academicRepositoryProvider);
+    final classes = academicRepo.classes;
+    if (_selectedClassId.isEmpty && classes.isNotEmpty) {
+      _selectedClassId = classes.first.id;
+    } else if (_selectedClassId.isNotEmpty && !classes.any((c) => c.id == _selectedClassId) && classes.isNotEmpty) {
+      _selectedClassId = classes.first.id;
+    }
 
     final evalState = ref.watch(evaluationsControllerProvider);
     final reportCards = evalState.reportCards;
 
-    final currentStudents = _classStudents[_selectedClassId] ?? _classStudents['cls-101']!;
+    final roster = _defaultClassStudents[_selectedClassId] ?? [];
+    final currentStudents = List<Map<String, String>>.from(roster);
+    for (final rc in reportCards.where((r) => r.classId == _selectedClassId)) {
+      if (!currentStudents.any((s) => s['name'] == rc.studentName)) {
+        currentStudents.add({'id': rc.studentId, 'name': rc.studentName, 'phone': ''});
+      }
+    }
 
     final filteredStudents = currentStudents.where((std) {
       if (_searchQuery.isEmpty) return true;
@@ -79,7 +92,7 @@ class _TeacherReportCardsManagementScreenState
       body: Column(
         children: [
           // ۱. نوار مشخصات استاد و انتخاب کلاس
-          _buildTeacherHeader(teacherName, currentStudents.length, reportCards),
+          _buildTeacherHeader(teacherName, currentStudents.length, reportCards, classes),
 
           // ۲. نوار جستجو
           Padding(
@@ -146,13 +159,9 @@ class _TeacherReportCardsManagementScreenState
   }
 
   // --- نوار سربرگ استاد و انتخاب کلاس ---
-  Widget _buildTeacherHeader(
-    String teacherName,
-    int totalStudents,
-    List<ReportCardModel> reportCards,
-  ) {
-    final evaluatedCount = reportCards
-        .where((rc) => rc.classId == _selectedClassId || _selectedClassId == 'cls-101')
+  Widget _buildTeacherHeader(String teacherName, int totalStudents, List<ReportCardModel> reportCards, List<ClassGroupItem> classes) {
+    final issuedCount = reportCards
+        .where((r) => _selectedClassId.isEmpty || r.classId == _selectedClassId)
         .length;
 
     return Container(
@@ -169,7 +178,8 @@ class _TeacherReportCardsManagementScreenState
               CircleAvatar(
                 radius: 18,
                 backgroundColor: const Color(0xFF0D9488).withOpacity(0.12),
-                child: const Icon(Icons.school, color: Color(0xFF0D9488), size: 20),
+                child: const Icon(Icons.school,
+                    color: Color(0xFF0D9488), size: 20),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -178,24 +188,29 @@ class _TeacherReportCardsManagementScreenState
                   children: [
                     Text(
                       teacherName,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                     const Text(
-                      'سامانه ارزیابی شایستگی و کارنامه توصیفی',
+                      'سامانه ارزیابی توصیفی و صدور کارنامه مهارتی',
                       style: TextStyle(fontSize: 11, color: Colors.grey),
                     ),
                   ],
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: const Color(0xFF0D9488).withOpacity(0.1),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  '${JalaliUtils.toPersianDigits(evaluatedCount.toString())} از ${JalaliUtils.toPersianDigits(totalStudents.toString())} کارنامه صادرشده',
-                  style: const TextStyle(color: Color(0xFF0F766E), fontSize: 11, fontWeight: FontWeight.bold),
+                  '${JalaliUtils.toPersianDigits(issuedCount.toString())} کارنامه صادرشده',
+                  style: const TextStyle(
+                      color: Color(0xFF0F766E),
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold),
                 ),
               ),
             ],
@@ -205,19 +220,30 @@ class _TeacherReportCardsManagementScreenState
           // انتخاب کلاس
           Row(
             children: [
-              const Text('انتخاب کلاس:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              const Text('انتخاب کلاس:',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               const SizedBox(width: 8),
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
-                    children: [
-                      _buildClassChip('cls-101', 'تصویرسازی دیجیتال (گروه A)'),
-                      const SizedBox(width: 8),
-                      _buildClassChip('cls-102', 'انیمیشن ۲D کودکان'),
-                      const SizedBox(width: 8),
-                      _buildClassChip('cls-103', 'پایتون و بازی‌سازی'),
-                    ],
+                    children: classes.isEmpty
+                        ? [
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 4),
+                              child: Text(
+                                'کلاسی در سامانه تعریف نشده است',
+                                style: TextStyle(fontSize: 11, color: Colors.grey),
+                              ),
+                            ),
+                          ]
+                        : classes
+                            .map((c) => Padding(
+                                  padding: const EdgeInsets.only(left: 8),
+                                  child: _buildClassChip(
+                                      c.id, '${c.courseTitle} (${c.title})'),
+                                ))
+                            .toList(),
                   ),
                 ),
               ),

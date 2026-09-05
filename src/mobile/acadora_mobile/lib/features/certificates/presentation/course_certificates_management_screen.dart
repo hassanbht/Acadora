@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/jalali_utils.dart';
 import '../../../core/services/certificate_pdf_service.dart';
+import '../../academic/data/academic_repository.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../evaluations/digital_certificate_viewer_screen.dart';
 import '../data/certificates_repository.dart';
@@ -26,14 +27,6 @@ class _CourseCertificatesManagementScreenState
   String _selectedCourseId = 'all';
   String _searchQuery = '';
 
-  final Map<String, String> _coursesMap = {
-    'all': 'همه دوره‌ها',
-    'crs-101': 'تصویرسازی دیجیتال',
-    'crs-102': 'انیمیشن دوبعدی ۲D',
-    'crs-103': 'پایتون و بازی‌سازی',
-    'crs-104': 'سفالگری و مجسمه‌سازی',
-  };
-
   @override
   void initState() {
     super.initState();
@@ -44,9 +37,15 @@ class _CourseCertificatesManagementScreenState
 
   @override
   Widget build(BuildContext context) {
+    final academicRepo = ref.watch(academicRepositoryProvider);
+    final coursesMap = <String, String>{
+      'all': 'همه دوره‌ها',
+      for (final c in academicRepo.courses) c.id: c.title,
+    };
+
     final authState = ref.watch(authControllerProvider);
     final user = authState.session?.user;
-    final issuerName = user?.fullName ?? 'مدیریت آموزشگاه آکادورا';
+    final issuerName = user?.fullName ?? '';
 
     final certState = ref.watch(certificatesControllerProvider);
     final certificates = certState.certificates.where((c) {
@@ -108,7 +107,7 @@ class _CourseCertificatesManagementScreenState
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
-                    children: _coursesMap.entries.map((e) {
+                    children: coursesMap.entries.map((e) {
                       final isSelected = _selectedCourseId == e.key;
                       return Padding(
                         padding: const EdgeInsets.only(left: 8),
@@ -402,7 +401,7 @@ class _CourseCertificatesManagementScreenState
     showDialog(
       context: context,
       builder: (ctx) => CreateEditCertificateDialog(
-        defaultCourseId: _selectedCourseId != 'all' ? _selectedCourseId : 'crs-101',
+        defaultCourseId: _selectedCourseId != 'all' ? _selectedCourseId : null,
         defaultInstructorName: issuerName,
       ),
     );

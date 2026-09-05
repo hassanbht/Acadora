@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:acadora_mobile/core/database/app_database.dart';
 import 'package:acadora_mobile/core/database/local_database.dart';
@@ -22,10 +23,44 @@ class MockApiClientForEquipment extends ApiClient {
   }
 }
 
+Future<void> _seedTestAssets(LocalAppDatabase db) async {
+  final now = DateTime.now().toUtc();
+  await db.upsertEquipment(
+    LocalEquipmentAssetsCompanion.insert(
+      assetId: 'ast-01',
+      assetName: 'قلم نوری Wacom Intuos Pro M',
+      category: 'ابزارهای دیجیتال',
+      serialNumber: 'WCM-9942-881',
+      condition: const Value('عالی'),
+      location: 'آتلیه انیمیشن و کامپیوتر (میز ۴)',
+      status: const Value('available'),
+      createdAtUtc: now,
+      updatedAtUtc: now,
+    ),
+  );
+  await db.upsertEquipment(
+    LocalEquipmentAssetsCompanion.insert(
+      assetId: 'ast-02',
+      assetName: 'گیتار کلاسیک یاماها C40',
+      category: 'سازهای موسیقی',
+      serialNumber: 'YMH-C40-773',
+      condition: const Value('سالم'),
+      location: 'کلاس موسیقی ۱ (کمد سازها)',
+      status: const Value('loaned'),
+      currentBorrowerName: const Value('آوا کاظمی (هنرجو)'),
+      borrowedJalaliDate: const Value('۱۴۰۳/۰۶/۰۱'),
+      dueJalaliDate: const Value('۱۴۰۳/۰۶/۱۵'),
+      createdAtUtc: now,
+      updatedAtUtc: now,
+    ),
+  );
+}
+
 void main() {
   group('App Phase 14 — Equipment & Asset Loan Management Tests', () {
     testWidgets('EquipmentInventoryScreen renders assets and category filters', (tester) async {
       final db = LocalAppDatabase(AppDatabase(NativeDatabase.memory()));
+      await _seedTestAssets(db);
       await db.getAllEquipment();
 
       await tester.pumpWidget(
@@ -99,6 +134,7 @@ void main() {
     test('EquipmentController returns asset and restores inventory availability', () async {
       final client = ApiClient();
       final database = LocalAppDatabase(AppDatabase(NativeDatabase.memory()));
+      await _seedTestAssets(database);
       final repository = EquipmentRepository(client, database);
       final controller = EquipmentController(repository);
 

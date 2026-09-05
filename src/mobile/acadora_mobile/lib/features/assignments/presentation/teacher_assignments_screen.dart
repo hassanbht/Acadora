@@ -6,6 +6,7 @@ import '../data/assignments_repository.dart';
 import '../application/assignments_controller.dart';
 import 'widgets/create_edit_assignment_dialog.dart';
 import 'widgets/assignment_submissions_sheet.dart';
+import '../../academic/data/academic_repository.dart';
 
 class TeacherAssignmentsScreen extends ConsumerStatefulWidget {
   final String? initialClassId;
@@ -26,16 +27,10 @@ class _TeacherAssignmentsScreenState
   String _selectedFilter = 'all'; // 'all', 'active', 'closed'
   String _searchQuery = '';
 
-  final Map<String, String> _classesMap = {
-    'cls-101': 'تصویرسازی دیجیتال (گروه A)',
-    'cls-102': 'انیمیشن ۲D کودکان',
-    'cls-103': 'پایتون و بازی‌سازی',
-  };
-
   @override
   void initState() {
     super.initState();
-    _selectedClassId = widget.initialClassId ?? 'cls-101';
+    _selectedClassId = widget.initialClassId ?? '';
   }
 
   @override
@@ -44,9 +39,20 @@ class _TeacherAssignmentsScreenState
     final user = authState.session?.user;
     final teacherName = user?.fullName ?? '';
 
+    final academicRepo = ref.watch(academicRepositoryProvider);
+    final Map<String, String> classesMap = <String, String>{
+      for (final c in academicRepo.classes) c.id: '${c.courseTitle} (${c.title})',
+    };
+
+    if (_selectedClassId.isEmpty && classesMap.isNotEmpty) {
+      _selectedClassId = classesMap.keys.first;
+    } else if (_selectedClassId.isNotEmpty && !classesMap.containsKey(_selectedClassId) && classesMap.isNotEmpty) {
+      _selectedClassId = classesMap.keys.first;
+    }
+
     final assignmentsState = ref.watch(assignmentsControllerProvider);
     final assignments = assignmentsState.assignments.where((a) {
-      if (a.classId != _selectedClassId) return false;
+      if (_selectedClassId.isNotEmpty && a.classId != _selectedClassId) return false;
       if (_selectedFilter == 'active' && a.isClosed) return false;
       if (_selectedFilter == 'closed' && !a.isClosed) return false;
       if (_searchQuery.isNotEmpty &&
@@ -76,8 +82,8 @@ class _TeacherAssignmentsScreenState
       ),
       body: Column(
         children: [
-          // ۱. سربرگ استاد و فیلتر کلاس‌ها
-          _buildHeader(teacherName, assignmentsState.assignments.length),
+          // ۱. نوار مشخصات استاد و انتخاب کلاس
+          _buildHeader(teacherName, assignments.length, classesMap),
 
           // ۲. نوار جستجو و فیلتر وضعیت
           Padding(
@@ -183,7 +189,7 @@ class _TeacherAssignmentsScreenState
     );
   }
 
-  Widget _buildHeader(String teacherName, int totalAssignments) {
+  Widget _buildHeader(String teacherName, int totalAssignments, Map<String, String> classesMap) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -244,36 +250,44 @@ class _TeacherAssignmentsScreenState
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               const SizedBox(width: 8),
               Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: _classesMap.entries.map((e) {
-                      final isSelected = _selectedClassId == e.key;
-                      return Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: ChoiceChip(
-                          label: Text(e.value,
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: isSelected
-                                      ? FontWeight.bold
-                                      : FontWeight.normal)),
-                          selected: isSelected,
-                          selectedColor:
-                              const Color(0xFF0D9488).withOpacity(0.15),
-                          labelStyle: TextStyle(
-                            color: isSelected
-                                ? const Color(0xFF0F766E)
-                                : Colors.black87,
-                          ),
-                          onSelected: (val) {
-                            if (val) setState(() => _selectedClassId = e.key);
-                          },
+                child: classesMap.isEmpty
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 4),
+                        child: Text(
+                          'کلاسی در سامانه تعریف نشده است (ابتدا کلاس را در بخش آموزش تعریف کنید)',
+                          style: TextStyle(fontSize: 11, color: Colors.grey),
                         ),
-                      );
-                    }).toList(),
-                  ),
-                ),
+                      )
+                    : SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: classesMap.entries.map((e) {
+                            final isSelected = _selectedClassId == e.key;
+                            return Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: ChoiceChip(
+                                label: Text(e.value,
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: isSelected
+                                            ? FontWeight.bold
+                                            : FontWeight.normal)),
+                                selected: isSelected,
+                                selectedColor:
+                                    const Color(0xFF0D9488).withOpacity(0.15),
+                                labelStyle: TextStyle(
+                                  color: isSelected
+                                      ? const Color(0xFF0F766E)
+                                      : Colors.black87,
+                                ),
+                                onSelected: (val) {
+                                  if (val) setState(() => _selectedClassId = e.key);
+                                },
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
               ),
             ],
           ),

@@ -118,12 +118,23 @@ void main() {
     });
 
     test('Admin can reset a user password to a new temporary initial password', () async {
-      // 1. Reset password for student
-      final resetRes = await userManagementController.resetPassword('usr-student-01', 'newTempPass999');
+      // 1. Create student
+      final createRes = await userManagementController.createUser(
+        username: 'test_student',
+        fullName: 'دانش‌آموز آزمایشی',
+        phoneNumber: '09120001122',
+        role: 'student',
+        initialPassword: 'origPass123',
+      );
+      expect(createRes.isSuccess, true);
+      final studentId = createRes.value.userId;
+
+      // 2. Reset password for student
+      final resetRes = await userManagementController.resetPassword(studentId, 'newTempPass999');
       expect(resetRes.isSuccess, true);
 
-      // 2. Student logs in with the reset password
-      final studentLogin = await authRepository.loginWithPassword('student', 'newTempPass999');
+      // 3. Student logs in with the reset password
+      final studentLogin = await authRepository.loginWithPassword('test_student', 'newTempPass999');
       expect(studentLogin.isSuccess, true);
       expect(studentLogin.value.isInitialPassword, true);
     });

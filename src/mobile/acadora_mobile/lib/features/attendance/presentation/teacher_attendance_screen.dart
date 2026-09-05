@@ -53,14 +53,14 @@ class _TeacherAttendanceScreenState
       if (matchByIdOrPhone != null) return matchByIdOrPhone;
     }
 
-    // پیش‌فرض: اولین استاد تعریف‌شده در سامانه
+    // پیش‌فرض: اولین استاد تعریف‌شده در سامانه یا اطلاعات کاربر جاری
     return allTeachers.isNotEmpty
         ? allTeachers.first
         : TeacherItem(
-            id: 'tch-01',
-            fullName: 'استاد علیرضا کاظمی',
-            mobile: '09121112233',
-            skills: 'انیمیشن و تصویرسازی دیجیتال',
+            id: user?.userId ?? '',
+            fullName: user?.fullName ?? '',
+            mobile: user?.phoneNumber ?? '',
+            skills: '',
           );
   }
 

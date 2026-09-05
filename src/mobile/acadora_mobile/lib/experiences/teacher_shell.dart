@@ -107,7 +107,7 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
   Widget _buildProfileView() {
     final authState = ref.watch(authControllerProvider);
     final user = authState.session?.user;
-    final teacherName = user?.fullName ?? 'استاد گرامی';
+    final teacherName = user?.fullName ?? '';
     final phoneNumber = user?.phoneNumber ?? '';
 
     return ListView(

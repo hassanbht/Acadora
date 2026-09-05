@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/jalali_utils.dart';
 import '../../../core/theme.dart';
+import '../../auth/application/auth_controller.dart';
 import '../../parent/application/parent_controller.dart';
 import '../../parent/data/parent_repository.dart';
 import '../data/requests_repository.dart';
@@ -659,25 +660,24 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
         ? existingRequest.courseTitle
         : (parentState.activeChildSchedule.isNotEmpty
             ? parentState.activeChildSchedule.first.title
-            : 'دوره جامع تصویرسازی دیجیتال و نقاشی');
+            : '');
 
-    final courseOptions = [
-      'دوره جامع تصویرسازی دیجیتال و نقاشی',
-      'کارگاه ساخت انیمیشن دوبعدی کودکان',
-      'مبانی نقاشی دیجیتال کودکان',
-    ];
-    if (!courseOptions.contains(selectedCourse)) {
+    final courseOptions =
+        parentState.activeChildSchedule.map((s) => s.title).toSet().toList();
+    if (selectedCourse.isNotEmpty && !courseOptions.contains(selectedCourse)) {
       courseOptions.add(selectedCourse);
     }
 
     final dateCtrl = TextEditingController(
-      text: isEditing ? existingRequest.sessionDateJalali : '۱۴۰۵/۰۶/۲۸',
+      text: isEditing
+          ? existingRequest.sessionDateJalali
+          : JalaliUtils.formatJalali(DateTime.now()),
     );
     final timeCtrl = TextEditingController(
-      text: isEditing ? existingRequest.sessionTime : '۱۶:۰۰ الی ۱۸:۰۰',
+      text: isEditing ? existingRequest.sessionTime : '',
     );
     final sessionNumCtrl = TextEditingController(
-      text: isEditing ? existingRequest.sessionNumber.toString() : '۶',
+      text: isEditing ? existingRequest.sessionNumber.toString() : '',
     );
     final descCtrl = TextEditingController(
       text: isEditing ? existingRequest.description : '',
@@ -794,8 +794,9 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
                           child: Text(c, style: const TextStyle(fontSize: 13))))
                       .toList(),
                   onChanged: (val) {
-                    if (val != null)
+                    if (val != null) {
                       setModalState(() => selectedCategory = val);
+                    }
                   },
                 ),
                 const SizedBox(height: 12),
@@ -846,15 +847,17 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
                       );
                       await _requestsRepo.updateLeaveRequest(updated);
                     } else {
+                      final currentUser =
+                          ref.read(authControllerProvider).session?.user;
                       final newReq = LeaveRequestModel(
                         id: 'leave-${DateTime.now().millisecondsSinceEpoch}',
-                        studentId: child?.studentId ?? 'child-1',
-                        studentName: child?.fullName ?? 'آوا کاظمی',
-                        parentId: 'parent-01',
-                        parentName: 'علیرضا کاظمی (ولی دانش‌آموز)',
-                        classId: 'cls-101',
+                        studentId: child?.studentId ?? '',
+                        studentName: child?.fullName ?? '',
+                        parentId: currentUser?.userId ?? '',
+                        parentName: currentUser?.fullName ?? '',
+                        classId: '',
                         courseTitle: selectedCourse,
-                        teacherName: 'استاد علیرضا کاظمی',
+                        teacherName: '',
                         sessionDateJalali: dateCtrl.text.trim(),
                         sessionTime: timeCtrl.text.trim(),
                         sessionNumber: sessNum,
@@ -1107,16 +1110,17 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
                       );
                       await _requestsRepo.updateMakeupBooking(updated);
                     } else {
+                      final currentUser =
+                          ref.read(authControllerProvider).session?.user;
                       final newBooking = MakeupBookingModel(
                         id: 'mkp-${DateTime.now().millisecondsSinceEpoch}',
-                        studentId: child?.studentId ?? 'child-1',
-                        studentName: child?.fullName ?? 'آوا کاظمی',
-                        parentId: 'parent-01',
-                        parentName: 'علیرضا کاظمی (ولی دانش‌آموز)',
-                        sourceLeaveId: 'leave-101',
-                        sourceCourseTitle:
-                            'دوره جامع تصویرسازی دیجیتال و نقاشی',
-                        sourceMissedDateJalali: '۱۴۰۵/۰۶/۱۸',
+                        studentId: child?.studentId ?? '',
+                        studentName: child?.fullName ?? '',
+                        parentId: currentUser?.userId ?? '',
+                        parentName: currentUser?.fullName ?? '',
+                        sourceLeaveId: '',
+                        sourceCourseTitle: '',
+                        sourceMissedDateJalali: '',
                         targetClassId: selectedSlot.classId,
                         targetCourseTitle: selectedSlot.courseTitle,
                         targetTeacherName: selectedSlot.teacherName,

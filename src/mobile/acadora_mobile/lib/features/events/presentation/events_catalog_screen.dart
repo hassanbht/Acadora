@@ -166,8 +166,9 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
 
   void _showBookingModal(BuildContext context, EventModel event) {
     var seats = 1;
-    final nameController = TextEditingController(text: 'آوا کاظمی');
-    final phoneController = TextEditingController(text: '۰۹۱۲۱۱۱۰۰۰۱');
+    final currentUser = ref.read(authControllerProvider).session?.user;
+    final nameController = TextEditingController(text: currentUser?.fullName ?? '');
+    final phoneController = TextEditingController(text: currentUser?.phoneNumber ?? '');
     final formKey = GlobalKey<FormState>();
 
     showModalBottomSheet(

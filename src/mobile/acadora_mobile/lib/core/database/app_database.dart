@@ -167,63 +167,7 @@ class AppDatabase extends _$AppDatabase {
 
   // ─── Equipment Assets DAO ──────────────────────────────────────────────────
   Future<void> seedInitialEquipmentIfNeeded() async {
-    final count = await select(localEquipmentAssets).get();
-    if (count.isNotEmpty) return;
-
-    final now = DateTime.now().toUtc();
-    final initialAssets = [
-      LocalEquipmentAssetsCompanion.insert(
-        assetId: 'ast-01',
-        assetName: 'قلم نوری Wacom Intuos Pro M',
-        category: 'ابزارهای دیجیتال',
-        serialNumber: 'WCM-9942-881',
-        condition: const Value('عالی'),
-        location: 'آتلیه انیمیشن و کامپیوتر (میز ۴)',
-        status: const Value('available'),
-        createdAtUtc: now,
-        updatedAtUtc: now,
-      ),
-      LocalEquipmentAssetsCompanion.insert(
-        assetId: 'ast-02',
-        assetName: 'گیتار کلاسیک یاماها C40',
-        category: 'سازهای موسیقی',
-        serialNumber: 'YMH-C40-773',
-        condition: const Value('سالم'),
-        location: 'کلاس موسیقی ۱ (کمد سازها)',
-        status: const Value('loaned'),
-        currentBorrowerName: const Value('آوا کاظمی (هنرجو)'),
-        borrowedJalaliDate: const Value('۱۴۰۳/۰۶/۰۱'),
-        dueJalaliDate: const Value('۱۴۰۳/۰۶/۱۵'),
-        createdAtUtc: now,
-        updatedAtUtc: now,
-      ),
-      LocalEquipmentAssetsCompanion.insert(
-        assetId: 'ast-03',
-        assetName: 'دوربین عکاسی Canon EOS 850D + لنز ۱۸-۵۵',
-        category: 'تجهیزات عکاسی',
-        serialNumber: 'CAN-850D-102',
-        condition: const Value('عالی'),
-        location: 'آتلیه عکاسی و نورپردازی',
-        status: const Value('available'),
-        createdAtUtc: now,
-        updatedAtUtc: now,
-      ),
-      LocalEquipmentAssetsCompanion.insert(
-        assetId: 'ast-04',
-        assetName: 'ویولن آماتی سایز ۴/۴',
-        category: 'سازهای موسیقی',
-        serialNumber: 'AMT-VL-552',
-        condition: const Value('نیازمند سرویس'),
-        location: 'انبار مرکزی',
-        status: const Value('maintenance'),
-        createdAtUtc: now,
-        updatedAtUtc: now,
-      ),
-    ];
-
-    for (final asset in initialAssets) {
-      await into(localEquipmentAssets).insertOnConflictUpdate(asset);
-    }
+    // Database starts clean; user defines all equipment assets initially.
   }
 
   Future<List<LocalEquipmentAssetData>> getAllEquipment() async {
@@ -253,6 +197,8 @@ class AppDatabase extends _$AppDatabase {
 
     final now = DateTime.now().toUtc();
 
+    // Only the primary administrator is seeded so the academy owner can log in initially.
+    // All other users (teachers, staff, students, parents) must be defined by the user.
     final initialUsers = [
       LocalUsersCompanion.insert(
         userId: 'usr-admin-01',
@@ -274,61 +220,6 @@ class AppDatabase extends _$AppDatabase {
           'kiosk.access',
           'kiosk.checkin',
         ])),
-        isInitialPassword: const Value(true),
-        createdAtUtc: now,
-        updatedAtUtc: now,
-      ),
-      LocalUsersCompanion.insert(
-        userId: 'usr-teacher-01',
-        username: 'teacher',
-        password: '123456',
-        fullName: 'استاد علیرضا کاظمی',
-        phoneNumber: '09121112233',
-        role: const Value('teacher'),
-        capabilitiesJson: Value(jsonEncode([
-          'attendance.mark',
-          'attendance.finalize',
-          'course.manage',
-        ])),
-        isInitialPassword: const Value(true),
-        createdAtUtc: now,
-        updatedAtUtc: now,
-      ),
-      LocalUsersCompanion.insert(
-        userId: 'usr-staff-01',
-        username: 'staff',
-        password: '123456',
-        fullName: 'سارا رضایی (مسئول پذیرش)',
-        phoneNumber: '09123334455',
-        role: const Value('staff'),
-        capabilitiesJson: Value(jsonEncode([
-          'finance.collect',
-          'student.manage',
-        ])),
-        isInitialPassword: const Value(true),
-        createdAtUtc: now,
-        updatedAtUtc: now,
-      ),
-      LocalUsersCompanion.insert(
-        userId: 'usr-parent-01',
-        username: 'parent',
-        password: '123456',
-        fullName: 'محسن کاظمی (ولی هنرجو)',
-        phoneNumber: '09125556677',
-        role: const Value('parent'),
-        capabilitiesJson: Value(jsonEncode([])),
-        isInitialPassword: const Value(true),
-        createdAtUtc: now,
-        updatedAtUtc: now,
-      ),
-      LocalUsersCompanion.insert(
-        userId: 'usr-student-01',
-        username: 'student',
-        password: '123456',
-        fullName: 'آوا کاظمی (هنرجوی نقاشی)',
-        phoneNumber: '09127778899',
-        role: const Value('student'),
-        capabilitiesJson: Value(jsonEncode([])),
         isInitialPassword: const Value(true),
         createdAtUtc: now,
         updatedAtUtc: now,
@@ -410,7 +301,7 @@ class AppDatabase extends _$AppDatabase {
     if (attendance.isNotEmpty) return true;
 
     // 2. Protect initial system seed users
-    if (userId == 'usr-admin-01' || userId == 'usr-teacher-01' || userId == 'usr-staff-01') {
+    if (userId == 'usr-admin-01') {
       return true;
     }
 

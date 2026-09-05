@@ -536,7 +536,7 @@ class _CreateEditReportCardDialogState
     if (_studentNameCtrl.text.trim().isEmpty) return;
 
     final controller = ref.read(evaluationsControllerProvider.notifier);
-    final instructor = widget.instructorName ?? 'استاد علیرضا کاظمی';
+    final instructor = widget.instructorName ?? '';
 
     final strengthsList = _strengthsCtrl.text
         .split('•')

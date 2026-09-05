@@ -172,7 +172,7 @@ class _StudentShellState extends ConsumerState<StudentShell> {
     final academicRepo = ref.watch(academicRepositoryProvider);
     final classGroups = academicRepo.classGroups;
     final authState = ref.watch(authControllerProvider);
-    final studentName = authState.session?.user.fullName ?? 'هنرجوی آکادمی';
+    final studentName = authState.session?.user.fullName ?? '';
     final activeCourseTitle = classGroups.isNotEmpty
         ? classGroups.first.title
         : 'دوره‌های تخصصی هنرهای دیجیتال';

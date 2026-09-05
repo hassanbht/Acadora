@@ -4,7 +4,14 @@ import '../application/messaging_controller.dart';
 import '../data/messaging_repository.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
-  const ChatScreen({super.key});
+  final String? teacherName;
+  final String? courseName;
+
+  const ChatScreen({
+    super.key,
+    this.teacherName,
+    this.courseName,
+  });
 
   @override
   ConsumerState<ChatScreen> createState() => _ChatScreenState();
@@ -35,14 +42,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             const SizedBox(width: 12),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
+              children: [
                 Text(
-                  'استاد علیرضا کاظمی',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  widget.teacherName ?? 'مربی / استاد دوره',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
                 Text(
-                  'کارگاه تصویرسازی دیجیتال • پاسخ‌گویی در ساعات کاری',
-                  style: TextStyle(fontSize: 11, color: Colors.grey),
+                  widget.courseName ?? 'پاسخ‌گویی در ساعات کاری',
+                  style: const TextStyle(fontSize: 11, color: Colors.grey),
                 ),
               ],
             ),

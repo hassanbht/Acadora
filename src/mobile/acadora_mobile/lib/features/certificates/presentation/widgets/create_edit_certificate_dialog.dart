@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/jalali_utils.dart';
+import '../../../academic/data/academic_repository.dart';
 import '../../data/certificates_repository.dart';
 import '../../application/certificates_controller.dart';
 
@@ -42,13 +43,6 @@ class _CreateEditCertificateDialogState
   late String _selectedGrade;
   late bool _isPublished;
 
-  final Map<String, String> _coursesMap = {
-    'crs-101': 'دوره جامع تصویرسازی دیجیتال و طراحی کاراکتر',
-    'crs-102': 'کارگاه ساخت انیمیشن دوبعدی کودکان',
-    'crs-103': 'دوره برنامه‌نویسی پایتون و بازی‌سازی',
-    'crs-104': 'کارگاه سفالگری و مجسمه‌سازی خلاق',
-  };
-
   final List<String> _gradeOptions = [
     'ممتاز (A+)',
     'عالی (A)',
@@ -62,34 +56,30 @@ class _CreateEditCertificateDialogState
     final cert = widget.existingCertificate;
 
     _studentNameCtrl = TextEditingController(
-      text: cert?.studentName ?? widget.defaultStudentName ?? 'آوا کاظمی',
+      text: cert?.studentName ?? widget.defaultStudentName ?? '',
     );
     _instructorNameCtrl = TextEditingController(
-      text: cert?.instructorName ?? widget.defaultInstructorName ?? 'استاد علیرضا کاظمی',
+      text: cert?.instructorName ?? widget.defaultInstructorName ?? '',
     );
     _hoursCtrl = TextEditingController(
-      text: cert?.courseHours.toString() ?? '48',
+      text: cert != null ? cert.courseHours.toString() : '',
     );
     _dateCtrl = TextEditingController(
       text: cert?.issueDateJalali ?? JalaliUtils.formatJalali(DateTime.now()),
     );
     _scoreCtrl = TextEditingController(
-      text: cert?.scorePercent.toString() ?? '98.5',
+      text: cert != null ? cert.scorePercent.toString() : '',
     );
     _certNumberCtrl = TextEditingController(
       text: cert?.certificateNumber ??
           'ACD-1405-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
     );
     _descEnCtrl = TextEditingController(
-      text: cert?.descriptionEn ??
-          'Official Certificate of Course Completion in Digital Arts & Animation Production',
+      text: cert?.descriptionEn ?? '',
     );
 
-    _selectedCourseId = cert?.courseId ?? widget.defaultCourseId ?? 'crs-101';
-    _selectedCourseTitle = cert?.courseTitle ??
-        _coursesMap[_selectedCourseId] ??
-        widget.defaultCourseTitle ??
-        'دوره جامع تصویرسازی دیجیتال و طراحی کاراکتر';
+    _selectedCourseId = cert?.courseId ?? widget.defaultCourseId ?? '';
+    _selectedCourseTitle = cert?.courseTitle ?? widget.defaultCourseTitle ?? '';
 
     _selectedGrade = cert?.grade ?? _gradeOptions.first;
     if (!_gradeOptions.contains(_selectedGrade)) {
@@ -114,6 +104,17 @@ class _CreateEditCertificateDialogState
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.existingCertificate != null;
+    final academicRepo = ref.watch(academicRepositoryProvider);
+    final coursesMap = <String, String>{
+      for (final c in academicRepo.courses) c.id: c.title,
+    };
+
+    if (_selectedCourseId.isEmpty && coursesMap.isNotEmpty) {
+      _selectedCourseId = coursesMap.keys.first;
+      _selectedCourseTitle = coursesMap.values.first;
+    } else if (_selectedCourseTitle.isEmpty && coursesMap.containsKey(_selectedCourseId)) {
+      _selectedCourseTitle = coursesMap[_selectedCourseId]!;
+    }
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
@@ -166,13 +167,14 @@ class _CreateEditCertificateDialogState
                   children: [
                     // انتخاب دوره
                     DropdownButtonFormField<String>(
-                      value: _selectedCourseId,
+                      value: coursesMap.containsKey(_selectedCourseId) ? _selectedCourseId : null,
                       isExpanded: true,
                       decoration: InputDecoration(
                         labelText: 'نام دوره آموزشی تخصصی',
+                        hintText: coursesMap.isEmpty ? 'ابتدا دوره‌ای در بخش آموزش تعریف کنید' : 'انتخاب دوره',
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      items: _coursesMap.entries
+                      items: coursesMap.entries
                           .map((e) => DropdownMenuItem(
                                 value: e.key,
                                 child: Text(e.value, style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
@@ -182,7 +184,7 @@ class _CreateEditCertificateDialogState
                         if (val != null) {
                           setState(() {
                             _selectedCourseId = val;
-                            _selectedCourseTitle = _coursesMap[val] ?? '';
+                            _selectedCourseTitle = coursesMap[val] ?? '';
                           });
                         }
                       },
@@ -374,9 +376,16 @@ class _CreateEditCertificateDialogState
       return;
     }
 
+    if (_selectedCourseId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('لطفاً ابتدا دوره‌ای انتخاب یا تعریف کنید')),
+      );
+      return;
+    }
+
     final controller = ref.read(certificatesControllerProvider.notifier);
-    final hours = int.tryParse(_hoursCtrl.text.trim()) ?? 48;
-    final score = double.tryParse(_scoreCtrl.text.trim()) ?? 98.0;
+    final hours = int.tryParse(_hoursCtrl.text.trim()) ?? 0;
+    final score = double.tryParse(_scoreCtrl.text.trim()) ?? 100.0;
 
     if (widget.existingCertificate != null) {
       final updated = widget.existingCertificate!.copyWith(

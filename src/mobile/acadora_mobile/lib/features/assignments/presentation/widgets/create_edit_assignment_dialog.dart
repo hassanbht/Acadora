@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/jalali_utils.dart';
 import '../../data/assignments_repository.dart';
 import '../../application/assignments_controller.dart';
+import '../../../academic/data/academic_repository.dart';
 
 class CreateEditAssignmentDialog extends ConsumerStatefulWidget {
   final AssignmentModel? existingAssignment;
@@ -40,12 +41,6 @@ class _CreateEditAssignmentDialogState
   bool _isClosed = false;
   bool _isSaving = false;
 
-  final Map<String, String> _classesMap = {
-    'cls-101': 'دوره جامع تصویرسازی دیجیتال و نقاشی',
-    'cls-102': 'کارگاه ساخت انیمیشن دوبعدی کودکان',
-    'cls-103': 'دوره برنامه‌نویسی پایتون و بازی‌سازی',
-  };
-
   @override
   void initState() {
     super.initState();
@@ -56,13 +51,10 @@ class _CreateEditAssignmentDialogState
     _dateCtrl = TextEditingController(text: asg?.dueDateJalali ?? '۱۴۰۵/۰۷/۰۵');
     _timeCtrl = TextEditingController(text: asg?.dueTime ?? '۲۳:۵۹');
     _maxScoreCtrl = TextEditingController(text: asg?.maxScore.toString() ?? '100');
-    _sessionNumCtrl = TextEditingController(text: asg?.sessionNumber.toString() ?? '5');
+    _sessionNumCtrl = TextEditingController(text: asg?.sessionNumber.toString() ?? '');
 
-    _selectedClassId = asg?.classId ?? widget.defaultClassId ?? 'cls-101';
-    _selectedCourseTitle = asg?.courseTitle ??
-        _classesMap[_selectedClassId] ??
-        widget.defaultCourseTitle ??
-        'دوره جامع تصویرسازی دیجیتال و نقاشی';
+    _selectedClassId = asg?.classId ?? widget.defaultClassId ?? '';
+    _selectedCourseTitle = asg?.courseTitle ?? widget.defaultCourseTitle ?? '';
 
     _attachmentFileName = asg?.attachmentFileName;
     _attachmentUrl = asg?.attachmentUrl;
@@ -84,46 +76,49 @@ class _CreateEditAssignmentDialogState
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.existingAssignment != null;
+    final academicRepo = ref.watch(academicRepositoryProvider);
+    final Map<String, String> classesMap = <String, String>{
+      for (final c in academicRepo.classes)
+        c.id: '${c.courseTitle} (${c.title})'
+    };
+
+    if (_selectedClassId.isEmpty && classesMap.isNotEmpty) {
+      _selectedClassId = classesMap.keys.first;
+      _selectedCourseTitle = classesMap.values.first;
+    }
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Container(
-        width: 620,
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.9,
-        ),
+        width: 600,
+        constraints: const BoxConstraints(maxHeight: 700),
         child: Column(
           children: [
-            // Header Bar
+            // Header
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               decoration: const BoxDecoration(
                 color: Color(0xFF0D9488),
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.assignment_add, color: Colors.white, size: 24),
+                  const Icon(Icons.assignment, color: Colors.white, size: 22),
                   const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      isEditing ? 'ویرایش تکلیف کلاسی' : 'تعریف تکلیف کلاسی جدید',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
-                    ),
+                  Text(
+                    isEditing ? 'ویرایش تکلیف کلاسی' : 'تعریف تکلیف کلاسی جدید',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
                   ),
+                  const Spacer(),
                   IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white),
+                    icon: const Icon(Icons.close, color: Colors.white70),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),
             ),
 
-            // Scrollable Body
+            // Form Body
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(20),
@@ -132,25 +127,31 @@ class _CreateEditAssignmentDialogState
                   children: [
                     // انتخاب کلاس و دوره
                     DropdownButtonFormField<String>(
-                      value: _selectedClassId,
+                      isExpanded: true,
+                      value: classesMap.containsKey(_selectedClassId)
+                          ? _selectedClassId
+                          : (classesMap.keys.isNotEmpty ? classesMap.keys.first : null),
                       decoration: InputDecoration(
                         labelText: 'کلاس / دوره آموزشی',
+                        hintText: classesMap.isEmpty ? 'کلاسی در سامانه تعریف نشده است' : null,
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      items: _classesMap.entries
-                          .map((e) => DropdownMenuItem(
+                      items: classesMap.entries
+                          .map((e) => DropdownMenuItem<String>(
                                 value: e.key,
                                 child: Text(e.value, style: const TextStyle(fontSize: 13)),
                               ))
                           .toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() {
-                            _selectedClassId = val;
-                            _selectedCourseTitle = _classesMap[val] ?? '';
-                          });
-                        }
-                      },
+                      onChanged: classesMap.isEmpty
+                          ? null
+                          : (val) {
+                              if (val != null) {
+                                setState(() {
+                                  _selectedClassId = val;
+                                  _selectedCourseTitle = classesMap[val] ?? '';
+                                });
+                              }
+                            },
                     ),
                     const SizedBox(height: 14),
 
@@ -520,7 +521,7 @@ class _CreateEditAssignmentDialogState
 
     try {
       final controller = ref.read(assignmentsControllerProvider.notifier);
-      final instructor = widget.instructorName ?? 'استاد علیرضا کاظمی';
+      final instructor = widget.instructorName ?? '';
       final sessionNum = int.tryParse(_sessionNumCtrl.text.trim()) ?? 1;
       final maxScore = int.tryParse(_maxScoreCtrl.text.trim()) ?? 100;
 

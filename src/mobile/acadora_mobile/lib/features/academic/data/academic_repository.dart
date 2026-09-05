@@ -353,6 +353,7 @@ class AcademicRepository extends ChangeNotifier {
   List<CourseItem> get courses => List.unmodifiable(_courses);
   List<CourseOfferingDetailItem> get offerings => List.unmodifiable(_offerings);
   List<ClassGroupItem> get classGroups => List.unmodifiable(_classGroups);
+  List<ClassGroupItem> get classes => classGroups;
 
   List<String> get courseTitles => _courses.map((c) => c.title).toList();
 
