@@ -300,6 +300,8 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
           decoration: InputDecoration(
             labelText: 'Password (کلمه عبور)',
             hintText: '••••••••',
+            helperText: 'ورود سریع: نام کاربری admin | رمز عبور Admin@123456 یا admin',
+            helperStyle: TextStyle(fontSize: 11, color: Colors.grey.shade600),
             prefixIcon: const Icon(Icons.lock_outline),
             suffixIcon: IconButton(
               icon: Icon(
