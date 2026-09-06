@@ -3,6 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/branches_repository.dart';
 import '../../application/branches_controller.dart';
 
+final _roomBranchIdProvider =
+    StateProvider.autoDispose<String>((ref) => 'br-01');
+final _roomTypeProvider =
+    StateProvider.autoDispose<String>((ref) => 'art_studio');
+final _roomStatusProvider =
+    StateProvider.autoDispose<String>((ref) => 'available');
+
 class CreateEditRoomDialog extends ConsumerStatefulWidget {
   final RoomScheduleModel? roomToEdit;
   final String? defaultBranchId;
@@ -14,7 +21,8 @@ class CreateEditRoomDialog extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<CreateEditRoomDialog> createState() => _CreateEditRoomDialogState();
+  ConsumerState<CreateEditRoomDialog> createState() =>
+      _CreateEditRoomDialogState();
 }
 
 class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
@@ -25,16 +33,14 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
   late TextEditingController _classTitleCtrl;
   late TextEditingController _instructorCtrl;
 
-  late String _selectedBranchId;
-  late String _selectedRoomType;
-  late String _selectedStatus;
+
 
   final Map<String, String> _roomTypeMap = {
-    'art_studio': 'آتلیه طراحی و نقاشی',
+    'art_studio': 'اتاق طراحی و نقاشی',
     'digital_lab': 'سایت دیجیتال و کامپیوتر (Wacom)',
     'pottery_workshop': 'کارگاه سفال و مجسمه‌سازی',
     'voice_studio': 'استودیو صدا و دوبلاژ',
-    'general_class': 'کلاس و آتلیه عمومی',
+    'general_class': 'کلاس و اتاق عمومی',
   };
 
   final Map<String, String> _statusMap = {
@@ -49,13 +55,21 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
     final r = widget.roomToEdit;
     _nameCtrl = TextEditingController(text: r?.roomName ?? '');
     _capacityCtrl = TextEditingController(text: r?.capacity.toString() ?? '12');
-    _timeSlotCtrl = TextEditingController(text: r?.timeSlotJalali ?? 'سانس آزاد');
+    _timeSlotCtrl =
+        TextEditingController(text: r?.timeSlotJalali ?? 'سانس آزاد');
     _classTitleCtrl = TextEditingController(text: r?.currentClassTitle ?? '');
     _instructorCtrl = TextEditingController(text: r?.instructorName ?? '');
 
-    _selectedBranchId = r?.branchId ?? widget.defaultBranchId ?? 'br-01';
-    _selectedRoomType = r?.roomType ?? 'art_studio';
-    _selectedStatus = r?.status ?? 'available';
+    final initBranchId = r?.branchId ?? widget.defaultBranchId ?? 'br-01';
+    final initRoomType = r?.roomType ?? 'art_studio';
+    final initStatus = r?.status ?? 'available';
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(_roomBranchIdProvider.notifier).state = initBranchId;
+        ref.read(_roomTypeProvider.notifier).state = initRoomType;
+        ref.read(_roomStatusProvider.notifier).state = initStatus;
+      }
+    });
   }
 
   @override
@@ -72,6 +86,9 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
   Widget build(BuildContext context) {
     final isEditing = widget.roomToEdit != null;
     final branches = ref.watch(branchesControllerProvider).branches;
+    final selectedBranchId = ref.watch(_roomBranchIdProvider);
+    final selectedRoomType = ref.watch(_roomTypeProvider);
+    final selectedStatus = ref.watch(_roomStatusProvider);
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -95,7 +112,9 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
-                        isEditing ? Icons.edit_note : Icons.meeting_room_outlined,
+                        isEditing
+                            ? Icons.edit_note
+                            : Icons.meeting_room_outlined,
                         color: const Color(0xFF0D9488),
                         size: 24,
                       ),
@@ -103,8 +122,11 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        isEditing ? 'ویرایش مشخصات آتلیه / سالن' : 'تعریف آتلیه و سالن جدید',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        isEditing
+                            ? 'ویرایش مشخصات اتاق / سالن'
+                            : 'تعریف اتاق و سالن جدید',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 16),
                       ),
                     ),
                     IconButton(
@@ -117,36 +139,43 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
 
                 // انتخاب شعبه
                 DropdownButtonFormField<String>(
-                  value: _selectedBranchId,
+                  value: selectedBranchId,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'شعبه آموزشگاه *',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                   ),
                   items: branches
                       .map((b) => DropdownMenuItem(
                             value: b.branchId,
-                            child: Text(b.name, style: const TextStyle(fontSize: 13)),
+                            child: Text(b.name,
+                                style: const TextStyle(fontSize: 13)),
                           ))
                       .toList(),
                   onChanged: (val) {
-                    if (val != null) setState(() => _selectedBranchId = val);
+                    if (val != null) ref.read(_roomBranchIdProvider.notifier).state = val;
                   },
                 ),
                 const SizedBox(height: 14),
 
-                // نام آتلیه
+                // نام اتاق
                 TextFormField(
                   controller: _nameCtrl,
                   decoration: InputDecoration(
-                    labelText: 'نام آتلیه / سالن / اتاق *',
-                    hintText: 'مثال: آتلیه طراحی و نقاشی ۱',
+                    labelText: 'نام اتاق / سالن / اتاق *',
+                    hintText: 'مثال: اتاق طراحی و نقاشی ۱',
                     prefixIcon: const Icon(Icons.meeting_room, size: 18),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty) ? 'نام آتلیه الزامی است' : null,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'نام اتاق الزامی است'
+                      : null,
                 ),
                 const SizedBox(height: 14),
 
@@ -156,21 +185,27 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
                     Expanded(
                       flex: 3,
                       child: DropdownButtonFormField<String>(
-                        value: _selectedRoomType,
+                        value: selectedRoomType,
                         isExpanded: true,
                         decoration: InputDecoration(
-                          labelText: 'نوع کاربری آتلیه',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                          labelText: 'نوع کاربری اتاق',
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 12),
                         ),
                         items: _roomTypeMap.entries
                             .map((e) => DropdownMenuItem(
                                   value: e.key,
-                                  child: Text(e.value, style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
+                                  child: Text(e.value,
+                                      style: const TextStyle(fontSize: 12),
+                                      overflow: TextOverflow.ellipsis),
                                 ))
                             .toList(),
                         onChanged: (val) {
-                          if (val != null) setState(() => _selectedRoomType = val);
+                          if (val != null) {
+                            ref.read(_roomTypeProvider.notifier).state = val;
+                          }
                         },
                       ),
                     ),
@@ -183,9 +218,12 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
                         decoration: InputDecoration(
                           labelText: 'ظرفیت (نفر) *',
                           hintText: '۱۲',
-                          prefixIcon: const Icon(Icons.people_outline, size: 18),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                          prefixIcon:
+                              const Icon(Icons.people_outline, size: 18),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 12),
                         ),
                         validator: (v) {
                           if (v == null || v.trim().isEmpty) return 'الزامی';
@@ -198,23 +236,26 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
                 ),
                 const SizedBox(height: 14),
 
-                // وضعیت جاری آتلیه
+                // وضعیت جاری اتاق
                 DropdownButtonFormField<String>(
-                  value: _selectedStatus,
+                  value: selectedStatus,
                   isExpanded: true,
                   decoration: InputDecoration(
-                    labelText: 'وضعیت فعالیت آتلیه',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    labelText: 'وضعیت فعالیت اتاق',
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                   ),
                   items: _statusMap.entries
                       .map((e) => DropdownMenuItem(
                             value: e.key,
-                            child: Text(e.value, style: const TextStyle(fontSize: 13)),
+                            child: Text(e.value,
+                                style: const TextStyle(fontSize: 13)),
                           ))
                       .toList(),
                   onChanged: (val) {
-                    if (val != null) setState(() => _selectedStatus = val);
+                    if (val != null) ref.read(_roomStatusProvider.notifier).state = val;
                   },
                 ),
                 const SizedBox(height: 14),
@@ -226,8 +267,10 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
                     labelText: 'توضیحات سانس یا بازه زمانی فعالیت',
                     hintText: 'مثال: ۱۵:۰۰ الی ۱۷:۰۰ یا سانس آزاد',
                     prefixIcon: const Icon(Icons.access_time, size: 18),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -244,12 +287,16 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
                     ElevatedButton.icon(
                       onPressed: _saveRoom,
                       icon: const Icon(Icons.check, size: 18),
-                      label: Text(isEditing ? 'ذخیره تغییرات آتلیه' : 'ثبت و تعریف آتلیه'),
+                      label: Text(isEditing
+                          ? 'ذخیره تغییرات اتاق'
+                          : 'ثبت و تعریف اتاق'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF0D9488),
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 20, vertical: 12),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                   ],
@@ -271,26 +318,38 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
 
     if (isEditing) {
       final updated = widget.roomToEdit!.copyWith(
-        branchId: _selectedBranchId,
+        branchId: ref.read(_roomBranchIdProvider),
         roomName: _nameCtrl.text.trim(),
         capacity: cap,
-        roomType: _selectedRoomType,
-        status: _selectedStatus,
-        timeSlotJalali: _timeSlotCtrl.text.trim().isNotEmpty ? _timeSlotCtrl.text.trim() : 'سانس آزاد',
-        currentClassTitle: _classTitleCtrl.text.trim().isNotEmpty ? _classTitleCtrl.text.trim() : null,
-        instructorName: _instructorCtrl.text.trim().isNotEmpty ? _instructorCtrl.text.trim() : null,
+        roomType: ref.read(_roomTypeProvider),
+        status: ref.read(_roomStatusProvider),
+        timeSlotJalali: _timeSlotCtrl.text.trim().isNotEmpty
+            ? _timeSlotCtrl.text.trim()
+            : 'سانس آزاد',
+        currentClassTitle: _classTitleCtrl.text.trim().isNotEmpty
+            ? _classTitleCtrl.text.trim()
+            : null,
+        instructorName: _instructorCtrl.text.trim().isNotEmpty
+            ? _instructorCtrl.text.trim()
+            : null,
       );
       await controller.updateRoom(updated);
     } else {
       await controller.createRoom(
-        branchId: _selectedBranchId,
+        branchId: ref.read(_roomBranchIdProvider),
         roomName: _nameCtrl.text.trim(),
         capacity: cap,
-        roomType: _selectedRoomType,
-        status: _selectedStatus,
-        timeSlotJalali: _timeSlotCtrl.text.trim().isNotEmpty ? _timeSlotCtrl.text.trim() : 'سانس آزاد',
-        currentClassTitle: _classTitleCtrl.text.trim().isNotEmpty ? _classTitleCtrl.text.trim() : null,
-        instructorName: _instructorCtrl.text.trim().isNotEmpty ? _instructorCtrl.text.trim() : null,
+        roomType: ref.read(_roomTypeProvider),
+        status: ref.read(_roomStatusProvider),
+        timeSlotJalali: _timeSlotCtrl.text.trim().isNotEmpty
+            ? _timeSlotCtrl.text.trim()
+            : 'سانس آزاد',
+        currentClassTitle: _classTitleCtrl.text.trim().isNotEmpty
+            ? _classTitleCtrl.text.trim()
+            : null,
+        instructorName: _instructorCtrl.text.trim().isNotEmpty
+            ? _instructorCtrl.text.trim()
+            : null,
       );
     }
 
@@ -298,7 +357,9 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(isEditing ? 'مشخصات آتلیه با موفقیت به‌روزرسانی شد' : 'آتلیه جدید با موفقیت ایجاد گردید'),
+          content: Text(isEditing
+              ? 'مشخصات اتاق با موفقیت به‌روزرسانی شد'
+              : 'اتاق جدید با موفقیت ایجاد گردید'),
           backgroundColor: const Color(0xFF0D9488),
         ),
       );

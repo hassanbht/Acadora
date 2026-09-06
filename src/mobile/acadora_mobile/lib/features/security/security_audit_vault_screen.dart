@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
@@ -22,7 +23,10 @@ class SecurityAlertItemModel {
   });
 }
 
-class SecurityAuditVaultScreen extends StatefulWidget {
+final resolvedSecurityAlertIdsProvider =
+    StateProvider.autoDispose<Set<String>>((ref) => {});
+
+class SecurityAuditVaultScreen extends ConsumerStatefulWidget {
   final List<SecurityAlertItemModel>? sampleAlerts;
   final Function(String alertId)? onResolveAlert;
 
@@ -33,10 +37,10 @@ class SecurityAuditVaultScreen extends StatefulWidget {
   });
 
   @override
-  State<SecurityAuditVaultScreen> createState() => _SecurityAuditVaultScreenState();
+  ConsumerState<SecurityAuditVaultScreen> createState() => _SecurityAuditVaultScreenState();
 }
 
-class _SecurityAuditVaultScreenState extends State<SecurityAuditVaultScreen> {
+class _SecurityAuditVaultScreenState extends ConsumerState<SecurityAuditVaultScreen> {
   late List<SecurityAlertItemModel> _alerts;
 
   @override
@@ -65,9 +69,9 @@ class _SecurityAuditVaultScreenState extends State<SecurityAuditVaultScreen> {
   }
 
   void _resolve(SecurityAlertItemModel alert) {
-    setState(() {
-      alert.isResolved = true;
-    });
+    alert.isResolved = true;
+    final current = ref.read(resolvedSecurityAlertIdsProvider);
+    ref.read(resolvedSecurityAlertIdsProvider.notifier).state = {...current, alert.id};
     widget.onResolveAlert?.call(alert.id);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -79,6 +83,7 @@ class _SecurityAuditVaultScreenState extends State<SecurityAuditVaultScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(resolvedSecurityAlertIdsProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('گاوصندوق ممیزی امنیتی و ضدتقلب'),

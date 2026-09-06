@@ -42,7 +42,9 @@ class EventTypeModel {
       iconName: json['iconName']?.toString() ?? 'school',
       isActive: json['isActive'] == null ? true : json['isActive'] == true,
       isSystemDefault: json['isSystemDefault'] == true,
-      eventsCount: (json['eventsCount'] is num) ? (json['eventsCount'] as num).toInt() : 0,
+      eventsCount: (json['eventsCount'] is num)
+          ? (json['eventsCount'] as num).toInt()
+          : 0,
     );
   }
 
@@ -88,7 +90,8 @@ class EventModel {
   final String id;
   final String title;
   final String description;
-  final String type; // 'Workshop', 'Seminar', 'Exhibition', 'Competition', 'Other' or custom slug
+  final String
+      type; // 'Workshop', 'Seminar', 'Exhibition', 'Competition', 'Other' or custom slug
   final DateTime startDateTimeUtc;
   final DateTime endDateTimeUtc;
   final double durationHours;
@@ -99,7 +102,8 @@ class EventModel {
   final String instructorNames;
   final String locationDetails;
   final String? branchId;
-  final String status; // 'Published', 'Draft', 'RegistrationClosed', 'Completed', 'Cancelled'
+  final String
+      status; // 'Published', 'Draft', 'RegistrationClosed', 'Completed', 'Cancelled'
 
   EventModel({
     required this.id,
@@ -127,7 +131,8 @@ class EventModel {
   int get capacityTotal => capacity;
   int get capacityRemaining => remainingCapacity;
   bool get isPast => DateTime.now().isAfter(endDateTimeUtc);
-  String get jalaliDate => '${JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(startDateTimeUtc))} • ${JalaliUtils.toPersianDigits(durationHours.toStringAsFixed(1))} ساعت';
+  String get jalaliDate =>
+      '${JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(startDateTimeUtc))} • ${JalaliUtils.toPersianDigits(durationHours.toStringAsFixed(1))} ساعت';
 
   String get typePersian {
     switch (type.toLowerCase()) {
@@ -161,10 +166,12 @@ class EventModel {
 
   factory EventModel.fromJson(Map<String, dynamic> json) {
     final start = json['startDateTimeUtc'] != null
-        ? DateTime.tryParse(json['startDateTimeUtc'].toString()) ?? DateTime.now().add(const Duration(days: 3))
+        ? DateTime.tryParse(json['startDateTimeUtc'].toString()) ??
+            DateTime.now().add(const Duration(days: 3))
         : DateTime.now().add(const Duration(days: 3));
     final end = json['endDateTimeUtc'] != null
-        ? DateTime.tryParse(json['endDateTimeUtc'].toString()) ?? start.add(const Duration(hours: 4))
+        ? DateTime.tryParse(json['endDateTimeUtc'].toString()) ??
+            start.add(const Duration(hours: 4))
         : start.add(const Duration(hours: 4));
 
     return EventModel(
@@ -177,12 +184,19 @@ class EventModel {
       durationHours: (json['durationHours'] is num)
           ? (json['durationHours'] as num).toDouble()
           : (end.difference(start).inMinutes / 60.0),
-      capacity: (json['capacity'] is num) ? (json['capacity'] as num).toInt() : 20,
-      registeredCount: (json['registeredCount'] is num) ? (json['registeredCount'] as num).toInt() : 0,
-      remainingCapacity: (json['remainingCapacity'] is num) ? (json['remainingCapacity'] as num).toInt() : 20,
-      ticketPriceTomans: (json['ticketPriceTomans'] is num) ? (json['ticketPriceTomans'] as num).toInt() : 0,
+      capacity:
+          (json['capacity'] is num) ? (json['capacity'] as num).toInt() : 20,
+      registeredCount: (json['registeredCount'] is num)
+          ? (json['registeredCount'] as num).toInt()
+          : 0,
+      remainingCapacity: (json['remainingCapacity'] is num)
+          ? (json['remainingCapacity'] as num).toInt()
+          : 20,
+      ticketPriceTomans: (json['ticketPriceTomans'] is num)
+          ? (json['ticketPriceTomans'] as num).toInt()
+          : 0,
       instructorNames: json['instructorNames']?.toString() ?? 'مدرس آکادمی',
-      locationDetails: json['locationDetails']?.toString() ?? 'آتلیه آکادمی',
+      locationDetails: json['locationDetails']?.toString() ?? 'اتاق آکادمی',
       branchId: json['branchId']?.toString(),
       status: json['status']?.toString() ?? 'Published',
     );
@@ -375,7 +389,8 @@ class EventsRepository {
       id: 'evt-typ-06',
       name: 'کارگاه تعاملی والد و کودک',
       code: 'parent_child',
-      description: 'فعالیت‌های خلاقانه مشترک جهت تقویت پیوند عاطفی و مهارت‌های حرکتی',
+      description:
+          'فعالیت‌های خلاقانه مشترک جهت تقویت پیوند عاطفی و مهارت‌های حرکتی',
       colorHex: '#059669',
       iconName: 'family_restroom',
       isSystemDefault: false,
@@ -383,7 +398,8 @@ class EventsRepository {
     ),
   ];
 
-  static List<EventTypeModel> get defaultEventTypes => List.unmodifiable(_defaultEventTypes);
+  static List<EventTypeModel> get defaultEventTypes =>
+      List.unmodifiable(_defaultEventTypes);
 
   Future<Result<List<EventTypeModel>>> getEventTypes() async {
     try {
@@ -391,7 +407,9 @@ class EventsRepository {
         ApiEndpoints.eventTypes,
         fromJson: (json) {
           final rawList = json as List<dynamic>;
-          return rawList.map((e) => EventTypeModel.fromJson(e as Map<String, dynamic>)).toList();
+          return rawList
+              .map((e) => EventTypeModel.fromJson(e as Map<String, dynamic>))
+              .toList();
         },
       );
       if (res.isSuccess) {
@@ -413,15 +431,21 @@ class EventsRepository {
     final cleanCode = code.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_');
 
     if (cleanName.isEmpty) {
-      return Result.failure(const AppError(code: 'event_type.name_empty', message: 'نام نوع رویداد الزامی است'));
+      return Result.failure(const AppError(
+          code: 'event_type.name_empty', message: 'نام نوع رویداد الزامی است'));
     }
     if (cleanCode.isEmpty) {
-      return Result.failure(const AppError(code: 'event_type.code_empty', message: 'کد سیستمی نوع رویداد الزامی است'));
+      return Result.failure(const AppError(
+          code: 'event_type.code_empty',
+          message: 'کد سیستمی نوع رویداد الزامی است'));
     }
 
-    final exists = _defaultEventTypes.any((t) => t.code.toLowerCase() == cleanCode || t.name == cleanName);
+    final exists = _defaultEventTypes
+        .any((t) => t.code.toLowerCase() == cleanCode || t.name == cleanName);
     if (exists) {
-      return Result.failure(const AppError(code: 'event_type.duplicate', message: 'نوع رویدادی با این نام یا کد قبلاً تعریف شده است'));
+      return Result.failure(const AppError(
+          code: 'event_type.duplicate',
+          message: 'نوع رویدادی با این نام یا کد قبلاً تعریف شده است'));
     }
 
     final newType = EventTypeModel(
@@ -440,7 +464,8 @@ class EventsRepository {
       final res = await _apiClient.post<EventTypeModel>(
         ApiEndpoints.eventTypes,
         data: newType.toJson(),
-        fromJson: (json) => EventTypeModel.fromJson(json as Map<String, dynamic>),
+        fromJson: (json) =>
+            EventTypeModel.fromJson(json as Map<String, dynamic>),
       );
       if (res.isSuccess) {
         _defaultEventTypes.insert(0, res.value);
@@ -465,12 +490,15 @@ class EventsRepository {
     final cleanCode = code.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_');
 
     if (cleanName.isEmpty) {
-      return Result.failure(const AppError(code: 'event_type.name_empty', message: 'نام نوع رویداد الزامی است'));
+      return Result.failure(const AppError(
+          code: 'event_type.name_empty', message: 'نام نوع رویداد الزامی است'));
     }
 
     final idx = _defaultEventTypes.indexWhere((t) => t.id == id);
     if (idx == -1) {
-      return Result.failure(const AppError(code: 'event_type.not_found', message: 'نوع رویداد مورد نظر یافت نشد'));
+      return Result.failure(const AppError(
+          code: 'event_type.not_found',
+          message: 'نوع رویداد مورد نظر یافت نشد'));
     }
 
     final updated = _defaultEventTypes[idx].copyWith(
@@ -486,7 +514,8 @@ class EventsRepository {
       final res = await _apiClient.put<EventTypeModel>(
         ApiEndpoints.eventTypeDetail(id),
         data: updated.toJson(),
-        fromJson: (json) => EventTypeModel.fromJson(json as Map<String, dynamic>),
+        fromJson: (json) =>
+            EventTypeModel.fromJson(json as Map<String, dynamic>),
       );
       if (res.isSuccess) {
         _defaultEventTypes[idx] = res.value;
@@ -498,10 +527,13 @@ class EventsRepository {
     return Result.success(updated);
   }
 
-  Future<Result<bool>> deleteEventType(String id, {List<EventModel>? currentEvents}) async {
+  Future<Result<bool>> deleteEventType(String id,
+      {List<EventModel>? currentEvents}) async {
     final idx = _defaultEventTypes.indexWhere((t) => t.id == id);
     if (idx == -1) {
-      return Result.failure(const AppError(code: 'event_type.not_found', message: 'نوع رویداد مورد نظر یافت نشد'));
+      return Result.failure(const AppError(
+          code: 'event_type.not_found',
+          message: 'نوع رویداد مورد نظر یافت نشد'));
     }
 
     final target = _defaultEventTypes[idx];
@@ -516,7 +548,8 @@ class EventsRepository {
     if (inUse) {
       return Result.failure(const AppError(
         code: 'event_type.in_use',
-        message: 'امکان حذف این نوع رویداد وجود ندارد زیرا رویدادهای فعالی با این دسته‌بندی وجود دارند.',
+        message:
+            'امکان حذف این نوع رویداد وجود ندارد زیرا رویدادهای فعالی با این دسته‌بندی وجود دارند.',
       ));
     }
 
@@ -541,7 +574,9 @@ class EventsRepository {
         ApiEndpoints.events,
         fromJson: (json) {
           final rawList = json as List<dynamic>;
-          return rawList.map((e) => EventModel.fromJson(e as Map<String, dynamic>)).toList();
+          return rawList
+              .map((e) => EventModel.fromJson(e as Map<String, dynamic>))
+              .toList();
         },
       );
       if (res.isSuccess) {
@@ -567,7 +602,14 @@ class EventsRepository {
     String? locationDetails,
     String? branchId,
   }) async {
-    final effectiveType = type ?? (typeInt == 2 ? 'Seminar' : typeInt == 3 ? 'Exhibition' : typeInt == 4 ? 'Competition' : 'Workshop');
+    final effectiveType = type ??
+        (typeInt == 2
+            ? 'Seminar'
+            : typeInt == 3
+                ? 'Exhibition'
+                : typeInt == 4
+                    ? 'Competition'
+                    : 'Workshop');
     final payload = {
       'title': title,
       'description': description,
@@ -594,13 +636,14 @@ class EventsRepository {
             type: effectiveType,
             startDateTimeUtc: startDateTimeUtc,
             endDateTimeUtc: endDateTimeUtc,
-            durationHours: endDateTimeUtc.difference(startDateTimeUtc).inMinutes / 60.0,
+            durationHours:
+                endDateTimeUtc.difference(startDateTimeUtc).inMinutes / 60.0,
             capacity: capacity,
             registeredCount: 0,
             remainingCapacity: capacity,
             ticketPriceTomans: ticketPriceTomans,
             instructorNames: instructorNames ?? 'مدرس آکادمی',
-            locationDetails: locationDetails ?? 'آتلیه آکادمی',
+            locationDetails: locationDetails ?? 'اتاق آکادمی',
             branchId: branchId,
             status: 'Published',
           );
@@ -613,7 +656,8 @@ class EventsRepository {
       return res;
     }
 
-    return Result.failure(AppError(code: 'event.create_error', message: res.error.message));
+    return Result.failure(
+        AppError(code: 'event.create_error', message: res.error.message));
   }
 
   Future<Result<bool>> updateEvent({
@@ -630,7 +674,14 @@ class EventsRepository {
     String? locationDetails,
     String? branchId,
   }) async {
-    final effectiveType = type ?? (typeInt == 2 ? 'Seminar' : typeInt == 3 ? 'Exhibition' : typeInt == 4 ? 'Competition' : 'Workshop');
+    final effectiveType = type ??
+        (typeInt == 2
+            ? 'Seminar'
+            : typeInt == 3
+                ? 'Exhibition'
+                : typeInt == 4
+                    ? 'Competition'
+                    : 'Workshop');
     final payload = {
       'title': title,
       'description': description,
@@ -654,7 +705,8 @@ class EventsRepository {
     if (res.isSuccess) {
       return Result.success(true);
     }
-    return Result.failure(AppError(code: 'event.update_error', message: res.error.message));
+    return Result.failure(
+        AppError(code: 'event.update_error', message: res.error.message));
   }
 
   Future<Result<bool>> deleteEvent(String id) async {
@@ -666,14 +718,16 @@ class EventsRepository {
     if (res.isSuccess) {
       return Result.success(true);
     }
-    return Result.failure(AppError(code: 'event.delete_error', message: res.error.message));
+    return Result.failure(
+        AppError(code: 'event.delete_error', message: res.error.message));
   }
 
   Future<Result<List<EventTicketModel>>> getMyTickets() async {
     return Result.success(List.unmodifiable(_allTickets));
   }
 
-  Future<Result<List<EventTicketModel>>> getEventAttendees(String eventId) async {
+  Future<Result<List<EventTicketModel>>> getEventAttendees(
+      String eventId) async {
     final filtered = _allTickets.where((t) => t.eventId == eventId).toList();
     return Result.success(filtered);
   }
@@ -693,7 +747,8 @@ class EventsRepository {
     required String venue,
   }) async {
     final ticketId = 'tkt-${DateTime.now().millisecondsSinceEpoch}';
-    final nowJalali = JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(DateTime.now()));
+    final nowJalali =
+        JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(DateTime.now()));
     final newTicket = EventTicketModel(
       ticketId: ticketId,
       eventId: eventId,

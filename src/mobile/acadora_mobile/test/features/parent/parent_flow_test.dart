@@ -52,7 +52,7 @@ void main() {
               title: 'کارگاه طراحی کاراکتر',
               teacherName: 'استاد مریم شریفی',
               weeklyTime: 'چهارشنبه‌ها • ۱۶:۰۰ الی ۱۸:۰۰',
-              roomName: 'آتلیه هنر ۲',
+              roomName: 'اتاق هنر ۲',
               nextSessionNumber: 3,
               nextSessionDate: '۱۴۰۵/۰۵/۲۸',
             ),
@@ -63,7 +63,7 @@ void main() {
               title: 'طراحی پایه نوجوانان',
               teacherName: 'استاد سحر علیزاده',
               weeklyTime: 'یکشنبه‌ها • ۱۵:۰۰ الی ۱۷:۰۰',
-              roomName: 'آتلیه ۱',
+              roomName: 'اتاق ۱',
               nextSessionNumber: 2,
               nextSessionDate: '۱۴۰۵/۰۵/۲۵',
             ),
@@ -92,7 +92,9 @@ void main() {
       PaymentRepository.resetForTesting();
     });
 
-    testWidgets('MultiChildSelectorWidget renders children names and switches selection', (tester) async {
+    testWidgets(
+        'MultiChildSelectorWidget renders children names and switches selection',
+        (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -113,12 +115,16 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('InvoicesAndWalletScreen renders wallet card and invoice list', (tester) async {
+    testWidgets('InvoicesAndWalletScreen renders wallet card and invoice list',
+        (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: InvoicesAndWalletScreen(),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('صورتحساب‌ها و کیف پول'), findsOneWidget);
       expect(find.text('موجودی کیف پول اختصاصی'), findsOneWidget);
@@ -127,7 +133,8 @@ void main() {
       expect(find.text('در انتظار پرداخت'), findsOneWidget);
     });
 
-    test('ParentController loads children and handles makeup booking', () async {
+    test('ParentController loads children and handles makeup booking',
+        () async {
       final client = ApiClient();
       final repository = ParentRepository(client);
       final controller = ParentController(repository);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:acadora_mobile/features/evaluations/student_skill_matrix_widget.dart';
 import 'package:acadora_mobile/features/events/workshops_and_events_screen.dart';
@@ -11,11 +12,13 @@ void main() {
       String? registeredEventId;
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: WorkshopsAndEventsScreen(
-            onRegister: (id) {
-              registeredEventId = id;
-            },
+        ProviderScope(
+          child: MaterialApp(
+            home: WorkshopsAndEventsScreen(
+              onRegister: (id) {
+                registeredEventId = id;
+              },
+            ),
           ),
         ),
       );
@@ -42,11 +45,13 @@ void main() {
       String? sentTitle;
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: SmsCampaignManagerScreen(
-            onSendCampaign: (title, audience, rec, cost) {
-              sentTitle = title;
-            },
+        ProviderScope(
+          child: MaterialApp(
+            home: SmsCampaignManagerScreen(
+              onSendCampaign: (title, audience, rec, cost) {
+                sentTitle = title;
+              },
+            ),
           ),
         ),
       );
@@ -68,8 +73,10 @@ void main() {
   group('StudentSkillMatrixWidget Tests', () {
     testWidgets('Renders skill progression bars and narrative summary', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
-          home: StudentSkillMatrixWidget(),
+        const ProviderScope(
+          child: MaterialApp(
+            home: StudentSkillMatrixWidget(),
+          ),
         ),
       );
 
@@ -85,11 +92,13 @@ void main() {
       String? likedArtId;
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: ArtExhibitionGalleryScreen(
-            onLike: (id) {
-              likedArtId = id;
-            },
+        ProviderScope(
+          child: MaterialApp(
+            home: ArtExhibitionGalleryScreen(
+              onLike: (id) {
+                likedArtId = id;
+              },
+            ),
           ),
         ),
       );

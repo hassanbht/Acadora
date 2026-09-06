@@ -5,6 +5,12 @@ import '../../../core/theme.dart';
 import '../../auth/application/auth_controller.dart';
 import '../data/requests_repository.dart';
 
+final requestsApprovalSearchProvider =
+    StateProvider.autoDispose<String>((ref) => '');
+
+final requestsApprovalStatusFilterProvider =
+    StateProvider.autoDispose<RequestStatus?>((ref) => RequestStatus.pending);
+
 class RequestsApprovalCenterScreen extends ConsumerStatefulWidget {
   final String? filterTeacherId;
   final String? filterTeacherName;
@@ -25,26 +31,24 @@ class _RequestsApprovalCenterScreenState
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final RequestsRepository _requestsRepo = RequestsRepository.instance;
-  String _searchQuery = '';
-  RequestStatus? _statusFilter = RequestStatus.pending; // پیش‌فرض نمایش موارد معوق
+
+
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    _requestsRepo.addListener(_onRepoChanged);
+
   }
 
   @override
   void dispose() {
     _tabController.dispose();
-    _requestsRepo.removeListener(_onRepoChanged);
+
     super.dispose();
   }
 
-  void _onRepoChanged() {
-    if (mounted) setState(() {});
-  }
+
 
   String _getReviewerName() {
     final session = ref.read(authControllerProvider).session;
@@ -66,6 +70,8 @@ class _RequestsApprovalCenterScreenState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final searchQuery = ref.watch(requestsApprovalSearchProvider);
+    final statusFilter = ref.watch(requestsApprovalStatusFilterProvider);
     final isTeacherContext = widget.filterTeacherName != null;
 
     final allLeaves = _requestsRepo.leaveRequests.where((r) {
@@ -73,11 +79,11 @@ class _RequestsApprovalCenterScreenState
           !r.teacherName.contains(widget.filterTeacherName!)) {
         return false;
       }
-      if (_statusFilter != null && r.status != _statusFilter) {
+      if (statusFilter != null && r.status != statusFilter) {
         return false;
       }
-      if (_searchQuery.isNotEmpty) {
-        final q = _searchQuery.toLowerCase();
+      if (searchQuery.isNotEmpty) {
+        final q = searchQuery.toLowerCase();
         return r.studentName.toLowerCase().contains(q) ||
             r.parentName.toLowerCase().contains(q) ||
             r.courseTitle.toLowerCase().contains(q) ||
@@ -91,11 +97,11 @@ class _RequestsApprovalCenterScreenState
           !b.targetTeacherName.contains(widget.filterTeacherName!)) {
         return false;
       }
-      if (_statusFilter != null && b.status != _statusFilter) {
+      if (statusFilter != null && b.status != statusFilter) {
         return false;
       }
-      if (_searchQuery.isNotEmpty) {
-        final q = _searchQuery.toLowerCase();
+      if (searchQuery.isNotEmpty) {
+        final q = searchQuery.toLowerCase();
         return b.studentName.toLowerCase().contains(q) ||
             b.parentName.toLowerCase().contains(q) ||
             b.targetCourseTitle.toLowerCase().contains(q);
@@ -137,14 +143,19 @@ class _RequestsApprovalCenterScreenState
                   if (pendingLeavesCount > 0) ...[
                     const SizedBox(width: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 1),
                       decoration: BoxDecoration(
                         color: Colors.amber.shade700,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
-                        JalaliUtils.toPersianDigits(pendingLeavesCount.toString()),
-                        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                        JalaliUtils.toPersianDigits(
+                            pendingLeavesCount.toString()),
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold),
                       ),
                     ),
                   ],
@@ -161,14 +172,19 @@ class _RequestsApprovalCenterScreenState
                   if (pendingMakeupsCount > 0) ...[
                     const SizedBox(width: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 1),
                       decoration: BoxDecoration(
                         color: Colors.amber.shade700,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
-                        JalaliUtils.toPersianDigits(pendingMakeupsCount.toString()),
-                        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                        JalaliUtils.toPersianDigits(
+                            pendingMakeupsCount.toString()),
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold),
                       ),
                     ),
                   ],
@@ -210,7 +226,7 @@ class _RequestsApprovalCenterScreenState
         children: [
           // فیلد جستجو
           TextField(
-            onChanged: (v) => setState(() => _searchQuery = v.trim()),
+            onChanged: (v) => ref.read(requestsApprovalSearchProvider.notifier).state = v.trim(),
             decoration: InputDecoration(
               hintText: 'جستجوی نام هنرجو، ولی، دوره یا علت...',
               prefixIcon: const Icon(Icons.search, size: 20),
@@ -221,7 +237,8 @@ class _RequestsApprovalCenterScreenState
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide(color: Colors.grey.shade300),
               ),
-              contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+              contentPadding:
+                  const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
             ),
           ),
           const SizedBox(height: 8),
@@ -233,7 +250,8 @@ class _RequestsApprovalCenterScreenState
               children: [
                 _buildStatusChip('همه وضعیت‌ها', null),
                 const SizedBox(width: 6),
-                _buildStatusChip('در انتظار بررسی (معوق)', RequestStatus.pending),
+                _buildStatusChip(
+                    'در انتظار بررسی (معوق)', RequestStatus.pending),
                 const SizedBox(width: 6),
                 _buildStatusChip('تایید شده', RequestStatus.approved),
                 const SizedBox(width: 6),
@@ -247,12 +265,16 @@ class _RequestsApprovalCenterScreenState
   }
 
   Widget _buildStatusChip(String label, RequestStatus? status) {
-    final isSelected = _statusFilter == status;
+    final statusFilter = ref.watch(requestsApprovalStatusFilterProvider);
+    final isSelected = statusFilter == status;
     return ChoiceChip(
-      label: Text(label, style: TextStyle(fontSize: 11, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+      label: Text(label,
+          style: TextStyle(
+              fontSize: 11,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
       selected: isSelected,
       onSelected: (selected) {
-        if (selected) setState(() => _statusFilter = status);
+        if (selected) ref.read(requestsApprovalStatusFilterProvider.notifier).state = status;
       },
       selectedColor: const Color(0xFF0D9488).withOpacity(0.15),
       labelStyle: TextStyle(
@@ -291,7 +313,8 @@ class _RequestsApprovalCenterScreenState
           elevation: 2,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: req.status.color.withOpacity(0.35), width: 1.2),
+            side: BorderSide(
+                color: req.status.color.withOpacity(0.35), width: 1.2),
           ),
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -304,7 +327,8 @@ class _RequestsApprovalCenterScreenState
                     CircleAvatar(
                       radius: 18,
                       backgroundColor: const Color(0xFF0D9488).withOpacity(0.1),
-                      child: const Icon(Icons.person, color: Color(0xFF0D9488), size: 20),
+                      child: const Icon(Icons.person,
+                          color: Color(0xFF0D9488), size: 20),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -313,17 +337,20 @@ class _RequestsApprovalCenterScreenState
                         children: [
                           Text(
                             req.studentName,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 14),
                           ),
                           Text(
                             'ولی: ${req.parentName} (${req.parentPhone})',
-                            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                            style: TextStyle(
+                                fontSize: 11, color: Colors.grey.shade600),
                           ),
                         ],
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
                         color: req.status.color.withOpacity(0.12),
                         borderRadius: BorderRadius.circular(8),
@@ -331,7 +358,8 @@ class _RequestsApprovalCenterScreenState
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(req.status.icon, size: 14, color: req.status.color),
+                          Icon(req.status.icon,
+                              size: 14, color: req.status.color),
                           const SizedBox(width: 4),
                           Text(
                             req.status.titlePersian,
@@ -351,12 +379,14 @@ class _RequestsApprovalCenterScreenState
                 // Details
                 Row(
                   children: [
-                    Icon(Icons.school_outlined, size: 15, color: Colors.grey.shade600),
+                    Icon(Icons.school_outlined,
+                        size: 15, color: Colors.grey.shade600),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         '${req.courseTitle} (${req.teacherName})',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 12),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -370,7 +400,8 @@ class _RequestsApprovalCenterScreenState
                     const SizedBox(width: 6),
                     Text(
                       'جلسه ${JalaliUtils.toPersianDigits(req.sessionNumber.toString())} • تاریخ: ${req.sessionDateJalali} (${req.sessionTime})',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade800),
+                      style:
+                          TextStyle(fontSize: 12, color: Colors.grey.shade800),
                     ),
                   ],
                 ),
@@ -378,11 +409,15 @@ class _RequestsApprovalCenterScreenState
 
                 Row(
                   children: [
-                    Icon(Icons.label_outline, size: 15, color: Colors.amber.shade800),
+                    Icon(Icons.label_outline,
+                        size: 15, color: Colors.amber.shade800),
                     const SizedBox(width: 6),
                     Text(
                       'علت غیبت: ${req.reasonCategory}',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.amber.shade900),
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.amber.shade900),
                     ),
                   ],
                 ),
@@ -398,7 +433,10 @@ class _RequestsApprovalCenterScreenState
                     ),
                     child: Text(
                       'توضیحات اولیا: ${req.description}',
-                      style: TextStyle(fontSize: 11, color: Colors.grey.shade800, height: 1.4),
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.grey.shade800,
+                          height: 1.4),
                     ),
                   ),
                 ],
@@ -407,17 +445,22 @@ class _RequestsApprovalCenterScreenState
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      const Icon(Icons.attach_file, size: 14, color: Colors.blue),
+                      const Icon(Icons.attach_file,
+                          size: 14, color: Colors.blue),
                       const SizedBox(width: 4),
                       Text(
                         'پیوست گواهی: ${req.attachmentName}',
-                        style: const TextStyle(fontSize: 11, color: Colors.blue, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                            fontSize: 11,
+                            color: Colors.blue,
+                            fontWeight: FontWeight.bold),
                       ),
                     ],
                   ),
                 ],
 
-                if (req.status == RequestStatus.approved && req.reviewerNotes != null) ...[
+                if (req.status == RequestStatus.approved &&
+                    req.reviewerNotes != null) ...[
                   const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.all(8),
@@ -428,12 +471,14 @@ class _RequestsApprovalCenterScreenState
                     ),
                     child: Text(
                       'تایید شده توسط: ${req.reviewerName ?? 'آموزش'} • ${req.reviewerNotes}',
-                      style: TextStyle(fontSize: 10, color: Colors.green.shade800),
+                      style:
+                          TextStyle(fontSize: 10, color: Colors.green.shade800),
                     ),
                   ),
                 ],
 
-                if (req.status == RequestStatus.rejected && req.rejectionReason != null) ...[
+                if (req.status == RequestStatus.rejected &&
+                    req.rejectionReason != null) ...[
                   const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.all(8),
@@ -444,7 +489,8 @@ class _RequestsApprovalCenterScreenState
                     ),
                     child: Text(
                       'رد شده توسط: ${req.reviewerName ?? 'آموزش'} • علت: ${req.rejectionReason}',
-                      style: TextStyle(fontSize: 10, color: Colors.red.shade800),
+                      style:
+                          TextStyle(fontSize: 10, color: Colors.red.shade800),
                     ),
                   ),
                 ],
@@ -457,22 +503,27 @@ class _RequestsApprovalCenterScreenState
                     children: [
                       OutlinedButton.icon(
                         onPressed: () => _promptRejectLeave(req),
-                        icon: const Icon(Icons.close, size: 16, color: Colors.red),
-                        label: const Text('رد درخواست', style: TextStyle(color: Colors.red, fontSize: 12)),
+                        icon: const Icon(Icons.close,
+                            size: 16, color: Colors.red),
+                        label: const Text('رد درخواست',
+                            style: TextStyle(color: Colors.red, fontSize: 12)),
                         style: OutlinedButton.styleFrom(
                           side: const BorderSide(color: Colors.red),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 8),
                         ),
                       ),
                       const SizedBox(width: 10),
                       ElevatedButton.icon(
                         onPressed: () => _approveLeave(req),
                         icon: const Icon(Icons.check, size: 16),
-                        label: const Text('موافقت و تایید مرخصی', style: TextStyle(fontSize: 12)),
+                        label: const Text('موافقت و تایید مرخصی',
+                            style: TextStyle(fontSize: 12)),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF10B981),
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
                         ),
                       ),
                     ],
@@ -516,7 +567,8 @@ class _RequestsApprovalCenterScreenState
           elevation: 2,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: booking.status.color.withOpacity(0.35), width: 1.2),
+            side: BorderSide(
+                color: booking.status.color.withOpacity(0.35), width: 1.2),
           ),
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -529,7 +581,8 @@ class _RequestsApprovalCenterScreenState
                     CircleAvatar(
                       radius: 18,
                       backgroundColor: const Color(0xFF0D9488).withOpacity(0.1),
-                      child: const Icon(Icons.person, color: Color(0xFF0D9488), size: 20),
+                      child: const Icon(Icons.person,
+                          color: Color(0xFF0D9488), size: 20),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -538,17 +591,20 @@ class _RequestsApprovalCenterScreenState
                         children: [
                           Text(
                             booking.studentName,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 14),
                           ),
                           Text(
                             'ولی: ${booking.parentName} (${booking.parentPhone})',
-                            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                            style: TextStyle(
+                                fontSize: 11, color: Colors.grey.shade600),
                           ),
                         ],
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
                         color: booking.status.color.withOpacity(0.12),
                         borderRadius: BorderRadius.circular(8),
@@ -556,7 +612,8 @@ class _RequestsApprovalCenterScreenState
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(booking.status.icon, size: 14, color: booking.status.color),
+                          Icon(booking.status.icon,
+                              size: 14, color: booking.status.color),
                           const SizedBox(width: 4),
                           Text(
                             booking.status.titlePersian,
@@ -576,12 +633,14 @@ class _RequestsApprovalCenterScreenState
                 // Target Makeup Details
                 Row(
                   children: [
-                    const Icon(Icons.event_available, size: 15, color: Color(0xFF0D9488)),
+                    const Icon(Icons.event_available,
+                        size: 15, color: Color(0xFF0D9488)),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         'سانس انتخابی: ${booking.targetCourseTitle}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 13),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -591,11 +650,13 @@ class _RequestsApprovalCenterScreenState
 
                 Row(
                   children: [
-                    Icon(Icons.calendar_today, size: 14, color: Colors.grey.shade600),
+                    Icon(Icons.calendar_today,
+                        size: 14, color: Colors.grey.shade600),
                     const SizedBox(width: 6),
                     Text(
                       'تاریخ و زمان: ${booking.targetDateJalali} (${booking.targetTime})',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade800),
+                      style:
+                          TextStyle(fontSize: 12, color: Colors.grey.shade800),
                     ),
                   ],
                 ),
@@ -607,7 +668,8 @@ class _RequestsApprovalCenterScreenState
                     const SizedBox(width: 6),
                     Text(
                       'مکان و مدرس: ${booking.targetRoomName} • ${booking.targetTeacherName}',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                      style:
+                          TextStyle(fontSize: 12, color: Colors.grey.shade700),
                     ),
                   ],
                 ),
@@ -619,7 +681,8 @@ class _RequestsApprovalCenterScreenState
                     const SizedBox(width: 6),
                     Text(
                       'مربوط به غیبت جلسه: ${booking.sourceMissedDateJalali} (${booking.sourceCourseTitle})',
-                      style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                      style:
+                          TextStyle(fontSize: 11, color: Colors.grey.shade600),
                     ),
                   ],
                 ),
@@ -635,7 +698,8 @@ class _RequestsApprovalCenterScreenState
                     ),
                     child: Text(
                       'یادداشت: ${booking.notes}',
-                      style: TextStyle(fontSize: 11, color: Colors.grey.shade800),
+                      style:
+                          TextStyle(fontSize: 11, color: Colors.grey.shade800),
                     ),
                   ),
                 ],
@@ -651,12 +715,14 @@ class _RequestsApprovalCenterScreenState
                     ),
                     child: Text(
                       'تایید شده توسط: ${booking.reviewerName ?? 'آموزش'} (هنرجو در لیست حضور و غیاب کلاس ثبت شد)',
-                      style: TextStyle(fontSize: 10, color: Colors.green.shade800),
+                      style:
+                          TextStyle(fontSize: 10, color: Colors.green.shade800),
                     ),
                   ),
                 ],
 
-                if (booking.status == RequestStatus.rejected && booking.rejectionReason != null) ...[
+                if (booking.status == RequestStatus.rejected &&
+                    booking.rejectionReason != null) ...[
                   const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.all(8),
@@ -667,7 +733,8 @@ class _RequestsApprovalCenterScreenState
                     ),
                     child: Text(
                       'علت عدم تایید: ${booking.rejectionReason}',
-                      style: TextStyle(fontSize: 10, color: Colors.red.shade800),
+                      style:
+                          TextStyle(fontSize: 10, color: Colors.red.shade800),
                     ),
                   ),
                 ],
@@ -680,22 +747,27 @@ class _RequestsApprovalCenterScreenState
                     children: [
                       OutlinedButton.icon(
                         onPressed: () => _promptRejectMakeup(booking),
-                        icon: const Icon(Icons.close, size: 16, color: Colors.red),
-                        label: const Text('رد سانس', style: TextStyle(color: Colors.red, fontSize: 12)),
+                        icon: const Icon(Icons.close,
+                            size: 16, color: Colors.red),
+                        label: const Text('رد سانس',
+                            style: TextStyle(color: Colors.red, fontSize: 12)),
                         style: OutlinedButton.styleFrom(
                           side: const BorderSide(color: Colors.red),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 8),
                         ),
                       ),
                       const SizedBox(width: 10),
                       ElevatedButton.icon(
                         onPressed: () => _approveMakeup(booking),
                         icon: const Icon(Icons.check, size: 16),
-                        label: const Text('تایید و ثبت در لیست کلاس', style: TextStyle(fontSize: 12)),
+                        label: const Text('تایید و ثبت در لیست کلاس',
+                            style: TextStyle(fontSize: 12)),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF10B981),
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
                         ),
                       ),
                     ],
@@ -715,12 +787,14 @@ class _RequestsApprovalCenterScreenState
     await _requestsRepo.approveLeaveRequest(
       req.id,
       reviewerName: reviewer,
-      reviewerNotes: 'با مرخصی موافقت شد و ۱ جلسه اعتبار جبرانی برای هنرجو منظور گردید.',
+      reviewerNotes:
+          'با مرخصی موافقت شد و ۱ جلسه اعتبار جبرانی برای هنرجو منظور گردید.',
     );
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('درخواست مرخصی ${req.studentName} با موفقیت تایید گردید.'),
+          content:
+              Text('درخواست مرخصی ${req.studentName} با موفقیت تایید گردید.'),
           backgroundColor: const Color(0xFF10B981),
         ),
       );
@@ -728,7 +802,8 @@ class _RequestsApprovalCenterScreenState
   }
 
   void _promptRejectLeave(LeaveRequestModel req) {
-    final reasonCtrl = TextEditingController(text: 'عدم هماهنگی به موقع پیش از شروع جلسه');
+    final reasonCtrl =
+        TextEditingController(text: 'عدم هماهنگی به موقع پیش از شروع جلسه');
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -750,7 +825,8 @@ class _RequestsApprovalCenterScreenState
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
           ElevatedButton(
             onPressed: () async {
               if (reasonCtrl.text.trim().isEmpty) return;
@@ -763,11 +839,14 @@ class _RequestsApprovalCenterScreenState
               Navigator.pop(ctx);
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('درخواست مرخصی رد شد و به اولیا اطلاع داده شد.')),
+                  const SnackBar(
+                      content: Text(
+                          'درخواست مرخصی رد شد و به اولیا اطلاع داده شد.')),
                 );
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red, foregroundColor: Colors.white),
             child: const Text('تایید رد درخواست'),
           ),
         ],
@@ -784,7 +863,8 @@ class _RequestsApprovalCenterScreenState
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('رزرو سانس جبرانی برای ${booking.studentName} تایید و به لیست کلاس اضافه شد.'),
+          content: Text(
+              'رزرو سانس جبرانی برای ${booking.studentName} تایید و به لیست کلاس اضافه شد.'),
           backgroundColor: const Color(0xFF10B981),
         ),
       );
@@ -792,7 +872,8 @@ class _RequestsApprovalCenterScreenState
   }
 
   void _promptRejectMakeup(MakeupBookingModel booking) {
-    final reasonCtrl = TextEditingController(text: 'تکمیل ظرفیت آتلیه در سانس انتخابی');
+    final reasonCtrl =
+        TextEditingController(text: 'تکمیل ظرفیت اتاق در سانس انتخابی');
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -814,7 +895,8 @@ class _RequestsApprovalCenterScreenState
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
           ElevatedButton(
             onPressed: () async {
               if (reasonCtrl.text.trim().isEmpty) return;
@@ -831,7 +913,8 @@ class _RequestsApprovalCenterScreenState
                 );
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red, foregroundColor: Colors.white),
             child: const Text('تایید رد سانس'),
           ),
         ],

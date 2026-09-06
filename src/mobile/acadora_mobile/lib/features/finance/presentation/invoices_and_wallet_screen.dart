@@ -1,10 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/jalali_utils.dart';
 import '../../../../core/network/api_client.dart';
 import '../data/payment_repository.dart';
 import 'widgets/payping_payment_sheet.dart';
 
-class InvoicesAndWalletScreen extends StatefulWidget {
+final invoicesLoadingProvider = StateProvider.autoDispose<bool>((ref) => false);
+
+final walletBalanceProvider = StateProvider.autoDispose<int>((ref) => 850000);
+final invoicesListProvider = StateProvider.autoDispose<List<InvoiceModel>>(
+    (ref) => List.of(PaymentRepository.mockInvoices));
+final invoicesErrorMessageProvider =
+    StateProvider.autoDispose<String?>((ref) => null);
+final receiptDialogImageProvider =
+    StateProvider.autoDispose<String>((ref) => '');
+final receiptDialogSubmittingProvider =
+    StateProvider.autoDispose<bool>((ref) => false);
+
+class InvoicesAndWalletScreen extends ConsumerStatefulWidget {
   final PaymentRepository? repository;
   final bool autoFetch;
 
@@ -15,15 +28,12 @@ class InvoicesAndWalletScreen extends StatefulWidget {
   });
 
   @override
-  State<InvoicesAndWalletScreen> createState() =>
+  ConsumerState<InvoicesAndWalletScreen> createState() =>
       _InvoicesAndWalletScreenState();
 }
 
-class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
-  int _walletBalanceTomans = 850000;
-  List<InvoiceModel> _invoices = List.of(PaymentRepository.mockInvoices);
-  bool _isLoading = false;
-  String? _errorMessage;
+class _InvoicesAndWalletScreenState
+    extends ConsumerState<InvoicesAndWalletScreen> {
   late final PaymentRepository _repository;
 
   @override
@@ -38,27 +48,32 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
   }
 
   Future<void> _loadFinancialData() async {
+    ref.read(invoicesLoadingProvider.notifier).state = true;
     final userId = '00000000-0000-0000-0000-000000000001';
     final invoicesResult = await _repository.getInvoices();
     final statementResult = await _repository.getWalletStatement(userId);
 
     if (mounted) {
-      setState(() {
-        if (invoicesResult.isSuccess && invoicesResult.value.isNotEmpty) {
-          _invoices = invoicesResult.value;
-        } else if (!invoicesResult.isSuccess) {
-          _errorMessage = invoicesResult.error.message;
-        }
-        if (statementResult.isSuccess) {
-          _walletBalanceTomans = statementResult.value.balanceTomans;
-        }
-      });
+      if (invoicesResult.isSuccess && invoicesResult.value.isNotEmpty) {
+        ref.read(invoicesListProvider.notifier).state = invoicesResult.value;
+      } else if (!invoicesResult.isSuccess) {
+        ref.read(invoicesErrorMessageProvider.notifier).state =
+            invoicesResult.error.message;
+      }
+      if (statementResult.isSuccess) {
+        ref.read(walletBalanceProvider.notifier).state =
+            statementResult.value.balanceTomans;
+      }
+      ref.read(invoicesLoadingProvider.notifier).state = false;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final walletBalanceTomans = ref.watch(walletBalanceProvider);
+    final invoices = ref.watch(invoicesListProvider);
+    final errorMessage = ref.watch(invoicesErrorMessageProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -72,7 +87,7 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
           ),
         ],
       ),
-      body: _isLoading
+      body: ref.watch(invoicesLoadingProvider)
           ? const Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -88,7 +103,7 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (_errorMessage != null)
+                  if (errorMessage != null)
                     Container(
                       margin: const EdgeInsets.only(bottom: 12),
                       padding: const EdgeInsets.all(12),
@@ -104,7 +119,7 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              _errorMessage!,
+                              errorMessage,
                               style: TextStyle(
                                   color: Colors.amber.shade900, fontSize: 12),
                             ),
@@ -148,7 +163,7 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          '${JalaliUtils.toPersianDigits(_formatNumber(_walletBalanceTomans))} تومان',
+                          '${JalaliUtils.toPersianDigits(_formatNumber(walletBalanceTomans))} تومان',
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
@@ -177,13 +192,13 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
 
                   const SizedBox(height: 24),
                   Text(
-                    'فاکتورها و اقساط شهریه (${_invoices.length})',
+                    'فاکتورها و اقساط شهریه (${invoices.length})',
                     style: theme.textTheme.titleMedium
                         ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 12),
 
-                  if (_invoices.isEmpty)
+                  if (invoices.isEmpty)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 32),
                       child: Center(
@@ -194,7 +209,7 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
                       ),
                     )
                   else
-                    ..._invoices.map((inv) {
+                    ...invoices.map((inv) {
                       final isPending = inv.status == 'Pending' ||
                           inv.status == 'Issued' ||
                           inv.remainingAmountTomans > 0;
@@ -237,7 +252,9 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
                                       ),
                                     ),
                                     child: Text(
-                                      isPending ? 'در انتظار پرداخت' : 'پرداخت شده',
+                                      isPending
+                                          ? 'در انتظار پرداخت'
+                                          : 'پرداخت شده',
                                       style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
@@ -274,33 +291,48 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
                               ),
                               const SizedBox(height: 10),
                               // Receipt attachment status banner / button
-                              if (inv.receiptImageUrl != null || inv.receiptFileName != null)
+                              if (inv.receiptImageUrl != null ||
+                                  inv.receiptFileName != null)
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 6),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF0D9488).withOpacity(0.08),
+                                    color: const Color(0xFF0D9488)
+                                        .withOpacity(0.08),
                                     borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.3)),
+                                    border: Border.all(
+                                        color: const Color(0xFF0D9488)
+                                            .withOpacity(0.3)),
                                   ),
                                   child: Row(
                                     children: [
-                                      const Icon(Icons.receipt_long, size: 16, color: Color(0xFF0D9488)),
+                                      const Icon(Icons.receipt_long,
+                                          size: 16, color: Color(0xFF0D9488)),
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
                                           'فیش پرداخت: ${inv.receiptFileName ?? "رسید پیوست‌شده"}',
-                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
+                                          style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFF0D9488)),
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
                                       TextButton(
-                                        onPressed: () => _viewReceiptDialog(inv),
+                                        onPressed: () =>
+                                            _viewReceiptDialog(inv),
                                         style: TextButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 2),
                                           minimumSize: Size.zero,
-                                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
                                         ),
-                                        child: const Text('مشاهده فیش', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                        child: const Text('مشاهده فیش',
+                                            style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold)),
                                       ),
                                     ],
                                   ),
@@ -310,9 +342,14 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
                                   mainAxisAlignment: MainAxisAlignment.end,
                                   children: [
                                     TextButton.icon(
-                                      onPressed: () => _uploadReceiptDialog(inv),
-                                      icon: const Icon(Icons.add_photo_alternate_outlined, size: 15),
-                                      label: const Text('الصاق عکس فیش / رسید واریز', style: TextStyle(fontSize: 11)),
+                                      onPressed: () =>
+                                          _uploadReceiptDialog(inv),
+                                      icon: const Icon(
+                                          Icons.add_photo_alternate_outlined,
+                                          size: 15),
+                                      label: const Text(
+                                          'الصاق عکس فیش / رسید واریز',
+                                          style: TextStyle(fontSize: 11)),
                                     ),
                                   ],
                                 ),
@@ -378,23 +415,24 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
     final amount = invoice.remainingAmountTomans > 0
         ? invoice.remainingAmountTomans
         : invoice.totalAmountTomans;
-    if (_walletBalanceTomans >= amount) {
-      setState(() {
-        _walletBalanceTomans -= amount;
-        final index = _invoices.indexWhere((i) => i.id == invoice.id);
-        if (index != -1) {
-          _invoices[index] = InvoiceModel(
-            id: invoice.id,
-            invoiceNumber: invoice.invoiceNumber,
-            studentPersonId: invoice.studentPersonId,
-            totalAmountTomans: invoice.totalAmountTomans,
-            paidAmountTomans: invoice.totalAmountTomans,
-            remainingAmountTomans: 0,
-            status: 'Paid',
-            dueDate: invoice.dueDate,
-          );
-        }
-      });
+    final currentBalance = ref.read(walletBalanceProvider);
+    if (currentBalance >= amount) {
+      ref.read(walletBalanceProvider.notifier).state -= amount;
+      final list = List<InvoiceModel>.from(ref.read(invoicesListProvider));
+      final index = list.indexWhere((i) => i.id == invoice.id);
+      if (index != -1) {
+        list[index] = InvoiceModel(
+          id: invoice.id,
+          invoiceNumber: invoice.invoiceNumber,
+          studentPersonId: invoice.studentPersonId,
+          totalAmountTomans: invoice.totalAmountTomans,
+          paidAmountTomans: invoice.totalAmountTomans,
+          remainingAmountTomans: 0,
+          status: 'Paid',
+          dueDate: invoice.dueDate,
+        );
+        ref.read(invoicesListProvider.notifier).state = list;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
             content: Text('پرداخت با موفقیت از موجودی کیف پول انجام شد')),
@@ -418,21 +456,21 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
       title: 'پرداخت فاکتور ${invoice.invoiceNumber}',
       invoiceId: invoice.id,
       onPaymentSuccess: () {
-        setState(() {
-          final index = _invoices.indexWhere((i) => i.id == invoice.id);
-          if (index != -1) {
-            _invoices[index] = InvoiceModel(
-              id: invoice.id,
-              invoiceNumber: invoice.invoiceNumber,
-              studentPersonId: invoice.studentPersonId,
-              totalAmountTomans: invoice.totalAmountTomans,
-              paidAmountTomans: invoice.totalAmountTomans,
-              remainingAmountTomans: 0,
-              status: 'Paid',
-              dueDate: invoice.dueDate,
-            );
-          }
-        });
+        final list = List<InvoiceModel>.from(ref.read(invoicesListProvider));
+        final index = list.indexWhere((i) => i.id == invoice.id);
+        if (index != -1) {
+          list[index] = InvoiceModel(
+            id: invoice.id,
+            invoiceNumber: invoice.invoiceNumber,
+            studentPersonId: invoice.studentPersonId,
+            totalAmountTomans: invoice.totalAmountTomans,
+            paidAmountTomans: invoice.totalAmountTomans,
+            remainingAmountTomans: 0,
+            status: 'Paid',
+            dueDate: invoice.dueDate,
+          );
+          ref.read(invoicesListProvider.notifier).state = list;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content:
@@ -474,9 +512,7 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
                     amountTomans: topUp,
                     title: 'شارژ کیف پول کاربری آکادورا',
                     onPaymentSuccess: () {
-                      setState(() {
-                        _walletBalanceTomans += topUp;
-                      });
+                      ref.read(walletBalanceProvider.notifier).state += topUp;
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text(
@@ -498,152 +534,187 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
 
   void _uploadReceiptDialog(InvoiceModel invoice) {
     final trackingCodeController = TextEditingController();
-    String simulatedImageName = 'receipt_${invoice.invoiceNumber}.jpg';
-    bool isSubmitting = false;
+    ref.read(receiptDialogImageProvider.notifier).state =
+        'receipt_${invoice.invoiceNumber}.jpg';
+    ref.read(receiptDialogSubmittingProvider.notifier).state = false;
 
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: Row(
-            children: [
-              const Icon(Icons.add_photo_alternate_outlined, color: Color(0xFF0D9488)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'الصاق فیش واریز / رسید کارت‌خوان',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (ctx) => Consumer(
+        builder: (context, ref, _) {
+          final simulatedImageName = ref.watch(receiptDialogImageProvider);
+          final isSubmitting = ref.watch(receiptDialogSubmittingProvider);
+          return AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            title: Row(
               children: [
-                Text(
-                  'فاکتور: ${invoice.title.isNotEmpty ? invoice.title : invoice.invoiceNumber}',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700, fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  'مبلغ: ${JalaliUtils.toPersianDigits(_formatNumber(invoice.totalAmountTomans))} تومان',
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF0D9488), fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 16),
-
-                // Simulated File Picker box
-                InkWell(
-                  onTap: isSubmitting
-                      ? null
-                      : () {
-                          setDialogState(() {
-                            simulatedImageName = 'pos_slip_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}.jpg';
-                          });
-                        },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0D9488).withOpacity(0.06),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.35), style: BorderStyle.solid),
-                    ),
-                    child: Column(
-                      children: [
-                        const Icon(Icons.cloud_upload_outlined, size: 36, color: Color(0xFF0D9488)),
-                        const SizedBox(height: 8),
-                        Text(
-                          simulatedImageName,
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'برای تغییر یا انتخاب عکس رسید کلیک کنید (JPEG/PNG)',
-                          style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-                TextField(
-                  controller: trackingCodeController,
-                  enabled: !isSubmitting,
-                  textDirection: TextDirection.ltr,
-                  decoration: const InputDecoration(
-                    labelText: 'شماره پیگیری / کد ارجاع رسید',
-                    hintText: 'مثال: TRK-9831204',
-                    prefixIcon: Icon(Icons.tag, size: 18),
-                    border: OutlineInputBorder(),
+                const Icon(Icons.add_photo_alternate_outlined,
+                    color: Color(0xFF0D9488)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'الصاق فیش واریز / رسید کارت‌خوان',
+                    style: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
-              child: const Text('انصراف'),
-            ),
-            ElevatedButton.icon(
-              onPressed: isSubmitting
-                  ? null
-                  : () async {
-                      setDialogState(() {
-                        isSubmitting = true;
-                      });
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'فاکتور: ${invoice.title.isNotEmpty ? invoice.title : invoice.invoiceNumber}',
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade700,
+                        fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    'مبلغ: ${JalaliUtils.toPersianDigits(_formatNumber(invoice.totalAmountTomans))} تومان',
+                    style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF0D9488),
+                        fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 16),
 
-                      // Simulated network upload latency
-                      await Future.delayed(const Duration(milliseconds: 650));
-
-                      final trackingCode = trackingCodeController.text.trim();
-                      final nowJalali = JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(DateTime.now()));
-                      if (mounted) {
-                        setState(() {
-                          final index = _invoices.indexWhere((i) => i.id == invoice.id);
-                          if (index != -1) {
-                            _invoices[index] = _invoices[index].copyWith(
-                              receiptFileName: simulatedImageName,
-                              receiptImageUrl: 'https://storage.acadora.ir/receipts/$simulatedImageName',
-                              receiptTrackingNumber: trackingCode.isNotEmpty ? trackingCode : 'TRK-${DateTime.now().millisecondsSinceEpoch.toString().substring(6)}',
-                              receiptUploadedAtJalali: nowJalali,
-                            );
-                          }
-                        });
-                      }
-
-                      if (ctx.mounted) {
-                        Navigator.pop(ctx);
-                      }
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('عکس فیش واریزی با موفقیت به فاکتور الصاق گردید.'),
-                            backgroundColor: Color(0xFF0D9488),
+                  // Simulated File Picker box
+                  InkWell(
+                    onTap: isSubmitting
+                        ? null
+                        : () {
+                            ref
+                                    .read(receiptDialogImageProvider.notifier)
+                                    .state =
+                                'pos_slip_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}.jpg';
+                          },
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 20, horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0D9488).withOpacity(0.06),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: const Color(0xFF0D9488).withOpacity(0.35),
+                            style: BorderStyle.solid),
+                      ),
+                      child: Column(
+                        children: [
+                          const Icon(Icons.cloud_upload_outlined,
+                              size: 36, color: Color(0xFF0D9488)),
+                          const SizedBox(height: 8),
+                          Text(
+                            simulatedImageName,
+                            style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF0D9488)),
                           ),
-                        );
-                      }
-                    },
-              icon: isSubmitting
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Icon(Icons.check, size: 16),
-              label: Text(isSubmitting ? 'در حال ارسال رسید...' : 'ثبت و ارسال فیش'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isSubmitting ? Colors.grey.shade400 : const Color(0xFF0D9488),
-                foregroundColor: Colors.white,
+                          const SizedBox(height: 4),
+                          Text(
+                            'برای تغییر یا انتخاب عکس رسید کلیک کنید (JPEG/PNG)',
+                            style: TextStyle(
+                                fontSize: 10, color: Colors.grey.shade600),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: trackingCodeController,
+                    enabled: !isSubmitting,
+                    textDirection: TextDirection.ltr,
+                    decoration: const InputDecoration(
+                      labelText: 'شماره پیگیری / کد ارجاع رسید',
+                      hintText: 'مثال: TRK-9831204',
+                      prefixIcon: Icon(Icons.tag, size: 18),
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+                child: const Text('انصراف'),
+              ),
+              ElevatedButton.icon(
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        ref
+                            .read(receiptDialogSubmittingProvider.notifier)
+                            .state = true;
+
+                        // Simulated network upload latency
+                        await Future.delayed(const Duration(milliseconds: 650));
+
+                        final trackingCode = trackingCodeController.text.trim();
+                        final nowJalali = JalaliUtils.toPersianDigits(
+                            JalaliUtils.formatJalali(DateTime.now()));
+                        if (mounted) {
+                          final list = List<InvoiceModel>.from(
+                              ref.read(invoicesListProvider));
+                          final index =
+                              list.indexWhere((i) => i.id == invoice.id);
+                          if (index != -1) {
+                            list[index] = list[index].copyWith(
+                              receiptFileName: simulatedImageName,
+                              receiptImageUrl:
+                                  'https://storage.acadora.ir/receipts/$simulatedImageName',
+                              receiptTrackingNumber: trackingCode.isNotEmpty
+                                  ? trackingCode
+                                  : 'TRK-${DateTime.now().millisecondsSinceEpoch.toString().substring(6)}',
+                              receiptUploadedAtJalali: nowJalali,
+                            );
+                            ref.read(invoicesListProvider.notifier).state =
+                                list;
+                          }
+                        }
+
+                        if (ctx.mounted) {
+                          Navigator.pop(ctx);
+                        }
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                  'عکس فیش واریزی با موفقیت به فاکتور الصاق گردید.'),
+                              backgroundColor: Color(0xFF0D9488),
+                            ),
+                          );
+                        }
+                      },
+                icon: isSubmitting
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Icon(Icons.check, size: 16),
+                label: Text(
+                    isSubmitting ? 'در حال ارسال رسید...' : 'ثبت و ارسال فیش'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isSubmitting
+                      ? Colors.grey.shade400
+                      : const Color(0xFF0D9488),
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -679,7 +750,8 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
                 Expanded(
                   child: Text(
                     'رسید پرداخت فاکتور ${invoice.invoiceNumber}',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 14),
                   ),
                 ),
                 IconButton(
@@ -704,7 +776,8 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
                   const SizedBox(height: 8),
                   Text(
                     invoice.receiptFileName ?? 'رسید تراکنش بانکی / دستگاه POS',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 13),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -714,7 +787,8 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
                   if (invoice.receiptUploadedAtJalali != null)
                     Text(
                       'زمان ثبت: ${invoice.receiptUploadedAtJalali}',
-                      style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
+                      style:
+                          TextStyle(fontSize: 10, color: Colors.grey.shade500),
                     ),
                 ],
               ),
@@ -729,7 +803,8 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
                       _uploadReceiptDialog(invoice);
                     },
                     icon: const Icon(Icons.refresh, size: 16),
-                    label: const Text('بارگذاری مجدد فیش', style: TextStyle(fontSize: 12)),
+                    label: const Text('بارگذاری مجدد فیش',
+                        style: TextStyle(fontSize: 12)),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -759,4 +834,3 @@ class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
         );
   }
 }
-

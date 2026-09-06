@@ -4,6 +4,9 @@ import '../application/branding_controller.dart';
 import '../data/branding_repository.dart';
 import 'widgets/color_palette_picker.dart';
 
+final academyBrandingPreviewNotifierProvider =
+    StateProvider.autoDispose<int>((ref) => 0);
+
 class AcademyBrandingScreen extends ConsumerStatefulWidget {
   const AcademyBrandingScreen({super.key});
 
@@ -53,6 +56,7 @@ class _AcademyBrandingScreenState extends ConsumerState<AcademyBrandingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(academyBrandingPreviewNotifierProvider);
     final state = ref.watch(brandingControllerProvider);
     final theme = Theme.of(context);
     final branding = state.branding;
@@ -178,7 +182,7 @@ class _AcademyBrandingScreenState extends ConsumerState<AcademyBrandingScreen> {
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
-                      onChanged: (v) => setState(() {}),
+                      onChanged: (v) => ref.read(academyBrandingPreviewNotifierProvider.notifier).state++,
                       validator: (v) => (v == null || v.trim().isEmpty) ? 'نام فارسی الزامی است' : null,
                     ),
 
@@ -191,7 +195,7 @@ class _AcademyBrandingScreenState extends ConsumerState<AcademyBrandingScreen> {
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
-                      onChanged: (v) => setState(() {}),
+                      onChanged: (v) => ref.read(academyBrandingPreviewNotifierProvider.notifier).state++,
                       validator: (v) => (v == null || v.trim().isEmpty) ? 'نام انگلیسی الزامی است' : null,
                     ),
 
@@ -210,7 +214,7 @@ class _AcademyBrandingScreenState extends ConsumerState<AcademyBrandingScreen> {
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                             ),
-                            onChanged: (v) => setState(() {}),
+                            onChanged: (v) => ref.read(academyBrandingPreviewNotifierProvider.notifier).state++,
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -258,9 +262,8 @@ class _AcademyBrandingScreenState extends ConsumerState<AcademyBrandingScreen> {
                           selectedColor: primaryColor.withOpacity(0.2),
                           onSelected: (selected) {
                             if (selected) {
-                              setState(() {
-                                _studentLabelController.text = label;
-                              });
+                              _studentLabelController.text = label;
+                              ref.read(academyBrandingPreviewNotifierProvider.notifier).state++;
                             }
                           },
                         );
@@ -275,7 +278,7 @@ class _AcademyBrandingScreenState extends ConsumerState<AcademyBrandingScreen> {
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
-                      onChanged: (v) => setState(() {}),
+                      onChanged: (v) => ref.read(academyBrandingPreviewNotifierProvider.notifier).state++,
                       validator: (v) => (v == null || v.trim().isEmpty) ? 'عنوان مخاطب نباید خالی باشد' : null,
                     ),
 

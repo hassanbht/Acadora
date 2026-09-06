@@ -11,13 +11,15 @@ import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
 import 'package:acadora_mobile/core/database/local_database.dart';
 
 class _MockStaffAuthController extends AuthController {
-  _MockStaffAuthController() : super(AuthRepository(ApiClient(), LocalAppDatabase())) {
+  _MockStaffAuthController()
+      : super(AuthRepository(ApiClient(), LocalAppDatabase())) {
     state = const AuthState(activeExperience: 'staff');
   }
 }
 
 class _MockParentAuthController extends AuthController {
-  _MockParentAuthController() : super(AuthRepository(ApiClient(), LocalAppDatabase())) {
+  _MockParentAuthController()
+      : super(AuthRepository(ApiClient(), LocalAppDatabase())) {
     state = const AuthState(activeExperience: 'parent');
   }
 }
@@ -26,7 +28,8 @@ EventsRepository _createTestEventsRepo() {
   final sampleEvent = EventModel(
     id: 'evt-02',
     title: 'مسترکلاس کانسپت آرت بازی‌های رایانه‌ای',
-    description: 'آشنایی با تکنیک‌های پیشرفته طراحی کانسپت آرت و فضاسازی برای بازی‌های رایانه‌ای',
+    description:
+        'آشنایی با تکنیک‌های پیشرفته طراحی کانسپت آرت و فضاسازی برای بازی‌های رایانه‌ای',
     type: 'masterclass',
     startDateTimeUtc: DateTime.now().add(const Duration(days: 5)),
     endDateTimeUtc: DateTime.now().add(const Duration(days: 5, hours: 4)),
@@ -36,7 +39,7 @@ EventsRepository _createTestEventsRepo() {
     remainingCapacity: 10,
     ticketPriceTomans: 350000,
     instructorNames: 'استاد علیرضا کاظمی',
-    locationDetails: 'آتلیه دیجیتال ۱',
+    locationDetails: 'اتاق دیجیتال ۱',
     status: 'Published',
   );
   final sampleTicket = EventTicketModel(
@@ -50,7 +53,7 @@ EventsRepository _createTestEventsRepo() {
     ticketQrCode: 'ACAD-evt-02-tkt-01',
     status: 'valid',
     jalaliDate: '۱۴۰۵/۰۷/۱۰ • ۴.۰ ساعت',
-    venue: 'آتلیه دیجیتال ۱',
+    venue: 'اتاق دیجیتال ۱',
     bookedAtJalali: '۱۴۰۵/۰۷/۰۱',
   );
   return EventsRepository(ApiClient(), [sampleEvent], [sampleTicket]);
@@ -58,7 +61,9 @@ EventsRepository _createTestEventsRepo() {
 
 void main() {
   group('App Phase 12 — Workshops & Masterclass Events Hub Tests', () {
-    testWidgets('EventsCatalogScreen renders masterclasses and remaining capacity', (tester) async {
+    testWidgets(
+        'EventsCatalogScreen renders masterclasses and remaining capacity',
+        (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -82,7 +87,9 @@ void main() {
       expect(find.textContaining('رزرو و صدور بلیت'), findsWidgets);
     });
 
-    testWidgets('EventTicketWalletScreen displays user booked tickets and barcode', (tester) async {
+    testWidgets(
+        'EventTicketWalletScreen displays user booked tickets and barcode',
+        (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -104,7 +111,8 @@ void main() {
       expect(find.textContaining('بلیت'), findsWidgets);
     });
 
-    test('EventsController loads events and books ticket successfully', () async {
+    test('EventsController loads events and books ticket successfully',
+        () async {
       final repository = _createTestEventsRepo();
       final controller = EventsController(repository);
 
@@ -126,7 +134,8 @@ void main() {
       expect(controller.state.myTickets.length, initialTicketsCount + 1);
     });
 
-    testWidgets('EventsCatalogScreen hides admin button for parents/non-staff', (tester) async {
+    testWidgets('EventsCatalogScreen hides admin button for parents/non-staff',
+        (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -150,7 +159,9 @@ void main() {
       expect(find.byTooltip('کیف بلیت‌های من'), findsOneWidget);
     });
 
-    testWidgets('EventsCatalogScreen allows staff to define, edit and delete events', (tester) async {
+    testWidgets(
+        'EventsCatalogScreen allows staff to define, edit and delete events',
+        (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [

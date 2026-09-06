@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:acadora_mobile/features/academic/homework_submission_screen.dart';
@@ -8,21 +9,26 @@ import 'package:acadora_mobile/features/parent/digital_student_id_card_screen.da
 
 void main() {
   group('HomeworkSubmissionScreen Tests', () {
-    testWidgets('Renders homework list and submits homework file', (tester) async {
+    testWidgets('Renders homework list and submits homework file',
+        (tester) async {
       String? submittedHwId;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: HomeworkSubmissionScreen(
             onSubmit: (id, notes, file) {
               submittedHwId = id;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('تکالیف و پروژه‌های کلاسی'), findsOneWidget);
-      expect(find.text('طراحی کاراکتر فانتزی با سایه‌زنی ملایم'), findsOneWidget);
+      expect(
+          find.text('طراحی کاراکتر فانتزی با سایه‌زنی ملایم'), findsOneWidget);
 
       // Open submit dialog
       final uploadBtn = find.text('آپلود و ارسال فایل تمرین');
@@ -44,10 +50,13 @@ void main() {
   group('DigitalStudentIdCardScreen Tests', () {
     testWidgets('Renders student card details and barcode', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: DigitalStudentIdCardScreen(),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('کارت عضویت دیجیتال هنرجو'), findsOneWidget);
       expect(find.text('آرتین بهتویی'), findsOneWidget);
@@ -57,18 +66,22 @@ void main() {
   });
 
   group('ReferralAndLoyaltyScreen Tests', () {
-    testWidgets('Renders referral code and redeems loyalty reward', (tester) async {
+    testWidgets('Renders referral code and redeems loyalty reward',
+        (tester) async {
       LoyaltyRewardModel? redeemedReward;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: ReferralAndLoyaltyScreen(
             onRedeem: (reward) {
               redeemedReward = reward;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('دعوت از دوستان و باشگاه وفاداری'), findsOneWidget);
       expect(find.text('ARTIN-2026'), findsOneWidget);
@@ -89,20 +102,23 @@ void main() {
       String? bookedRoomId;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: RoomResourceBookingScreen(
             onBook: (roomId, title, purpose) {
               bookedRoomId = roomId;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
-      expect(find.text('تقویم رزرو آتلیه‌ها و کارگاه‌ها'), findsOneWidget);
-      expect(find.text('آتلیه طراحی و نقاشی کمال‌الملک'), findsOneWidget);
+      expect(find.text('تقویم رزرو اتاق‌ها و کارگاه‌ها'), findsOneWidget);
+      expect(find.text('اتاق طراحی و نقاشی کمال‌الملک'), findsOneWidget);
 
       // Book room
-      final bookBtn = find.text('رزرو ساعت و تقویم این آتلیه').first;
+      final bookBtn = find.text('رزرو ساعت و تقویم این اتاق').first;
       await tester.tap(bookBtn);
       await tester.pumpAndSettle();
 
@@ -116,21 +132,26 @@ void main() {
   });
 
   group('AcademyNoticeboardScreen Tests', () {
-    testWidgets('Filters announcements and marks urgent notice as read', (tester) async {
+    testWidgets('Filters announcements and marks urgent notice as read',
+        (tester) async {
       String? readAnnId;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: AcademyNoticeboardScreen(
             onMarkRead: (id) {
               readAnnId = id;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('برد اعلانات و اطلاعیه‌های آموزشگاه'), findsOneWidget);
-      expect(find.text('تعطیلی اضطراری شیفت بعدازظهر به دلیل برودت هوا'), findsOneWidget);
+      expect(find.text('تعطیلی اضطراری شیفت بعدازظهر به دلیل برودت هوا'),
+          findsOneWidget);
 
       // Mark read
       final markReadBtn = find.text('خواندم و متوجه شدم');

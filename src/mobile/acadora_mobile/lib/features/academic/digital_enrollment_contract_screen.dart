@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
+
+final contractRevisionProvider = StateProvider.autoDispose<int>((ref) => 0);
+final contractAcceptedTermsProvider = StateProvider.autoDispose<bool>((ref) => false);
 
 class EnrollmentContractModel {
   final String id;
@@ -24,7 +28,7 @@ class EnrollmentContractModel {
   });
 }
 
-class DigitalEnrollmentContractScreen extends StatefulWidget {
+class DigitalEnrollmentContractScreen extends ConsumerStatefulWidget {
   final EnrollmentContractModel? sampleContract;
   final Function(String nationalCode)? onSignContract;
 
@@ -35,13 +39,12 @@ class DigitalEnrollmentContractScreen extends StatefulWidget {
   });
 
   @override
-  State<DigitalEnrollmentContractScreen> createState() => _DigitalEnrollmentContractScreenState();
+  ConsumerState<DigitalEnrollmentContractScreen> createState() => _DigitalEnrollmentContractScreenState();
 }
 
-class _DigitalEnrollmentContractScreenState extends State<DigitalEnrollmentContractScreen> {
+class _DigitalEnrollmentContractScreenState extends ConsumerState<DigitalEnrollmentContractScreen> {
   late EnrollmentContractModel _contract;
   final _nationalCodeController = TextEditingController(text: '0010345671');
-  bool _acceptedTerms = false;
 
   @override
   void initState() {
@@ -82,11 +85,10 @@ class _DigitalEnrollmentContractScreenState extends State<DigitalEnrollmentContr
       return;
     }
 
-    setState(() {
-      _contract.isSigned = true;
-      _contract.signedAt = DateTime.now();
-      _contract.parentNationalCode = _nationalCodeController.text.trim();
-    });
+    _contract.isSigned = true;
+    _contract.signedAt = DateTime.now();
+    _contract.parentNationalCode = _nationalCodeController.text.trim();
+    ref.read(contractRevisionProvider.notifier).state++;
 
     widget.onSignContract?.call(_nationalCodeController.text.trim());
 
@@ -100,6 +102,8 @@ class _DigitalEnrollmentContractScreenState extends State<DigitalEnrollmentContr
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(contractRevisionProvider);
+    final acceptedTerms = ref.watch(contractAcceptedTermsProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('قرارداد الکترونیکی و تعهدنامه ثبت‌نام'),
@@ -203,8 +207,8 @@ class _DigitalEnrollmentContractScreenState extends State<DigitalEnrollmentContr
                       ),
                       const SizedBox(height: 12),
                       CheckboxListTile(
-                        value: _acceptedTerms,
-                        onChanged: (val) => setState(() => _acceptedTerms = val ?? false),
+                        value: acceptedTerms,
+                        onChanged: (val) => ref.read(contractAcceptedTermsProvider.notifier).state = val ?? false,
                         title: const Text(
                           'تمام مفاد، مقررات انضباطی و تعهدات مالی فوق را مطالعه نموده و می‌پذیرم.',
                           style: TextStyle(fontSize: 12),
@@ -214,7 +218,7 @@ class _DigitalEnrollmentContractScreenState extends State<DigitalEnrollmentContr
                       ),
                       const SizedBox(height: 12),
                       ElevatedButton.icon(
-                        onPressed: _acceptedTerms ? _signContract : null,
+                        onPressed: acceptedTerms ? _signContract : null,
                         icon: const Icon(Icons.draw),
                         label: const Text('ثبت امضای دیجیتال و تایید قرارداد'),
                         style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(44)),

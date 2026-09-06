@@ -40,7 +40,8 @@ class AttendanceState {
   }
 }
 
-final attendanceControllerProvider = StateNotifierProvider<AttendanceController, AttendanceState>((ref) {
+final attendanceControllerProvider =
+    StateNotifierProvider<AttendanceController, AttendanceState>((ref) {
   final repository = ref.watch(attendanceRepositoryProvider);
   return AttendanceController(repository);
 });
@@ -64,7 +65,7 @@ class AttendanceController extends StateNotifier<AttendanceState> {
                       sessionId: 'session-live-001',
                       classId: 'cls-101',
                       courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
-                      roomName: 'آتلیه ۱ (دیجیتال)',
+                      roomName: 'اتاق ۱ (دیجیتال)',
                       timeString: '۱۶:۰۰ الی ۱۸:۰۰',
                       sessionNumber: 4,
                       totalSessions: 12,
@@ -123,7 +124,9 @@ class AttendanceController extends StateNotifier<AttendanceState> {
 
   static List<StudentAttendanceItem> getStudentsForClass(String classIdOrCode) {
     if (!_isTesting) return const [];
-    if (classIdOrCode.contains('102') || classIdOrCode.contains('anim') || classIdOrCode.contains('انیمیشن')) {
+    if (classIdOrCode.contains('102') ||
+        classIdOrCode.contains('anim') ||
+        classIdOrCode.contains('انیمیشن')) {
       return _getTestMaryamStudents();
     }
     return _getTestStudents();
@@ -133,17 +136,22 @@ class AttendanceController extends StateNotifier<AttendanceState> {
     state = state.copyWith(activeSession: session);
   }
 
-  void loadSessionForClass(ClassGroupItem classGroup, [ClassSchedulePatternModel? pattern]) {
-    final students = getStudentsForClass('${classGroup.id}-${classGroup.code}-${classGroup.title}');
+  void loadSessionForClass(ClassGroupItem classGroup,
+      [ClassSchedulePatternModel? pattern]) {
+    final students = getStudentsForClass(
+        '${classGroup.id}-${classGroup.code}-${classGroup.title}');
     final timeStr = pattern != null
         ? '${pattern.startTime} - ${pattern.endTime}'
         : classGroup.scheduleTimeFormatted;
     final roomStr = pattern != null ? pattern.roomName : classGroup.roomName;
 
     final session = ClassSessionModel(
-      sessionId: 'session-${classGroup.id}-${DateTime.now().millisecondsSinceEpoch}',
+      sessionId:
+          'session-${classGroup.id}-${DateTime.now().millisecondsSinceEpoch}',
       classId: classGroup.id,
-      courseTitle: classGroup.courseTitle.isNotEmpty ? classGroup.courseTitle : classGroup.title,
+      courseTitle: classGroup.courseTitle.isNotEmpty
+          ? classGroup.courseTitle
+          : classGroup.title,
       roomName: roomStr,
       timeString: timeStr,
       sessionNumber: 4,
@@ -175,7 +183,8 @@ class AttendanceController extends StateNotifier<AttendanceState> {
     }
   }
 
-  void updateStudentStatus(String studentId, StudentAttendanceStatus status, [int lateMinutes = 0]) {
+  void updateStudentStatus(String studentId, StudentAttendanceStatus status,
+      [int lateMinutes = 0]) {
     if (state.activeSession == null) return;
 
     final updatedStudents = state.activeSession!.students.map((student) {
@@ -244,7 +253,9 @@ class AttendanceController extends StateNotifier<AttendanceState> {
       isMakeupGuest: true,
     );
 
-    final updatedStudents = List<StudentAttendanceItem>.from(state.activeSession!.students)..add(newGuest);
+    final updatedStudents =
+        List<StudentAttendanceItem>.from(state.activeSession!.students)
+          ..add(newGuest);
 
     final updatedSession = ClassSessionModel(
       sessionId: state.activeSession!.sessionId,
@@ -260,9 +271,11 @@ class AttendanceController extends StateNotifier<AttendanceState> {
   }
 
   // اصلاح M2: ارسال به سرور و اعتبارسنجی نتیجه
-  Future<Result<bool>> submitAttendanceAndConfirm(String topicsCovered, String homeworkAssigned) async {
+  Future<Result<bool>> submitAttendanceAndConfirm(
+      String topicsCovered, String homeworkAssigned) async {
     if (state.activeSession == null) {
-      return Result.failure(AppError(code: 'no_active_session', message: 'جلسه‌ای انتخاب نشده است'));
+      return Result.failure(AppError(
+          code: 'no_active_session', message: 'جلسه‌ای انتخاب نشده است'));
     }
 
     state = state.copyWith(isSubmitting: true, errorMessage: null);

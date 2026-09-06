@@ -13,6 +13,7 @@ import '../features/portfolio/presentation/art_portfolio_screen.dart';
 import '../features/auth/presentation/widgets/profile_switcher_widget.dart';
 import '../features/staff/presentation/widgets/omnisearch_dialog.dart';
 import '../features/staff/presentation/screens/comprehensive_enrollment_screen.dart';
+import '../features/staff/presentation/screens/registered_enrollments_screen.dart';
 import '../features/crm/presentation/crm_kanban_board_screen.dart';
 import '../features/events/presentation/events_catalog_screen.dart';
 import '../features/events/presentation/events_management_screen.dart';
@@ -36,6 +37,9 @@ import '../features/finance/presentation/academy_payment_settings_screen.dart';
 import '../features/finance/presentation/discount_management_screen.dart';
 import '../features/debug/presentation/debug_log_viewer_screen.dart';
 
+final studentNavIndexProvider = StateProvider.autoDispose<int>((ref) => 0);
+final staffNavIndexProvider = StateProvider.autoDispose<int>((ref) => 0);
+
 // =========================================================================
 // 1. STUDENT SHELL (پرتال هنرجو)
 // =========================================================================
@@ -47,10 +51,9 @@ class StudentShell extends ConsumerStatefulWidget {
 }
 
 class _StudentShellState extends ConsumerState<StudentShell> {
-  int _selectedIndex = 0;
-
   @override
   Widget build(BuildContext context) {
+    final selectedIndex = ref.watch(studentNavIndexProvider);
     final isLargeScreen = MediaQuery.of(context).size.width >= 800;
 
     final destinations = const [
@@ -81,7 +84,7 @@ class _StudentShellState extends ConsumerState<StudentShell> {
       ),
     ];
 
-    final bodyWidget = switch (_selectedIndex) {
+    final bodyWidget = switch (selectedIndex) {
       0 => _buildHomeTab(context),
       1 => const OnlineClassroomScreen(),
       2 => const AssignmentSubmissionScreen(),
@@ -94,9 +97,9 @@ class _StudentShellState extends ConsumerState<StudentShell> {
         body: Row(
           children: [
             NavigationRail(
-              selectedIndex: _selectedIndex,
+              selectedIndex: selectedIndex,
               onDestinationSelected: (index) =>
-                  setState(() => _selectedIndex = index),
+                  ref.read(studentNavIndexProvider.notifier).state = index,
               labelType: NavigationRailLabelType.all,
               leading: const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
@@ -177,9 +180,9 @@ class _StudentShellState extends ConsumerState<StudentShell> {
       ),
       body: bodyWidget,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
+        selectedIndex: selectedIndex,
         onDestinationSelected: (index) =>
-            setState(() => _selectedIndex = index),
+            ref.read(studentNavIndexProvider.notifier).state = index,
         destinations: destinations,
       ),
     );
@@ -226,6 +229,37 @@ class _StudentShellState extends ConsumerState<StudentShell> {
           ),
         ),
         const SizedBox(height: 16),
+        Card(
+          margin: const EdgeInsets.only(bottom: 12),
+          elevation: 1,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: const Color(0xFF0D9488).withOpacity(0.3)),
+          ),
+          color: const Color(0xFF0D9488).withOpacity(0.04),
+          child: ListTile(
+            leading: CircleAvatar(
+              backgroundColor: const Color(0xFF0D9488).withOpacity(0.12),
+              child: const Icon(Icons.assignment_ind_outlined,
+                  color: Color(0xFF0D9488)),
+            ),
+            title: const Text('فرم و پرونده ثبت‌نام سال تحصیلی',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+            subtitle: const Text(
+                'ثبت مشخصات فردی، تعهدنامه، انتخاب کلاس و تسویه شهریه',
+                style: TextStyle(fontSize: 11)),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 14),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const ComprehensiveEnrollmentScreen(
+                      initialStudentName: ''),
+                ),
+              );
+            },
+          ),
+        ),
         const Text('دوره‌ها و کلاس‌های فعال من',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
@@ -269,10 +303,9 @@ class StaffShell extends ConsumerStatefulWidget {
 }
 
 class _StaffShellState extends ConsumerState<StaffShell> {
-  int _selectedIndex = 0;
-
   @override
   Widget build(BuildContext context) {
+    final selectedIndex = ref.watch(staffNavIndexProvider);
     final authState = ref.watch(authControllerProvider);
     final user = authState.session?.user;
     final caps = user?.capabilities ?? [];
@@ -331,7 +364,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
     final isLargeScreen = MediaQuery.of(context).size.width >= 850;
 
     // Body content by active tab
-    final Widget currentBody = switch (_selectedIndex) {
+    final Widget currentBody = switch (selectedIndex) {
       0 => _buildConsoleDashboardTab(context, totalClassesCount),
       1 => const ComprehensiveEnrollmentScreen(initialStudentName: ''),
       2 => const CrmKanbanBoardScreen(),
@@ -563,7 +596,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                         if (canManageBranches)
                           _buildSidebarDirectLink(
                             icon: Icons.domain_outlined,
-                            title: 'مدیریت شعب و آتلیه‌ها',
+                            title: 'مدیریت شعب و اتاق‌ها',
                             onTap: () => Navigator.push(
                                 context,
                                 MaterialPageRoute(
@@ -641,7 +674,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
             Expanded(
               child: Scaffold(
                 appBar: AppBar(
-                  title: Text(_getTabTitle(_selectedIndex)),
+                  title: Text(_getTabTitle(selectedIndex)),
                   actions: [
                     IconButton(
                       icon: const Icon(Icons.search),
@@ -653,14 +686,15 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                     IconButton(
                       icon: const Icon(Icons.grid_view_rounded),
                       tooltip: 'منوی ماژول‌ها و ابزارها',
-                      onPressed: () => setState(() => _selectedIndex = 3),
+                      onPressed: () => ref.read(staffNavIndexProvider.notifier).state = 3,
                     ),
                     IconButton(
                       icon: const Icon(Icons.bug_report_outlined),
                       tooltip: 'کنسول لاگ و دیباگ',
                       onPressed: () => Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const DebugLogViewerScreen()),
+                        MaterialPageRoute(
+                            builder: (_) => const DebugLogViewerScreen()),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -728,9 +762,9 @@ class _StaffShellState extends ConsumerState<StaffShell> {
       ),
       body: currentBody,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
+        selectedIndex: selectedIndex,
         onDestinationSelected: (index) =>
-            setState(() => _selectedIndex = index),
+            ref.read(staffNavIndexProvider.notifier).state = index,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.dashboard_outlined),
@@ -776,9 +810,10 @@ class _StaffShellState extends ConsumerState<StaffShell> {
     required IconData activeIcon,
     required String title,
   }) {
-    final isSelected = _selectedIndex == index;
+    final selectedIndex = ref.watch(staffNavIndexProvider);
+    final isSelected = selectedIndex == index;
     return InkWell(
-      onTap: () => setState(() => _selectedIndex = index),
+      onTap: () => ref.read(staffNavIndexProvider.notifier).state = index,
       borderRadius: BorderRadius.circular(10),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -976,6 +1011,21 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                 );
               },
             ),
+            _buildActionCard(
+              context,
+              Icons.folder_shared_outlined,
+              'لیست و ویرایش ثبت‌نام‌ها',
+              Colors.deepOrange.shade700,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) =>
+                        const RegisteredEnrollmentsScreen(),
+                  ),
+                );
+              },
+            ),
           ],
         ),
 
@@ -1117,6 +1167,18 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                   MaterialPageRoute(
                       builder: (_) => const TeacherDispatchManagementScreen())),
             ),
+          _ModuleItem(
+            title: 'پرونده‌ها و فرم‌های ثبت‌نام',
+            subtitle: 'مشاهده، ویرایش و حذف ثبت‌نام‌های هنرجویان',
+            icon: Icons.folder_shared_outlined,
+            color: Colors.deepOrange.shade800,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const RegisteredEnrollmentsScreen(),
+              ),
+            ),
+          ),
         ]),
 
         const SizedBox(height: 20),
@@ -1150,7 +1212,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
             ),
           _ModuleItem(
             title: 'انبار اموال و تجهیزات',
-            subtitle: 'اموال آتلیه‌ها، تجهیزات و استهلاک',
+            subtitle: 'اموال اتاق‌ها، تجهیزات و استهلاک',
             icon: Icons.inventory_2_outlined,
             color: Colors.blueGrey,
             onTap: () => Navigator.push(
@@ -1189,7 +1251,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
         _buildModuleGrid(context, [
           if (canManageBranches)
             _ModuleItem(
-              title: 'مدیریت شعب و آتلیه‌ها',
+              title: 'مدیریت شعب و اتاق ',
               subtitle: 'تعریف شعب، اتاق‌ها و ظرفیت‌ها',
               icon: Icons.domain_outlined,
               color: Colors.teal.shade800,

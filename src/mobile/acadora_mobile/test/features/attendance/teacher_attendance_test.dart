@@ -95,7 +95,7 @@ void main() {
         capacity: 15,
         startDateJalali: '۱۴۰۵/۰۱/۱۵',
         durationHours: 36,
-        roomName: 'آتلیه ۱ (دیجیتال)',
+        roomName: 'اتاق ۱ (دیجیتال)',
         syllabus: '',
         schedulePatterns: [],
       );
@@ -119,13 +119,15 @@ void main() {
         capacity: 15,
         startDateJalali: '۱۴۰۵/۰۱/۱۵',
         durationHours: 36,
-        roomName: 'آتلیه انیمیشن',
+        roomName: 'اتاق انیمیشن',
         syllabus: '',
         schedulePatterns: [],
       );
     });
 
-    testWidgets('TeacherAttendanceScreen renders class and mark-all-present button', (tester) async {
+    testWidgets(
+        'TeacherAttendanceScreen renders class and mark-all-present button',
+        (tester) async {
       await tester.binding.setSurfaceSize(const Size(800, 1400));
       await tester.pumpWidget(
         ProviderScope(
@@ -134,7 +136,8 @@ void main() {
               (ref) => _MockTeacherAlirezaAuthController(),
             ),
             attendanceControllerProvider.overrideWith(
-              (ref) => AttendanceController(AttendanceRepository(ApiClient(), LocalAppDatabase(AppDatabase(NativeDatabase.memory())))),
+              (ref) => AttendanceController(AttendanceRepository(ApiClient(),
+                  LocalAppDatabase(AppDatabase(NativeDatabase.memory())))),
             ),
             safetyAlertControllerProvider.overrideWith(
               (ref) => _NoopSafetyAlertController(),
@@ -153,13 +156,16 @@ void main() {
       expect(find.text('ثبت ژورنال و تایید نهایی'), findsOneWidget);
     });
 
-    testWidgets('TeacherAttendanceScreen dynamically loads active class and students for logged-in teacher Maryam Sharifi', (tester) async {
+    testWidgets(
+        'TeacherAttendanceScreen dynamically loads active class and students for logged-in teacher Maryam Sharifi',
+        (tester) async {
       await tester.binding.setSurfaceSize(const Size(800, 1400));
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             attendanceControllerProvider.overrideWith(
-              (ref) => AttendanceController(AttendanceRepository(ApiClient(), LocalAppDatabase(AppDatabase(NativeDatabase.memory())))),
+              (ref) => AttendanceController(AttendanceRepository(ApiClient(),
+                  LocalAppDatabase(AppDatabase(NativeDatabase.memory())))),
             ),
             authControllerProvider.overrideWith(
               (ref) => _MockTeacherMaryamAuthController(),
@@ -178,13 +184,16 @@ void main() {
       // Verify teacher context header
       expect(find.textContaining('مریم شریفی'), findsWidgets);
       // Verify her active course
-      expect(find.textContaining('کارگاه ساخت انیمیشن دوبعدی کودکان'), findsWidgets);
+      expect(find.textContaining('کارگاه ساخت انیمیشن دوبعدی کودکان'),
+          findsWidgets);
       // Verify enrolled student specific to Maryam's animation class
       expect(find.text('امیرعلی کاظمی'), findsOneWidget);
       expect(find.text('سوگل مرادی'), findsOneWidget);
     });
 
-    testWidgets('TeacherAttendanceScreen filters students list using search bar', (tester) async {
+    testWidgets(
+        'TeacherAttendanceScreen filters students list using search bar',
+        (tester) async {
       await tester.binding.setSurfaceSize(const Size(800, 1400));
       await tester.pumpWidget(
         ProviderScope(
@@ -193,7 +202,8 @@ void main() {
               (ref) => _MockTeacherAlirezaAuthController(),
             ),
             attendanceControllerProvider.overrideWith(
-              (ref) => AttendanceController(AttendanceRepository(ApiClient(), LocalAppDatabase(AppDatabase(NativeDatabase.memory())))),
+              (ref) => AttendanceController(AttendanceRepository(ApiClient(),
+                  LocalAppDatabase(AppDatabase(NativeDatabase.memory())))),
             ),
             safetyAlertControllerProvider.overrideWith(
               (ref) => _NoopSafetyAlertController(),
@@ -206,7 +216,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-
       expect(find.text('سارا محمدی'), findsOneWidget);
       expect(find.text('کیان علیزاده'), findsOneWidget);
 
@@ -218,9 +227,11 @@ void main() {
       expect(find.text('سارا محمدی'), findsNothing);
     });
 
-    test('AttendanceController updates individual status and adds makeup guest', () {
+    test('AttendanceController updates individual status and adds makeup guest',
+        () {
       final client = ApiClient();
-      final repository = AttendanceRepository(client, LocalAppDatabase(AppDatabase(NativeDatabase.memory())));
+      final repository = AttendanceRepository(
+          client, LocalAppDatabase(AppDatabase(NativeDatabase.memory())));
       final controller = AttendanceController(repository);
 
       expect(controller.state.activeSession, isNotNull);
@@ -228,7 +239,8 @@ void main() {
 
       // Change first student to Absent
       controller.updateStudentStatus('std-1', StudentAttendanceStatus.absent);
-      expect(controller.state.activeSession!.students.first.status, StudentAttendanceStatus.absent);
+      expect(controller.state.activeSession!.students.first.status,
+          StudentAttendanceStatus.absent);
 
       // Add a makeup guest student
       controller.addMakeupGuest('آرمین رضایی');
@@ -237,12 +249,15 @@ void main() {
 
       // Mark all present
       controller.markAllPresent();
-      expect(controller.state.activeSession!.students.first.status, StudentAttendanceStatus.present);
+      expect(controller.state.activeSession!.students.first.status,
+          StudentAttendanceStatus.present);
     });
 
-    test('AttendanceController submits and confirms session with journal', () async {
+    test('AttendanceController submits and confirms session with journal',
+        () async {
       final client = ApiClient();
-      final repository = AttendanceRepository(client, LocalAppDatabase(AppDatabase(NativeDatabase.memory())));
+      final repository = AttendanceRepository(
+          client, LocalAppDatabase(AppDatabase(NativeDatabase.memory())));
       final controller = AttendanceController(repository);
 
       final result = await controller.submitAttendanceAndConfirm(

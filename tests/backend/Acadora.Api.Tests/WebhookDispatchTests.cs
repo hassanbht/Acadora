@@ -451,7 +451,7 @@ public class WebhookDispatchTests : IClassFixture<WebhookCapturingApiTestFactory
 
             var branch = await db.Branches.FirstAsync();
             branchId = branch.Id;
-            var room = Room.Create(DbSeeder.DemoTenantId, branch.Id, "آتلیه انیمیشن ۱", "ROOM-ANIM-1", 15, RoomType.ComputerLab).Value;
+            var room = Room.Create(DbSeeder.DemoTenantId, branch.Id, "اتاق انیمیشن ۱", "ROOM-ANIM-1", 15, RoomType.ComputerLab).Value;
             db.Rooms.Add(room);
             await db.SaveChangesAsync();
             roomId = room.Id;
@@ -465,7 +465,7 @@ public class WebhookDispatchTests : IClassFixture<WebhookCapturingApiTestFactory
             startTimeUtc = DateTime.UtcNow.AddHours(2),
             endTimeUtc = DateTime.UtcNow.AddHours(4),
             purpose = RoomBookingPurpose.RegularClass,
-            notes = "رزرو آتلیه اصلی"
+            notes = "رزرو اتاق اصلی"
         });
         Assert.Equal(HttpStatusCode.Created, bookingRes.StatusCode);
 

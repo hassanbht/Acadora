@@ -13,19 +13,20 @@ class OtpLoginScreen extends ConsumerStatefulWidget {
   ConsumerState<OtpLoginScreen> createState() => _OtpLoginScreenState();
 }
 
+final otpCountdownProvider = StateProvider.autoDispose<int>((ref) => 120);
+final obscurePasswordProvider = StateProvider.autoDispose<bool>((ref) => true);
+
 class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
     with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+  late final TabController _tabController;
 
   // Password Login Controllers
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
-  bool _obscurePassword = true;
 
   // OTP Login Controllers
   final _phoneController = TextEditingController();
   final _otpController = TextEditingController();
-  int _countdown = 120;
   Timer? _timer;
 
   @override
@@ -47,10 +48,11 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
 
   void _startTimer() {
     _timer?.cancel();
-    setState(() => _countdown = 120);
+    ref.read(otpCountdownProvider.notifier).state = 120;
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_countdown > 0) {
-        setState(() => _countdown--);
+      final current = ref.read(otpCountdownProvider);
+      if (current > 0) {
+        ref.read(otpCountdownProvider.notifier).state = current - 1;
       } else {
         timer.cancel();
       }
@@ -261,6 +263,7 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
   }
 
   Widget _buildPasswordLoginForm(AuthState authState, ThemeData theme) {
+    final obscurePassword = ref.watch(obscurePasswordProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -287,7 +290,7 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
         // Password Field (English LTR)
         TextField(
           controller: _passwordController,
-          obscureText: _obscurePassword,
+          obscureText: obscurePassword,
           textDirection: TextDirection.ltr,
           textAlign: TextAlign.left,
           keyboardType: TextInputType.visiblePassword,
@@ -303,9 +306,9 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
             prefixIcon: const Icon(Icons.lock_outline),
             suffixIcon: IconButton(
               icon: Icon(
-                  _obscurePassword ? Icons.visibility_off : Icons.visibility),
+                  obscurePassword ? Icons.visibility_off : Icons.visibility),
               onPressed: () =>
-                  setState(() => _obscurePassword = !_obscurePassword),
+                  ref.read(obscurePasswordProvider.notifier).state = !obscurePassword,
             ),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
@@ -336,6 +339,7 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
   }
 
   Widget _buildOtpLoginForm(AuthState authState, ThemeData theme) {
+    final countdown = ref.watch(otpCountdownProvider);
     if (!authState.isOtpSent) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -345,13 +349,15 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
             keyboardType: TextInputType.phone,
             textDirection: TextDirection.ltr,
             textInputAction: TextInputAction.done,
+            maxLength: 11,
             onSubmitted: (_) => _handleSendOtp(),
             decoration: InputDecoration(
-              labelText: 'شماره موبایل',
+              labelText: 'Phone Number (شماره موبایل)',
               hintText: '۰۹۱۲۳۴۵۶۷۸۹',
               prefixIcon: const Icon(Icons.phone_android),
               border:
                   OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+              counterText: '',
             ),
           ),
           const SizedBox(height: 20),
@@ -398,12 +404,12 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                _countdown > 0
-                    ? 'ارسال مجدد تا ${JalaliUtils.toPersianDigits(_countdown.toString())} ثانیه'
+                countdown > 0
+                    ? 'ارسال مجدد تا ${JalaliUtils.toPersianDigits(countdown.toString())} ثانیه'
                     : 'کد را دریافت نکردید؟',
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
               ),
-              if (_countdown == 0)
+              if (countdown == 0)
                 TextButton(
                   onPressed: () {
                     ref

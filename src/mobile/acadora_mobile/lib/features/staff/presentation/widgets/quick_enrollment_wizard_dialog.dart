@@ -4,7 +4,19 @@ import '../../application/staff_controller.dart';
 import '../../data/staff_repository.dart';
 import '../../../../core/jalali_utils.dart';
 
-class QuickEnrollmentWizardDialog extends ConsumerStatefulWidget {
+final quickEnrollmentStepProvider =
+    StateProvider.autoDispose<int>((ref) => 0);
+
+final quickEnrollmentSelectedClassProvider =
+    StateProvider.autoDispose<AvailableClassModel?>((ref) => null);
+
+final quickEnrollmentDiscountProvider =
+    StateProvider.autoDispose<int>((ref) => 200000);
+
+final quickEnrollmentPaymentMethodProvider =
+    StateProvider.autoDispose<String>((ref) => 'pos');
+
+class QuickEnrollmentWizardDialog extends ConsumerWidget {
   final String studentName;
 
   const QuickEnrollmentWizardDialog({
@@ -13,17 +25,12 @@ class QuickEnrollmentWizardDialog extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<QuickEnrollmentWizardDialog> createState() => _QuickEnrollmentWizardDialogState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final currentStep = ref.watch(quickEnrollmentStepProvider);
+    final selectedClass = ref.watch(quickEnrollmentSelectedClassProvider);
+    final discountTomans = ref.watch(quickEnrollmentDiscountProvider);
+    final paymentMethod = ref.watch(quickEnrollmentPaymentMethodProvider);
 
-class _QuickEnrollmentWizardDialogState extends ConsumerState<QuickEnrollmentWizardDialog> {
-  int _currentStep = 0;
-  AvailableClassModel? _selectedClass;
-  int _discountTomans = 200000;
-  String _paymentMethod = 'pos'; // 'pos', 'cash'
-
-  @override
-  Widget build(BuildContext context) {
     final state = ref.watch(staffControllerProvider);
     final theme = Theme.of(context);
 
@@ -53,11 +60,11 @@ class _QuickEnrollmentWizardDialogState extends ConsumerState<QuickEnrollmentWiz
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'ثبت‌نام سریع هنرجو: ${widget.studentName}',
+                        'ثبت‌نام سریع هنرجو: $studentName',
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                       ),
                       Text(
-                        'مرحله ${_currentStep + 1} از ۳',
+                        'مرحله ${currentStep + 1} از ۳',
                         style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                       ),
                     ],
@@ -69,7 +76,7 @@ class _QuickEnrollmentWizardDialogState extends ConsumerState<QuickEnrollmentWiz
 
             const Divider(height: 24),
 
-            if (_currentStep == 0) ...[
+            if (currentStep == 0) ...[
               // Step 1: Select Class
               const Text('انتخاب کلاس و دوره آموزشی:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               if (state.availableClasses.isEmpty)
@@ -91,49 +98,49 @@ class _QuickEnrollmentWizardDialogState extends ConsumerState<QuickEnrollmentWiz
                 )
               else
                 ...state.availableClasses.map((c) {
-                final isSelected = _selectedClass?.classId == c.classId;
+                  final isSelected = selectedClass?.classId == c.classId;
 
-                return InkWell(
-                  onTap: () => setState(() => _selectedClass = c),
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: isSelected ? theme.colorScheme.primary.withOpacity(0.08) : Colors.grey.shade50,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: isSelected ? theme.colorScheme.primary : Colors.grey.shade300,
-                        width: isSelected ? 2 : 1,
+                  return InkWell(
+                    onTap: () => ref.read(quickEnrollmentSelectedClassProvider.notifier).state = c,
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: isSelected ? theme.colorScheme.primary.withOpacity(0.08) : Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isSelected ? theme.colorScheme.primary : Colors.grey.shade300,
+                          width: isSelected ? 2 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            isSelected ? Icons.radio_button_checked : Icons.radio_button_off,
+                            color: isSelected ? theme.colorScheme.primary : Colors.grey,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(c.courseTitle, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                const SizedBox(height: 2),
+                                Text('${c.teacherName} • ${c.scheduleTime}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            '${JalaliUtils.toPersianDigits(_formatNumber(c.tuitionFeeTomans))} تومان',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: theme.colorScheme.primary),
+                          ),
+                        ],
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          isSelected ? Icons.radio_button_checked : Icons.radio_button_off,
-                          color: isSelected ? theme.colorScheme.primary : Colors.grey,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(c.courseTitle, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                              const SizedBox(height: 2),
-                              Text('${c.teacherName} • ${c.scheduleTime}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          '${JalaliUtils.toPersianDigits(_formatNumber(c.tuitionFeeTomans))} تومان',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: theme.colorScheme.primary),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
-            ] else if (_currentStep == 1) ...[
+                  );
+                }),
+            ] else if (currentStep == 1) ...[
               // Step 2: Discount & Pricing
               const Text('تخفیف و محاسبات مالی:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               const SizedBox(height: 12),
@@ -141,14 +148,14 @@ class _QuickEnrollmentWizardDialogState extends ConsumerState<QuickEnrollmentWiz
                 tileColor: Colors.grey.shade50,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 title: const Text('شهریه مصوب دوره'),
-                trailing: Text('${JalaliUtils.toPersianDigits(_formatNumber(_selectedClass?.tuitionFeeTomans ?? 0))} تومان'),
+                trailing: Text('${JalaliUtils.toPersianDigits(_formatNumber(selectedClass?.tuitionFeeTomans ?? 0))} تومان'),
               ),
               const SizedBox(height: 8),
               ListTile(
                 tileColor: Colors.amber.shade50,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 title: const Text('تخفیف وفاداری / معرف'),
-                trailing: Text('${JalaliUtils.toPersianDigits(_formatNumber(_discountTomans))} تومان -'),
+                trailing: Text('${JalaliUtils.toPersianDigits(_formatNumber(discountTomans))} تومان -'),
               ),
               const SizedBox(height: 8),
               ListTile(
@@ -156,7 +163,7 @@ class _QuickEnrollmentWizardDialogState extends ConsumerState<QuickEnrollmentWiz
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 title: const Text('مبلغ نهایی قابل پرداخت', style: TextStyle(fontWeight: FontWeight.bold)),
                 trailing: Text(
-                  '${JalaliUtils.toPersianDigits(_formatNumber((_selectedClass?.tuitionFeeTomans ?? 0) - _discountTomans))} تومان',
+                  '${JalaliUtils.toPersianDigits(_formatNumber((selectedClass?.tuitionFeeTomans ?? 0) - discountTomans))} تومان',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.green.shade900),
                 ),
               ),
@@ -166,16 +173,24 @@ class _QuickEnrollmentWizardDialogState extends ConsumerState<QuickEnrollmentWiz
               const SizedBox(height: 12),
               RadioListTile<String>(
                 value: 'pos',
-                groupValue: _paymentMethod,
-                onChanged: (val) => setState(() => _paymentMethod = val!),
+                groupValue: paymentMethod,
+                onChanged: (val) {
+                  if (val != null) {
+                    ref.read(quickEnrollmentPaymentMethodProvider.notifier).state = val;
+                  }
+                },
                 title: const Text('دستگاه کارت‌خوان POS حضوری'),
                 subtitle: const Text('اتصال مستقیم و ارسال رقم به پایانه فروشگاهی'),
                 secondary: const Icon(Icons.point_of_sale, color: Color(0xFF0D9488)),
               ),
               RadioListTile<String>(
                 value: 'cash',
-                groupValue: _paymentMethod,
-                onChanged: (val) => setState(() => _paymentMethod = val!),
+                groupValue: paymentMethod,
+                onChanged: (val) {
+                  if (val != null) {
+                    ref.read(quickEnrollmentPaymentMethodProvider.notifier).state = val;
+                  }
+                },
                 title: const Text('دریافت وجه نقد / صندوق پذیرش'),
                 subtitle: const Text('ثبت در دفتر روزنامه و صدور رسید چاپی'),
                 secondary: const Icon(Icons.payments, color: Colors.indigo),
@@ -188,29 +203,29 @@ class _QuickEnrollmentWizardDialogState extends ConsumerState<QuickEnrollmentWiz
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                if (_currentStep > 0)
+                if (currentStep > 0)
                   OutlinedButton(
-                    onPressed: () => setState(() => _currentStep--),
+                    onPressed: () => ref.read(quickEnrollmentStepProvider.notifier).state--,
                     child: const Text('مرحله قبل'),
                   )
                 else
                   const SizedBox.shrink(),
                 ElevatedButton(
                   onPressed: () async {
-                    if (_currentStep < 2) {
-                      if (_currentStep == 0 && _selectedClass == null) {
+                    if (currentStep < 2) {
+                      if (currentStep == 0 && selectedClass == null) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text('لطفاً یک کلاس را انتخاب فرمایید')),
                         );
                         return;
                       }
-                      setState(() => _currentStep++);
+                      ref.read(quickEnrollmentStepProvider.notifier).state++;
                     } else {
                       final res = await ref.read(staffControllerProvider.notifier).quickEnroll(
                             studentId: 'std-101',
-                            classId: _selectedClass?.classId ?? 'cls-1',
-                            discountTomans: _discountTomans,
-                            paymentMethod: _paymentMethod,
+                            classId: selectedClass?.classId ?? 'cls-1',
+                            discountTomans: discountTomans,
+                            paymentMethod: paymentMethod,
                           );
 
                       if (res.isSuccess && context.mounted) {
@@ -230,7 +245,7 @@ class _QuickEnrollmentWizardDialogState extends ConsumerState<QuickEnrollmentWiz
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
-                  child: Text(_currentStep < 2 ? 'مرحله بعد' : 'تایید نهایی و صدور فاکتور'),
+                  child: Text(currentStep < 2 ? 'مرحله بعد' : 'تایید نهایی و صدور فاکتور'),
                 ),
               ],
             ),
@@ -240,7 +255,7 @@ class _QuickEnrollmentWizardDialogState extends ConsumerState<QuickEnrollmentWiz
     );
   }
 
-  String _formatNumber(num number) {
+  static String _formatNumber(num number) {
     return number.toString().replaceAllMapped(
           RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
           (Match m) => '${m[1]}،',

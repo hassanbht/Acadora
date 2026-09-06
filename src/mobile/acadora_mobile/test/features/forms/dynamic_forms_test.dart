@@ -65,7 +65,8 @@ void main() {
       var wasCleared = false;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: Scaffold(
             body: SignaturePadCanvas(
               onSignatureChanged: (points) {
@@ -77,7 +78,9 @@ void main() {
             ),
           ),
         ),
-      );
+      
+              ),
+            );
 
       await tester.pumpAndSettle();
 

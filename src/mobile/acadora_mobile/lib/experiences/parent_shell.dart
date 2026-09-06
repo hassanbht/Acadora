@@ -13,6 +13,8 @@ import '../features/evaluations/presentation/student_report_card_screen.dart';
 import '../features/events/presentation/events_catalog_screen.dart';
 import '../features/requests/presentation/parent_requests_screen.dart';
 
+final parentNavIndexProvider = StateProvider.autoDispose<int>((ref) => 0);
+
 class ParentShell extends ConsumerStatefulWidget {
   const ParentShell({super.key});
 
@@ -21,8 +23,6 @@ class ParentShell extends ConsumerStatefulWidget {
 }
 
 class _ParentShellState extends ConsumerState<ParentShell> {
-  int _selectedNavIndex = 0;
-
   @override
   void initState() {
     super.initState();
@@ -36,8 +36,9 @@ class _ParentShellState extends ConsumerState<ParentShell> {
 
   @override
   Widget build(BuildContext context) {
+    final selectedNavIndex = ref.watch(parentNavIndexProvider);
     return Scaffold(
-      appBar: _selectedNavIndex == 2
+      appBar: selectedNavIndex == 2
           ? null // ParentRequestsScreen has its own rich AppBar with Tabs
           : AppBar(
               title: const Text('پرتال اولیا و خانواده — آکادورا'),
@@ -55,15 +56,15 @@ class _ParentShellState extends ConsumerState<ParentShell> {
                 const SizedBox(width: 8),
               ],
             ),
-      body: switch (_selectedNavIndex) {
+      body: switch (selectedNavIndex) {
         0 => _buildHomeView(),
         1 => const InvoicesAndWalletScreen(autoFetch: true),
         2 => const ParentRequestsScreen(),
         _ => const StudentReportCardScreen(),
       },
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedNavIndex,
-        onDestinationSelected: (index) => setState(() => _selectedNavIndex = index),
+        selectedIndex: selectedNavIndex,
+        onDestinationSelected: (index) => ref.read(parentNavIndexProvider.notifier).state = index,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),

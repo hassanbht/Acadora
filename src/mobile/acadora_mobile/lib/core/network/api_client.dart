@@ -85,14 +85,24 @@ class ApiClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          _cachedToken ??= await SecureTokenStorage.getToken();
-          _cachedTenantId ??= await SecureTokenStorage.getTenantId();
+          final isAuthEndpoint = options.path.contains('/auth/login') ||
+              options.path.contains('/auth/send-otp') ||
+              options.path.contains('/auth/verify-otp');
 
-          if (_cachedToken != null) {
-            options.headers['Authorization'] = 'Bearer $_cachedToken';
-          }
-          if (_cachedTenantId != null) {
-            options.headers['X-Tenant-ID'] = _cachedTenantId;
+          if (!isAuthEndpoint) {
+            _cachedToken ??= await SecureTokenStorage.getToken();
+            _cachedTenantId ??= await SecureTokenStorage.getTenantId();
+
+            if (_cachedToken != null && _cachedToken!.isNotEmpty) {
+              options.headers['Authorization'] = 'Bearer $_cachedToken';
+            }
+            if (_cachedTenantId != null && _cachedTenantId!.isNotEmpty) {
+              options.headers['X-Tenant-ID'] = _cachedTenantId;
+            }
+          } else {
+            options.headers.remove('Authorization');
+            options.headers.remove('X-Tenant-ID');
+            options.headers.remove('X-Tenant-Id');
           }
 
           AppLogger.debug('HTTP', '--> ${options.method} ${options.uri}');

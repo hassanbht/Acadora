@@ -41,9 +41,9 @@ class EquipmentState {
   List<String> get locations {
     final set = <String>{
       'انبار مرکزی',
-      'آتلیه انیمیشن و کامپیوتر',
+      'اتاق انیمیشن و کامپیوتر',
       'کلاس موسیقی ۱',
-      'آتلیه عکاسی و نورپردازی',
+      'اتاق عکاسی و نورپردازی',
       ...customLocations,
       ...assets.map((a) => a.location).where((l) => l.isNotEmpty),
     };
@@ -77,7 +77,8 @@ class EquipmentState {
   }
 }
 
-final equipmentControllerProvider = StateNotifierProvider<EquipmentController, EquipmentState>((ref) {
+final equipmentControllerProvider =
+    StateNotifierProvider<EquipmentController, EquipmentState>((ref) {
   final repository = ref.watch(equipmentRepositoryProvider);
   return EquipmentController(repository);
 });
@@ -115,22 +116,30 @@ class EquipmentController extends StateNotifier<EquipmentState> {
   Result<bool> addCategory(String categoryName) {
     final clean = categoryName.trim();
     if (clean.isEmpty) {
-      return Result.failure(const AppError(code: 'validation.empty', message: 'نام دسته‌بندی نمی‌تواند خالی باشد'));
+      return Result.failure(const AppError(
+          code: 'validation.empty',
+          message: 'نام دسته‌بندی نمی‌تواند خالی باشد'));
     }
     if (state.categories.contains(clean)) {
-      return Result.failure(const AppError(code: 'validation.exists', message: 'این دسته‌بندی از قبل وجود دارد'));
+      return Result.failure(const AppError(
+          code: 'validation.exists',
+          message: 'این دسته‌بندی از قبل وجود دارد'));
     }
-    state = state.copyWith(customCategories: [...state.customCategories, clean]);
+    state =
+        state.copyWith(customCategories: [...state.customCategories, clean]);
     return Result.success(true);
   }
 
   Result<bool> editCategory(String oldName, String newName) {
     final clean = newName.trim();
     if (clean.isEmpty) {
-      return Result.failure(const AppError(code: 'validation.empty', message: 'نام دسته‌بندی نمی‌تواند خالی باشد'));
+      return Result.failure(const AppError(
+          code: 'validation.empty',
+          message: 'نام دسته‌بندی نمی‌تواند خالی باشد'));
     }
 
-    final updatedCategories = state.customCategories.map((c) => c == oldName ? clean : c).toList();
+    final updatedCategories =
+        state.customCategories.map((c) => c == oldName ? clean : c).toList();
     final updatedAssets = state.assets.map((a) {
       if (a.category == oldName) {
         return a.copyWith(category: clean);
@@ -156,11 +165,13 @@ class EquipmentController extends StateNotifier<EquipmentState> {
     if (isUsed) {
       return Result.failure(const AppError(
         code: 'category.in_use',
-        message: 'امکان حذف این دسته‌بندی وجود ندارد؛ زیرا اموالی با این دسته‌بندی ثبت شده‌اند.',
+        message:
+            'امکان حذف این دسته‌بندی وجود ندارد؛ زیرا اموالی با این دسته‌بندی ثبت شده‌اند.',
       ));
     }
 
-    final updatedCategories = state.customCategories.where((c) => c != categoryName).toList();
+    final updatedCategories =
+        state.customCategories.where((c) => c != categoryName).toList();
     String newSelectedCat = state.selectedCategory;
     if (state.selectedCategory == categoryName) {
       newSelectedCat = 'همه';
@@ -176,10 +187,14 @@ class EquipmentController extends StateNotifier<EquipmentState> {
   Result<bool> addLocation(String locationName) {
     final clean = locationName.trim();
     if (clean.isEmpty) {
-      return Result.failure(const AppError(code: 'validation.empty', message: 'نام انبار/محل استقرار نمی‌تواند خالی باشد'));
+      return Result.failure(const AppError(
+          code: 'validation.empty',
+          message: 'نام انبار/محل استقرار نمی‌تواند خالی باشد'));
     }
     if (state.locations.contains(clean)) {
-      return Result.failure(const AppError(code: 'validation.exists', message: 'این انبار/محل استقرار از قبل وجود دارد'));
+      return Result.failure(const AppError(
+          code: 'validation.exists',
+          message: 'این انبار/محل استقرار از قبل وجود دارد'));
     }
     state = state.copyWith(customLocations: [...state.customLocations, clean]);
     return Result.success(true);
@@ -188,10 +203,13 @@ class EquipmentController extends StateNotifier<EquipmentState> {
   Result<bool> editLocation(String oldName, String newName) {
     final clean = newName.trim();
     if (clean.isEmpty) {
-      return Result.failure(const AppError(code: 'validation.empty', message: 'نام انبار/محل استقرار نمی‌تواند خالی باشد'));
+      return Result.failure(const AppError(
+          code: 'validation.empty',
+          message: 'نام انبار/محل استقرار نمی‌تواند خالی باشد'));
     }
 
-    final updatedLocations = state.customLocations.map((l) => l == oldName ? clean : l).toList();
+    final updatedLocations =
+        state.customLocations.map((l) => l == oldName ? clean : l).toList();
     final updatedAssets = state.assets.map((a) {
       if (a.location == oldName) {
         return a.copyWith(location: clean);
@@ -217,11 +235,13 @@ class EquipmentController extends StateNotifier<EquipmentState> {
     if (isUsed) {
       return Result.failure(const AppError(
         code: 'location.in_use',
-        message: 'امکان حذف این انبار وجود ندارد؛ زیرا اموالی در این انبار ثبت شده‌اند.',
+        message:
+            'امکان حذف این انبار وجود ندارد؛ زیرا اموالی در این انبار ثبت شده‌اند.',
       ));
     }
 
-    final updatedLocations = state.customLocations.where((l) => l != locationName).toList();
+    final updatedLocations =
+        state.customLocations.where((l) => l != locationName).toList();
     String newSelectedLoc = state.selectedLocation;
     if (state.selectedLocation == locationName) {
       newSelectedLoc = 'همه';
@@ -295,7 +315,8 @@ class EquipmentController extends StateNotifier<EquipmentState> {
       state = state.copyWith(isLoading: false, assets: updatedList);
       return Result.success(result.value);
     } else {
-      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+      state =
+          state.copyWith(isLoading: false, errorMessage: result.error.message);
       return Result.failure(result.error);
     }
   }
@@ -337,7 +358,8 @@ class EquipmentController extends StateNotifier<EquipmentState> {
       state = state.copyWith(isLoading: false, assets: updatedList);
       return Result.success(result.value);
     } else {
-      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+      state =
+          state.copyWith(isLoading: false, errorMessage: result.error.message);
       return Result.failure(result.error);
     }
   }
@@ -348,11 +370,13 @@ class EquipmentController extends StateNotifier<EquipmentState> {
     final result = await _repository.deleteAsset(assetId);
 
     if (result.isSuccess) {
-      final updatedList = state.assets.where((a) => a.assetId != assetId).toList();
+      final updatedList =
+          state.assets.where((a) => a.assetId != assetId).toList();
       state = state.copyWith(isLoading: false, assets: updatedList);
       return Result.success(true);
     } else {
-      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+      state =
+          state.copyWith(isLoading: false, errorMessage: result.error.message);
       return Result.failure(result.error);
     }
   }

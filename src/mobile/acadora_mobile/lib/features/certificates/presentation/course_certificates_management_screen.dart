@@ -9,6 +9,12 @@ import '../data/certificates_repository.dart';
 import '../application/certificates_controller.dart';
 import 'widgets/create_edit_certificate_dialog.dart';
 
+final courseCertificatesSearchProvider =
+    StateProvider.autoDispose<String>((ref) => '');
+
+final courseCertificatesCourseFilterProvider =
+    StateProvider.autoDispose<String>((ref) => 'all');
+
 class CourseCertificatesManagementScreen extends ConsumerStatefulWidget {
   final String? initialCourseId;
 
@@ -24,14 +30,14 @@ class CourseCertificatesManagementScreen extends ConsumerStatefulWidget {
 
 class _CourseCertificatesManagementScreenState
     extends ConsumerState<CourseCertificatesManagementScreen> {
-  String _selectedCourseId = 'all';
-  String _searchQuery = '';
-
   @override
   void initState() {
     super.initState();
     if (widget.initialCourseId != null) {
-      _selectedCourseId = widget.initialCourseId!;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(courseCertificatesCourseFilterProvider.notifier).state =
+            widget.initialCourseId!;
+      });
     }
   }
 
@@ -48,12 +54,14 @@ class _CourseCertificatesManagementScreenState
     final issuerName = user?.fullName ?? '';
 
     final certState = ref.watch(certificatesControllerProvider);
+    final selectedCourseId = ref.watch(courseCertificatesCourseFilterProvider);
+    final searchQuery = ref.watch(courseCertificatesSearchProvider);
     final certificates = certState.certificates.where((c) {
-      if (_selectedCourseId != 'all' && c.courseId != _selectedCourseId) return false;
-      if (_searchQuery.isNotEmpty &&
-          !c.studentName.toLowerCase().contains(_searchQuery.toLowerCase()) &&
-          !c.certificateNumber.toLowerCase().contains(_searchQuery.toLowerCase()) &&
-          !c.courseTitle.toLowerCase().contains(_searchQuery.toLowerCase())) {
+      if (selectedCourseId != 'all' && c.courseId != selectedCourseId) return false;
+      if (searchQuery.isNotEmpty &&
+          !c.studentName.toLowerCase().contains(searchQuery.toLowerCase()) &&
+          !c.certificateNumber.toLowerCase().contains(searchQuery.toLowerCase()) &&
+          !c.courseTitle.toLowerCase().contains(searchQuery.toLowerCase())) {
         return false;
       }
       return true;
@@ -87,7 +95,7 @@ class _CourseCertificatesManagementScreenState
             child: Column(
               children: [
                 TextField(
-                  onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                  onChanged: (val) => ref.read(courseCertificatesSearchProvider.notifier).state = val.trim(),
                   decoration: InputDecoration(
                     hintText: 'جستجو بر اساس نام هنرجو، نام دوره یا کد رهگیری...',
                     prefixIcon: const Icon(Icons.search, size: 20),
@@ -108,7 +116,7 @@ class _CourseCertificatesManagementScreenState
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: coursesMap.entries.map((e) {
-                      final isSelected = _selectedCourseId == e.key;
+                      final isSelected = selectedCourseId == e.key;
                       return Padding(
                         padding: const EdgeInsets.only(left: 8),
                         child: ChoiceChip(
@@ -119,7 +127,7 @@ class _CourseCertificatesManagementScreenState
                             color: isSelected ? const Color(0xFF92400E) : Colors.black87,
                           ),
                           onSelected: (val) {
-                            if (val) setState(() => _selectedCourseId = e.key);
+                            if (val) ref.read(courseCertificatesCourseFilterProvider.notifier).state = e.key;
                           },
                         ),
                       );
@@ -398,10 +406,11 @@ class _CourseCertificatesManagementScreenState
   }
 
   void _openCreateDialog(String issuerName) {
+    final selectedCourseId = ref.read(courseCertificatesCourseFilterProvider);
     showDialog(
       context: context,
       builder: (ctx) => CreateEditCertificateDialog(
-        defaultCourseId: _selectedCourseId != 'all' ? _selectedCourseId : null,
+        defaultCourseId: selectedCourseId != 'all' ? selectedCourseId : null,
         defaultInstructorName: issuerName,
       ),
     );

@@ -1,9 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
-class StudioRentalManagerScreen extends StatefulWidget {
-  final Function(String studioName, String renterName, int hours, int totalAmountTomans)? onBook;
+final studioRentalSelectedStudioProvider =
+    StateProvider.autoDispose<String>((ref) => 'استودیو ضبط انیمیشن و کروماکی');
+final studioRentalHourlyRateProvider =
+    StateProvider.autoDispose<int>((ref) => 250000);
+final studioRentalHoursProvider =
+    StateProvider.autoDispose<int>((ref) => 3);
+
+class StudioRentalManagerScreen extends ConsumerStatefulWidget {
+  final Function(String studioName, String renterName, int hours,
+      int totalAmountTomans)? onBook;
 
   const StudioRentalManagerScreen({
     super.key,
@@ -11,29 +20,30 @@ class StudioRentalManagerScreen extends StatefulWidget {
   });
 
   @override
-  State<StudioRentalManagerScreen> createState() => _StudioRentalManagerScreenState();
+  ConsumerState<StudioRentalManagerScreen> createState() =>
+      _StudioRentalManagerScreenState();
 }
 
-class _StudioRentalManagerScreenState extends State<StudioRentalManagerScreen> {
-  String _selectedStudio = 'استودیو ضبط انیمیشن و کروماکی';
-  int _hourlyRateTomans = 250000;
-  int _hours = 3;
-  final _renterNameController = TextEditingController(text: 'استودیو انیمیشن‌سازی پایا');
+class _StudioRentalManagerScreenState extends ConsumerState<StudioRentalManagerScreen> {
+
+  final _renterNameController =
+      TextEditingController(text: 'استودیو انیمیشن‌سازی پایا');
 
   void _updateStudio(String studio, int rate) {
-    setState(() {
-      _selectedStudio = studio;
-      _hourlyRateTomans = rate;
-    });
+    ref.read(studioRentalSelectedStudioProvider.notifier).state = studio;
+    ref.read(studioRentalHourlyRateProvider.notifier).state = rate;
   }
 
   @override
   Widget build(BuildContext context) {
-    final totalAmount = _hours * _hourlyRateTomans;
+    final selectedStudio = ref.watch(studioRentalSelectedStudioProvider);
+    final hourlyRateTomans = ref.watch(studioRentalHourlyRateProvider);
+    final hours = ref.watch(studioRentalHoursProvider);
+    final totalAmount = hours * hourlyRateTomans;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('مدیریت رزرو و اجاره استودیو و آتلیه'),
+        title: const Text('مدیریت رزرو و اجاره استودیو و اتاق'),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -41,24 +51,29 @@ class _StudioRentalManagerScreenState extends State<StudioRentalManagerScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Studio Options
-            const Text('انتخاب فضا و تجهیزات تخصصی آکادمی:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+            const Text('انتخاب فضا و تجهیزات تخصصی آکادمی:',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
             const SizedBox(height: 10),
 
             _buildStudioCard(
               title: 'استودیو ضبط انیمیشن و کروماکی',
-              subtitle: 'دارای پرده کروماکی سبز، نورهای سافت‌باکس و سه پایه استاپ‌موشن',
+              subtitle:
+                  'دارای پرده کروماکی سبز، نورهای سافت‌باکس و سه پایه استاپ‌موشن',
               rateTomans: 250000,
-              isSelected: _selectedStudio == 'استودیو ضبط انیمیشن و کروماکی',
-              onTap: () => _updateStudio('استودیو ضبط انیمیشن و کروماکی', 250000),
+              isSelected: selectedStudio == 'استودیو ضبط انیمیشن و کروماکی',
+              onTap: () =>
+                  _updateStudio('استودیو ضبط انیمیشن و کروماکی', 250000),
             ),
             const SizedBox(height: 8),
 
             _buildStudioCard(
-              title: 'آتلیه عکاسی و نورپردازی پرتره',
-              subtitle: 'مجهز به فلاش‌های استودیویی، بک‌درآپ‌های چندرنگ و پنل‌های بازتاب‌دهنده',
+              title: 'اتاق عکاسی و نورپردازی پرتره',
+              subtitle:
+                  'مجهز به فلاش‌های استودیویی، بک‌درآپ‌های چندرنگ و پنل‌های بازتاب‌دهنده',
               rateTomans: 200000,
-              isSelected: _selectedStudio == 'آتلیه عکاسی و نورپردازی پرتره',
-              onTap: () => _updateStudio('آتلیه عکاسی و نورپردازی پرتره', 200000),
+              isSelected: selectedStudio == 'اتاق عکاسی و نورپردازی پرتره',
+              onTap: () =>
+                  _updateStudio('اتاق عکاسی و نورپردازی پرتره', 200000),
             ),
             const SizedBox(height: 16),
 
@@ -80,23 +95,25 @@ class _StudioRentalManagerScreenState extends State<StudioRentalManagerScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('مدت زمان رزرو (ساعت):', style: TextStyle(fontSize: 13)),
+                        const Text('مدت زمان رزرو (ساعت):',
+                            style: TextStyle(fontSize: 13)),
                         Row(
                           children: [
                             IconButton(
                               icon: const Icon(Icons.remove_circle_outline),
                               onPressed: () {
-                                if (_hours > 1) setState(() => _hours--);
+                                if (hours > 1) ref.read(studioRentalHoursProvider.notifier).state--;
                               },
                             ),
                             Text(
-                              '${JalaliUtils.toPersianDigits(_hours.toString())} ساعت',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                              '${JalaliUtils.toPersianDigits(hours.toString())} ساعت',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 14),
                             ),
                             IconButton(
                               icon: const Icon(Icons.add_circle_outline),
                               onPressed: () {
-                                if (_hours < 12) setState(() => _hours++);
+                                if (hours < 12) ref.read(studioRentalHoursProvider.notifier).state++;
                               },
                             ),
                           ],
@@ -122,26 +139,38 @@ class _StudioRentalManagerScreenState extends State<StudioRentalManagerScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('نرخ ساعتی فضا:', style: TextStyle(fontSize: 12)),
-                      Text('${JalaliUtils.toPersianDigits(_hourlyRateTomans.toString())} تومان/ساعت', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                      const Text('نرخ ساعتی فضا:',
+                          style: TextStyle(fontSize: 12)),
+                      Text(
+                          '${JalaliUtils.toPersianDigits(hourlyRateTomans.toString())} تومان/ساعت',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 12)),
                     ],
                   ),
                   const SizedBox(height: 6),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('مجموع ساعات رزرو:', style: TextStyle(fontSize: 12)),
-                      Text('${JalaliUtils.toPersianDigits(_hours.toString())} ساعت', style: const TextStyle(fontSize: 12)),
+                      const Text('مجموع ساعات رزرو:',
+                          style: TextStyle(fontSize: 12)),
+                      Text(
+                          '${JalaliUtils.toPersianDigits(hours.toString())} ساعت',
+                          style: const TextStyle(fontSize: 12)),
                     ],
                   ),
                   const Divider(height: 18),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('مبلغ کل پیش‌فاکتور اجاره:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      const Text('مبلغ کل پیش‌فاکتور اجاره:',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 13)),
                       Text(
                         '${JalaliUtils.toPersianDigits(totalAmount.toString())} تومان',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AcadoraTheme.primaryDark),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                            color: AcadoraTheme.primaryDark),
                       ),
                     ],
                   ),
@@ -152,17 +181,20 @@ class _StudioRentalManagerScreenState extends State<StudioRentalManagerScreen> {
 
             ElevatedButton.icon(
               onPressed: () {
-                widget.onBook?.call(_selectedStudio, _renterNameController.text.trim(), _hours, totalAmount);
+                widget.onBook?.call(selectedStudio,
+                    _renterNameController.text.trim(), hours, totalAmount);
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('رزرو $_selectedStudio برای ${_renterNameController.text.trim()} با موفقیت ثبت شد.'),
+                    content: Text(
+                        'رزرو $selectedStudio برای ${_renterNameController.text.trim()} با موفقیت ثبت شد.'),
                     backgroundColor: AcadoraTheme.successColor,
                   ),
                 );
               },
               icon: const Icon(Icons.event_available),
               label: const Text('تأیید نهایی رزرو و صدور فاکتور اجاره'),
-              style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+              style: ElevatedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46)),
             ),
           ],
         ),
@@ -200,13 +232,19 @@ class _StudioRentalManagerScreenState extends State<StudioRentalManagerScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  Text(title,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 4),
-                  Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                  Text(subtitle,
+                      style: const TextStyle(fontSize: 11, color: Colors.grey)),
                   const SizedBox(height: 6),
                   Text(
                     '${JalaliUtils.toPersianDigits(rateTomans.toString())} تومان در ساعت',
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: AcadoraTheme.primaryDark, fontSize: 11),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: AcadoraTheme.primaryDark,
+                        fontSize: 11),
                   ),
                 ],
               ),

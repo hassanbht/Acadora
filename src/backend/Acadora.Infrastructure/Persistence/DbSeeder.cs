@@ -34,7 +34,7 @@ public static class DbSeeder
         var branch = Branch.Create(DemoTenantId, "شعبه مرکزی ونک", "BR-01", "تهران، میدان ونک، ملاصدرا", "02188881000").Value;
         db.Branches.Add(branch);
 
-        var room1 = Room.Create(DemoTenantId, branch.Id, "آتلیه طراحی ۱", "RM-01", 12).Value;
+        var room1 = Room.Create(DemoTenantId, branch.Id, "اتاق طراحی ۱", "RM-01", 12).Value;
         var room2 = Room.Create(DemoTenantId, branch.Id, "سایت انیمیشن و کامپیوتر", "RM-02", 15).Value;
         db.Rooms.AddRange(room1, room2);
 

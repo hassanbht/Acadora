@@ -5,6 +5,20 @@ import '../../../../core/theme.dart';
 import '../../data/evaluations_repository.dart';
 import '../../application/evaluations_controller.dart';
 
+final _reportCardCourseProvider = StateProvider.autoDispose<String>(
+    (ref) => 'دوره جامع تصویرسازی دیجیتال و نقاشی');
+
+final _reportCardGradeProvider = StateProvider.autoDispose<String>(
+    (ref) => 'عالی (رتبه ممتاز - ارتقا به سطح پیشرفته)');
+
+final _reportCardPublishProvider =
+    StateProvider.autoDispose<bool>((ref) => true);
+
+final _reportCardSkillsProvider =
+    StateProvider.autoDispose<List<SkillMetricModel>>((ref) =>
+        EvaluationsRepository.getDefaultSkillsForCourse(
+            'دوره جامع تصویرسازی دیجیتال و نقاشی'));
+
 class CreateEditReportCardDialog extends ConsumerStatefulWidget {
   final ReportCardModel? existingCard;
   final String? defaultStudentId;
@@ -36,10 +50,7 @@ class _CreateEditReportCardDialogState
   late TextEditingController _improvementsCtrl;
   late TextEditingController _feedbackCtrl;
 
-  late String _selectedCourse;
-  late String _selectedGrade;
-  late bool _publishDirectly;
-  late List<SkillMetricModel> _skills;
+
 
   final List<String> _gradeOptions = [
     'عالی (رتبه ممتاز - ارتقا به سطح پیشرفته)',
@@ -69,18 +80,28 @@ class _CreateEditReportCardDialogState
       text: card?.overallFeedback ?? '',
     );
 
-    _selectedCourse = card?.courseTitle ?? widget.defaultCourseTitle ?? '';
-
-    _selectedGrade = card?.overallGrade ?? _gradeOptions.first;
-    if (!_gradeOptions.contains(_selectedGrade)) {
-      _gradeOptions.insert(0, _selectedGrade);
+    final initCourse = (card?.courseTitle != null && card!.courseTitle.isNotEmpty)
+        ? card.courseTitle
+        : ((widget.defaultCourseTitle != null && widget.defaultCourseTitle!.isNotEmpty)
+            ? widget.defaultCourseTitle!
+            : 'دوره جامع تصویرسازی دیجیتال و نقاشی');
+    var initGrade = card?.overallGrade ?? _gradeOptions.first;
+    if (!_gradeOptions.contains(initGrade)) {
+      _gradeOptions.insert(0, initGrade);
     }
+    final initPublish = card?.isPublishedToParents ?? true;
+    final initSkills = card != null
+        ? List<SkillMetricModel>.from(card.skills)
+        : EvaluationsRepository.getDefaultSkillsForCourse(initCourse);
 
-    _publishDirectly = card?.isPublishedToParents ?? true;
-
-    _skills = card != null
-        ? List.from(card.skills)
-        : EvaluationsRepository.getDefaultSkillsForCourse(_selectedCourse);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(_reportCardCourseProvider.notifier).state = initCourse;
+        ref.read(_reportCardGradeProvider.notifier).state = initGrade;
+        ref.read(_reportCardPublishProvider.notifier).state = initPublish;
+        ref.read(_reportCardSkillsProvider.notifier).state = initSkills;
+      }
+    });
   }
 
   @override
@@ -93,11 +114,11 @@ class _CreateEditReportCardDialogState
     super.dispose();
   }
 
-  double _calculateCurrentGpa() {
-    if (_skills.isEmpty) return 0.0;
-    final sum = _skills.map((s) => s.scoreOutOf10).fold(0, (a, b) => a + b);
+  double _calculateCurrentGpa(List<SkillMetricModel> skills) {
+    if (skills.isEmpty) return 0.0;
+    final sum = skills.map((s) => s.scoreOutOf10).fold(0, (a, b) => a + b);
     return double.parse(
-        ((sum / (_skills.length * 10)) * 100).toStringAsFixed(1));
+        ((sum / (skills.length * 10)) * 100).toStringAsFixed(1));
   }
 
   void _addNewSkillMetric() {
@@ -120,15 +141,15 @@ class _CreateEditReportCardDialogState
           ElevatedButton(
             onPressed: () {
               if (skillNameCtrl.text.trim().isNotEmpty) {
-                setState(() {
-                  _skills.add(
-                    SkillMetricModel(
-                      skillId: 's-${DateTime.now().millisecondsSinceEpoch}',
-                      skillName: skillNameCtrl.text.trim(),
-                      scoreOutOf10: 9,
-                    ),
-                  );
-                });
+                final currentSkills = ref.read(_reportCardSkillsProvider);
+                ref.read(_reportCardSkillsProvider.notifier).state = [
+                  ...currentSkills,
+                  SkillMetricModel(
+                    skillId: 's-${DateTime.now().millisecondsSinceEpoch}',
+                    skillName: skillNameCtrl.text.trim(),
+                    scoreOutOf10: 9,
+                  ),
+                ];
                 Navigator.pop(ctx);
               }
             },
@@ -145,7 +166,11 @@ class _CreateEditReportCardDialogState
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.existingCard != null;
-    final gpa = _calculateCurrentGpa();
+    final skills = ref.watch(_reportCardSkillsProvider);
+    final selectedCourse = ref.watch(_reportCardCourseProvider);
+    final selectedGrade = ref.watch(_reportCardGradeProvider);
+    final publishDirectly = ref.watch(_reportCardPublishProvider);
+    final gpa = _calculateCurrentGpa(skills);
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
@@ -228,32 +253,34 @@ class _CreateEditReportCardDialogState
                     const SizedBox(height: 12),
 
                     DropdownButtonFormField<String>(
-                      value: _selectedCourse,
+                      value: selectedCourse.isEmpty
+                          ? 'دوره جامع تصویرسازی دیجیتال و نقاشی'
+                          : selectedCourse,
                       decoration: InputDecoration(
                         labelText: 'نام کلاس / دوره آموزشی',
                         border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12)),
                       ),
-                      items: [
+                      items: <String>[
                         'دوره جامع تصویرسازی دیجیتال و نقاشی',
                         'کارگاه ساخت انیمیشن دوبعدی کودکان',
                         'دوره برنامه‌نویسی پایتون و بازی‌سازی',
                         'دوره مجسمه‌سازی و سفال‌گری',
-                        if (![
+                        if (selectedCourse.isNotEmpty && ![
                           'دوره جامع تصویرسازی دیجیتال و نقاشی',
                           'کارگاه ساخت انیمیشن دوبعدی کودکان',
                           'دوره برنامه‌نویسی پایتون و بازی‌سازی',
                           'دوره مجسمه‌سازی و سفال‌گری',
-                        ].contains(_selectedCourse))
-                          _selectedCourse,
+                        ].contains(selectedCourse))
+                          selectedCourse,
                       ]
-                          .map((c) => DropdownMenuItem(
+                          .map((c) => DropdownMenuItem<String>(
                               value: c,
                               child: Text(c,
                                   style: const TextStyle(fontSize: 13))))
                           .toList(),
                       onChanged: (val) {
-                        if (val != null) setState(() => _selectedCourse = val);
+                        if (val != null) ref.read(_reportCardCourseProvider.notifier).state = val;
                       },
                     ),
 
@@ -310,7 +337,7 @@ class _CreateEditReportCardDialogState
                     const SizedBox(height: 12),
 
                     // List of Skills to Score
-                    ..._skills.asMap().entries.map((entry) {
+                    ...skills.asMap().entries.map((entry) {
                       final idx = entry.key;
                       final skill = entry.value;
                       return _buildSkillScorerItem(idx, skill);
@@ -324,7 +351,7 @@ class _CreateEditReportCardDialogState
                     const SizedBox(height: 12),
 
                     DropdownButtonFormField<String>(
-                      value: _selectedGrade,
+                      value: selectedGrade,
                       decoration: InputDecoration(
                         labelText: 'نتیجه و رتبه ارزیابی نهایی',
                         border: OutlineInputBorder(
@@ -339,7 +366,7 @@ class _CreateEditReportCardDialogState
                                       fontWeight: FontWeight.bold))))
                           .toList(),
                       onChanged: (val) {
-                        if (val != null) setState(() => _selectedGrade = val);
+                        if (val != null) ref.read(_reportCardGradeProvider.notifier).state = val;
                       },
                     ),
                     const SizedBox(height: 12),
@@ -392,9 +419,9 @@ class _CreateEditReportCardDialogState
                           border: Border.all(color: Colors.grey.shade300),
                         ),
                         child: SwitchListTile(
-                          value: _publishDirectly,
+                          value: publishDirectly,
                           onChanged: (val) =>
-                              setState(() => _publishDirectly = val),
+                              ref.read(_reportCardPublishProvider.notifier).state = val,
                           title: const Text('انتشار در پرتال اولیا',
                               style: TextStyle(
                                   fontWeight: FontWeight.bold, fontSize: 13)),
@@ -468,6 +495,7 @@ class _CreateEditReportCardDialogState
   }
 
   Widget _buildSkillScorerItem(int index, SkillMetricModel skill) {
+    final currentSkills = ref.watch(_reportCardSkillsProvider);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
@@ -504,13 +532,14 @@ class _CreateEditReportCardDialogState
                   ),
                 ),
               ),
-              if (_skills.length > 1)
+              if (currentSkills.length > 1)
                 IconButton(
                   icon: const Icon(Icons.delete_outline,
                       size: 18, color: Colors.grey),
                   tooltip: 'حذف این مهارت',
                   onPressed: () {
-                    setState(() => _skills.removeAt(index));
+                    final updated = List<SkillMetricModel>.from(currentSkills)..removeAt(index);
+                    ref.read(_reportCardSkillsProvider.notifier).state = updated;
                   },
                 ),
             ],
@@ -522,9 +551,9 @@ class _CreateEditReportCardDialogState
             divisions: 9,
             activeColor: skill.scoreColor,
             onChanged: (val) {
-              setState(() {
-                _skills[index] = skill.copyWith(scoreOutOf10: val.round());
-              });
+              final updated = List<SkillMetricModel>.from(currentSkills);
+              updated[index] = skill.copyWith(scoreOutOf10: val.round());
+              ref.read(_reportCardSkillsProvider.notifier).state = updated;
             },
           ),
         ],
@@ -533,6 +562,8 @@ class _CreateEditReportCardDialogState
   }
 
   Future<void> _saveReportCard() async {
+    final selectedCourse = ref.read(_reportCardCourseProvider);
+    final publishDirectly = ref.read(_reportCardPublishProvider);
     final studentName = _studentNameCtrl.text.trim().isNotEmpty
         ? _studentNameCtrl.text.trim()
         : (widget.defaultStudentName ?? 'هنرجو');
@@ -555,15 +586,15 @@ class _CreateEditReportCardDialogState
     if (widget.existingCard != null) {
       final updated = widget.existingCard!.copyWith(
         studentName: studentName,
-        courseTitle: _selectedCourse,
+        courseTitle: selectedCourse,
         instructorName: instructor,
         termJalali: _termCtrl.text.trim(),
-        overallGrade: _selectedGrade,
-        skills: _skills,
+        overallGrade: ref.read(_reportCardGradeProvider),
+        skills: ref.read(_reportCardSkillsProvider),
         strengths: strengthsList,
         areasToImprove: areasList,
         overallFeedback: _feedbackCtrl.text.trim(),
-        isPublishedToParents: _publishDirectly,
+        isPublishedToParents: publishDirectly,
       );
       await controller.updateEvaluation(updated);
     } else {
@@ -571,15 +602,15 @@ class _CreateEditReportCardDialogState
         studentId: widget.defaultStudentId ?? 'child-1',
         studentName: studentName,
         classId: widget.defaultClassId ?? 'cls-101',
-        courseTitle: _selectedCourse,
+        courseTitle: selectedCourse,
         instructorName: instructor,
         termJalali: _termCtrl.text.trim(),
-        overallGrade: _selectedGrade,
-        skills: _skills,
+        overallGrade: ref.read(_reportCardGradeProvider),
+        skills: ref.read(_reportCardSkillsProvider),
         strengths: strengthsList,
         areasToImprove: areasList,
         overallFeedback: _feedbackCtrl.text.trim(),
-        publishDirectly: _publishDirectly,
+        publishDirectly: ref.read(_reportCardPublishProvider),
       );
     }
 

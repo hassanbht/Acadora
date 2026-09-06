@@ -98,6 +98,24 @@ class StaffController extends StateNotifier<StaffState> {
     return result;
   }
 
+  Future<Result<ComprehensiveRegistrationModel>> updateRegistration(
+    ComprehensiveRegistrationModel model,
+  ) async {
+    final result = await _repository.updateRegistration(model);
+    if (result.isSuccess) {
+      await loadRegisteredForms();
+    }
+    return result;
+  }
+
+  Future<Result<bool>> deleteRegistration(String registrationId) async {
+    final result = await _repository.deleteRegistration(registrationId);
+    if (result.isSuccess) {
+      await loadRegisteredForms();
+    }
+    return result;
+  }
+
   Future<Result<bool>> quickEnroll({
     required String studentId,
     required String classId,

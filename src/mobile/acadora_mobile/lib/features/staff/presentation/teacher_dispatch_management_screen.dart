@@ -102,6 +102,18 @@ final teacherDispatchesProvider = StateNotifierProvider<TeacherDispatchesNotifie
   return TeacherDispatchesNotifier();
 });
 
+final teacherDispatchFilterBranchProvider =
+    StateProvider.autoDispose<String>((ref) => 'همه شعب');
+
+final _dispatchSourceBranchProvider =
+    StateProvider.autoDispose<String>((ref) => 'شعبه مرکزی');
+final _dispatchTargetBranchProvider =
+    StateProvider.autoDispose<String>((ref) => 'شعبه تجریش');
+final _dispatchAtelierProvider =
+    StateProvider.autoDispose<String>((ref) => 'اتاق انیمیشن و کامپیوتر');
+final _dispatchStatusProvider =
+    StateProvider.autoDispose<String>((ref) => 'pending');
+
 class TeacherDispatchManagementScreen extends ConsumerStatefulWidget {
   const TeacherDispatchManagementScreen({super.key});
 
@@ -110,7 +122,7 @@ class TeacherDispatchManagementScreen extends ConsumerStatefulWidget {
 }
 
 class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatchManagementScreen> {
-  String _selectedBranch = 'همه شعب';
+
 
   void _showAddOrEditDispatchDialog({TeacherDispatchModel? dispatchToEdit}) {
     final isEditing = dispatchToEdit != null;
@@ -128,8 +140,12 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
 
     showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) {
+      builder: (ctx) => Consumer(
+        builder: (context, ref, _) {
+          final currentSourceBranch = ref.watch(_dispatchSourceBranchProvider);
+          final currentTargetBranch = ref.watch(_dispatchTargetBranchProvider);
+          final currentAtelier = ref.watch(_dispatchAtelierProvider);
+          final currentStatus = ref.watch(_dispatchStatusProvider);
           return AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             title: Row(
@@ -162,7 +178,7 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: sourceBranch,
+                      value: currentSourceBranch,
                       decoration: InputDecoration(
                         labelText: 'شعبه مبدا (استقرار اولیه) *',
                         prefixIcon: const Icon(Icons.business),
@@ -173,12 +189,12 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                         DropdownMenuItem(value: 'شعبه تجریش', child: Text('شعبه تجریش')),
                       ],
                       onChanged: (val) {
-                        if (val != null) setDialogState(() => sourceBranch = val);
+                        if (val != null) ref.read(_dispatchSourceBranchProvider.notifier).state = val;
                       },
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: targetBranch,
+                      value: currentTargetBranch,
                       decoration: InputDecoration(
                         labelText: 'شعبه مقصد (اعزام) *',
                         prefixIcon: const Icon(Icons.near_me_outlined),
@@ -189,12 +205,12 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                         DropdownMenuItem(value: 'شعبه تجریش', child: Text('شعبه تجریش')),
                       ],
                       onChanged: (val) {
-                        if (val != null) setDialogState(() => targetBranch = val);
+                        if (val != null) ref.read(_dispatchTargetBranchProvider.notifier).state = val;
                       },
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: atelier,
+                      value: currentAtelier,
                       decoration: InputDecoration(
                         labelText: 'آتلیه / کارگاه استقرار *',
                         prefixIcon: const Icon(Icons.meeting_room_outlined),
@@ -207,7 +223,9 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                         DropdownMenuItem(value: 'کلاس موسیقی ۱', child: Text('کلاس موسیقی ۱')),
                       ],
                       onChanged: (val) {
-                        if (val != null) setDialogState(() => atelier = val);
+                        if (val != null) {
+                          ref.read(_dispatchAtelierProvider.notifier).state = val;
+                        }
                       },
                     ),
                     const SizedBox(height: 12),
@@ -243,7 +261,7 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: status,
+                      value: currentStatus,
                       decoration: InputDecoration(
                         labelText: 'وضعیت اعزام',
                         prefixIcon: const Icon(Icons.info_outline),
@@ -256,7 +274,9 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                         DropdownMenuItem(value: 'substituted', child: Text('استاد جایگزین شد')),
                       ],
                       onChanged: (val) {
-                        if (val != null) setDialogState(() => status = val);
+                        if (val != null) {
+                          ref.read(_dispatchStatusProvider.notifier).state = val;
+                        }
                       },
                     ),
                   ],
@@ -279,12 +299,12 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                           dispatchToEdit.copyWith(
                             teacherName: teacherCtrl.text.trim(),
                             substituteTeacherName: substituteCtrl.text.trim(),
-                            sourceBranch: sourceBranch,
-                            targetBranch: targetBranch,
-                            atelierName: atelier,
+                            sourceBranch: ref.read(_dispatchSourceBranchProvider),
+                            targetBranch: ref.read(_dispatchTargetBranchProvider),
+                            atelierName: ref.read(_dispatchAtelierProvider),
                             jalaliDate: dateCtrl.text.trim(),
                             timeSlot: timeSlotCtrl.text.trim(),
-                            status: status,
+                            status: ref.read(_dispatchStatusProvider),
                           ),
                         );
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -299,12 +319,12 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                             id: 'disp-${DateTime.now().millisecondsSinceEpoch}',
                             teacherName: teacherCtrl.text.trim(),
                             substituteTeacherName: substituteCtrl.text.trim(),
-                            sourceBranch: sourceBranch,
-                            targetBranch: targetBranch,
-                            atelierName: atelier,
+                            sourceBranch: ref.read(_dispatchSourceBranchProvider),
+                            targetBranch: ref.read(_dispatchTargetBranchProvider),
+                            atelierName: ref.read(_dispatchAtelierProvider),
                             jalaliDate: dateCtrl.text.trim(),
                             timeSlot: timeSlotCtrl.text.trim(),
-                            status: status,
+                            status: ref.read(_dispatchStatusProvider),
                           ),
                         );
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -358,9 +378,10 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
   @override
   Widget build(BuildContext context) {
     final dispatches = ref.watch(teacherDispatchesProvider);
+    final selectedBranch = ref.watch(teacherDispatchFilterBranchProvider);
 
     final filtered = dispatches.where((d) {
-      if (_selectedBranch != 'همه شعب' && d.targetBranch != _selectedBranch) {
+      if (selectedBranch != 'همه شعب' && d.targetBranch != selectedBranch) {
         return false;
       }
       return true;
@@ -393,7 +414,7 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: ['همه شعب', 'شعبه مرکزی', 'شعبه تجریش'].map((branch) {
-                  final isSelected = _selectedBranch == branch;
+                  final isSelected = selectedBranch == branch;
                   return Padding(
                     padding: const EdgeInsets.only(left: 8),
                     child: ChoiceChip(
@@ -401,7 +422,9 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                       selected: isSelected,
                       selectedColor: const Color(0xFF0D9488).withOpacity(0.2),
                       onSelected: (selected) {
-                        if (selected) setState(() => _selectedBranch = branch);
+                        if (selected) {
+                          ref.read(teacherDispatchFilterBranchProvider.notifier).state = branch;
+                        }
                       },
                     ),
                   );

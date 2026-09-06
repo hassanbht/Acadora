@@ -12,6 +12,8 @@ import '../features/evaluations/presentation/teacher_report_cards_management_scr
 import '../features/assignments/presentation/teacher_assignments_screen.dart';
 import '../features/staff/teacher_payslip_screen.dart';
 
+final teacherNavIndexProvider = StateProvider.autoDispose<int>((ref) => 0);
+
 class TeacherShell extends ConsumerStatefulWidget {
   const TeacherShell({super.key});
 
@@ -20,16 +22,15 @@ class TeacherShell extends ConsumerStatefulWidget {
 }
 
 class _TeacherShellState extends ConsumerState<TeacherShell> {
-  int _selectedNavIndex = 0;
-
   @override
   Widget build(BuildContext context) {
+    final selectedNavIndex = ref.watch(teacherNavIndexProvider);
     final authState = ref.watch(authControllerProvider);
     final user = authState.session?.user;
     final teacherName = user?.fullName;
 
     return Scaffold(
-      appBar: (_selectedNavIndex == 2 || _selectedNavIndex == 3)
+      appBar: (selectedNavIndex == 2 || selectedNavIndex == 3)
           ? null // Those screens have their own rich AppBars
           : AppBar(
               title: const Text('میز کار استاد — آکادورا'),
@@ -48,20 +49,20 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
                   icon: const Icon(Icons.workspace_premium_outlined),
                   tooltip: 'کارنامه توصیفی و نمرات',
                   onPressed: () {
-                    setState(() => _selectedNavIndex = 2);
+                    ref.read(teacherNavIndexProvider.notifier).state = 2;
                   },
                 ),
                 IconButton(
                   icon: const Icon(Icons.rule_folder_outlined),
                   tooltip: 'کارتابل مرخصی و جبرانی',
                   onPressed: () {
-                    setState(() => _selectedNavIndex = 3);
+                    ref.read(teacherNavIndexProvider.notifier).state = 3;
                   },
                 ),
                 const SizedBox(width: 8),
               ],
             ),
-      body: switch (_selectedNavIndex) {
+      body: switch (selectedNavIndex) {
         0 => const TeacherAttendanceScreen(),
         1 => const WeeklyScheduleReportScreen(),
         2 => const TeacherReportCardsManagementScreen(),
@@ -69,9 +70,9 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
         _ => _buildProfileView(),
       },
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedNavIndex,
+        selectedIndex: selectedNavIndex,
         onDestinationSelected: (index) =>
-            setState(() => _selectedNavIndex = index),
+            ref.read(teacherNavIndexProvider.notifier).state = index,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.check_circle_outline),
@@ -160,7 +161,7 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
                 subtitle: const Text('نمره‌دهی مهارت‌ها، سرفصل‌ها و بازخورد کیفی دوره'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () {
-                  setState(() => _selectedNavIndex = 2);
+                  ref.read(teacherNavIndexProvider.notifier).state = 2;
                 },
               ),
               const Divider(height: 1),
@@ -170,7 +171,7 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
                 subtitle: const Text('مشاهده غیبت‌ها و موافقت با درخواست‌های اولیا'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () {
-                  setState(() => _selectedNavIndex = 3);
+                  ref.read(teacherNavIndexProvider.notifier).state = 3;
                 },
               ),
               const Divider(height: 1),

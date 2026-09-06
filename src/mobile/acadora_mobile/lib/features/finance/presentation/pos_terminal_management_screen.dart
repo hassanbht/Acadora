@@ -70,7 +70,7 @@ class PosTerminalsNotifier extends StateNotifier<List<PosTerminalModel>> {
           ),
           const PosTerminalModel(
             id: 'pos-03',
-            title: 'کارتخوان آتلیه تجریش',
+            title: 'کارتخوان اتاق تجریش',
             bankName: 'بانک ملی',
             merchantId: '9920194',
             terminalId: '33104928',
@@ -102,21 +102,25 @@ class PosTerminalsNotifier extends StateNotifier<List<PosTerminalModel>> {
   }
 }
 
-final posTerminalsProvider = StateNotifierProvider<PosTerminalsNotifier, List<PosTerminalModel>>((ref) {
+final posTerminalsProvider =
+    StateNotifierProvider<PosTerminalsNotifier, List<PosTerminalModel>>((ref) {
   return PosTerminalsNotifier();
 });
+
+final posSelectedBranchProvider = StateProvider.autoDispose<String>((ref) => 'همه شعب');
+final posSearchQueryProvider = StateProvider.autoDispose<String>((ref) => '');
 
 class PosTerminalManagementScreen extends ConsumerStatefulWidget {
   const PosTerminalManagementScreen({super.key});
 
   @override
-  ConsumerState<PosTerminalManagementScreen> createState() => _PosTerminalManagementScreenState();
+  ConsumerState<PosTerminalManagementScreen> createState() =>
+      _PosTerminalManagementScreenState();
 }
 
-class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagementScreen> {
-  String _selectedBranch = 'همه شعب';
+class _PosTerminalManagementScreenState
+    extends ConsumerState<PosTerminalManagementScreen> {
   final _searchController = TextEditingController();
-  String _searchQuery = '';
 
   @override
   void dispose() {
@@ -129,11 +133,16 @@ class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagem
     final formKey = GlobalKey<FormState>();
 
     final titleCtrl = TextEditingController(text: posToEdit?.title ?? '');
-    final bankCtrl = TextEditingController(text: posToEdit?.bankName ?? 'بانک ملت');
-    final merchantCtrl = TextEditingController(text: posToEdit?.merchantId ?? '');
-    final terminalCtrl = TextEditingController(text: posToEdit?.terminalId ?? '');
-    final branchCtrl = TextEditingController(text: posToEdit?.branchName ?? 'شعبه مرکزی');
-    final accountCtrl = TextEditingController(text: posToEdit?.accountNumber ?? '');
+    final bankCtrl =
+        TextEditingController(text: posToEdit?.bankName ?? 'بانک ملت');
+    final merchantCtrl =
+        TextEditingController(text: posToEdit?.merchantId ?? '');
+    final terminalCtrl =
+        TextEditingController(text: posToEdit?.terminalId ?? '');
+    final branchCtrl =
+        TextEditingController(text: posToEdit?.branchName ?? 'شعبه مرکزی');
+    final accountCtrl =
+        TextEditingController(text: posToEdit?.accountNumber ?? '');
     bool isActive = posToEdit?.isActive ?? true;
 
     showDialog(
@@ -141,17 +150,23 @@ class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagem
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) {
           return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             title: Row(
               children: [
                 Icon(
-                  isEditing ? Icons.edit_attributes_outlined : Icons.point_of_sale_outlined,
+                  isEditing
+                      ? Icons.edit_attributes_outlined
+                      : Icons.point_of_sale_outlined,
                   color: const Color(0xFF0D9488),
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  isEditing ? 'ویرایش پایانه فروشگاهی (POS)' : 'تعریف پایانه فروشگاهی (POS) جدید',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  isEditing
+                      ? 'ویرایش پایانه فروشگاهی (POS)'
+                      : 'تعریف پایانه فروشگاهی (POS) جدید',
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold),
                 ),
               ],
             ),
@@ -167,27 +182,46 @@ class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagem
                         labelText: 'عنوان کارتخوان / پایانه *',
                         hintText: 'مثال: کارتخوان صندوق پذیرش',
                         prefixIcon: const Icon(Icons.credit_card),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
-                      validator: (v) => v == null || v.trim().isEmpty ? 'عنوان پایانه الزامی است' : null,
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'عنوان پایانه الزامی است'
+                          : null,
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: ['بانک ملت', 'بانک سامان', 'بانک ملی', 'بانک پاسارگاد', 'بانک تجارت', 'بانک سرمایه', 'سایر'].contains(bankCtrl.text)
+                      value: [
+                        'بانک ملت',
+                        'بانک سامان',
+                        'بانک ملی',
+                        'بانک پاسارگاد',
+                        'بانک تجارت',
+                        'بانک سرمایه',
+                        'سایر'
+                      ].contains(bankCtrl.text)
                           ? bankCtrl.text
                           : 'بانک ملت',
                       decoration: InputDecoration(
                         labelText: 'بانک عامل *',
                         prefixIcon: const Icon(Icons.account_balance_outlined),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                       items: const [
-                        DropdownMenuItem(value: 'بانک ملت', child: Text('بانک ملت')),
-                        DropdownMenuItem(value: 'بانک سامان', child: Text('بانک سامان')),
-                        DropdownMenuItem(value: 'بانک ملی', child: Text('بانک ملی ایران')),
-                        DropdownMenuItem(value: 'بانک پاسارگاد', child: Text('بانک پاسارگاد')),
-                        DropdownMenuItem(value: 'بانک تجارت', child: Text('بانک تجارت')),
-                        DropdownMenuItem(value: 'بانک سرمایه', child: Text('بانک سرمایه')),
+                        DropdownMenuItem(
+                            value: 'بانک ملت', child: Text('بانک ملت')),
+                        DropdownMenuItem(
+                            value: 'بانک سامان', child: Text('بانک سامان')),
+                        DropdownMenuItem(
+                            value: 'بانک ملی', child: Text('بانک ملی ایران')),
+                        DropdownMenuItem(
+                            value: 'بانک پاسارگاد',
+                            child: Text('بانک پاسارگاد')),
+                        DropdownMenuItem(
+                            value: 'بانک تجارت', child: Text('بانک تجارت')),
+                        DropdownMenuItem(
+                            value: 'بانک سرمایه', child: Text('بانک سرمایه')),
                       ],
                       onChanged: (val) {
                         if (val != null) bankCtrl.text = val;
@@ -202,9 +236,12 @@ class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagem
                         labelText: 'شماره ترمینال (Terminal ID) *',
                         hintText: '88492011',
                         prefixIcon: const Icon(Icons.numbers),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
-                      validator: (v) => v == null || v.trim().isEmpty ? 'شماره ترمینال الزامی است' : null,
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'شماره ترمینال الزامی است'
+                          : null,
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
@@ -215,21 +252,29 @@ class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagem
                         labelText: 'شماره پذیرنده (Merchant ID)',
                         hintText: '6940381',
                         prefixIcon: const Icon(Icons.storefront_outlined),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: ['شعبه مرکزی', 'شعبه تجریش', 'شعبه آنلاین'].contains(branchCtrl.text) ? branchCtrl.text : 'شعبه مرکزی',
+                      value: ['شعبه مرکزی', 'شعبه تجریش', 'شعبه آنلاین']
+                              .contains(branchCtrl.text)
+                          ? branchCtrl.text
+                          : 'شعبه مرکزی',
                       decoration: InputDecoration(
                         labelText: 'شعبه استقرار *',
                         prefixIcon: const Icon(Icons.business_outlined),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                       items: const [
-                        DropdownMenuItem(value: 'شعبه مرکزی', child: Text('شعبه مرکزی')),
-                        DropdownMenuItem(value: 'شعبه تجریش', child: Text('شعبه تجریش')),
-                        DropdownMenuItem(value: 'شعبه آنلاین', child: Text('شعبه آنلاین')),
+                        DropdownMenuItem(
+                            value: 'شعبه مرکزی', child: Text('شعبه مرکزی')),
+                        DropdownMenuItem(
+                            value: 'شعبه تجریش', child: Text('شعبه تجریش')),
+                        DropdownMenuItem(
+                            value: 'شعبه آنلاین', child: Text('شعبه آنلاین')),
                       ],
                       onChanged: (val) {
                         if (val != null) branchCtrl.text = val;
@@ -242,14 +287,18 @@ class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagem
                       decoration: InputDecoration(
                         labelText: 'شماره حساب / شبا متصل',
                         hintText: 'IR880120000000019284729101',
-                        prefixIcon: const Icon(Icons.account_balance_wallet_outlined),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        prefixIcon:
+                            const Icon(Icons.account_balance_wallet_outlined),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                     const SizedBox(height: 12),
                     SwitchListTile(
                       title: const Text('وضعیت فعال پایانه'),
-                      subtitle: Text(isActive ? 'دستگاه آماده تراکنش است' : 'دستگاه غیرفعال شد'),
+                      subtitle: Text(isActive
+                          ? 'دستگاه آماده تراکنش است'
+                          : 'دستگاه غیرفعال شد'),
                       value: isActive,
                       activeColor: const Color(0xFF0D9488),
                       onChanged: (val) => setDialogState(() => isActive = val),
@@ -287,7 +336,8 @@ class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagem
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         backgroundColor: const Color(0xFF0D9488),
-                        content: Text('مشخصات پایانه «${titleCtrl.text.trim()}» بروزرسانی شد.'),
+                        content: Text(
+                            'مشخصات پایانه «${titleCtrl.text.trim()}» بروزرسانی شد.'),
                       ),
                     );
                   } else {
@@ -306,7 +356,8 @@ class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagem
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         backgroundColor: const Color(0xFF0D9488),
-                        content: Text('پایانه کارتخوان «${titleCtrl.text.trim()}» با موفقیت تعریف شد.'),
+                        content: Text(
+                            'پایانه کارتخوان «${titleCtrl.text.trim()}» با موفقیت تعریف شد.'),
                       ),
                     );
                   }
@@ -329,7 +380,8 @@ class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagem
           children: [
             Icon(Icons.warning_amber_rounded, color: Colors.red),
             SizedBox(width: 8),
-            Text('حذف پایانه فروشگاهی (POS)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            Text('حذف پایانه فروشگاهی (POS)',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         ),
         content: Text(
@@ -366,13 +418,15 @@ class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagem
   @override
   Widget build(BuildContext context) {
     final terminals = ref.watch(posTerminalsProvider);
+    final selectedBranch = ref.watch(posSelectedBranchProvider);
+    final searchQuery = ref.watch(posSearchQueryProvider);
 
     final filteredTerminals = terminals.where((p) {
-      if (_selectedBranch != 'همه شعب' && p.branchName != _selectedBranch) {
+      if (selectedBranch != 'همه شعب' && p.branchName != selectedBranch) {
         return false;
       }
-      if (_searchQuery.isNotEmpty) {
-        final q = _searchQuery.toLowerCase();
+      if (searchQuery.isNotEmpty) {
+        final q = searchQuery.toLowerCase();
         return p.title.toLowerCase().contains(q) ||
             p.terminalId.toLowerCase().contains(q) ||
             p.bankName.toLowerCase().contains(q);
@@ -410,24 +464,33 @@ class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagem
                   decoration: InputDecoration(
                     hintText: 'جستجوی عنوان پایانه، شماره ترمینال یا بانک...',
                     prefixIcon: const Icon(Icons.search, size: 20),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
-                  onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                  onChanged: (val) => ref.read(posSearchQueryProvider.notifier).state = val.trim(),
                 ),
                 const SizedBox(height: 8),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
-                    children: ['همه شعب', 'شعبه مرکزی', 'شعبه تجریش', 'شعبه آنلاین'].map((branch) {
-                      final isSelected = _selectedBranch == branch;
+                    children: [
+                      'همه شعب',
+                      'شعبه مرکزی',
+                      'شعبه تجریش',
+                      'شعبه آنلاین'
+                    ].map((branch) {
+                      final isSelected = selectedBranch == branch;
                       return Padding(
                         padding: const EdgeInsets.only(left: 8),
                         child: ChoiceChip(
                           label: Text(branch),
                           selected: isSelected,
-                          selectedColor: const Color(0xFF0D9488).withOpacity(0.2),
+                          selectedColor:
+                              const Color(0xFF0D9488).withOpacity(0.2),
                           onSelected: (selected) {
-                            if (selected) setState(() => _selectedBranch = branch);
+                            if (selected) {
+                              ref.read(posSelectedBranchProvider.notifier).state = branch;
+                            }
                           },
                         ),
                       );
@@ -442,14 +505,17 @@ class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagem
           // POS Terminals List
           Expanded(
             child: filteredTerminals.isEmpty
-                ? const Center(child: Text('هیچ پایانه کارتخوانی یافت نشد', style: TextStyle(color: Colors.grey)))
+                ? const Center(
+                    child: Text('هیچ پایانه کارتخوانی یافت نشد',
+                        style: TextStyle(color: Colors.grey)))
                 : ListView.builder(
                     padding: const EdgeInsets.all(16),
                     itemCount: filteredTerminals.length,
                     itemBuilder: (context, index) {
                       final item = filteredTerminals[index];
                       return Card(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16)),
                         elevation: 2,
                         margin: const EdgeInsets.only(bottom: 12),
                         child: Padding(
@@ -462,67 +528,109 @@ class _PosTerminalManagementScreenState extends ConsumerState<PosTerminalManagem
                                   Container(
                                     padding: const EdgeInsets.all(10),
                                     decoration: BoxDecoration(
-                                      color: item.isActive ? const Color(0xFF0D9488).withOpacity(0.1) : Colors.grey.shade200,
+                                      color: item.isActive
+                                          ? const Color(0xFF0D9488)
+                                              .withOpacity(0.1)
+                                          : Colors.grey.shade200,
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: Icon(
                                       Icons.point_of_sale,
-                                      color: item.isActive ? const Color(0xFF0D9488) : Colors.grey,
+                                      color: item.isActive
+                                          ? const Color(0xFF0D9488)
+                                          : Colors.grey,
                                       size: 24,
                                     ),
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        Text(item.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                                        Text(item.title,
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 15)),
                                         const SizedBox(height: 2),
-                                        Text('${item.bankName} — ${item.branchName}', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                                        Text(
+                                            '${item.bankName} — ${item.branchName}',
+                                            style: TextStyle(
+                                                fontSize: 12,
+                                                color: Colors.grey.shade600)),
                                       ],
                                     ),
                                   ),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 4),
                                     decoration: BoxDecoration(
-                                      color: item.isActive ? Colors.green.shade50 : Colors.red.shade50,
+                                      color: item.isActive
+                                          ? Colors.green.shade50
+                                          : Colors.red.shade50,
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
                                       item.isActive ? 'فعال' : 'غیرفعال',
-                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: item.isActive ? Colors.green.shade700 : Colors.red.shade700),
+                                      style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: item.isActive
+                                              ? Colors.green.shade700
+                                              : Colors.red.shade700),
                                     ),
                                   ),
                                 ],
                               ),
                               const Divider(height: 16),
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text('شماره ترمینال: ${item.terminalId}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                                  if (item.merchantId.isNotEmpty) Text('پذیرنده: ${item.merchantId}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                                  Text('شماره ترمینال: ${item.terminalId}',
+                                      style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600)),
+                                  if (item.merchantId.isNotEmpty)
+                                    Text('پذیرنده: ${item.merchantId}',
+                                        style: const TextStyle(
+                                            fontSize: 12, color: Colors.grey)),
                                 ],
                               ),
                               if (item.accountNumber.isNotEmpty) ...[
                                 const SizedBox(height: 4),
-                                Text('شبا/حساب: ${item.accountNumber}', style: const TextStyle(fontSize: 11, color: Colors.blueGrey), textDirection: TextDirection.ltr),
+                                Text('شبا/حساب: ${item.accountNumber}',
+                                    style: const TextStyle(
+                                        fontSize: 11, color: Colors.blueGrey),
+                                    textDirection: TextDirection.ltr),
                               ],
                               const SizedBox(height: 8),
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
                                   TextButton.icon(
-                                    onPressed: () => ref.read(posTerminalsProvider.notifier).toggleStatus(item.id),
-                                    icon: Icon(item.isActive ? Icons.block : Icons.check_circle_outline, size: 16),
-                                    label: Text(item.isActive ? 'غیرفعال‌سازی' : 'فعال‌سازی'),
+                                    onPressed: () => ref
+                                        .read(posTerminalsProvider.notifier)
+                                        .toggleStatus(item.id),
+                                    icon: Icon(
+                                        item.isActive
+                                            ? Icons.block
+                                            : Icons.check_circle_outline,
+                                        size: 16),
+                                    label: Text(item.isActive
+                                        ? 'غیرفعال‌سازی'
+                                        : 'فعال‌سازی'),
                                   ),
                                   const SizedBox(width: 8),
                                   IconButton(
-                                    icon: const Icon(Icons.edit, color: Colors.blueGrey, size: 20),
-                                    onPressed: () => _showAddOrEditPosDialog(posToEdit: item),
+                                    icon: const Icon(Icons.edit,
+                                        color: Colors.blueGrey, size: 20),
+                                    onPressed: () => _showAddOrEditPosDialog(
+                                        posToEdit: item),
                                   ),
                                   IconButton(
-                                    icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                                    icon: const Icon(Icons.delete_outline,
+                                        color: Colors.red, size: 20),
                                     onPressed: () => _showDeletePosDialog(item),
                                   ),
                                 ],

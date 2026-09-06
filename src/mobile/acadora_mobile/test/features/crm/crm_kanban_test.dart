@@ -50,7 +50,8 @@ void main() {
       LeadSource? capturedSource;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: Scaffold(
             body: QuickCreateLeadDialog(
               onSubmit: ({
@@ -69,7 +70,9 @@ void main() {
             ),
           ),
         ),
-      );
+      
+              ),
+            );
 
       await tester.pumpAndSettle();
 

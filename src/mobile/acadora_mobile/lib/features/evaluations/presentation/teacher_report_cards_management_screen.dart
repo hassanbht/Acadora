@@ -9,6 +9,12 @@ import '../application/evaluations_controller.dart';
 import 'widgets/create_edit_report_card_dialog.dart';
 import 'student_report_card_screen.dart';
 
+final teacherReportCardsSelectedClassIdProvider =
+    StateProvider.autoDispose<String>((ref) => '');
+
+final teacherReportCardsSearchQueryProvider =
+    StateProvider.autoDispose<String>((ref) => '');
+
 class TeacherReportCardsManagementScreen extends ConsumerStatefulWidget {
   const TeacherReportCardsManagementScreen({super.key});
 
@@ -19,8 +25,6 @@ class TeacherReportCardsManagementScreen extends ConsumerStatefulWidget {
 
 class _TeacherReportCardsManagementScreenState
     extends ConsumerState<TeacherReportCardsManagementScreen> {
-  String _selectedClassId = '';
-  String _searchQuery = '';
 
   @override
   Widget build(BuildContext context) {
@@ -28,27 +32,29 @@ class _TeacherReportCardsManagementScreenState
     final user = authState.session?.user;
     final teacherName = user?.fullName ?? '';
 
+    final selectedClassId = ref.watch(teacherReportCardsSelectedClassIdProvider);
+    final searchQuery = ref.watch(teacherReportCardsSearchQueryProvider);
     final academicRepo = ref.watch(academicRepositoryProvider);
     final classes = academicRepo.classes;
-    if (_selectedClassId.isEmpty && classes.isNotEmpty) {
-      _selectedClassId = classes.first.id;
-    } else if (_selectedClassId.isNotEmpty && !classes.any((c) => c.id == _selectedClassId) && classes.isNotEmpty) {
-      _selectedClassId = classes.first.id;
-    }
+    final effectiveClassId = (selectedClassId.isEmpty && classes.isNotEmpty)
+        ? classes.first.id
+        : (selectedClassId.isNotEmpty && !classes.any((c) => c.id == selectedClassId) && classes.isNotEmpty)
+            ? classes.first.id
+            : selectedClassId;
 
     final evalState = ref.watch(evaluationsControllerProvider);
     final reportCards = evalState.reportCards;
 
     final currentStudents = <Map<String, String>>[];
-    for (final rc in reportCards.where((r) => _selectedClassId.isEmpty || r.classId == _selectedClassId)) {
+    for (final rc in reportCards.where((r) => effectiveClassId.isEmpty || r.classId == effectiveClassId)) {
       if (!currentStudents.any((s) => s['name'] == rc.studentName)) {
         currentStudents.add({'id': rc.studentId, 'name': rc.studentName, 'phone': ''});
       }
     }
 
     final filteredStudents = currentStudents.where((std) {
-      if (_searchQuery.isEmpty) return true;
-      return std['name']!.toLowerCase().contains(_searchQuery.toLowerCase());
+      if (searchQuery.isEmpty) return true;
+      return std['name']!.toLowerCase().contains(searchQuery.toLowerCase());
     }).toList();
 
     return Scaffold(
@@ -72,13 +78,13 @@ class _TeacherReportCardsManagementScreenState
       body: Column(
         children: [
           // ۱. نوار مشخصات استاد و انتخاب کلاس
-          _buildTeacherHeader(teacherName, currentStudents.length, reportCards, classes),
+          _buildTeacherHeader(teacherName, currentStudents.length, reportCards, classes, effectiveClassId),
 
           // ۲. نوار جستجو
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
-              onChanged: (val) => setState(() => _searchQuery = val.trim()),
+              onChanged: (val) => ref.read(teacherReportCardsSearchQueryProvider.notifier).state = val.trim(),
               decoration: InputDecoration(
                 hintText: 'جستجوی نام هنرجو جهت ثبت نمره یا مشاهده کارنامه...',
                 prefixIcon: const Icon(Icons.search, size: 20),
@@ -106,7 +112,7 @@ class _TeacherReportCardsManagementScreenState
                           Icon(Icons.assignment_outlined, size: 64, color: Colors.grey.shade400),
                           const SizedBox(height: 16),
                           Text(
-                            _searchQuery.isNotEmpty
+                            searchQuery.isNotEmpty
                                 ? 'هنرجویی با این نام در این کلاس یافت نشد'
                                 : 'هنوز کارنامه‌ای برای این کلاس صادر نشده است.\nبا کلیک بر روی دکمه «صدور کارنامه جدید» اولین کارنامه را ثبت نمایید.',
                             textAlign: TextAlign.center,
@@ -159,9 +165,9 @@ class _TeacherReportCardsManagementScreenState
   }
 
   // --- نوار سربرگ استاد و انتخاب کلاس ---
-  Widget _buildTeacherHeader(String teacherName, int totalStudents, List<ReportCardModel> reportCards, List<ClassGroupItem> classes) {
+  Widget _buildTeacherHeader(String teacherName, int totalStudents, List<ReportCardModel> reportCards, List<ClassGroupItem> classes, String effectiveClassId) {
     final issuedCount = reportCards
-        .where((r) => _selectedClassId.isEmpty || r.classId == _selectedClassId)
+        .where((r) => effectiveClassId.isEmpty || r.classId == effectiveClassId)
         .length;
 
     return Container(
@@ -241,7 +247,7 @@ class _TeacherReportCardsManagementScreenState
                             .map((c) => Padding(
                                   padding: const EdgeInsets.only(left: 8),
                                   child: _buildClassChip(
-                                      c.id, '${c.courseTitle} (${c.title})'),
+                                      c.id, '${c.courseTitle} (${c.title})', effectiveClassId),
                                 ))
                             .toList(),
                   ),
@@ -254,8 +260,8 @@ class _TeacherReportCardsManagementScreenState
     );
   }
 
-  Widget _buildClassChip(String classId, String title) {
-    final isSelected = _selectedClassId == classId;
+  Widget _buildClassChip(String classId, String title, String currentClassId) {
+    final isSelected = currentClassId == classId;
     return ChoiceChip(
       label: Text(title, style: TextStyle(fontSize: 11, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
       selected: isSelected,
@@ -264,7 +270,7 @@ class _TeacherReportCardsManagementScreenState
         color: isSelected ? const Color(0xFF0F766E) : Colors.black87,
       ),
       onSelected: (val) {
-        if (val) setState(() => _selectedClassId = classId);
+        if (val) ref.read(teacherReportCardsSelectedClassIdProvider.notifier).state = classId;
       },
     );
   }
@@ -477,7 +483,7 @@ class _TeacherReportCardsManagementScreenState
     showDialog(
       context: context,
       builder: (ctx) => CreateEditReportCardDialog(
-        defaultClassId: _selectedClassId,
+        defaultClassId: ref.read(teacherReportCardsSelectedClassIdProvider),
         instructorName: teacherName,
       ),
     );
@@ -493,7 +499,7 @@ class _TeacherReportCardsManagementScreenState
       builder: (ctx) => CreateEditReportCardDialog(
         defaultStudentId: studentId,
         defaultStudentName: studentName,
-        defaultClassId: _selectedClassId,
+        defaultClassId: ref.read(teacherReportCardsSelectedClassIdProvider),
         instructorName: teacherName,
       ),
     );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
@@ -18,7 +19,10 @@ class SmsGatewayModel {
   });
 }
 
-class SmsGatewayMonitorScreen extends StatefulWidget {
+final primarySmsGatewayProvider =
+    StateProvider.autoDispose<String>((ref) => 'کاوه‌نگار (Kavenegar)');
+
+class SmsGatewayMonitorScreen extends ConsumerStatefulWidget {
   final List<SmsGatewayModel>? sampleGateways;
   final Function(String gatewayName)? onSwitchPrimary;
 
@@ -29,10 +33,10 @@ class SmsGatewayMonitorScreen extends StatefulWidget {
   });
 
   @override
-  State<SmsGatewayMonitorScreen> createState() => _SmsGatewayMonitorScreenState();
+  ConsumerState<SmsGatewayMonitorScreen> createState() => _SmsGatewayMonitorScreenState();
 }
 
-class _SmsGatewayMonitorScreenState extends State<SmsGatewayMonitorScreen> {
+class _SmsGatewayMonitorScreenState extends ConsumerState<SmsGatewayMonitorScreen> {
   late List<SmsGatewayModel> _gateways;
 
   @override
@@ -46,11 +50,10 @@ class _SmsGatewayMonitorScreenState extends State<SmsGatewayMonitorScreen> {
   }
 
   void _setPrimary(SmsGatewayModel g) {
-    setState(() {
-      for (var item in _gateways) {
-        item.isPrimary = (item.name == g.name);
-      }
-    });
+    ref.read(primarySmsGatewayProvider.notifier).state = g.name;
+    for (var item in _gateways) {
+      item.isPrimary = (item.name == g.name);
+    }
     widget.onSwitchPrimary?.call(g.name);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -62,6 +65,10 @@ class _SmsGatewayMonitorScreenState extends State<SmsGatewayMonitorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final primaryName = ref.watch(primarySmsGatewayProvider);
+    for (var item in _gateways) {
+      item.isPrimary = (item.name == primaryName);
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('پایش و روتینگ درگاه‌های پیامک'),

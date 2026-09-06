@@ -19,7 +19,8 @@ class MockApiClientForEquipment extends ApiClient {
     Map<String, dynamic>? queryParameters,
     T Function(dynamic json)? fromJson,
   }) async {
-    return Result.failure(const AppError(code: 'network_offline', message: 'آفلاین'));
+    return Result.failure(
+        const AppError(code: 'network_offline', message: 'آفلاین'));
   }
 }
 
@@ -32,7 +33,7 @@ Future<void> _seedTestAssets(LocalAppDatabase db) async {
       category: 'ابزارهای دیجیتال',
       serialNumber: 'WCM-9942-881',
       condition: const Value('عالی'),
-      location: 'آتلیه انیمیشن و کامپیوتر (میز ۴)',
+      location: 'اتاق انیمیشن و کامپیوتر (میز ۴)',
       status: const Value('available'),
       createdAtUtc: now,
       updatedAtUtc: now,
@@ -58,7 +59,8 @@ Future<void> _seedTestAssets(LocalAppDatabase db) async {
 
 void main() {
   group('App Phase 14 — Equipment & Asset Loan Management Tests', () {
-    testWidgets('EquipmentInventoryScreen renders assets and category filters', (tester) async {
+    testWidgets('EquipmentInventoryScreen renders assets and category filters',
+        (tester) async {
       final db = LocalAppDatabase(AppDatabase(NativeDatabase.memory()));
       await _seedTestAssets(db);
       await db.getAllEquipment();
@@ -84,7 +86,8 @@ void main() {
       expect(find.text('به امانت رفته'), findsOneWidget);
     });
 
-    testWidgets('QuickLoanDialog validates and issues asset loan', (tester) async {
+    testWidgets('QuickLoanDialog validates and issues asset loan',
+        (tester) async {
       String? capturedBorrower;
       String? capturedDueDate;
 
@@ -94,12 +97,13 @@ void main() {
         category: 'ابزارهای دیجیتال',
         serialNumber: 'WCM-9942-881',
         condition: 'عالی',
-        location: 'آتلیه انیمیشن',
+        location: 'اتاق انیمیشن',
         status: 'available',
       );
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: Scaffold(
             body: QuickLoanDialog(
               asset: testAsset,
@@ -115,7 +119,9 @@ void main() {
             ),
           ),
         ),
-      );
+      
+              ),
+            );
 
       await tester.pumpAndSettle();
 
@@ -131,7 +137,9 @@ void main() {
       expect(capturedDueDate, '۱۴۰۳/۰۶/۲۵');
     });
 
-    test('EquipmentController returns asset and restores inventory availability', () async {
+    test(
+        'EquipmentController returns asset and restores inventory availability',
+        () async {
       final client = ApiClient();
       final database = LocalAppDatabase(AppDatabase(NativeDatabase.memory()));
       await _seedTestAssets(database);
@@ -140,7 +148,8 @@ void main() {
 
       await controller.loadAssets();
 
-      final loanedAsset = controller.state.assets.firstWhere((a) => a.assetId == 'ast-02');
+      final loanedAsset =
+          controller.state.assets.firstWhere((a) => a.assetId == 'ast-02');
       expect(loanedAsset.status, 'loaned');
 
       final returnRes = await controller.returnAsset(
@@ -151,7 +160,8 @@ void main() {
       expect(returnRes.isSuccess, true);
       expect(controller.state.isReturnSuccess, true);
 
-      final returnedAsset = controller.state.assets.firstWhere((a) => a.assetId == 'ast-02');
+      final returnedAsset =
+          controller.state.assets.firstWhere((a) => a.assetId == 'ast-02');
       expect(returnedAsset.status, 'available');
       expect(returnedAsset.currentBorrowerName, isNull);
     });

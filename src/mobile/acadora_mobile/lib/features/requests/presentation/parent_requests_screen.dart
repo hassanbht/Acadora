@@ -24,19 +24,17 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    _requestsRepo.addListener(_onRepoChanged);
+
   }
 
   @override
   void dispose() {
     _tabController.dispose();
-    _requestsRepo.removeListener(_onRepoChanged);
+
     super.dispose();
   }
 
-  void _onRepoChanged() {
-    if (mounted) setState(() {});
-  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -940,14 +938,16 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
     final parentState = ref.read(parentControllerProvider);
     final child = activeChild ?? parentState.activeChild;
 
-    final availableSlots = List<AvailableMakeupSlotModel>.from(_requestsRepo.getAvailableMakeupSlots(''));
+    final availableSlots = List<AvailableMakeupSlotModel>.from(
+        _requestsRepo.getAvailableMakeupSlots(''));
     if (availableSlots.isEmpty) {
       availableSlots.add(
         AvailableMakeupSlotModel(
           classId: existingBooking?.targetClassId ?? 'cls-general',
-          courseTitle: existingBooking?.targetCourseTitle ?? 'سانس جبرانی هماهنگ‌شده با آموزشگاه',
+          courseTitle: existingBooking?.targetCourseTitle ??
+              'سانس جبرانی هماهنگ‌شده با آموزشگاه',
           teacherName: existingBooking?.targetTeacherName ?? 'استاد منتخب',
-          roomName: existingBooking?.targetRoomName ?? 'آتلیه و سایت',
+          roomName: existingBooking?.targetRoomName ?? 'اتاق و سایت',
           dayName: 'برنامه هماهنگ‌شده',
           dateJalali: 'جلسه بعدی',
           timeRange: '۱۶:۰۰ الی ۱۸:۰۰',

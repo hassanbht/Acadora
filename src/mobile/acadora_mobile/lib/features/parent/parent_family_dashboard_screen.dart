@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
@@ -22,7 +23,10 @@ class FamilyChildModel {
   });
 }
 
-class ParentFamilyDashboardScreen extends StatefulWidget {
+final parentDashboardChildIndexProvider =
+    StateProvider.autoDispose<int>((ref) => 0);
+
+class ParentFamilyDashboardScreen extends ConsumerStatefulWidget {
   final List<FamilyChildModel>? sampleChildren;
   final Function(FamilyChildModel child)? onChildSelected;
 
@@ -33,12 +37,12 @@ class ParentFamilyDashboardScreen extends StatefulWidget {
   });
 
   @override
-  State<ParentFamilyDashboardScreen> createState() => _ParentFamilyDashboardScreenState();
+  ConsumerState<ParentFamilyDashboardScreen> createState() => _ParentFamilyDashboardScreenState();
 }
 
-class _ParentFamilyDashboardScreenState extends State<ParentFamilyDashboardScreen> {
+class _ParentFamilyDashboardScreenState extends ConsumerState<ParentFamilyDashboardScreen> {
   late List<FamilyChildModel> _children;
-  int _selectedChildIndex = 0;
+
 
   @override
   void initState() {
@@ -67,7 +71,8 @@ class _ParentFamilyDashboardScreenState extends State<ParentFamilyDashboardScree
 
   @override
   Widget build(BuildContext context) {
-    final currentChild = _children.isNotEmpty ? _children[_selectedChildIndex] : null;
+    final selectedChildIndex = ref.watch(parentDashboardChildIndexProvider);
+    final currentChild = _children.isNotEmpty ? _children[selectedChildIndex] : null;
     final totalFamilyDebt = _children.fold<int>(0, (sum, c) => sum + c.outstandingDebtTomans);
 
     return Scaffold(
@@ -122,12 +127,12 @@ class _ParentFamilyDashboardScreenState extends State<ParentFamilyDashboardScree
                     child: Row(
                       children: List.generate(_children.length, (index) {
                         final child = _children[index];
-                        final isSelected = _selectedChildIndex == index;
+                        final isSelected = selectedChildIndex == index;
                         return Padding(
                           padding: const EdgeInsets.only(left: 10),
                           child: InkWell(
                             onTap: () {
-                              setState(() => _selectedChildIndex = index);
+                              ref.read(parentDashboardChildIndexProvider.notifier).state = index;
                               widget.onChildSelected?.call(child);
                             },
                             borderRadius: BorderRadius.circular(20),

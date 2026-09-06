@@ -141,18 +141,51 @@ void main() {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;
 
+      final sampleRegistration = ComprehensiveRegistrationModel(
+        id: 'reg-test-nav',
+        trackingCode: 'REG-1405-NAV01',
+        studentFullName: 'آوا کاظمی',
+        fatherName: 'علیرضا',
+        studentNationalCode: '0010345671',
+        studentBirthDateJalali: '۱۳۹۲/۰۴/۱۵',
+        homeAddress: 'تهران، خیابان ولیعصر',
+        landlinePhone: '۰۲۱۸۸۷۷۶۶۵۵',
+        mobilePhone: '09123456789',
+        referralSources: ['اینستاگرام', 'نزدیکی به منزل'],
+        motivation: 'طراحی کاراکتر و انیمیشن',
+        healthAndAllergies: 'عدم حساسیت',
+        livingSituation: 'پدر و مادر',
+        classId: 'cls-1',
+        courseTitle: 'کارگاه انیمیشن دو بعدی و طراحی حرکت',
+        teacherName: 'استاد مهدی نادری',
+        scheduleDays: 'پنج‌شنبه‌ها',
+        scheduleHours: '۱۰:۰۰ الی ۱۲:۰۰',
+        tuitionFeeTomans: 3200000,
+        discountTomans: 200000,
+        finalPayableTomans: 3000000,
+        paymentMethod: 'pos',
+        paymentRefNumber: 'POS-12345',
+        parentName: 'علیرضا کاظمی',
+        parentNationalCode: '0010345671',
+        parentSignatureBase64: 'data:image/png;base64,mock',
+        rulesAccepted: true,
+        conductAccepted: true,
+        sha256IntegrityHash: 'c4ca4238a0b923820dcc509a6f75849b29e083ee3026e10757a3e7a9b0c1d2e3',
+        isSigned: true,
+        signedAtJalali: '۱۴۰۵/۰۱/۱۵',
+      );
+
       await tester.pumpWidget(
-        const ProviderScope(
+        ProviderScope(
           child: MaterialApp(
-            home: ComprehensiveEnrollmentScreen(initialStudentName: 'آوا کاظمی'),
+            home: ComprehensiveEnrollmentScreen(existingRegistration: sampleRegistration),
           ),
         ),
       );
 
       await tester.pumpAndSettle();
 
-      expect(find.text('فرم جامع ثبت‌نام'), findsOneWidget);
-      expect(find.text('آموزشگاه هنرهای تجسمی سیب • پذیرش و پرونده تحصیلی'), findsOneWidget);
+      expect(find.text('ویرایش پرونده — آوا کاظمی'), findsOneWidget);
       expect(find.text('۱. فردی و سکونت'), findsOneWidget);
       expect(find.text('۲. انگیزه و سلامت'), findsOneWidget);
       expect(find.text('۳. انتخاب دوره و استاد'), findsOneWidget);
@@ -193,11 +226,13 @@ void main() {
       expect(find.text('۱۱. پرداخت شهریه و تسویه حساب'), findsOneWidget);
       expect(find.text('۶۳۹۶ - ۰۷۱۲ - ۳۳۴۳ - ۰۰۰۸'), findsOneWidget);
       expect(find.text('بنام: ژیلا محمدی'), findsOneWidget);
-      expect(find.text('تایید نهایی و صدور سند ثبت‌نام'), findsOneWidget);
+      expect(find.text('ذخیره تغییرات پرونده'), findsOneWidget);
 
       // Submit
-      await tester.tap(find.text('تایید نهایی و صدور سند ثبت‌نام'));
+      await tester.tap(find.text('ذخیره تغییرات پرونده'));
       await tester.pumpAndSettle();
+
+      expect(find.text('ویرایش با موفقیت انجام شد'), findsOneWidget);
 
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
@@ -239,7 +274,8 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: MediaQuery(
             data: const MediaQueryData(size: Size(1080, 2400)),
             child: Scaffold(
@@ -247,7 +283,9 @@ void main() {
             ),
           ),
         ),
-      );
+      
+              ),
+            );
 
       await tester.pumpAndSettle();
 
@@ -343,4 +381,3 @@ void main() {
     });
   });
 }
-

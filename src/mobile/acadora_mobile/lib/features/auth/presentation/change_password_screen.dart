@@ -9,15 +9,15 @@ class ChangePasswordScreen extends ConsumerStatefulWidget {
   ConsumerState<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
 }
 
+final obscureOldPasswordProvider = StateProvider.autoDispose<bool>((ref) => true);
+final obscureNewPasswordProvider = StateProvider.autoDispose<bool>((ref) => true);
+final obscureConfirmPasswordProvider = StateProvider.autoDispose<bool>((ref) => true);
+
 class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   final _formKey = GlobalKey<FormState>();
   final _oldPasswordController = TextEditingController();
   final _newPasswordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
-
-  bool _obscureOld = true;
-  bool _obscureNew = true;
-  bool _obscureConfirm = true;
 
   @override
   void dispose() {
@@ -64,6 +64,9 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
+    final obscureOld = ref.watch(obscureOldPasswordProvider);
+    final obscureNew = ref.watch(obscureNewPasswordProvider);
+    final obscureConfirm = ref.watch(obscureConfirmPasswordProvider);
     final theme = Theme.of(context);
     final user = authState.session?.user;
 
@@ -146,20 +149,20 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                       // Current Password Field
                       TextFormField(
                         controller: _oldPasswordController,
-                        obscureText: _obscureOld,
+                        obscureText: obscureOld,
                         textDirection: TextDirection.ltr,
                         decoration: InputDecoration(
                           labelText: 'رمز عبور فعلی',
                           prefixIcon: const Icon(Icons.password),
                           suffixIcon: IconButton(
-                            icon: Icon(_obscureOld ? Icons.visibility_off : Icons.visibility),
-                            onPressed: () => setState(() => _obscureOld = !_obscureOld),
+                            icon: Icon(obscureOld ? Icons.visibility_off : Icons.visibility),
+                            onPressed: () => ref.read(obscureOldPasswordProvider.notifier).state = !obscureOld,
                           ),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                         ),
                         validator: (val) {
                           if (val == null || val.trim().isEmpty) {
-                            return 'رمز عبور فعلی را وارد نمایید';
+                             return 'رمز عبور فعلی را وارد نمایید';
                           }
                           return null;
                         },
@@ -169,14 +172,14 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                       // New Password Field
                       TextFormField(
                         controller: _newPasswordController,
-                        obscureText: _obscureNew,
+                        obscureText: obscureNew,
                         textDirection: TextDirection.ltr,
                         decoration: InputDecoration(
                           labelText: 'رمز عبور جدید',
                           prefixIcon: const Icon(Icons.lock_outline),
                           suffixIcon: IconButton(
-                            icon: Icon(_obscureNew ? Icons.visibility_off : Icons.visibility),
-                            onPressed: () => setState(() => _obscureNew = !_obscureNew),
+                            icon: Icon(obscureNew ? Icons.visibility_off : Icons.visibility),
+                            onPressed: () => ref.read(obscureNewPasswordProvider.notifier).state = !obscureNew,
                           ),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                         ),
@@ -195,14 +198,14 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                       // Confirm Password Field
                       TextFormField(
                         controller: _confirmPasswordController,
-                        obscureText: _obscureConfirm,
+                        obscureText: obscureConfirm,
                         textDirection: TextDirection.ltr,
                         decoration: InputDecoration(
                           labelText: 'تکرار رمز عبور جدید',
                           prefixIcon: const Icon(Icons.lock_clock_outlined),
                           suffixIcon: IconButton(
-                            icon: Icon(_obscureConfirm ? Icons.visibility_off : Icons.visibility),
-                            onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
+                            icon: Icon(obscureConfirm ? Icons.visibility_off : Icons.visibility),
+                            onPressed: () => ref.read(obscureConfirmPasswordProvider.notifier).state = !obscureConfirm,
                           ),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                         ),

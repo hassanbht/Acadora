@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/staff_controller.dart';
+import '../../application/enrollment_form_controller.dart';
 import '../../data/staff_repository.dart';
 import '../../../../core/jalali_utils.dart';
+import '../../../../core/result.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'package:flutter/services.dart';
 import '../../../forms/presentation/widgets/signature_pad_canvas.dart';
@@ -15,13 +17,16 @@ import '../../../finance/presentation/academy_payment_settings_screen.dart';
 import '../../../finance/application/discounts_controller.dart';
 import '../../../finance/presentation/discount_management_screen.dart';
 import '../../../branding/application/branding_controller.dart';
+import 'registered_enrollments_screen.dart';
 
 class ComprehensiveEnrollmentScreen extends ConsumerStatefulWidget {
   final String? initialStudentName;
+  final ComprehensiveRegistrationModel? existingRegistration;
 
   const ComprehensiveEnrollmentScreen({
     super.key,
     this.initialStudentName,
+    this.existingRegistration,
   });
 
   @override
@@ -34,13 +39,13 @@ class _ComprehensiveEnrollmentScreenState
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
-  // --- Form Controllers ---
+  // --- Form Text Editing Controllers ---
   // Section 1: Personal Info
   final _firstNameController = TextEditingController();
   final _lastNameController = TextEditingController();
   final _fatherNameController = TextEditingController();
   final _nationalCodeController = TextEditingController();
-  final _birthDateController = TextEditingController(text: '۱۳۹۲/۰۵/۱۰');
+  final _birthDateController = TextEditingController();
 
   // Section 2: Contact Info
   final _addressController = TextEditingController();
@@ -48,42 +53,60 @@ class _ComprehensiveEnrollmentScreenState
   final _mobilePhoneController = TextEditingController();
 
   // Section 3 & 4: Referral & Motivation
-  final Set<String> _selectedReferralSources = {};
   final _referralOtherController = TextEditingController();
   final _motivationController = TextEditingController();
 
   // Section 5 & 6: Health & Living Situation
   final _healthAllergiesController = TextEditingController();
-  String _livingSituation = 'پدر و مادر'; // 'پدر و مادر', 'پدر', 'مادر', 'سایر'
   final _livingSituationDetailsController = TextEditingController();
 
-  // Section 7, 8, 9: Rules, Consent & Conduct
-  bool _rulesAccepted = true;
-  bool _conductAccepted = true;
+  // Section 7, 8, 9: Rules, Consent & Parent Info
   final _parentNameController = TextEditingController();
   final _parentNationalCodeController = TextEditingController();
-  String? _parentSignatureData;
-  String? _studentSignatureData;
 
-  // Section 10 & 11: Class, Tuition & Dynamic Discounts
-  AvailableClassModel? _selectedClass;
-  int _discountTomans = 0; // مقدار پیش‌فرض بدون تخفیف ثابت؛ کاملاً پویا بر اساس کد/معرف
-  String _discountType = 'none'; // 'none', 'coupon', 'referral', 'manual'
+  // Section 10 & 11: Dynamic Discounts & Payment
   final _discountCodeController = TextEditingController();
   final _referrerNameController = TextEditingController();
   final _discountAmountController = TextEditingController();
   final _discountReasonController = TextEditingController();
-  String? _appliedDiscountLabel;
-  String _paymentMethod = 'pos'; // 'pos', 'cash', 'card_to_card', 'online'
   final _paymentRefController = TextEditingController();
-  bool _isSubmitting = false; // محافظت در برابر کلیک مکرر و ارسال همزمان فرم
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 5, vsync: this);
+    _tabController.addListener(() {
+      if (mounted) {
+        ref
+            .read(enrollmentFormControllerProvider.notifier)
+            .setTabIndex(_tabController.index);
+      }
+    });
 
-    if (widget.initialStudentName != null &&
+    if (widget.existingRegistration != null) {
+      final r = widget.existingRegistration!;
+      final parts = r.studentFullName.trim().split(' ');
+      if (parts.length > 1) {
+        _firstNameController.text = parts.first;
+        _lastNameController.text = parts.sublist(1).join(' ');
+      } else {
+        _firstNameController.text = r.studentFullName;
+        _lastNameController.text = '';
+      }
+      _fatherNameController.text = r.fatherName;
+      _nationalCodeController.text = r.studentNationalCode;
+      _birthDateController.text = r.studentBirthDateJalali;
+      _addressController.text = r.homeAddress;
+      _landlinePhoneController.text = r.landlinePhone;
+      _mobilePhoneController.text = r.mobilePhone;
+      _referralOtherController.text = r.referralOtherDetails ?? '';
+      _motivationController.text = r.motivation;
+      _healthAllergiesController.text = r.healthAndAllergies;
+      _livingSituationDetailsController.text = r.livingSituationDetails ?? '';
+      _parentNameController.text = r.parentName;
+      _parentNationalCodeController.text = r.parentNationalCode;
+      _paymentRefController.text = r.paymentRefNumber;
+    } else if (widget.initialStudentName != null &&
         widget.initialStudentName!.isNotEmpty) {
       final parts = widget.initialStudentName!.trim().split(' ');
       if (parts.length > 1) {
@@ -91,32 +114,54 @@ class _ComprehensiveEnrollmentScreenState
         _lastNameController.text = parts.sublist(1).join(' ');
       } else {
         _firstNameController.text = widget.initialStudentName!;
+        _lastNameController.text = '';
       }
+      _fatherNameController.text = '';
+      _nationalCodeController.text = '';
+      _birthDateController.text = '';
+      _addressController.text = '';
+      _landlinePhoneController.text = '';
+      _mobilePhoneController.text = '';
+      _referralOtherController.text = '';
+      _motivationController.text = '';
+      _healthAllergiesController.text = '';
+      _parentNameController.text = '';
+      _parentNationalCodeController.text = '';
     } else {
-      _firstNameController.text = 'آوا';
-      _lastNameController.text = 'کاظمی';
-      _fatherNameController.text = 'علیرضا';
-      _nationalCodeController.text = '۰۰۱۰۳۴۵۶۷۱';
-      _addressController.text =
-          'تهران، خیابان ولیعصر، بالاتر از میدان ونک، کوچه شادمان، پلاک ۱۲';
-      _landlinePhoneController.text = '۰۲۱۸۸۷۷۶۶۵۵';
-      _mobilePhoneController.text = '۰۹۱۲۱۱۱۰۰۰۱';
-      _selectedReferralSources.addAll(['اینستاگرام', 'نزدیکی به منزل']);
-      _motivationController.text =
-          'علاقه‌مندی به فراگیری تخصصی طراحی کاراکتر و نقاشی دیجیتال';
-      _healthAllergiesController.text = 'عدم حساسیت، سلامت کامل جسمانی';
-      _parentNameController.text = 'علیرضا کاظمی';
-      _parentNationalCodeController.text = '۰۰۸۰۰۰۰۰۰۲';
+      _firstNameController.text = '';
+      _lastNameController.text = '';
+      _fatherNameController.text = '';
+      _nationalCodeController.text = '';
+      _birthDateController.text = '';
+      _addressController.text = '';
+      _landlinePhoneController.text = '';
+      _mobilePhoneController.text = '';
+      _referralOtherController.text = '';
+      _motivationController.text = '';
+      _healthAllergiesController.text = '';
+      _parentNameController.text = '';
+      _parentNationalCodeController.text = '';
     }
 
-    // Load available classes
+    // Initialize Riverpod Enrollment Form Controller
     Future.microtask(() {
+      final notifier = ref.read(enrollmentFormControllerProvider.notifier);
       final classes = ref.read(staffControllerProvider).availableClasses;
-      if (classes.isNotEmpty && _selectedClass == null) {
-        setState(() {
-          _selectedClass = classes.first;
-        });
+      AvailableClassModel? defaultClass;
+      if (classes.isNotEmpty) {
+        if (widget.existingRegistration != null) {
+          defaultClass = classes.cast<AvailableClassModel?>().firstWhere(
+                (c) => c?.classId == widget.existingRegistration!.classId,
+                orElse: () => null,
+              );
+        } else {
+          defaultClass = classes.first;
+        }
       }
+      notifier.initialize(
+        existing: widget.existingRegistration,
+        defaultClass: defaultClass,
+      );
     });
   }
 
@@ -153,33 +198,52 @@ class _ComprehensiveEnrollmentScreenState
       maxYear: Jalali.now().year,
     );
     if (picked != null) {
-      setState(() {
-        _birthDateController.text = picked;
-      });
+      _birthDateController.text = picked;
+      ref.read(enrollmentFormControllerProvider.notifier).setBirthDate(picked);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(staffControllerProvider);
+    final formState = ref.watch(enrollmentFormControllerProvider);
+    final formNotifier = ref.read(enrollmentFormControllerProvider.notifier);
     final theme = Theme.of(context);
+
+    final isEditing = widget.existingRegistration != null;
 
     return Scaffold(
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'فرم جامع ثبت‌نام',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            Text(
+              isEditing
+                  ? 'ویرایش پرونده — ${widget.existingRegistration!.studentFullName}'
+                  : 'فرم جامع ثبت‌نام',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             Text(
-              'آموزشگاه هنرهای تجسمی سیب • پذیرش و پرونده تحصیلی',
+              isEditing
+                  ? 'کد پیگیری: ${widget.existingRegistration!.trackingCode} • ویرایش اطلاعات'
+                  : 'آموزشگاه هنرهای تجسمی سیب • پذیرش و پرونده تحصیلی',
               style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
             ),
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.folder_shared_outlined),
+            tooltip: 'لیست پرونده‌های ثبت‌نام',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const RegisteredEnrollmentsScreen(),
+                ),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.celebration_outlined),
             tooltip: 'رویدادها و کارگاه‌ها',
@@ -214,13 +278,14 @@ class _ComprehensiveEnrollmentScreenState
         controller: _tabController,
         children: [
           _buildPersonalAndContactTab(theme),
-          _buildMotivationHealthAndLivingTab(theme),
-          _buildClassAndTeacherTab(theme, state),
-          _buildRulesAndParentConsentTab(theme),
-          _buildTuitionAndSubmissionTab(theme),
+          _buildMotivationHealthAndLivingTab(theme, formState, formNotifier),
+          _buildClassAndTeacherTab(theme, state, formState, formNotifier),
+          _buildRulesAndParentConsentTab(theme, formState, formNotifier),
+          _buildTuitionAndSubmissionTab(theme, formState, formNotifier),
         ],
       ),
-      bottomNavigationBar: _buildBottomActionBar(theme),
+      bottomNavigationBar:
+          _buildBottomActionBar(theme, formState, formNotifier),
     );
   }
 
@@ -377,7 +442,11 @@ class _ComprehensiveEnrollmentScreenState
   // ==========================================
   // TAB 2: انگیزه، سلامت و وضعیت زندگی
   // ==========================================
-  Widget _buildMotivationHealthAndLivingTab(ThemeData theme) {
+  Widget _buildMotivationHealthAndLivingTab(
+    ThemeData theme,
+    EnrollmentFormState formState,
+    EnrollmentFormController formNotifier,
+  ) {
     final referralOptions = [
       'نزدیکی به منزل',
       'معرفی هنرجویان',
@@ -401,25 +470,19 @@ class _ComprehensiveEnrollmentScreenState
           spacing: 8,
           runSpacing: 8,
           children: referralOptions.map((opt) {
-            final isSelected = _selectedReferralSources.contains(opt);
+            final isSelected = formState.selectedReferralSources.contains(opt);
             return FilterChip(
               label: Text(opt),
               selected: isSelected,
               selectedColor: theme.colorScheme.primary.withOpacity(0.18),
               checkmarkColor: theme.colorScheme.primary,
               onSelected: (selected) {
-                setState(() {
-                  if (selected) {
-                    _selectedReferralSources.add(opt);
-                  } else {
-                    _selectedReferralSources.remove(opt);
-                  }
-                });
+                formNotifier.toggleReferralSource(opt, selected);
               },
             );
           }).toList(),
         ),
-        if (_selectedReferralSources.contains('سایر')) ...[
+        if (formState.selectedReferralSources.contains('سایر')) ...[
           const SizedBox(height: 10),
           TextFormField(
             controller: _referralOtherController,
@@ -480,10 +543,10 @@ class _ComprehensiveEnrollmentScreenState
         const SizedBox(height: 12),
         Row(
           children: ['پدر و مادر', 'پدر', 'مادر', 'سایر'].map((opt) {
-            final isSelected = _livingSituation == opt;
+            final isSelected = formState.livingSituation == opt;
             return Expanded(
               child: InkWell(
-                onTap: () => setState(() => _livingSituation = opt),
+                onTap: () => formNotifier.setLivingSituation(opt),
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -517,7 +580,7 @@ class _ComprehensiveEnrollmentScreenState
             );
           }).toList(),
         ),
-        if (_livingSituation == 'سایر') ...[
+        if (formState.livingSituation == 'سایر') ...[
           const SizedBox(height: 12),
           TextFormField(
             controller: _livingSituationDetailsController,
@@ -535,7 +598,12 @@ class _ComprehensiveEnrollmentScreenState
   // ==========================================
   // TAB 3: انتخاب دوره، کلاس و استاد
   // ==========================================
-  Widget _buildClassAndTeacherTab(ThemeData theme, StaffState state) {
+  Widget _buildClassAndTeacherTab(
+    ThemeData theme,
+    StaffState state,
+    EnrollmentFormState formState,
+    EnrollmentFormController formNotifier,
+  ) {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -556,7 +624,8 @@ class _ComprehensiveEnrollmentScreenState
             ),
             child: Column(
               children: [
-                Icon(Icons.info_outline, color: Colors.amber.shade800, size: 36),
+                Icon(Icons.info_outline,
+                    color: Colors.amber.shade800, size: 36),
                 const SizedBox(height: 12),
                 Text(
                   'هنوز کلاسی در سامانه تعریف نشده است',
@@ -577,10 +646,10 @@ class _ComprehensiveEnrollmentScreenState
           )
         else
           ...state.availableClasses.map((c) {
-            final isSelected = _selectedClass?.classId == c.classId;
+            final isSelected = formState.selectedClass?.classId == c.classId;
 
             return InkWell(
-              onTap: () => setState(() => _selectedClass = c),
+              onTap: () => formNotifier.setSelectedClass(c),
               borderRadius: BorderRadius.circular(16),
               child: Container(
                 margin: const EdgeInsets.only(bottom: 12),
@@ -693,9 +762,13 @@ class _ComprehensiveEnrollmentScreenState
   }
 
   // ==========================================
-  // TAB 4: قوانین و رضایت‌نامه دیجیتال اولیا
+  // TAB 4: تعهدات، قوانین و رضایت‌نامه
   // ==========================================
-  Widget _buildRulesAndParentConsentTab(ThemeData theme) {
+  Widget _buildRulesAndParentConsentTab(
+    ThemeData theme,
+    EnrollmentFormState formState,
+    EnrollmentFormController formNotifier,
+  ) {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -730,8 +803,8 @@ class _ComprehensiveEnrollmentScreenState
         ),
         const SizedBox(height: 12),
         CheckboxListTile(
-          value: _rulesAccepted,
-          onChanged: (val) => setState(() => _rulesAccepted = val ?? true),
+          value: formState.rulesAccepted,
+          onChanged: (val) => formNotifier.setRulesAccepted(val ?? true),
           title: const Text(
               'کلیه تعهدات و قوانین فوق را مطالعه نموده و متعهد به رعایت آن‌ها هستم.'),
           controlAffinity: ListTileControlAffinity.leading,
@@ -753,7 +826,7 @@ class _ComprehensiveEnrollmentScreenState
             border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.3)),
           ),
           child: Text(
-            'اینجانب ولی قانونی هنرجو (${_firstNameController.text} ${_lastNameController.text})، با حضور فرزندم در کلاس «${_selectedClass?.courseTitle ?? 'کلاس انتخابی'}» با مربیگری «${_selectedClass?.teacherName ?? 'استاد مربوطه'}» در آموزشگاه سیب سال ۱۴۰۵ موافقت کامل دارم.',
+            'اینجانب ولی قانونی هنرجو (${_firstNameController.text} ${_lastNameController.text})، با حضور فرزندم در کلاس «${formState.selectedClass?.courseTitle ?? 'کلاس انتخابی'}» با مربیگری «${formState.selectedClass?.teacherName ?? 'استاد مربوطه'}» در آموزشگاه سیب سال ۱۴۰۵ موافقت کامل دارم.',
             style: const TextStyle(
                 fontSize: 13, height: 1.5, fontWeight: FontWeight.w600),
           ),
@@ -795,11 +868,11 @@ class _ComprehensiveEnrollmentScreenState
         const SizedBox(height: 8),
         SignaturePadCanvas(
           onSignatureChanged: (points) {
-            _parentSignatureData =
-                'data:image/signature;points=${points.length}';
+            formNotifier.setParentSignature(
+                'data:image/signature;points=${points.length}');
           },
           onClear: () {
-            _parentSignatureData = null;
+            formNotifier.setParentSignature(null);
           },
         ),
         const SizedBox(height: 20),
@@ -875,10 +948,10 @@ class _ComprehensiveEnrollmentScreenState
 
     final label = '${coupon.title} ($valueDesc)';
 
-    setState(() {
-      _discountTomans = discount.clamp(0, tuitionFee);
-      _appliedDiscountLabel = label;
-    });
+    ref.read(enrollmentFormControllerProvider.notifier).applyDiscount(
+          amount: discount.clamp(0, tuitionFee),
+          label: label,
+        );
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -897,15 +970,16 @@ class _ComprehensiveEnrollmentScreenState
     final pctText = fixedAmount != null
         ? '${_formatNumber(fixedAmount)} تومان'
         : '${(percent * 100).toInt()}٪';
+    final label = 'معرف: $name ($pctText)';
 
-    setState(() {
-      _discountTomans = discount.clamp(0, tuitionFee);
-      _appliedDiscountLabel = 'معرف: $name ($pctText)';
-    });
+    ref.read(enrollmentFormControllerProvider.notifier).applyDiscount(
+          amount: discount.clamp(0, tuitionFee),
+          label: label,
+        );
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('تخفیف معرف اعمال شد: $_appliedDiscountLabel'),
+        content: Text('تخفیف معرف اعمال شد: $label'),
         backgroundColor: const Color(0xFF047857),
         behavior: SnackBarBehavior.floating,
       ),
@@ -927,15 +1001,16 @@ class _ComprehensiveEnrollmentScreenState
       return;
     }
 
-    setState(() {
-      _discountTomans = amount.clamp(0, tuitionFee);
-      _appliedDiscountLabel =
-          reason.isNotEmpty ? 'تخفیف مصوب: $reason' : 'تخفیف مدیریت';
-    });
+    final label = reason.isNotEmpty ? 'تخفیف مصوب: $reason' : 'تخفیف مدیریت';
+
+    ref.read(enrollmentFormControllerProvider.notifier).applyDiscount(
+          amount: amount.clamp(0, tuitionFee),
+          label: label,
+        );
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('تخفیف با موفقیت اعمال شد: $_appliedDiscountLabel'),
+        content: Text('تخفیف با موفقیت اعمال شد: $label'),
         backgroundColor: const Color(0xFF047857),
         behavior: SnackBarBehavior.floating,
       ),
@@ -943,18 +1018,19 @@ class _ComprehensiveEnrollmentScreenState
   }
 
   void _clearDiscount() {
-    setState(() {
-      _discountTomans = 0;
-      _appliedDiscountLabel = null;
-      _discountType = 'none';
-      _discountCodeController.clear();
-      _referrerNameController.clear();
-      _discountAmountController.clear();
-      _discountReasonController.clear();
-    });
+    ref.read(enrollmentFormControllerProvider.notifier).clearDiscount();
+    _discountCodeController.clear();
+    _referrerNameController.clear();
+    _discountAmountController.clear();
+    _discountReasonController.clear();
   }
 
-  Widget _buildDiscountAndReferralSection(int tuitionFee, ThemeData theme) {
+  Widget _buildDiscountAndReferralSection(
+    int tuitionFee,
+    ThemeData theme,
+    EnrollmentFormState formState,
+    EnrollmentFormController formNotifier,
+  ) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -973,7 +1049,7 @@ class _ComprehensiveEnrollmentScreenState
                 ChoiceChip(
                   label:
                       const Text('بدون تخفیف', style: TextStyle(fontSize: 12)),
-                  selected: _discountType == 'none',
+                  selected: formState.discountType == 'none',
                   selectedColor: theme.colorScheme.primary.withOpacity(0.2),
                   onSelected: (selected) {
                     if (selected) {
@@ -983,26 +1059,25 @@ class _ComprehensiveEnrollmentScreenState
                 ),
                 const SizedBox(width: 8),
                 ChoiceChip(
-                  avatar: const Icon(Icons.confirmation_number_outlined,
-                      size: 16),
+                  avatar:
+                      const Icon(Icons.confirmation_number_outlined, size: 16),
                   label: const Text('کد تخفیف / کوپن',
                       style: TextStyle(fontSize: 12)),
-                  selected: _discountType == 'coupon',
+                  selected: formState.discountType == 'coupon',
                   selectedColor: Colors.teal.shade100,
                   onSelected: (selected) {
-                    setState(() => _discountType = 'coupon');
+                    formNotifier.setDiscountType('coupon');
                   },
                 ),
                 const SizedBox(width: 8),
                 ChoiceChip(
-                  avatar:
-                      const Icon(Icons.people_outline, size: 16),
+                  avatar: const Icon(Icons.people_outline, size: 16),
                   label:
                       const Text('معرف هنرجو', style: TextStyle(fontSize: 12)),
-                  selected: _discountType == 'referral',
+                  selected: formState.discountType == 'referral',
                   selectedColor: Colors.indigo.shade100,
                   onSelected: (selected) {
-                    setState(() => _discountType = 'referral');
+                    formNotifier.setDiscountType('referral');
                   },
                 ),
                 const SizedBox(width: 8),
@@ -1010,10 +1085,10 @@ class _ComprehensiveEnrollmentScreenState
                   avatar: const Icon(Icons.edit_outlined, size: 16),
                   label: const Text('تخفیف دستی مدیریت',
                       style: TextStyle(fontSize: 12)),
-                  selected: _discountType == 'manual',
+                  selected: formState.discountType == 'manual',
                   selectedColor: Colors.purple.shade100,
                   onSelected: (selected) {
-                    setState(() => _discountType = 'manual');
+                    formNotifier.setDiscountType('manual');
                   },
                 ),
               ],
@@ -1022,7 +1097,7 @@ class _ComprehensiveEnrollmentScreenState
           const SizedBox(height: 12),
 
           // Content based on selected discount type
-          if (_discountType == 'coupon') ...[
+          if (formState.discountType == 'coupon') ...[
             Row(
               children: [
                 Expanded(
@@ -1128,7 +1203,7 @@ class _ComprehensiveEnrollmentScreenState
                 );
               },
             ),
-          ] else if (_discountType == 'referral') ...[
+          ] else if (formState.discountType == 'referral') ...[
             TextFormField(
               controller: _referrerNameController,
               decoration: InputDecoration(
@@ -1164,12 +1239,12 @@ class _ComprehensiveEnrollmentScreenState
                   avatar: const Icon(Icons.payments_outlined, size: 14),
                   label: const Text('۲۰۰,۰۰۰ تومان',
                       style: TextStyle(fontSize: 11)),
-                  onPressed: () => _applyReferralDiscount(tuitionFee,
-                      fixedAmount: 200000),
+                  onPressed: () =>
+                      _applyReferralDiscount(tuitionFee, fixedAmount: 200000),
                 ),
               ],
             ),
-          ] else if (_discountType == 'manual') ...[
+          ] else if (formState.discountType == 'manual') ...[
             Row(
               children: [
                 Expanded(
@@ -1221,7 +1296,7 @@ class _ComprehensiveEnrollmentScreenState
           ],
 
           // Display applied discount badge with remove button
-          if (_discountTomans > 0) ...[
+          if (formState.discountTomans > 0) ...[
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -1232,12 +1307,11 @@ class _ComprehensiveEnrollmentScreenState
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.check_circle,
-                      color: Colors.amber, size: 18),
+                  const Icon(Icons.check_circle, color: Colors.amber, size: 18),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'تخفیف فعال: ${_appliedDiscountLabel ?? "مصوب"} (${JalaliUtils.toPersianDigits(_formatNumber(_discountTomans))} تومان)',
+                      'تخفیف فعال: ${formState.appliedDiscountLabel ?? "مصوب"} (${JalaliUtils.toPersianDigits(_formatNumber(formState.discountTomans))} تومان)',
                       style: TextStyle(
                           fontSize: 12,
                           color: Colors.amber.shade900,
@@ -1260,9 +1334,14 @@ class _ComprehensiveEnrollmentScreenState
     );
   }
 
-  Widget _buildTuitionAndSubmissionTab(ThemeData theme) {
-    final tuitionFee = _selectedClass?.tuitionFeeTomans ?? 3200000;
-    final finalPayable = (tuitionFee - _discountTomans).clamp(0, 999999999);
+  Widget _buildTuitionAndSubmissionTab(
+    ThemeData theme,
+    EnrollmentFormState formState,
+    EnrollmentFormController formNotifier,
+  ) {
+    final tuitionFee = formState.selectedClass?.tuitionFeeTomans ?? 3200000;
+    final finalPayable =
+        (tuitionFee - formState.discountTomans).clamp(0, 999999999);
     final cardConfig = ref.watch(academyPaymentSettingsProvider);
 
     return ListView(
@@ -1281,11 +1360,7 @@ class _ComprehensiveEnrollmentScreenState
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [
-                Color(0xFF0F766E),
-                Color(0xFF047857),
-                Color(0xFF065F46)
-              ],
+              colors: [Color(0xFF0F766E), Color(0xFF047857), Color(0xFF065F46)],
               begin: Alignment.topRight,
               end: Alignment.bottomLeft,
             ),
@@ -1306,8 +1381,7 @@ class _ComprehensiveEnrollmentScreenState
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.school,
-                          color: Colors.white70, size: 18),
+                      const Icon(Icons.school, color: Colors.white70, size: 18),
                       const SizedBox(width: 6),
                       Text(
                         cardConfig.institutionTitle,
@@ -1336,13 +1410,8 @@ class _ComprehensiveEnrollmentScreenState
                               fontWeight: FontWeight.bold),
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 4),
                       IconButton(
-                        icon: const Icon(Icons.settings_outlined,
-                            color: Colors.white70, size: 20),
-                        tooltip: 'تنظیم شماره کارت و حساب در صفحه تنظیمات',
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
                         onPressed: () {
                           Navigator.push(
                             context,
@@ -1352,65 +1421,70 @@ class _ComprehensiveEnrollmentScreenState
                             ),
                           );
                         },
+                        icon: const Icon(Icons.settings,
+                            color: Colors.white70, size: 16),
+                        tooltip: 'تنظیمات کارت و حساب آموزشگاه',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
                       ),
                     ],
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Center(
-                child: Text(
-                  JalaliUtils.toPersianDigits(cardConfig.formattedCardNumber),
-                  textDirection: TextDirection.ltr,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontFamily: 'Vazirmatn',
-                    fontFamilyFallback: ['Vazirmatn', 'Tahoma', 'sans-serif'],
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20,
-                    letterSpacing: 2.5,
-                  ),
-                ),
+              const SizedBox(height: 14),
+              const Text(
+                'شماره کارت حساب متصل به پذیرش:',
+                style: TextStyle(color: Colors.white70, fontSize: 11),
               ),
-              const SizedBox(height: 10),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  'شبا: ${cardConfig.shabaNumber}',
-                  textDirection: TextDirection.ltr,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 11,
-                    fontFamily: 'Vazirmatn',
-                    fontFamilyFallback: ['Vazirmatn', 'Tahoma', 'sans-serif'],
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    JalaliUtils.toPersianDigits(cardConfig.formattedCardNumber),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 2,
+                    ),
                   ),
-                ),
+                  IconButton(
+                    icon: const Icon(Icons.copy, color: Colors.white, size: 18),
+                    onPressed: () {
+                      Clipboard.setData(
+                          ClipboardData(text: cardConfig.cardNumber));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                            content: Text(
+                                'شماره کارت آموزشگاه در حافظه کپی شد')),
+                      );
+                    },
+                  ),
+                ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
                     'بنام: ${cardConfig.accountHolderName}',
-                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600),
                   ),
                   Text(
-                    cardConfig.academicYear,
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(0.85),
-                      fontSize: 11,
-                    ),
+                    'شبا: ${cardConfig.shabaNumber}',
+                    style:
+                        const TextStyle(color: Colors.white70, fontSize: 10),
                   ),
                 ],
               ),
             ],
           ),
         ),
+
         const SizedBox(height: 8),
 
         // Quick Copy & Settings Action Buttons
@@ -1419,8 +1493,7 @@ class _ComprehensiveEnrollmentScreenState
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: () {
-                  Clipboard.setData(
-                      ClipboardData(text: cardConfig.cardNumber));
+                  Clipboard.setData(ClipboardData(text: cardConfig.cardNumber));
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text('شماره کارت در کلیپ‌بورد کپی شد'),
@@ -1452,8 +1525,7 @@ class _ComprehensiveEnrollmentScreenState
                   );
                 },
                 icon: const Icon(Icons.account_balance, size: 16),
-                label: const Text('کپی شبا',
-                    style: TextStyle(fontSize: 11)),
+                label: const Text('کپی شبا', style: TextStyle(fontSize: 11)),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   shape: RoundedRectangleBorder(
@@ -1486,26 +1558,32 @@ class _ComprehensiveEnrollmentScreenState
           theme,
         ),
         const SizedBox(height: 10),
-        _buildDiscountAndReferralSection(tuitionFee, theme),
-        const SizedBox(height: 16),
+        _buildDiscountAndReferralSection(
+            tuitionFee, theme, formState, formNotifier),
 
-        // Financial Breakdown Card
+        const SizedBox(height: 16),
+        // Financial summary card
         Card(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          elevation: 1,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: Colors.grey.shade300),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               children: [
-                _buildPriceRow('شهریه مصوب دوره',
-                    '${JalaliUtils.toPersianDigits(_formatNumber(tuitionFee))} تومان'),
+                _buildPriceRow(
+                  'شهریه مصوب دوره',
+                  '${JalaliUtils.toPersianDigits(_formatNumber(tuitionFee))} تومان',
+                ),
                 const Divider(height: 16),
-                if (_discountTomans > 0) ...[
+                if (formState.discountTomans > 0) ...[
                   _buildPriceRow(
-                    'تخفیف (${_appliedDiscountLabel ?? 'ثبت‌نام'})',
-                    '${JalaliUtils.toPersianDigits(_formatNumber(_discountTomans))} تومان -',
-                    color: Colors.amber.shade900,
+                    'تخفیف (${formState.appliedDiscountLabel ?? "مصوب"})',
+                    '- ${JalaliUtils.toPersianDigits(_formatNumber(formState.discountTomans))} تومان',
+                    color: const Color(0xFF047857),
+                    isBold: true,
                   ),
                   const Divider(height: 16),
                 ] else ...[
@@ -1520,7 +1598,7 @@ class _ComprehensiveEnrollmentScreenState
                   'مبلغ نهایی قابل پرداخت',
                   '${JalaliUtils.toPersianDigits(_formatNumber(finalPayable))} تومان',
                   isBold: true,
-                  color: Colors.green.shade900,
+                  color: theme.colorScheme.primary,
                   fontSize: 15,
                 ),
               ],
@@ -1533,22 +1611,22 @@ class _ComprehensiveEnrollmentScreenState
         const SizedBox(height: 8),
         RadioListTile<String>(
           value: 'pos',
-          groupValue: _paymentMethod,
-          onChanged: (val) => setState(() => _paymentMethod = val!),
+          groupValue: formState.paymentMethod,
+          onChanged: (val) => formNotifier.setPaymentMethod(val!),
           title: const Text('پایانه فروشگاهی POS حضوری'),
           secondary: const Icon(Icons.point_of_sale, color: Color(0xFF0D9488)),
         ),
         RadioListTile<String>(
           value: 'cash',
-          groupValue: _paymentMethod,
-          onChanged: (val) => setState(() => _paymentMethod = val!),
+          groupValue: formState.paymentMethod,
+          onChanged: (val) => formNotifier.setPaymentMethod(val!),
           title: const Text('وجه نقد در صندوق پذیرش'),
           secondary: const Icon(Icons.payments, color: Colors.indigo),
         ),
         RadioListTile<String>(
           value: 'card_to_card',
-          groupValue: _paymentMethod,
-          onChanged: (val) => setState(() => _paymentMethod = val!),
+          groupValue: formState.paymentMethod,
+          onChanged: (val) => formNotifier.setPaymentMethod(val!),
           title: const Text('کارت به کارت / فیش واریزی'),
           secondary: const Icon(Icons.receipt_long, color: Colors.teal),
         ),
@@ -1606,7 +1684,11 @@ class _ComprehensiveEnrollmentScreenState
   // ==========================================
   // BOTTOM NAVIGATION & ACTIONS
   // ==========================================
-  Widget _buildBottomActionBar(ThemeData theme) {
+  Widget _buildBottomActionBar(
+    ThemeData theme,
+    EnrollmentFormState formState,
+    EnrollmentFormController formNotifier,
+  ) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       decoration: BoxDecoration(
@@ -1623,11 +1705,11 @@ class _ComprehensiveEnrollmentScreenState
         children: [
           if (_tabController.index > 0)
             OutlinedButton.icon(
-              onPressed: _isSubmitting
+              onPressed: formState.isSubmitting
                   ? null
                   : () {
                       _tabController.animateTo(_tabController.index - 1);
-                      setState(() {});
+                      formNotifier.setTabIndex(_tabController.index - 1);
                     },
               icon: const Icon(Icons.arrow_back),
               label: const Text('مرحله قبل'),
@@ -1635,60 +1717,23 @@ class _ComprehensiveEnrollmentScreenState
           else
             const SizedBox.shrink(),
           ElevatedButton.icon(
-            onPressed: _isSubmitting
+            onPressed: formState.isSubmitting
                 ? null
                 : () async {
                     if (_tabController.index < 4) {
-                      // Validation for personal info
-                      if (_tabController.index == 0) {
-                        final studentNc = _nationalCodeController.text.trim();
-                        if (studentNc.isNotEmpty &&
-                            !JalaliUtils.isValidIranianNationalCode(studentNc)) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                  'کد ملی هنرجو نامعتبر است (باید ۱۰ رقم و مطابق الگوریتم ثبت احوال باشد)'),
-                              backgroundColor: Colors.red,
-                            ),
-                          );
-                          return;
-                        }
-                        final mobile = _mobilePhoneController.text.trim();
-                        if (mobile.isNotEmpty &&
-                            !JalaliUtils.isValidIranianMobile(mobile)) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                  'شماره همراه هنرجو نامعتبر است (مثال: ۰۹۱۲۳۴۵۶۷۸۹)'),
-                              backgroundColor: Colors.red,
-                            ),
-                          );
-                          return;
-                        }
-                      }
-                      if (_tabController.index == 2) {
-                        final parentNc =
-                            _parentNationalCodeController.text.trim();
-                        if (parentNc.isNotEmpty &&
-                            !JalaliUtils.isValidIranianNationalCode(parentNc)) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                  'کد ملی ولی قانونی نامعتبر است (باید ۱۰ رقم و مطابق الگوریتم ثبت احوال باشد)'),
-                              backgroundColor: Colors.red,
-                            ),
-                          );
-                          return;
-                        }
+                      final error = _validateTab(_tabController.index);
+                      if (error != null) {
+                        _showErrorSnackBar(error);
+                        return;
                       }
                       _tabController.animateTo(_tabController.index + 1);
-                      setState(() {});
+                      formNotifier.setTabIndex(_tabController.index + 1);
                     } else {
-                      // Submit final full registration with double-click guard
+                      // Submit final full registration with double-click guard and full validation
                       await _submitRegistration();
                     }
                   },
-            icon: _isSubmitting
+            icon: formState.isSubmitting
                 ? const SizedBox(
                     width: 18,
                     height: 18,
@@ -1700,13 +1745,17 @@ class _ComprehensiveEnrollmentScreenState
                 : Icon(_tabController.index == 4
                     ? Icons.arrow_forward
                     : Icons.check_circle),
-            label: Text(_isSubmitting
-                ? 'در حال ثبت و صدور سند...'
+            label: Text(formState.isSubmitting
+                ? (widget.existingRegistration != null
+                    ? 'در حال ذخیره تغییرات...'
+                    : 'در حال ثبت و صدور سند...')
                 : (_tabController.index == 4
-                    ? 'تایید نهایی و صدور سند ثبت‌نام'
+                    ? (widget.existingRegistration != null
+                        ? 'ذخیره تغییرات پرونده'
+                        : 'تایید نهایی و صدور سند ثبت‌نام')
                     : 'مرحله بعد')),
             style: ElevatedButton.styleFrom(
-              backgroundColor: _isSubmitting
+              backgroundColor: formState.isSubmitting
                   ? Colors.grey.shade500
                   : theme.colorScheme.primary,
               foregroundColor: Colors.white,
@@ -1720,180 +1769,356 @@ class _ComprehensiveEnrollmentScreenState
     );
   }
 
-  Future<void> _submitRegistration() async {
-    if (_isSubmitting) return;
+  /// اعتبارسنجی فیلدهای هر مرحله پیش از رفتن به مرحله بعدی یا ثبت نهایی در سرور
+  String? _validateTab(int index) {
+    final studentLabel = ref.read(studentLabelProvider);
+    final formState = ref.read(enrollmentFormControllerProvider);
+    switch (index) {
+      case 0:
+        if (_firstNameController.text.trim().isEmpty) {
+          return 'لطفاً نام $studentLabel را وارد نمایید.';
+        }
+        if (_lastNameController.text.trim().isEmpty) {
+          return 'لطفاً نام خانوادگی $studentLabel را وارد نمایید.';
+        }
+        if (_fatherNameController.text.trim().isEmpty) {
+          return 'لطفاً نام پدر / ولی را وارد نمایید.';
+        }
+        final studentNc = _nationalCodeController.text.trim();
+        if (studentNc.isEmpty) {
+          return 'لطفاً کد ملی ۱۰ رقمی $studentLabel را وارد نمایید.';
+        }
+        if (!JalaliUtils.isValidIranianNationalCode(studentNc)) {
+          return 'کد ملی $studentLabel نامعتبر است (باید ۱۰ رقم و مطابق الگوریتم ثبت احوال باشد).';
+        }
+        if (_birthDateController.text.trim().isEmpty) {
+          return 'لطفاً تاریخ تولد $studentLabel را مشخص نمایید.';
+        }
+        if (_addressController.text.trim().isEmpty) {
+          return 'لطفاً نشانی دقیق منزل را وارد نمایید.';
+        }
+        final mobile = _mobilePhoneController.text.trim();
+        if (mobile.isEmpty) {
+          return 'لطفاً شماره تلفن همراه را وارد نمایید.';
+        }
+        if (!JalaliUtils.isValidIranianMobile(mobile)) {
+          return 'شماره همراه هنرجو نامعتبر است (مثال: ۰۹۱۲۳۴۵۶۷۸۹).';
+        }
+        return null;
 
-    setState(() {
-      _isSubmitting = true;
-    });
+      case 1:
+        if (formState.selectedReferralSources.isEmpty) {
+          return 'لطفاً حداقل یک کانال آشنایی با آموزشگاه را انتخاب نمایید.';
+        }
+        if (formState.selectedReferralSources.contains('سایر') &&
+            _referralOtherController.text.trim().isEmpty) {
+          return 'لطفاً توضیحات نحوه آشنایی با آموزشگاه را وارد نمایید.';
+        }
+        if (_motivationController.text.trim().isEmpty) {
+          return 'لطفاً انگیزه و اهداف از فراگیری هنر را بنویسید.';
+        }
+        if (formState.livingSituation == 'سایر' &&
+            _livingSituationDetailsController.text.trim().isEmpty) {
+          return 'لطفاً توضیح وضعیت زندگی و سرپرستی را وارد نمایید.';
+        }
+        return null;
+
+      case 2:
+        if (formState.selectedClass == null) {
+          return 'لطفاً دوره و کلاس آموزشی مورد نظر را انتخاب نمایید.';
+        }
+        return null;
+
+      case 3:
+        if (!formState.rulesAccepted) {
+          return 'تایید و پذیرش کلیه قوانین و تعهدات آموزشگاه الزامی است.';
+        }
+        if (_parentNameController.text.trim().isEmpty) {
+          return 'لطفاً نام و نام خانوادگی ولی قانونی را وارد نمایید.';
+        }
+        final parentNc = _parentNationalCodeController.text.trim();
+        if (parentNc.isEmpty) {
+          return 'لطفاً کد ملی ولی قانونی را وارد نمایید.';
+        }
+        if (!JalaliUtils.isValidIranianNationalCode(parentNc)) {
+          return 'کد ملی ولی قانونی نامعتبر است (باید ۱۰ رقم و مطابق الگوریتم ثبت احوال باشد).';
+        }
+        if (formState.parentSignatureData == null ||
+            formState.parentSignatureData!.isEmpty) {
+          return 'ثبت امضای دیجیتال لمسی ولی قانونی الزامی است.';
+        }
+        return null;
+
+      default:
+        return null;
+    }
+  }
+
+  void _showErrorSnackBar(String message) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.error_outline, color: Colors.white, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style:
+                    const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: Colors.red.shade800,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+
+  Future<void> _submitRegistration() async {
+    final formNotifier = ref.read(enrollmentFormControllerProvider.notifier);
+    final currentFormState = ref.read(enrollmentFormControllerProvider);
+    if (currentFormState.isSubmitting) return;
+
+    // بررسی و اعتبارسنجی کلیه مراحل قبل از ارسال نهایی به سرور
+    for (int i = 0; i < 4; i++) {
+      final error = _validateTab(i);
+      if (error != null) {
+        _tabController.animateTo(i);
+        formNotifier.setTabIndex(i);
+        _showErrorSnackBar(error);
+        return;
+      }
+    }
+
+    formNotifier.setSubmitting(true);
 
     try {
       final studentFullName =
           '${_firstNameController.text.trim()} ${_lastNameController.text.trim()}';
-      final tuition = _selectedClass?.tuitionFeeTomans ?? 3200000;
-      final finalPayable = (tuition - _discountTomans).clamp(0, 999999999);
+      final tuition = currentFormState.selectedClass?.tuitionFeeTomans ?? 3200000;
+      final finalPayable =
+          (tuition - currentFormState.discountTomans).clamp(0, 999999999);
+      final isEditing = widget.existingRegistration != null;
 
-    final model = ComprehensiveRegistrationModel(
-      id: 'reg-1405-${DateTime.now().millisecondsSinceEpoch}',
-      trackingCode:
-          'REG-1405-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
-      studentFullName: studentFullName,
-      fatherName: _fatherNameController.text.trim(),
-      studentNationalCode: _nationalCodeController.text.trim(),
-      studentBirthDateJalali: _birthDateController.text.trim(),
-      homeAddress: _addressController.text.trim(),
-      landlinePhone: _landlinePhoneController.text.trim(),
-      mobilePhone: _mobilePhoneController.text.trim(),
-      referralSources: _selectedReferralSources.toList(),
-      referralOtherDetails: _referralOtherController.text.trim(),
-      motivation: _motivationController.text.trim(),
-      healthAndAllergies: _healthAllergiesController.text.trim(),
-      livingSituation: _livingSituation,
-      livingSituationDetails: _livingSituationDetailsController.text.trim(),
-      classId: _selectedClass?.classId ?? 'cls-1',
-      courseTitle: _selectedClass?.courseTitle ?? 'کارگاه تصویرسازی و هنر',
-      teacherName: _selectedClass?.teacherName ?? 'استاد منتخب',
-      scheduleDays: _selectedClass?.scheduleDays ?? 'روزهای زوج',
-      scheduleHours: _selectedClass?.scheduleHours ?? '۱۶:۰۰ الی ۱۸:۰۰',
-      tuitionFeeTomans: tuition,
-      discountTomans: _discountTomans,
-      finalPayableTomans: finalPayable,
-      paymentMethod: _paymentMethod,
-      paymentRefNumber: _paymentRefController.text.trim().isNotEmpty
-          ? _paymentRefController.text.trim()
-          : 'POS-${DateTime.now().millisecond}',
-      parentName: _parentNameController.text.trim(),
-      parentNationalCode: _parentNationalCodeController.text.trim(),
-      parentSignatureBase64:
-          _parentSignatureData ?? 'data:image/png;base64,mockSignature',
-      studentSignatureBase64: _studentSignatureData,
-      rulesAccepted: _rulesAccepted,
-      conductAccepted: _conductAccepted,
-      sha256IntegrityHash:
-          'e7b8a9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8',
-      isSigned: true,
-      signedAtJalali: JalaliUtils.formatJalali(DateTime.now()),
-    );
+      final model = ComprehensiveRegistrationModel(
+        id: isEditing
+            ? widget.existingRegistration!.id
+            : 'reg-1405-${DateTime.now().millisecondsSinceEpoch}',
+        trackingCode: isEditing
+            ? widget.existingRegistration!.trackingCode
+            : 'REG-1405-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+        studentFullName: studentFullName,
+        fatherName: _fatherNameController.text.trim(),
+        studentNationalCode: _nationalCodeController.text.trim(),
+        studentBirthDateJalali: _birthDateController.text.trim(),
+        homeAddress: _addressController.text.trim(),
+        landlinePhone: _landlinePhoneController.text.trim(),
+        mobilePhone: _mobilePhoneController.text.trim(),
+        referralSources: currentFormState.selectedReferralSources.toList(),
+        referralOtherDetails: _referralOtherController.text.trim(),
+        motivation: _motivationController.text.trim(),
+        healthAndAllergies: _healthAllergiesController.text.trim(),
+        livingSituation: currentFormState.livingSituation,
+        livingSituationDetails: _livingSituationDetailsController.text.trim(),
+        classId: currentFormState.selectedClass?.classId ?? 'cls-1',
+        courseTitle:
+            currentFormState.selectedClass?.courseTitle ?? 'کارگاه تصویرسازی و هنر',
+        teacherName: currentFormState.selectedClass?.teacherName ?? 'استاد منتخب',
+        scheduleDays: currentFormState.selectedClass?.scheduleDays ?? 'روزهای زوج',
+        scheduleHours:
+            currentFormState.selectedClass?.scheduleHours ?? '۱۶:۰۰ الی ۱۸:۰۰',
+        tuitionFeeTomans: tuition,
+        discountTomans: currentFormState.discountTomans,
+        finalPayableTomans: finalPayable,
+        paymentMethod: currentFormState.paymentMethod,
+        paymentRefNumber: _paymentRefController.text.trim().isNotEmpty
+            ? _paymentRefController.text.trim()
+            : 'POS-${DateTime.now().millisecond}',
+        parentName: _parentNameController.text.trim(),
+        parentNationalCode: _parentNationalCodeController.text.trim(),
+        parentSignatureBase64: currentFormState.parentSignatureData ??
+            'data:image/png;base64,mockSignature',
+        studentSignatureBase64: currentFormState.studentSignatureData,
+        rulesAccepted: currentFormState.rulesAccepted,
+        conductAccepted: currentFormState.conductAccepted,
+        sha256IntegrityHash: isEditing
+            ? widget.existingRegistration!.sha256IntegrityHash
+            : 'e7b8a9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8',
+        isSigned: true,
+        signedAtJalali: isEditing
+            ? widget.existingRegistration!.signedAtJalali
+            : JalaliUtils.formatJalali(DateTime.now()),
+      );
 
-    final res = await ref
-        .read(staffControllerProvider.notifier)
-        .submitFullRegistration(model);
+      final Result<ComprehensiveRegistrationModel> res;
+      if (isEditing) {
+        res = await ref
+            .read(staffControllerProvider.notifier)
+            .updateRegistration(model);
+      } else {
+        res = await ref
+            .read(staffControllerProvider.notifier)
+            .submitFullRegistration(model);
+      }
 
-    if (res.isSuccess && mounted) {
-      // Auto-create student user account so the student appears in UserManagementScreen and can use the app
-      final nationalCode = _nationalCodeController.text.trim();
-      final mobile = _mobilePhoneController.text.trim();
-      final studentUsername = nationalCode.isNotEmpty
-          ? JalaliUtils.toEnglishDigits(nationalCode)
-          : (mobile.isNotEmpty
-              ? JalaliUtils.toEnglishDigits(mobile)
-              : 'std_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}');
-      final initialPass = nationalCode.isNotEmpty
-          ? JalaliUtils.toEnglishDigits(nationalCode)
-          : '123456';
-
-      // Auto-create student user account asynchronously so neither UI nor tests block on network
-      try {
-        unawaited(
-          ref.read(usersRepositoryProvider).createUser(
-            username: studentUsername,
-            fullName: studentFullName,
-            phoneNumber: mobile.isNotEmpty ? mobile : '۰۹۱۲۰۰۰۰۰۰۰',
-            role: 'student',
-            initialPassword: initialPass,
-            capabilities: const [
-              'student.view_courses',
-              'student.submit_assignment',
-              'student.view_portfolio',
-              'student.online_classroom',
-              'student.view_invoices',
-            ],
-          ).then((_) {
-            ref.read(userManagementControllerProvider.notifier).loadUsers();
-          }).catchError((_) {}),
-        );
-      } catch (_) {}
-
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Row(
-            children: [
-              Icon(Icons.check_circle, color: Color(0xFF10B981), size: 26),
-              SizedBox(width: 8),
-              Text('ثبت‌نام قطعی شد',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                  'ثبت‌نام سال ۱۴۰۵ هنرجو «$studentFullName» با موفقیت ثبت گردید و سند ممهور صادر شد.'),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0D9488).withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                      color: const Color(0xFF0D9488).withOpacity(0.2)),
+      if (res.isSuccess && mounted) {
+        if (isEditing) {
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20)),
+              title: const Row(
+                children: [
+                  Icon(Icons.check_circle,
+                      color: Color(0xFF10B981), size: 26),
+                  SizedBox(width: 8),
+                  Text('ویرایش با موفقیت انجام شد',
+                      style: TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              content: Text(
+                'اطلاعات پرونده ثبت‌نام هنرجو «$studentFullName» با موفقیت بروزرسانی و ذخیره شد.',
+                style: const TextStyle(fontSize: 13, height: 1.5),
+              ),
+              actions: [
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    Navigator.pop(context, model);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0D9488),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Text('تایید و بازگشت'),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
+              ],
+            ),
+          );
+        } else {
+          // Auto-create student user account so the student appears in UserManagementScreen and can use the app
+          final nationalCode = _nationalCodeController.text.trim();
+          final mobile = _mobilePhoneController.text.trim();
+          final studentUsername = nationalCode.isNotEmpty
+              ? JalaliUtils.toEnglishDigits(nationalCode)
+              : (mobile.isNotEmpty
+                  ? JalaliUtils.toEnglishDigits(mobile)
+                  : 'std_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}');
+          final initialPass = nationalCode.isNotEmpty
+              ? JalaliUtils.toEnglishDigits(nationalCode)
+              : '123456';
+
+          // Auto-create student user account asynchronously so neither UI nor tests block on network
+          try {
+            unawaited(
+              ref.read(usersRepositoryProvider).createUser(
+                username: studentUsername,
+                fullName: studentFullName,
+                phoneNumber: mobile.isNotEmpty ? mobile : '۰۹۱۲۰۰۰۰۰۰۰',
+                role: 'student',
+                initialPassword: initialPass,
+                capabilities: const [
+                  'student.view_courses',
+                  'student.submit_assignment',
+                  'student.view_portfolio',
+                  'student.online_classroom',
+                  'student.view_invoices',
+                ],
+              ).then((_) {
+                ref.read(userManagementControllerProvider.notifier).loadUsers();
+              }).catchError((_) {}),
+            );
+          } catch (_) {}
+
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              shape:
+                  RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              title: const Row(
+                children: [
+                  Icon(Icons.check_circle, color: Color(0xFF10B981), size: 26),
+                  SizedBox(width: 8),
+                  Text('ثبت‌نام قطعی شد',
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                      'ثبت‌نام سال ۱۴۰۵ هنرجو «$studentFullName» با موفقیت ثبت گردید و سند ممهور صادر شد.'),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0D9488).withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                          color: const Color(0xFF0D9488).withOpacity(0.2)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.badge_outlined,
-                            size: 16, color: Color(0xFF0D9488)),
-                        SizedBox(width: 6),
-                        Text('اطلاعات ورود هنرجو به اپلیکیشن:',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
-                                color: Color(0xFF0D9488))),
+                        const Row(
+                          children: [
+                            Icon(Icons.badge_outlined,
+                                size: 16, color: Color(0xFF0D9488)),
+                            SizedBox(width: 6),
+                            Text('اطلاعات ورود هنرجو به اپلیکیشن:',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                    color: Color(0xFF0D9488))),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text('• نام کاربری (شناسه): $studentUsername',
+                            style: const TextStyle(fontSize: 12)),
+                        Text('• کلمه عبور اولیه: $initialPass',
+                            style: const TextStyle(fontSize: 12)),
+                        const SizedBox(height: 4),
+                        const Text(
+                            'حساب کاربری در بخش «مدیریت کاربران» فعال شد و هنرجو می‌تواند وارد برنامه شود.',
+                            style: TextStyle(fontSize: 11, color: Colors.grey)),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    Text('• نام کاربری (شناسه): $studentUsername',
-                        style: const TextStyle(fontSize: 12)),
-                    Text('• کلمه عبور اولیه: $initialPass',
-                        style: const TextStyle(fontSize: 12)),
-                    const SizedBox(height: 4),
-                    const Text(
-                        'حساب کاربری در بخش «مدیریت کاربران» فعال شد و هنرجو می‌تواند وارد برنامه شود.',
-                        style: TextStyle(fontSize: 11, color: Colors.grey)),
-                  ],
+                  ),
+                ],
+              ),
+              actions: [
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    Navigator.pop(context, model);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0D9488),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Text('تایید و بازگشت'),
                 ),
-              ),
-            ],
-          ),
-          actions: [
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                Navigator.pop(context, model);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0D9488),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
-              ),
-              child: const Text('تایید و بازگشت'),
+              ],
             ),
-          ],
-        ),
-      );
-    }
+          );
+        }
+      }
     } finally {
       if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-        });
+        formNotifier.setSubmitting(false);
       }
     }
   }

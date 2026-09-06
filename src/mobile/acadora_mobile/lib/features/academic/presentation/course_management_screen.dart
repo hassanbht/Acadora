@@ -1,33 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/academic_repository.dart';
 import 'course_details_screen.dart';
 import 'weekly_schedule_report_screen.dart';
 
-class CourseManagementScreen extends StatefulWidget {
+class CourseManagementScreen extends ConsumerStatefulWidget {
   const CourseManagementScreen({super.key});
 
   @override
-  State<CourseManagementScreen> createState() => _CourseManagementScreenState();
+  ConsumerState<CourseManagementScreen> createState() => _CourseManagementScreenState();
 }
 
-class _CourseManagementScreenState extends State<CourseManagementScreen> {
-  final AcademicRepository _repo = AcademicRepository.instance;
-
-  @override
-  void initState() {
-    super.initState();
-    _repo.addListener(_onRepoChanged);
-  }
-
-  @override
-  void dispose() {
-    _repo.removeListener(_onRepoChanged);
-    super.dispose();
-  }
-
-  void _onRepoChanged() {
-    if (mounted) setState(() {});
-  }
+class _CourseManagementScreenState extends ConsumerState<CourseManagementScreen> {
+  AcademicRepository get _repo => ref.read(academicRepositoryProvider);
 
   void _showAddOrEditCourseDialog({CourseItem? courseToEdit}) {
     final formKey = GlobalKey<FormState>();
@@ -235,7 +220,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final courses = _repo.courses;
+    final courses = ref.watch(academicRepositoryProvider).courses;
 
     return Scaffold(
       appBar: AppBar(

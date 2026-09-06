@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/jalali_utils.dart';
 import '../data/academic_repository.dart';
 import 'widgets/teacher_management_dialog.dart';
 import 'weekly_schedule_report_screen.dart';
 
-class CourseDetailsScreen extends StatefulWidget {
+class CourseDetailsScreen extends ConsumerStatefulWidget {
   final String? preselectedCourseId;
 
   const CourseDetailsScreen({
@@ -13,27 +14,11 @@ class CourseDetailsScreen extends StatefulWidget {
   });
 
   @override
-  State<CourseDetailsScreen> createState() => _CourseDetailsScreenState();
+  ConsumerState<CourseDetailsScreen> createState() => _CourseDetailsScreenState();
 }
 
-class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
-  final AcademicRepository _repo = AcademicRepository.instance;
-
-  @override
-  void initState() {
-    super.initState();
-    _repo.addListener(_onRepoChanged);
-  }
-
-  @override
-  void dispose() {
-    _repo.removeListener(_onRepoChanged);
-    super.dispose();
-  }
-
-  void _onRepoChanged() {
-    if (mounted) setState(() {});
-  }
+class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
+  AcademicRepository get _repo => ref.read(academicRepositoryProvider);
 
   void _showAddOrEditOfferingDialog({CourseOfferingDetailItem? offeringToEdit}) {
     final formKey = GlobalKey<FormState>();
@@ -392,7 +377,7 @@ class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final offerings = _repo.offerings;
+    final offerings = ref.watch(academicRepositoryProvider).offerings;
 
     return Scaffold(
       appBar: AppBar(

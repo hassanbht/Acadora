@@ -21,16 +21,20 @@ class TeacherAssignmentsScreen extends ConsumerStatefulWidget {
       _TeacherAssignmentsScreenState();
 }
 
+final teacherAssignmentsFilterProvider = StateProvider.autoDispose<String>((ref) => 'all');
+final teacherAssignmentsSearchProvider = StateProvider.autoDispose<String>((ref) => '');
+final teacherAssignmentsSelectedClassProvider = StateProvider.autoDispose<String>((ref) => '');
+
 class _TeacherAssignmentsScreenState
     extends ConsumerState<TeacherAssignmentsScreen> {
-  late String _selectedClassId;
-  String _selectedFilter = 'all'; // 'all', 'active', 'closed'
-  String _searchQuery = '';
-
   @override
   void initState() {
     super.initState();
-    _selectedClassId = widget.initialClassId ?? '';
+    if (widget.initialClassId != null && widget.initialClassId!.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(teacherAssignmentsSelectedClassProvider.notifier).state = widget.initialClassId!;
+      });
+    }
   }
 
   @override
@@ -44,20 +48,24 @@ class _TeacherAssignmentsScreenState
       for (final c in academicRepo.classes) c.id: '${c.courseTitle} (${c.title})',
     };
 
-    if (_selectedClassId.isEmpty && classesMap.isNotEmpty) {
-      _selectedClassId = classesMap.keys.first;
-    } else if (_selectedClassId.isNotEmpty && !classesMap.containsKey(_selectedClassId) && classesMap.isNotEmpty) {
-      _selectedClassId = classesMap.keys.first;
+    var selectedClassId = ref.watch(teacherAssignmentsSelectedClassProvider);
+    if (selectedClassId.isEmpty && classesMap.isNotEmpty) {
+      selectedClassId = classesMap.keys.first;
+    } else if (selectedClassId.isNotEmpty && !classesMap.containsKey(selectedClassId) && classesMap.isNotEmpty) {
+      selectedClassId = classesMap.keys.first;
     }
+
+    final selectedFilter = ref.watch(teacherAssignmentsFilterProvider);
+    final searchQuery = ref.watch(teacherAssignmentsSearchProvider);
 
     final assignmentsState = ref.watch(assignmentsControllerProvider);
     final assignments = assignmentsState.assignments.where((a) {
-      if (_selectedClassId.isNotEmpty && a.classId != _selectedClassId) return false;
-      if (_selectedFilter == 'active' && a.isClosed) return false;
-      if (_selectedFilter == 'closed' && !a.isClosed) return false;
-      if (_searchQuery.isNotEmpty &&
-          !a.title.toLowerCase().contains(_searchQuery.toLowerCase()) &&
-          !a.description.toLowerCase().contains(_searchQuery.toLowerCase())) {
+      if (selectedClassId.isNotEmpty && a.classId != selectedClassId) return false;
+      if (selectedFilter == 'active' && a.isClosed) return false;
+      if (selectedFilter == 'closed' && !a.isClosed) return false;
+      if (searchQuery.isNotEmpty &&
+          !a.title.toLowerCase().contains(searchQuery.toLowerCase()) &&
+          !a.description.toLowerCase().contains(searchQuery.toLowerCase())) {
         return false;
       }
       return true;
@@ -83,7 +91,7 @@ class _TeacherAssignmentsScreenState
       body: Column(
         children: [
           // ۱. نوار مشخصات استاد و انتخاب کلاس
-          _buildHeader(teacherName, assignments.length, classesMap),
+          _buildHeader(teacherName, assignments.length, classesMap, selectedClassId),
 
           // ۲. نوار جستجو و فیلتر وضعیت
           Padding(
@@ -93,7 +101,7 @@ class _TeacherAssignmentsScreenState
                 Expanded(
                   child: TextField(
                     onChanged: (val) =>
-                        setState(() => _searchQuery = val.trim()),
+                        ref.read(teacherAssignmentsSearchProvider.notifier).state = val.trim(),
                     decoration: InputDecoration(
                       hintText: 'جستجوی عنوان تکلیف یا جلسه...',
                       prefixIcon: const Icon(Icons.search, size: 20),
@@ -111,8 +119,8 @@ class _TeacherAssignmentsScreenState
                 ),
                 const SizedBox(width: 8),
                 PopupMenuButton<String>(
-                  initialValue: _selectedFilter,
-                  onSelected: (val) => setState(() => _selectedFilter = val),
+                  initialValue: selectedFilter,
+                  onSelected: (val) => ref.read(teacherAssignmentsFilterProvider.notifier).state = val,
                   itemBuilder: (ctx) => [
                     const PopupMenuItem(
                         value: 'all', child: Text('همه تکالیف')),
@@ -135,9 +143,9 @@ class _TeacherAssignmentsScreenState
                             size: 18, color: Color(0xFF0D9488)),
                         const SizedBox(width: 4),
                         Text(
-                          _selectedFilter == 'active'
+                          selectedFilter == 'active'
                               ? 'در جریان'
-                              : (_selectedFilter == 'closed'
+                              : (selectedFilter == 'closed'
                                   ? 'بسته شده'
                                   : 'همه'),
                           style: const TextStyle(
@@ -189,22 +197,28 @@ class _TeacherAssignmentsScreenState
     );
   }
 
-  Widget _buildHeader(String teacherName, int totalAssignments, Map<String, String> classesMap) {
+  Widget _buildHeader(String teacherName, int totalAssignments, Map<String, String> classesMap, String selectedClassId) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       decoration: BoxDecoration(
-        color: Colors.grey.shade50,
-        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // مشخصات استاد
           Row(
             children: [
               CircleAvatar(
                 radius: 18,
                 backgroundColor: const Color(0xFF0D9488).withOpacity(0.12),
-                child: const Icon(Icons.edit_note,
+                child: const Icon(Icons.school,
                     color: Color(0xFF0D9488), size: 20),
               ),
               const SizedBox(width: 10),
@@ -215,10 +229,10 @@ class _TeacherAssignmentsScreenState
                     Text(
                       teacherName,
                       style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 14),
+                          fontWeight: FontWeight.bold, fontSize: 13),
                     ),
                     const Text(
-                      'سامانه مدیریت و صدور تکالیف و تمرین‌های کلاسی',
+                      'ثبت تکالیف، مهلت تحویل و تصحیح آنلاین',
                       style: TextStyle(fontSize: 11, color: Colors.grey),
                     ),
                   ],
@@ -229,7 +243,7 @@ class _TeacherAssignmentsScreenState
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: const Color(0xFF0D9488).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   '${JalaliUtils.toPersianDigits(totalAssignments.toString())} تکلیف فعال',
@@ -242,7 +256,6 @@ class _TeacherAssignmentsScreenState
             ],
           ),
           const SizedBox(height: 12),
-
           // انتخاب کلاس
           Row(
             children: [
@@ -254,7 +267,7 @@ class _TeacherAssignmentsScreenState
                     ? const Padding(
                         padding: EdgeInsets.symmetric(vertical: 4),
                         child: Text(
-                          'کلاسی در سامانه تعریف نشده است (ابتدا کلاس را در بخش آموزش تعریف کنید)',
+                          'کلاسی در سامانه تعریف نشده است',
                           style: TextStyle(fontSize: 11, color: Colors.grey),
                         ),
                       )
@@ -262,7 +275,7 @@ class _TeacherAssignmentsScreenState
                         scrollDirection: Axis.horizontal,
                         child: Row(
                           children: classesMap.entries.map((e) {
-                            final isSelected = _selectedClassId == e.key;
+                            final isSelected = selectedClassId == e.key;
                             return Padding(
                               padding: const EdgeInsets.only(left: 8),
                               child: ChoiceChip(
@@ -281,7 +294,9 @@ class _TeacherAssignmentsScreenState
                                       : Colors.black87,
                                 ),
                                 onSelected: (val) {
-                                  if (val) setState(() => _selectedClassId = e.key);
+                                  if (val) {
+                                    ref.read(teacherAssignmentsSelectedClassProvider.notifier).state = e.key;
+                                  }
                                 },
                               ),
                             );
@@ -485,7 +500,7 @@ class _TeacherAssignmentsScreenState
     showDialog(
       context: context,
       builder: (ctx) => CreateEditAssignmentDialog(
-        defaultClassId: _selectedClassId,
+        defaultClassId: ref.read(teacherAssignmentsSelectedClassProvider),
         instructorName: teacherName,
       ),
     );

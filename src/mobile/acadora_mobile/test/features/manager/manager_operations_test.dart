@@ -12,24 +12,31 @@ import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
 import 'package:acadora_mobile/core/database/local_database.dart';
 
 class _MockManagerAuthController extends AuthController {
-  _MockManagerAuthController() : super(AuthRepository(ApiClient(), LocalAppDatabase())) {
+  _MockManagerAuthController()
+      : super(AuthRepository(ApiClient(), LocalAppDatabase())) {
     state = const AuthState(activeExperience: 'manager');
   }
 }
 
 class _MockStaffAuthController extends AuthController {
-  _MockStaffAuthController() : super(AuthRepository(ApiClient(), LocalAppDatabase())) {
+  _MockStaffAuthController()
+      : super(AuthRepository(ApiClient(), LocalAppDatabase())) {
     state = const AuthState(activeExperience: 'staff');
   }
 }
 
 void main() {
-  group('App Phase 13 — Operational Manager Dashboard & Financial Reports Tests', () {
-    testWidgets('ManagerDashboardScreen renders financial revenue for manager/admin', (tester) async {
+  group(
+      'App Phase 13 — Operational Manager Dashboard & Financial Reports Tests',
+      () {
+    testWidgets(
+        'ManagerDashboardScreen renders financial revenue for manager/admin',
+        (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            authControllerProvider.overrideWith((ref) => _MockManagerAuthController()),
+            authControllerProvider
+                .overrideWith((ref) => _MockManagerAuthController()),
           ],
           child: const MaterialApp(
             home: ManagerDashboardScreen(),
@@ -44,14 +51,17 @@ void main() {
       expect(find.text('درآمد ماه جاری (شهریه)'), findsOneWidget);
       expect(find.text('کلاس‌های فعال امروز'), findsOneWidget);
       expect(find.text('غیبت‌های پیگیری‌نشده'), findsOneWidget);
-      expect(find.text('ضریب اشغال آتلیه‌ها و صندلی‌ها'), findsOneWidget);
+      expect(find.text('ضریب اشغال اتاق‌ها و صندلی‌ها'), findsOneWidget);
     });
 
-    testWidgets('ManagerDashboardScreen hides collection and revenue from staff/secretary profile', (tester) async {
+    testWidgets(
+        'ManagerDashboardScreen hides collection and revenue from staff/secretary profile',
+        (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            authControllerProvider.overrideWith((ref) => _MockStaffAuthController()),
+            authControllerProvider
+                .overrideWith((ref) => _MockStaffAuthController()),
           ],
           child: const MaterialApp(
             home: ManagerDashboardScreen(),
@@ -66,10 +76,14 @@ void main() {
       expect(find.text('درآمد ماه جاری (شهریه)'), findsNothing);
       expect(find.text('کلاس‌های فعال نوبت امروز'), findsOneWidget);
       expect(find.text('اساتید حاضر در شیفت'), findsOneWidget);
-      expect(find.textContaining('گزارشات وصولی و درآمد مالی کل آموزشگاه در دسترسی مدیریت قرار دارد'), findsOneWidget);
+      expect(
+          find.textContaining(
+              'گزارشات وصولی و درآمد مالی کل آموزشگاه در دسترسی مدیریت قرار دارد'),
+          findsOneWidget);
     });
 
-    testWidgets('ExpenseLoggerScreen validates and registers expense document', (tester) async {
+    testWidgets('ExpenseLoggerScreen validates and registers expense document',
+        (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -84,7 +98,8 @@ void main() {
       expect(find.text('ثبت سند هزینه جدید'), findsOneWidget);
 
       await tester.enterText(find.byType(TextFormField).at(0), '۷۵۰۰۰۰');
-      await tester.enterText(find.byType(TextFormField).at(1), 'خرید بوم نقاشی ۵۰x۷۰ برای کارگاه');
+      await tester.enterText(
+          find.byType(TextFormField).at(1), 'خرید بوم نقاشی ۵۰x۷۰ برای کارگاه');
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('ضمیمه عکس فاکتور / رسید خرید'));
@@ -96,7 +111,9 @@ void main() {
       expect(find.text('خرید بوم نقاشی ۵۰x۷۰ برای کارگاه'), findsOneWidget);
     });
 
-    testWidgets('PosCashReconciliationScreen settles daily card reader and cash shift', (tester) async {
+    testWidgets(
+        'PosCashReconciliationScreen settles daily card reader and cash shift',
+        (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -107,7 +124,8 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('مغایرت‌گیری و تسویه روزانه کارت‌خوان و صندوق'), findsOneWidget);
+      expect(find.text('مغایرت‌گیری و تسویه روزانه کارت‌خوان و صندوق'),
+          findsOneWidget);
       expect(find.textContaining('POS-01'), findsOneWidget);
       expect(find.text('تراکنش‌های کارت‌خوان (POS)'), findsOneWidget);
 

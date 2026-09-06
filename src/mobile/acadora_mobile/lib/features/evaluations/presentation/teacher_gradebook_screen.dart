@@ -3,6 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/evaluations_controller.dart';
 import '../data/evaluations_repository.dart';
 
+final teacherGradebookTechScoreProvider =
+    StateProvider.autoDispose<double>((ref) => 9.0);
+final teacherGradebookCreativityScoreProvider =
+    StateProvider.autoDispose<double>((ref) => 8.0);
+final teacherGradebookCompositionScoreProvider =
+    StateProvider.autoDispose<double>((ref) => 8.0);
+final teacherGradebookColorScoreProvider =
+    StateProvider.autoDispose<double>((ref) => 9.0);
+final teacherGradebookDisciplineScoreProvider =
+    StateProvider.autoDispose<double>((ref) => 10.0);
+final teacherGradebookPublishDirectlyProvider =
+    StateProvider.autoDispose<bool>((ref) => true);
+
 class TeacherGradebookScreen extends ConsumerStatefulWidget {
   final String studentId;
   final String studentName;
@@ -21,12 +34,7 @@ class TeacherGradebookScreen extends ConsumerStatefulWidget {
 
 class _TeacherGradebookScreenState extends ConsumerState<TeacherGradebookScreen> {
   final _feedbackController = TextEditingController();
-  var _techScore = 9.0;
-  var _creativityScore = 8.0;
-  var _compositionScore = 8.0;
-  var _colorScore = 9.0;
-  var _disciplineScore = 10.0;
-  var _publishDirectly = true;
+
 
   @override
   void dispose() {
@@ -37,6 +45,12 @@ class _TeacherGradebookScreenState extends ConsumerState<TeacherGradebookScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final techScore = ref.watch(teacherGradebookTechScoreProvider);
+    final creativityScore = ref.watch(teacherGradebookCreativityScoreProvider);
+    final compositionScore = ref.watch(teacherGradebookCompositionScoreProvider);
+    final colorScore = ref.watch(teacherGradebookColorScoreProvider);
+    final disciplineScore = ref.watch(teacherGradebookDisciplineScoreProvider);
+    final publishDirectly = ref.watch(teacherGradebookPublishDirectlyProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -80,11 +94,11 @@ class _TeacherGradebookScreenState extends ConsumerState<TeacherGradebookScreen>
             const Text('ارزیابی مهارت‌های ۵ گانه (نمره از ۱۰)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
             const SizedBox(height: 12),
 
-            _buildSkillSlider('تکنیک و تسلط بر ابزار', _techScore, (v) => setState(() => _techScore = v)),
-            _buildSkillSlider('خلاقیت و ایده‌پردازی', _creativityScore, (v) => setState(() => _creativityScore = v)),
-            _buildSkillSlider('ترکیب‌بندی و پرسپکتیو', _compositionScore, (v) => setState(() => _compositionScore = v)),
-            _buildSkillSlider('رنگ‌شناسی و سایه‌پردازی', _colorScore, (v) => setState(() => _colorScore = v)),
-            _buildSkillSlider('انضباط و تمرین در منزل', _disciplineScore, (v) => setState(() => _disciplineScore = v)),
+            _buildSkillSlider('تکنیک و تسلط بر ابزار', techScore, (v) => ref.read(teacherGradebookTechScoreProvider.notifier).state = v),
+            _buildSkillSlider('خلاقیت و ایده‌پردازی', creativityScore, (v) => ref.read(teacherGradebookCreativityScoreProvider.notifier).state = v),
+            _buildSkillSlider('ترکیب‌بندی و پرسپکتیو', compositionScore, (v) => ref.read(teacherGradebookCompositionScoreProvider.notifier).state = v),
+            _buildSkillSlider('رنگ‌شناسی و سایه‌پردازی', colorScore, (v) => ref.read(teacherGradebookColorScoreProvider.notifier).state = v),
+            _buildSkillSlider('انضباط و تمرین در منزل', disciplineScore, (v) => ref.read(teacherGradebookDisciplineScoreProvider.notifier).state = v),
 
             const SizedBox(height: 16),
 
@@ -108,8 +122,8 @@ class _TeacherGradebookScreenState extends ConsumerState<TeacherGradebookScreen>
                 side: BorderSide(color: Colors.grey.shade300),
               ),
               child: CheckboxListTile(
-                value: _publishDirectly,
-                onChanged: (v) => setState(() => _publishDirectly = v ?? true),
+                value: publishDirectly,
+                onChanged: (v) => ref.read(teacherGradebookPublishDirectlyProvider.notifier).state = v ?? true,
                 title: const Text('انتشار مستقیم کارنامه در پرتال والدین', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                 subtitle: const Text('بلافاصله پس از ثبت برای اولیا قابل مشاهده خواهد بود', style: TextStyle(fontSize: 11)),
                 activeColor: const Color(0xFF0D9488),
@@ -123,11 +137,11 @@ class _TeacherGradebookScreenState extends ConsumerState<TeacherGradebookScreen>
               child: ElevatedButton.icon(
                 onPressed: () async {
                   final skills = [
-                    SkillMetricModel(skillId: 's1', skillName: 'تکنیک و تسلط بر ابزار', scoreOutOf10: _techScore.round()),
-                    SkillMetricModel(skillId: 's2', skillName: 'خلاقیت و ایده‌پردازی', scoreOutOf10: _creativityScore.round()),
-                    SkillMetricModel(skillId: 's3', skillName: 'ترکیب‌بندی و پرسپکتیو', scoreOutOf10: _compositionScore.round()),
-                    SkillMetricModel(skillId: 's4', skillName: 'رنگ‌شناسی و سایه‌پردازی', scoreOutOf10: _colorScore.round()),
-                    SkillMetricModel(skillId: 's5', skillName: 'انضباط و تمرین در منزل', scoreOutOf10: _disciplineScore.round()),
+                    SkillMetricModel(skillId: 's1', skillName: 'تکنیک و تسلط بر ابزار', scoreOutOf10: techScore.round()),
+                    SkillMetricModel(skillId: 's2', skillName: 'خلاقیت و ایده‌پردازی', scoreOutOf10: creativityScore.round()),
+                    SkillMetricModel(skillId: 's3', skillName: 'ترکیب‌بندی و پرسپکتیو', scoreOutOf10: compositionScore.round()),
+                    SkillMetricModel(skillId: 's4', skillName: 'رنگ‌شناسی و سایه‌پردازی', scoreOutOf10: colorScore.round()),
+                    SkillMetricModel(skillId: 's5', skillName: 'انضباط و تمرین در منزل', scoreOutOf10: disciplineScore.round()),
                   ];
 
                   final res = await ref.read(evaluationsControllerProvider.notifier).submitEvaluation(
@@ -141,7 +155,7 @@ class _TeacherGradebookScreenState extends ConsumerState<TeacherGradebookScreen>
                         overallFeedback: _feedbackController.text.trim().isNotEmpty
                             ? _feedbackController.text.trim()
                             : 'پیشرفت عالی در تکنیک‌های سایه‌پردازی و رعایت تناسبات.',
-                        publishDirectly: _publishDirectly,
+                        publishDirectly: publishDirectly,
                       );
 
                   if (res.isSuccess && mounted) {

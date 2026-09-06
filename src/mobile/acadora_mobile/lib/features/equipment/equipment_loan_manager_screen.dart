@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
@@ -26,7 +27,58 @@ class EquipmentLoanItemModel {
   });
 }
 
-class EquipmentLoanManagerScreen extends StatefulWidget {
+class EquipmentLoanListNotifier extends StateNotifier<List<EquipmentLoanItemModel>> {
+  EquipmentLoanListNotifier()
+      : super([
+          EquipmentLoanItemModel(
+            id: 'loan-1',
+            assetName: 'قلم نوری وکام سینتیک ۱۶ اینچ',
+            assetCode: 'WCM-16-004',
+            borrowerName: 'کیان سلطانی (هنرجو)',
+            borrowedDate: DateTime.now().subtract(const Duration(days: 2)),
+            dueDate: DateTime.now().add(const Duration(days: 5)),
+            isReturned: false,
+          ),
+          EquipmentLoanItemModel(
+            id: 'loan-2',
+            assetName: 'لنز دوربین کانن 50mm f/1.8',
+            assetCode: 'LNS-50-012',
+            borrowerName: 'استاد نیلوفر رحیمی',
+            borrowedDate: DateTime.now().subtract(const Duration(days: 6)),
+            dueDate: DateTime.now().subtract(const Duration(days: 1)),
+            isReturned: false,
+          ),
+          EquipmentLoanItemModel(
+            id: 'loan-3',
+            assetName: 'استابلایزر گیمبال ژیون',
+            assetCode: 'GMB-Z-003',
+            borrowerName: 'پارسا احمدی (هنرجو)',
+            borrowedDate: DateTime.now().subtract(const Duration(days: 10)),
+            dueDate: DateTime.now().subtract(const Duration(days: 3)),
+            isReturned: true,
+          ),
+        ]);
+
+  void addLoan(EquipmentLoanItemModel loan) {
+    state = [loan, ...state];
+  }
+
+  void returnLoan(String loanId) {
+    state = state.map((l) {
+      if (l.id == loanId) {
+        l.isReturned = true;
+      }
+      return l;
+    }).toList();
+  }
+}
+
+final equipmentLoanListProvider =
+    StateNotifierProvider.autoDispose<EquipmentLoanListNotifier, List<EquipmentLoanItemModel>>((ref) {
+  return EquipmentLoanListNotifier();
+});
+
+class EquipmentLoanManagerScreen extends ConsumerStatefulWidget {
   final List<EquipmentLoanItemModel>? sampleLoans;
   final Function(String assetCode, String borrowerName)? onCheckout;
   final Function(String loanId)? onReturn;
@@ -39,10 +91,10 @@ class EquipmentLoanManagerScreen extends StatefulWidget {
   });
 
   @override
-  State<EquipmentLoanManagerScreen> createState() => _EquipmentLoanManagerScreenState();
+  ConsumerState<EquipmentLoanManagerScreen> createState() => _EquipmentLoanManagerScreenState();
 }
 
-class _EquipmentLoanManagerScreenState extends State<EquipmentLoanManagerScreen> {
+class _EquipmentLoanManagerScreenState extends ConsumerState<EquipmentLoanManagerScreen> {
   late List<EquipmentLoanItemModel> _loans;
 
   @override
@@ -111,7 +163,7 @@ class _EquipmentLoanManagerScreenState extends State<EquipmentLoanManagerScreen>
                   borrowedDate: DateTime.now(),
                   dueDate: DateTime.now().add(const Duration(days: 7)),
                 );
-                setState(() => _loans.insert(0, newLoan));
+                ref.read(equipmentLoanListProvider.notifier).addLoan(newLoan);
                 widget.onCheckout?.call(assetCodeCtrl.text.trim(), borrowerCtrl.text.trim());
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -130,9 +182,7 @@ class _EquipmentLoanManagerScreenState extends State<EquipmentLoanManagerScreen>
   }
 
   void _returnLoan(EquipmentLoanItemModel loan) {
-    setState(() {
-      loan.isReturned = true;
-    });
+    ref.read(equipmentLoanListProvider.notifier).returnLoan(loan.id);
     widget.onReturn?.call(loan.id);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:acadora_mobile/core/error_mapper.dart';
@@ -42,7 +43,8 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: AdaptiveScaffold(
             title: 'آکادورا',
             selectedIndex: 0,
@@ -54,7 +56,9 @@ void main() {
             body: const Text('محتوای موبایل'),
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('آکادورا'), findsOneWidget);
       expect(find.text('محتوای موبایل'), findsOneWidget);
@@ -69,7 +73,8 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: AdaptiveScaffold(
             title: 'آکادورا - وب و دسکتاپ',
             selectedIndex: 0,
@@ -81,7 +86,9 @@ void main() {
             body: const Text('محتوای دسکتاپ'),
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('آکادورا - وب و دسکتاپ'), findsOneWidget);
       expect(find.text('محتوای دسکتاپ'), findsOneWidget);

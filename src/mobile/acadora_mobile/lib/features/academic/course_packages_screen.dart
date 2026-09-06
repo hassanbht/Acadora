@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
+
+final coursePackageIndexProvider = StateProvider.autoDispose<int>((ref) => 0);
+final coursePackageAddonsProvider = StateProvider.autoDispose<Set<String>>((ref) => {});
 
 class PackageAddonModel {
   final String id;
@@ -40,7 +44,7 @@ class CoursePackageModel {
   int get finalPriceTomans => basePriceTomans - discountTomans;
 }
 
-class CoursePackagesScreen extends StatefulWidget {
+class CoursePackagesScreen extends ConsumerStatefulWidget {
   final List<CoursePackageModel>? samplePackages;
   final Function(CoursePackageModel package, List<String> selectedAddonIds)? onPurchase;
 
@@ -51,30 +55,22 @@ class CoursePackagesScreen extends StatefulWidget {
   });
 
   @override
-  State<CoursePackagesScreen> createState() => _CoursePackagesScreenState();
+  ConsumerState<CoursePackagesScreen> createState() => _CoursePackagesScreenState();
 }
 
-class _CoursePackagesScreenState extends State<CoursePackagesScreen> {
+class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
   late List<CoursePackageModel> _packages;
-  int _selectedPackageIndex = 0;
-  final Set<String> _selectedAddonIds = {};
 
   @override
   void initState() {
     super.initState();
     _packages = widget.samplePackages ?? _getDefaultPackages();
-    _syncMandatoryAddons();
-  }
-
-  void _syncMandatoryAddons() {
-    if (_packages.isEmpty) return;
-    _selectedAddonIds.clear();
-    final currentPkg = _packages[_selectedPackageIndex];
-    for (final addon in currentPkg.addons) {
-      if (addon.isMandatory) {
-        _selectedAddonIds.add(addon.id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _packages.isNotEmpty) {
+        final mandatory = _packages[0].addons.where((a) => a.isMandatory).map((a) => a.id).toSet();
+        ref.read(coursePackageAddonsProvider.notifier).state = mandatory;
       }
-    }
+    });
   }
 
   List<CoursePackageModel> _getDefaultPackages() {
@@ -106,12 +102,10 @@ class _CoursePackagesScreenState extends State<CoursePackagesScreen> {
     ];
   }
 
-  int _calculateTotalTomans() {
-    if (_packages.isEmpty) return 0;
-    final currentPkg = _packages[_selectedPackageIndex];
+  int _calculateTotalTomans(CoursePackageModel currentPkg, Set<String> selectedAddonIds) {
     int total = currentPkg.finalPriceTomans;
     for (final addon in currentPkg.addons) {
-      if (_selectedAddonIds.contains(addon.id)) {
+      if (selectedAddonIds.contains(addon.id)) {
         total += addon.priceTomans;
       }
     }
@@ -120,7 +114,11 @@ class _CoursePackagesScreenState extends State<CoursePackagesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final currentPkg = _packages.isNotEmpty ? _packages[_selectedPackageIndex] : null;
+    final selectedPackageIndex = ref.watch(coursePackageIndexProvider);
+    final selectedAddonIds = ref.watch(coursePackageAddonsProvider);
+    final currentPkg = (_packages.isNotEmpty && selectedPackageIndex < _packages.length)
+        ? _packages[selectedPackageIndex]
+        : null;
 
     return Scaffold(
       appBar: AppBar(
@@ -139,7 +137,7 @@ class _CoursePackagesScreenState extends State<CoursePackagesScreen> {
                     child: Row(
                       children: List.generate(_packages.length, (index) {
                         final pkg = _packages[index];
-                        final isSelected = _selectedPackageIndex == index;
+                        final isSelected = selectedPackageIndex == index;
                         return Padding(
                           padding: const EdgeInsets.only(left: 8),
                           child: ChoiceChip(
@@ -148,10 +146,9 @@ class _CoursePackagesScreenState extends State<CoursePackagesScreen> {
                             selectedColor: AcadoraTheme.primary.withAlpha(50),
                             onSelected: (val) {
                               if (val) {
-                                setState(() {
-                                  _selectedPackageIndex = index;
-                                  _syncMandatoryAddons();
-                                });
+                                ref.read(coursePackageIndexProvider.notifier).state = index;
+                                final mandatory = _packages[index].addons.where((a) => a.isMandatory).map((a) => a.id).toSet();
+                                ref.read(coursePackageAddonsProvider.notifier).state = mandatory;
                               }
                             },
                           ),
@@ -232,7 +229,7 @@ class _CoursePackagesScreenState extends State<CoursePackagesScreen> {
                     const Text('این پکیج فاقد اقلام جانبی است.')
                   else
                     ...currentPkg.addons.map((addon) {
-                      final isChecked = _selectedAddonIds.contains(addon.id);
+                      final isChecked = selectedAddonIds.contains(addon.id);
                       return Card(
                         margin: const EdgeInsets.only(bottom: 8),
                         child: CheckboxListTile(
@@ -250,13 +247,13 @@ class _CoursePackagesScreenState extends State<CoursePackagesScreen> {
                           onChanged: addon.isMandatory
                               ? null // Mandatory addons cannot be unchecked
                               : (bool? value) {
-                                  setState(() {
-                                    if (value == true) {
-                                      _selectedAddonIds.add(addon.id);
-                                    } else {
-                                      _selectedAddonIds.remove(addon.id);
-                                    }
-                                  });
+                                  final current = Set<String>.from(ref.read(coursePackageAddonsProvider));
+                                  if (value == true) {
+                                    current.add(addon.id);
+                                  } else {
+                                    current.remove(addon.id);
+                                  }
+                                  ref.read(coursePackageAddonsProvider.notifier).state = current;
                                 },
                         ),
                       );
@@ -281,7 +278,7 @@ class _CoursePackagesScreenState extends State<CoursePackagesScreen> {
                           children: [
                             const Text('مجموع قابل پرداخت:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                             Text(
-                              '${JalaliUtils.toPersianDigits(_calculateTotalTomans().toString())} تومان',
+                              '${JalaliUtils.toPersianDigits(_calculateTotalTomans(currentPkg, selectedAddonIds).toString())} تومان',
                               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AcadoraTheme.primary),
                             ),
                           ],
@@ -289,7 +286,7 @@ class _CoursePackagesScreenState extends State<CoursePackagesScreen> {
                         const SizedBox(height: 12),
                         ElevatedButton(
                           onPressed: () {
-                            widget.onPurchase?.call(currentPkg, _selectedAddonIds.toList());
+                            widget.onPurchase?.call(currentPkg, selectedAddonIds.toList());
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text('فاکتور پکیج «${currentPkg.title}» با موفقیت صادر گردید.'),

@@ -14,7 +14,8 @@ class EventsCatalogScreen extends ConsumerStatefulWidget {
   const EventsCatalogScreen({super.key});
 
   @override
-  ConsumerState<EventsCatalogScreen> createState() => _EventsCatalogScreenState();
+  ConsumerState<EventsCatalogScreen> createState() =>
+      _EventsCatalogScreenState();
 }
 
 class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
@@ -47,7 +48,9 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
 
     final filteredEvents = state.events.where((e) {
       if (state.selectedCategory == 'همه') return true;
-      return e.category == state.selectedCategory || e.typePersian == state.selectedCategory || e.type == state.selectedCategory;
+      return e.category == state.selectedCategory ||
+          e.typePersian == state.selectedCategory ||
+          e.type == state.selectedCategory;
     }).toList();
 
     final availableCategories = [
@@ -66,7 +69,8 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const EventTypesManagementScreen()),
+                  MaterialPageRoute(
+                      builder: (context) => const EventTypesManagementScreen()),
                 );
               },
             ),
@@ -81,7 +85,8 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const EventsManagementScreen()),
+                  MaterialPageRoute(
+                      builder: (context) => const EventsManagementScreen()),
                 );
               },
             ),
@@ -92,7 +97,8 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const EventTicketWalletScreen()),
+                MaterialPageRoute(
+                    builder: (context) => const EventTicketWalletScreen()),
               );
             },
           ),
@@ -124,7 +130,9 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                       selected: isSelected,
                       onSelected: (selected) {
                         if (selected) {
-                          ref.read(eventsControllerProvider.notifier).setCategory(cat);
+                          ref
+                              .read(eventsControllerProvider.notifier)
+                              .setCategory(cat);
                         }
                       },
                     ),
@@ -141,23 +149,32 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
             child: state.isLoading && state.events.isEmpty
                 ? const Center(child: CircularProgressIndicator())
                 : state.events.isEmpty
-                    ? const Center(child: Text('هیچ کارگاهی یافت نشد', style: TextStyle(color: Colors.grey)))
+                    ? const Center(
+                        child: Text('هیچ کارگاهی یافت نشد',
+                            style: TextStyle(color: Colors.grey)))
                     : filteredEvents.isEmpty
-                        ? const Center(child: Text('کارگاهی در این دسته‌بندی یافت نشد', style: TextStyle(color: Colors.grey)))
-                    : ListView.builder(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: filteredEvents.length,
-                        itemBuilder: (context, index) {
-                          final event = filteredEvents[index];
-                          return EventCardWidget(
-                            event: event,
-                            canManage: canManageEvents,
-                            onBook: () => _showBookingModal(context, event),
-                            onEdit: canManageEvents ? () => _showCreateEditDialog(context, eventToEdit: event) : null,
-                            onDelete: canManageEvents ? () => _confirmDelete(context, event) : null,
-                          );
-                        },
-                      ),
+                        ? const Center(
+                            child: Text('کارگاهی در این دسته‌بندی یافت نشد',
+                                style: TextStyle(color: Colors.grey)))
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(16),
+                            itemCount: filteredEvents.length,
+                            itemBuilder: (context, index) {
+                              final event = filteredEvents[index];
+                              return EventCardWidget(
+                                event: event,
+                                canManage: canManageEvents,
+                                onBook: () => _showBookingModal(context, event),
+                                onEdit: canManageEvents
+                                    ? () => _showCreateEditDialog(context,
+                                        eventToEdit: event)
+                                    : null,
+                                onDelete: canManageEvents
+                                    ? () => _confirmDelete(context, event)
+                                    : null,
+                              );
+                            },
+                          ),
           ),
         ],
       ),
@@ -167,8 +184,10 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
   void _showBookingModal(BuildContext context, EventModel event) {
     var seats = 1;
     final currentUser = ref.read(authControllerProvider).session?.user;
-    final nameController = TextEditingController(text: currentUser?.fullName ?? '');
-    final phoneController = TextEditingController(text: currentUser?.phoneNumber ?? '');
+    final nameController =
+        TextEditingController(text: currentUser?.fullName ?? '');
+    final phoneController =
+        TextEditingController(text: currentUser?.phoneNumber ?? '');
     final formKey = GlobalKey<FormState>();
 
     showModalBottomSheet(
@@ -200,10 +219,12 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF0D9488).withOpacity(0.12),
+                                color:
+                                    const Color(0xFF0D9488).withOpacity(0.12),
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              child: const Icon(Icons.event_seat, color: Color(0xFF0D9488), size: 22),
+                              child: const Icon(Icons.event_seat,
+                                  color: Color(0xFF0D9488), size: 22),
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -212,12 +233,16 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                                 children: [
                                   Text(
                                     'رزرو بلیت: ${event.title}',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
                                     '${event.jalaliDate} • ${event.location}',
-                                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.grey.shade600),
                                   ),
                                 ],
                               ),
@@ -231,12 +256,16 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                           controller: nameController,
                           decoration: InputDecoration(
                             labelText: 'نام و نام خانوادگی شرکت‌کننده *',
-                            hintText: 'مثال: آوا کاظمی',
+                            hintText: '',
                             prefixIcon: const Icon(Icons.person_outline),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 12),
                           ),
-                          validator: (v) => (v == null || v.trim().isEmpty) ? 'نام شرکت‌کننده الزامی است' : null,
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? 'نام شرکت‌کننده الزامی است'
+                              : null,
                         ),
                         const SizedBox(height: 12),
 
@@ -246,12 +275,16 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                           keyboardType: TextInputType.phone,
                           decoration: InputDecoration(
                             labelText: 'شماره همراه جهت هماهنگی و پیامک *',
-                            hintText: '۰۹۱۲۱۱۱۰۰۰۱',
-                            prefixIcon: const Icon(Icons.phone_android_outlined),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            hintText: '',
+                            prefixIcon:
+                                const Icon(Icons.phone_android_outlined),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 12),
                           ),
-                          validator: (v) => JalaliUtils.validateIranianMobile(v, isRequired: true),
+                          validator: (v) => JalaliUtils.validateIranianMobile(v,
+                              isRequired: true),
                         ),
                         const SizedBox(height: 16),
 
@@ -262,31 +295,48 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text('تعداد صندلی / بلیت:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                Text('ظرفیت باقیمانده: ${event.capacityRemaining} صندلی', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                                const Text('تعداد صندلی / بلیت:',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13)),
+                                Text(
+                                    'ظرفیت باقیمانده: ${event.capacityRemaining} صندلی',
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.grey.shade600)),
                               ],
                             ),
                             Row(
                               children: [
                                 IconButton(
-                                  icon: const Icon(Icons.remove_circle_outline, color: Color(0xFF0D9488)),
-                                  onPressed: seats > 1 ? () => setModalState(() => seats--) : null,
+                                  icon: const Icon(Icons.remove_circle_outline,
+                                      color: Color(0xFF0D9488)),
+                                  onPressed: seats > 1
+                                      ? () => setModalState(() => seats--)
+                                      : null,
                                 ),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 6),
                                   decoration: BoxDecoration(
                                     color: Colors.grey.shade100,
                                     borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: Colors.grey.shade300),
+                                    border:
+                                        Border.all(color: Colors.grey.shade300),
                                   ),
                                   child: Text(
                                     '$seats',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 16),
                                   ),
                                 ),
                                 IconButton(
-                                  icon: const Icon(Icons.add_circle_outline, color: Color(0xFF0D9488)),
-                                  onPressed: seats < event.capacityRemaining ? () => setModalState(() => seats++) : null,
+                                  icon: const Icon(Icons.add_circle_outline,
+                                      color: Color(0xFF0D9488)),
+                                  onPressed: seats < event.capacityRemaining
+                                      ? () => setModalState(() => seats++)
+                                      : null,
                                 ),
                               ],
                             ),
@@ -300,15 +350,23 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                           decoration: BoxDecoration(
                             color: const Color(0xFF0D9488).withOpacity(0.08),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.2)),
+                            border: Border.all(
+                                color:
+                                    const Color(0xFF0D9488).withOpacity(0.2)),
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text('مبلغ نهایی پرداخت:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                              const Text('مبلغ نهایی پرداخت:',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13)),
                               Text(
                                 '${_formatNumber(total)} تومان',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0D9488)),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                    color: Color(0xFF0D9488)),
                               ),
                             ],
                           ),
@@ -322,7 +380,9 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                             onPressed: () async {
                               if (!formKey.currentState!.validate()) return;
                               Navigator.pop(modalContext);
-                              final res = await ref.read(eventsControllerProvider.notifier).bookTicket(
+                              final res = await ref
+                                  .read(eventsControllerProvider.notifier)
+                                  .bookTicket(
                                     eventId: event.eventId,
                                     attendeeName: nameController.text.trim(),
                                     phoneNumber: phoneController.text.trim(),
@@ -333,14 +393,17 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                                   SnackBar(
                                     backgroundColor: const Color(0xFF10B981),
                                     duration: const Duration(seconds: 4),
-                                    content: Text('بلیت برای «${nameController.text.trim()}» با موفقیت صادر و به کیف بلیت اضافه شد.'),
+                                    content: Text(
+                                        'بلیت برای «${nameController.text.trim()}» با موفقیت صادر و به کیف بلیت اضافه شد.'),
                                     action: SnackBarAction(
                                       label: 'مشاهده بلیت',
                                       textColor: Colors.white,
                                       onPressed: () {
                                         Navigator.push(
                                           context,
-                                          MaterialPageRoute(builder: (context) => const EventTicketWalletScreen()),
+                                          MaterialPageRoute(
+                                              builder: (context) =>
+                                                  const EventTicketWalletScreen()),
                                         );
                                       },
                                     ),
@@ -348,13 +411,16 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                                 );
                               }
                             },
-                            icon: const Icon(Icons.check_circle_outline, size: 18),
-                            label: const Text('تایید نهایی و صدور بلیت دیجیتال'),
+                            icon: const Icon(Icons.check_circle_outline,
+                                size: 18),
+                            label:
+                                const Text('تایید نهایی و صدور بلیت دیجیتال'),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xFF0D9488),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
                             ),
                           ),
                         ),
@@ -372,26 +438,42 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
 
   void _showCreateEditDialog(BuildContext context, {EventModel? eventToEdit}) {
     final isEditing = eventToEdit != null;
-    final titleController = TextEditingController(text: eventToEdit?.title ?? '');
-    final descriptionController = TextEditingController(text: eventToEdit?.description ?? '');
-    final instructorController = TextEditingController(text: eventToEdit?.instructorNames ?? '');
-    final locationController = TextEditingController(text: eventToEdit?.locationDetails ?? '');
-    final capacityController = TextEditingController(text: (eventToEdit?.capacity ?? 20).toString());
-    final durationController = TextEditingController(text: (eventToEdit?.durationHours ?? 4.0).toString());
-    final priceController = TextEditingController(text: (eventToEdit?.ticketPriceTomans ?? 450000).toString());
+    final titleController =
+        TextEditingController(text: eventToEdit?.title ?? '');
+    final descriptionController =
+        TextEditingController(text: eventToEdit?.description ?? '');
+    final instructorController =
+        TextEditingController(text: eventToEdit?.instructorNames ?? '');
+    final locationController =
+        TextEditingController(text: eventToEdit?.locationDetails ?? '');
+    final capacityController =
+        TextEditingController(text: (eventToEdit?.capacity ?? 20).toString());
+    final durationController = TextEditingController(
+        text: (eventToEdit?.durationHours ?? 4.0).toString());
+    final priceController = TextEditingController(
+        text: (eventToEdit?.ticketPriceTomans ?? 450000).toString());
     final dateController = TextEditingController(
       text: eventToEdit != null
-          ? JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(eventToEdit.startDateTimeUtc))
-          : JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(DateTime.now().add(const Duration(days: 4)))),
+          ? JalaliUtils.toPersianDigits(
+              JalaliUtils.formatJalali(eventToEdit.startDateTimeUtc))
+          : JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(
+              DateTime.now().add(const Duration(days: 4)))),
     );
 
-    final availableEventTypes = ref.read(eventsControllerProvider).eventTypes.where((t) => t.isActive).toList();
-    String selectedTypeCode = availableEventTypes.isNotEmpty ? availableEventTypes.first.code : 'workshop';
+    final availableEventTypes = ref
+        .read(eventsControllerProvider)
+        .eventTypes
+        .where((t) => t.isActive)
+        .toList();
+    String selectedTypeCode = availableEventTypes.isNotEmpty
+        ? availableEventTypes.first.code
+        : 'workshop';
     if (eventToEdit != null) {
       final match = availableEventTypes.firstWhere(
-        (t) => t.code.toLowerCase() == eventToEdit.type.toLowerCase() ||
-               t.name == eventToEdit.type ||
-               t.name == eventToEdit.typePersian,
+        (t) =>
+            t.code.toLowerCase() == eventToEdit.type.toLowerCase() ||
+            t.name == eventToEdit.type ||
+            t.name == eventToEdit.typePersian,
         orElse: () => availableEventTypes.isNotEmpty
             ? availableEventTypes.first
             : EventTypeModel(id: '1', name: 'ورکشاپ آموزشی', code: 'workshop'),
@@ -405,7 +487,8 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20)),
               title: Row(
                 children: [
                   Icon(
@@ -414,8 +497,11 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    isEditing ? 'ویرایش مشخصات کارگاه / رویداد' : 'تعریف رویداد / کارگاه جدید',
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                    isEditing
+                        ? 'ویرایش مشخصات کارگاه / رویداد'
+                        : 'تعریف رویداد / کارگاه جدید',
+                    style: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.bold),
                   ),
                 ],
               ),
@@ -435,9 +521,12 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                         isExpanded: true,
-                        value: availableEventTypes.any((t) => t.code == selectedTypeCode)
+                        value: availableEventTypes
+                                .any((t) => t.code == selectedTypeCode)
                             ? selectedTypeCode
-                            : (availableEventTypes.isNotEmpty ? availableEventTypes.first.code : null),
+                            : (availableEventTypes.isNotEmpty
+                                ? availableEventTypes.first.code
+                                : null),
                         decoration: InputDecoration(
                           labelText: 'نوع رویداد',
                           prefixIcon: const Icon(Icons.category_outlined),
@@ -447,7 +536,9 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                             onPressed: () {
                               Navigator.push(
                                 context,
-                                MaterialPageRoute(builder: (_) => const EventTypesManagementScreen()),
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const EventTypesManagementScreen()),
                               );
                             },
                           ),
@@ -458,7 +549,8 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                             value: t.code,
                             child: Row(
                               children: [
-                                CircleAvatar(radius: 5, backgroundColor: tColor),
+                                CircleAvatar(
+                                    radius: 5, backgroundColor: tColor),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
@@ -471,7 +563,9 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                           );
                         }).toList(),
                         onChanged: (val) {
-                          if (val != null) setDialogState(() => selectedTypeCode = val);
+                          if (val != null) {
+                            setDialogState(() => selectedTypeCode = val);
+                          }
                         },
                       ),
                       const SizedBox(height: 12),
@@ -491,7 +585,9 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                           Expanded(
                             child: TextField(
                               controller: durationController,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
                               decoration: const InputDecoration(
                                 labelText: 'مدت زمان (ساعت) *',
                                 prefixIcon: Icon(Icons.timer_outlined),
@@ -515,17 +611,21 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                         decoration: InputDecoration(
                           labelText: 'تاریخ برگزاری رویداد (شمسی) *',
                           hintText: 'مثال: ۱۴۰۵/۰۲/۱۵',
-                          prefixIcon: const Icon(Icons.calendar_today, size: 20),
+                          prefixIcon:
+                              const Icon(Icons.calendar_today, size: 20),
                           suffixIcon: IconButton(
-                            icon: const Icon(Icons.calendar_month, color: Color(0xFF0D9488)),
+                            icon: const Icon(Icons.calendar_month,
+                                color: Color(0xFF0D9488)),
                             tooltip: 'انتخاب از تقویم شمسی',
                             onPressed: () async {
-                              final picked = await JalaliUtils.showJalaliDatePicker(
+                              final picked =
+                                  await JalaliUtils.showJalaliDatePicker(
                                 context,
                                 initialDate: dateController.text,
                               );
                               if (picked != null) {
-                                setDialogState(() => dateController.text = picked);
+                                setDialogState(
+                                    () => dateController.text = picked);
                               }
                             },
                           ),
@@ -543,7 +643,7 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                       TextField(
                         controller: locationController,
                         decoration: const InputDecoration(
-                          labelText: 'محل برگزاری (آتلیه / شعبه / لینک)',
+                          labelText: 'محل برگزاری (اتاق / شعبه / لینک)',
                           prefixIcon: Icon(Icons.place_outlined),
                         ),
                       ),
@@ -569,27 +669,33 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0D9488),
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
                   ),
                   onPressed: () async {
                     final title = titleController.text.trim();
                     if (title.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('عنوان کارگاه الزامی است')),
+                        const SnackBar(
+                            content: Text('عنوان کارگاه الزامی است')),
                       );
                       return;
                     }
 
-                    final capacity = int.tryParse(capacityController.text.trim()) ?? 20;
-                    final durationHours = double.tryParse(durationController.text.trim()) ?? 4.0;
-                    final priceTomans = int.tryParse(priceController.text.trim()) ?? 0;
+                    final capacity =
+                        int.tryParse(capacityController.text.trim()) ?? 20;
+                    final durationHours =
+                        double.tryParse(durationController.text.trim()) ?? 4.0;
+                    final priceTomans =
+                        int.tryParse(priceController.text.trim()) ?? 0;
                     final instructors = instructorController.text.trim();
                     final location = locationController.text.trim();
                     final description = descriptionController.text.trim();
 
                     DateTime start;
                     try {
-                      final clean = JalaliUtils.toEnglishDigits(dateController.text.trim());
+                      final clean = JalaliUtils.toEnglishDigits(
+                          dateController.text.trim());
                       final parts = clean.split(RegExp(r'[/\\-]'));
                       if (parts.length == 3) {
                         final y = int.parse(parts[0]);
@@ -602,7 +708,8 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                     } catch (_) {
                       start = DateTime.now().add(const Duration(days: 4));
                     }
-                    final end = start.add(Duration(minutes: (durationHours * 60).round()));
+                    final end = start
+                        .add(Duration(minutes: (durationHours * 60).round()));
 
                     final typeInt = selectedTypeCode == 'seminar'
                         ? 2
@@ -615,7 +722,9 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                     Navigator.pop(dialogCtx);
 
                     if (isEditing) {
-                      final res = await ref.read(eventsControllerProvider.notifier).updateEvent(
+                      final res = await ref
+                          .read(eventsControllerProvider.notifier)
+                          .updateEvent(
                             id: eventToEdit.id,
                             title: title,
                             description: description,
@@ -632,13 +741,19 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(res.isSuccess ? 'کارگاه با موفقیت به‌روزرسانی شد' : 'خطا: ${res.error.message}'),
-                            backgroundColor: res.isSuccess ? const Color(0xFF10B981) : Colors.red,
+                            content: Text(res.isSuccess
+                                ? 'کارگاه با موفقیت به‌روزرسانی شد'
+                                : 'خطا: ${res.error.message}'),
+                            backgroundColor: res.isSuccess
+                                ? const Color(0xFF10B981)
+                                : Colors.red,
                           ),
                         );
                       }
                     } else {
-                      final res = await ref.read(eventsControllerProvider.notifier).createEvent(
+                      final res = await ref
+                          .read(eventsControllerProvider.notifier)
+                          .createEvent(
                             title: title,
                             description: description,
                             type: selectedTypeCode,
@@ -654,8 +769,12 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(res.isSuccess ? 'کارگاه جدید با موفقیت ایجاد شد' : 'خطا: ${res.error.message}'),
-                            backgroundColor: res.isSuccess ? const Color(0xFF10B981) : Colors.red,
+                            content: Text(res.isSuccess
+                                ? 'کارگاه جدید با موفقیت ایجاد شد'
+                                : 'خطا: ${res.error.message}'),
+                            backgroundColor: res.isSuccess
+                                ? const Color(0xFF10B981)
+                                : Colors.red,
                           ),
                         );
                       }
@@ -680,26 +799,35 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
           children: [
             Icon(Icons.warning_amber_rounded, color: Colors.red),
             SizedBox(width: 8),
-            Text('حذف رویداد / کارگاه', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+            Text('حذف رویداد / کارگاه',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           ],
         ),
-        content: Text('آیا از حذف کارگاه «${ev.title}» اطمینان دارید؟ این عملیات قابل بازگشت نیست.'),
+        content: Text(
+            'آیا از حذف کارگاه «${ev.title}» اطمینان دارید؟ این عملیات قابل بازگشت نیست.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
             ),
             onPressed: () async {
               Navigator.pop(ctx);
-              final res = await ref.read(eventsControllerProvider.notifier).deleteEvent(ev.id);
+              final res = await ref
+                  .read(eventsControllerProvider.notifier)
+                  .deleteEvent(ev.id);
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(res.isSuccess ? 'کارگاه با موفقیت حذف گردید' : 'خطا در حذف کارگاه'),
-                    backgroundColor: res.isSuccess ? const Color(0xFF10B981) : Colors.red,
+                    content: Text(res.isSuccess
+                        ? 'کارگاه با موفقیت حذف گردید'
+                        : 'خطا در حذف کارگاه'),
+                    backgroundColor:
+                        res.isSuccess ? const Color(0xFF10B981) : Colors.red,
                   ),
                 );
               }
@@ -718,4 +846,3 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
         );
   }
 }
-

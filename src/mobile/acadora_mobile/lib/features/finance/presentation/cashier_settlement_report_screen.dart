@@ -127,6 +127,8 @@ final cashierSettlementsProvider = StateNotifierProvider<CashierSettlementsNotif
   return CashierSettlementsNotifier();
 });
 
+final cashierSelectedBranchProvider = StateProvider.autoDispose<String>((ref) => 'همه شعب');
+
 class CashierSettlementReportScreen extends ConsumerStatefulWidget {
   const CashierSettlementReportScreen({super.key});
 
@@ -135,7 +137,6 @@ class CashierSettlementReportScreen extends ConsumerStatefulWidget {
 }
 
 class _CashierSettlementReportScreenState extends ConsumerState<CashierSettlementReportScreen> {
-  String _selectedBranch = 'همه شعب';
 
   void _showNewSettlementDialog() {
     final formKey = GlobalKey<FormState>();
@@ -327,9 +328,10 @@ class _CashierSettlementReportScreenState extends ConsumerState<CashierSettlemen
   @override
   Widget build(BuildContext context) {
     final settlements = ref.watch(cashierSettlementsProvider);
+    final selectedBranch = ref.watch(cashierSelectedBranchProvider);
 
     final filtered = settlements.where((s) {
-      if (_selectedBranch != 'همه شعب' && s.branchName != _selectedBranch) {
+      if (selectedBranch != 'همه شعب' && s.branchName != selectedBranch) {
         return false;
       }
       return true;
@@ -362,7 +364,7 @@ class _CashierSettlementReportScreenState extends ConsumerState<CashierSettlemen
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: ['همه شعب', 'شعبه مرکزی', 'شعبه تجریش'].map((branch) {
-                  final isSelected = _selectedBranch == branch;
+                  final isSelected = selectedBranch == branch;
                   return Padding(
                     padding: const EdgeInsets.only(left: 8),
                     child: ChoiceChip(
@@ -370,7 +372,9 @@ class _CashierSettlementReportScreenState extends ConsumerState<CashierSettlemen
                       selected: isSelected,
                       selectedColor: const Color(0xFF0D9488).withOpacity(0.2),
                       onSelected: (selected) {
-                        if (selected) setState(() => _selectedBranch = branch);
+                        if (selected) {
+                          ref.read(cashierSelectedBranchProvider.notifier).state = branch;
+                        }
                       },
                     ),
                   );

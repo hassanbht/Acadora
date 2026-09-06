@@ -58,10 +58,13 @@ void main() {
   group('ExecutiveBiDashboardScreen Tests', () {
     testWidgets('Renders KPI cards and course profitability breakdown', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: ExecutiveBiDashboardScreen(),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('داشبورد هوش تجاری و تحلیل مدیر'), findsOneWidget);
       expect(find.text('درآمد کل دوره'), findsOneWidget);
@@ -75,14 +78,17 @@ void main() {
       String? actionStudentId;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: ChurnPredictionRadarScreen(
             onTriggerIntervention: (id, action) {
               actionStudentId = id;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('پایش هوشمند سیگنال‌های ریزش هنرجو'), findsOneWidget);
       expect(find.text('کیان رضایی'), findsOneWidget);
@@ -145,14 +151,17 @@ void main() {
       String? checkedOutCode;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: EquipmentLoanManagerScreen(
             onCheckout: (code, borrower) {
               checkedOutCode = code;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('مدیریت امانت تجهیزات و قلم‌های نوری'), findsOneWidget);
       expect(find.textContaining('EQ-WAC-01'), findsOneWidget);
@@ -174,10 +183,13 @@ void main() {
   group('NpsAnalyticsReportScreen Tests', () {
     testWidgets('Renders NPS gauge, percentages, and teacher rankings', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: NpsAnalyticsReportScreen(),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('شاخص خالص ترویج‌کنندگان (NPS)'), findsOneWidget);
       expect(find.text('+۶۸'), findsOneWidget);

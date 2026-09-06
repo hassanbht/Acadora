@@ -21,6 +21,7 @@ class _AssignmentSubmissionsSheetState
     extends ConsumerState<AssignmentSubmissionsSheet> {
   @override
   Widget build(BuildContext context) {
+    ref.watch(assignmentsControllerProvider);
     final controller = ref.read(assignmentsControllerProvider.notifier);
     final submissions = controller.getSubmissions(widget.assignment.id);
 
@@ -326,7 +327,6 @@ class _AssignmentSubmissionsSheetState
                     teacherFeedback: feedbackCtrl.text.trim(),
                   );
               if (mounted) {
-                setState(() {});
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(

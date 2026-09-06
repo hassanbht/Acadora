@@ -14,7 +14,8 @@ void main() {
       List<String>? purchasedAddons;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: CoursePackagesScreen(
             onPurchase: (pkg, addons) {
               purchasedPkg = pkg;
@@ -22,7 +23,9 @@ void main() {
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       // Verify title rendered
       expect(find.text('پکیج‌ها و بسته‌های آموزشی'), findsOneWidget);
@@ -79,7 +82,8 @@ void main() {
       String? bookedTargetClassId;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: MakeupBookingScreen(
             onBook: (missedId, classId) {
               bookedMissedId = missedId;
@@ -87,7 +91,9 @@ void main() {
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('رزرو جلسه جبرانی'), findsOneWidget);
       expect(find.text('کارگاه تصویرسازی دیجیتال سطح ۲'), findsOneWidget);
@@ -115,7 +121,8 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: Scaffold(
             body: RenewalOfferWidget(
               offer: offer,
@@ -125,7 +132,9 @@ void main() {
             ),
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('پیشنهاد ویژه تمدید ترم آینده'), findsOneWidget);
       expect(find.text('۱۵٪ تخفیف'), findsOneWidget);
@@ -143,7 +152,8 @@ void main() {
       String? submittedNotes;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: Scaffold(
             body: Builder(
               builder: (context) => ElevatedButton(
@@ -165,7 +175,9 @@ void main() {
             ),
           ),
         ),
-      );
+      
+              ),
+            );
 
       await tester.tap(find.text('Open Dialog'));
       await tester.pumpAndSettle();
@@ -182,7 +194,8 @@ void main() {
       int? submittedScore;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: Scaffold(
             body: Builder(
               builder: (context) => ElevatedButton(
@@ -202,7 +215,9 @@ void main() {
             ),
           ),
         ),
-      );
+      
+              ),
+            );
 
       await tester.tap(find.text('Open NPS'));
       await tester.pumpAndSettle();

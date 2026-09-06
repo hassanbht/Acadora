@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/digital_signature_pad_widget.dart';
 
-class ExcursionConsentScreen extends StatefulWidget {
+final excursionAgreedToTermsProvider = StateProvider.autoDispose<bool>((ref) => true);
+final excursionSignatureTokenProvider = StateProvider.autoDispose<String?>((ref) => 'SIG-DEFAULT-DIGITAL-TOKEN');
+final excursionIsSubmittedProvider = StateProvider.autoDispose<bool>((ref) => false);
+final excursionGuardianNameProvider = StateProvider.autoDispose<String>((ref) => 'حسن بهتویی');
+
+class ExcursionConsentScreen extends ConsumerStatefulWidget {
   final String excursionTitle;
   final String destination;
   final String eventDateJalali;
@@ -18,18 +24,20 @@ class ExcursionConsentScreen extends StatefulWidget {
   });
 
   @override
-  State<ExcursionConsentScreen> createState() => _ExcursionConsentScreenState();
+  ConsumerState<ExcursionConsentScreen> createState() => _ExcursionConsentScreenState();
 }
 
-class _ExcursionConsentScreenState extends State<ExcursionConsentScreen> {
+class _ExcursionConsentScreenState extends ConsumerState<ExcursionConsentScreen> {
   final _guardianNameController = TextEditingController(text: 'حسن بهتویی');
   final _emergencyPhoneController = TextEditingController(text: '09121112233');
-  bool _agreedToTerms = true;
-  String? _digitalSignatureToken = 'SIG-DEFAULT-DIGITAL-TOKEN';
-  bool _isSubmitted = false;
 
   @override
   Widget build(BuildContext context) {
+    final agreedToTerms = ref.watch(excursionAgreedToTermsProvider);
+    final digitalSignatureToken = ref.watch(excursionSignatureTokenProvider);
+    final isSubmitted = ref.watch(excursionIsSubmittedProvider);
+    final guardianName = ref.watch(excursionGuardianNameProvider);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('رضایت‌نامه دیجیتال اردوی آموزشی'),
@@ -82,17 +90,17 @@ class _ExcursionConsentScreenState extends State<ExcursionConsentScreen> {
                     const SizedBox(height: 12),
                     TextField(
                       controller: _guardianNameController,
-                      enabled: !_isSubmitted,
+                      enabled: !isSubmitted,
                       decoration: const InputDecoration(
                         labelText: 'نام و نام خانوادگی ولی / سرپرست قانونی',
                         prefixIcon: Icon(Icons.person),
                       ),
-                      onChanged: (v) => setState(() {}),
+                      onChanged: (v) => ref.read(excursionGuardianNameProvider.notifier).state = v,
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: _emergencyPhoneController,
-                      enabled: !_isSubmitted,
+                      enabled: !isSubmitted,
                       decoration: const InputDecoration(
                         labelText: 'شماره تلفن تماس اضطراری در روز اردو',
                         prefixIcon: Icon(Icons.phone),
@@ -105,39 +113,35 @@ class _ExcursionConsentScreenState extends State<ExcursionConsentScreen> {
             const SizedBox(height: 12),
 
             CheckboxListTile(
-              value: _agreedToTerms,
+              value: agreedToTerms,
               activeColor: AcadoraTheme.primary,
               title: const Text(
                 'اینجانب به عنوان ولی قانونی، با حضور هنرجو در این برنامه آموزشی و رعایت آیین‌نامه انضباطی و ایمنی آکادمی موافقت می‌نمایم.',
                 style: TextStyle(fontSize: 11, height: 1.4),
               ),
-              onChanged: _isSubmitted
+              onChanged: isSubmitted
                   ? null
                   : (val) {
-                      setState(() => _agreedToTerms = val ?? false);
+                      ref.read(excursionAgreedToTermsProvider.notifier).state = val ?? false;
                     },
             ),
             const SizedBox(height: 14),
 
             // Digital Signature Pad
             DigitalSignaturePadWidget(
-              signerName: _guardianNameController.text.trim().isEmpty ? 'ولی قانونی' : _guardianNameController.text.trim(),
+              signerName: guardianName.trim().isEmpty ? 'ولی قانونی' : guardianName.trim(),
               signerRole: 'ولی / سرپرست قانونی هنرجو',
-              initialSignature: _digitalSignatureToken,
-              readOnly: _isSubmitted,
+              initialSignature: digitalSignatureToken,
+              readOnly: isSubmitted,
               onSignatureConfirmed: (token) {
-                setState(() {
-                  _digitalSignatureToken = token;
-                });
+                ref.read(excursionSignatureTokenProvider.notifier).state = token;
               },
             ),
-            if (!_isSubmitted)
+            if (!isSubmitted)
               ElevatedButton.icon(
-                onPressed: _agreedToTerms && _digitalSignatureToken != null
+                onPressed: agreedToTerms && digitalSignatureToken != null
                     ? () {
-                        setState(() {
-                          _isSubmitted = true;
-                        });
+                        ref.read(excursionIsSubmittedProvider.notifier).state = true;
                         widget.onSubmitConsent?.call(_guardianNameController.text.trim(), _emergencyPhoneController.text.trim());
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
@@ -149,7 +153,7 @@ class _ExcursionConsentScreenState extends State<ExcursionConsentScreen> {
                     : null,
                 icon: const Icon(Icons.verified),
                 label: Text(
-                  _digitalSignatureToken == null ? 'لطفاً ابتدا امضای دیجیتال را تایید کنید' : 'امضای دیجیتال و تایید نهایی رضایت‌نامه',
+                  digitalSignatureToken == null ? 'لطفاً ابتدا امضای دیجیتال را تایید کنید' : 'امضای دیجیتال و تایید نهایی رضایت‌نامه',
                 ),
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size.fromHeight(46),

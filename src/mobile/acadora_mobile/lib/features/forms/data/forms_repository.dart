@@ -157,7 +157,7 @@ class FormsRepository {
             fieldId: 'student_name',
             label: 'نام و نام خانوادگی هنرجو',
             type: FormFieldType.text,
-            placeholder: 'مثال: آوا کاظمی',
+            placeholder: '',
           ),
           FormFieldDefinition(
             fieldId: 'father_name',
@@ -214,7 +214,7 @@ class FormsRepository {
             fieldId: 'student_name',
             label: 'نام و نام‌خانوادگی هنرجو',
             type: FormFieldType.text,
-            placeholder: 'مثال: آوا کاظمی',
+            placeholder: '',
           ),
           FormFieldDefinition(
             fieldId: 'scope',
@@ -370,7 +370,8 @@ class FormsRepository {
       templateId: templateId,
       templateTitle: template.title,
       submitterName: submitterName,
-      submittedAtJalali: '${now.year}/${now.month.toString().padLeft(2, '0')}/${now.day.toString().padLeft(2, '0')}',
+      submittedAtJalali:
+          '${now.year}/${now.month.toString().padLeft(2, '0')}/${now.day.toString().padLeft(2, '0')}',
       status: 'pending',
       fieldValues: fieldValues,
       signatureHash: signatureHash,
@@ -384,7 +385,8 @@ class FormsRepository {
     required String submissionId,
     required String newStatus, // 'approved', 'rejected'
   }) async {
-    final index = _submissions.indexWhere((s) => s.submissionId == submissionId);
+    final index =
+        _submissions.indexWhere((s) => s.submissionId == submissionId);
     if (index != -1) {
       _submissions[index] = _submissions[index].copyWith(status: newStatus);
     }

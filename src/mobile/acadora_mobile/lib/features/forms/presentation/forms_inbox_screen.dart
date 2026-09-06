@@ -5,6 +5,9 @@ import '../data/forms_repository.dart';
 import 'widgets/registration_form_details_sheet.dart';
 import '../../staff/data/staff_repository.dart';
 
+final formsInboxFilterProvider =
+    StateProvider.autoDispose<String>((ref) => 'all');
+
 class FormsInboxScreen extends ConsumerStatefulWidget {
   const FormsInboxScreen({super.key});
 
@@ -13,16 +16,17 @@ class FormsInboxScreen extends ConsumerStatefulWidget {
 }
 
 class _FormsInboxScreenState extends ConsumerState<FormsInboxScreen> {
-  String _selectedFilter = 'all'; // 'all', 'pending', 'approved', 'rejected'
+ // 'all', 'pending', 'approved', 'rejected'
 
   @override
   Widget build(BuildContext context) {
+    final selectedFilter = ref.watch(formsInboxFilterProvider);
     final state = ref.watch(formsControllerProvider);
     final theme = Theme.of(context);
 
     final filteredList = state.submissions.where((s) {
-      if (_selectedFilter == 'all') return true;
-      return s.status == _selectedFilter;
+      if (selectedFilter == 'all') return true;
+      return s.status == selectedFilter;
     }).toList();
 
     return Scaffold(
@@ -201,13 +205,13 @@ class _FormsInboxScreenState extends ConsumerState<FormsInboxScreen> {
   }
 
   Widget _buildFilterChip(String filterKey, String label) {
-    final isSelected = _selectedFilter == filterKey;
+    final isSelected = ref.watch(formsInboxFilterProvider) == filterKey;
     return ChoiceChip(
       label: Text(label, style: TextStyle(fontSize: 12, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
       selected: isSelected,
       onSelected: (selected) {
         if (selected) {
-          setState(() => _selectedFilter = filterKey);
+          ref.read(formsInboxFilterProvider.notifier).state = filterKey;
         }
       },
     );

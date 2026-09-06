@@ -4,6 +4,10 @@ import '../../../core/jalali_utils.dart';
 import '../data/discounts_repository.dart';
 import '../application/discounts_controller.dart';
 
+final discountSearchQueryProvider = StateProvider.autoDispose<String>((ref) => '');
+final discountDialogTypeProvider = StateProvider.autoDispose<String>((ref) => 'percentage');
+final discountDialogIsActiveProvider = StateProvider.autoDispose<bool>((ref) => true);
+
 class DiscountManagementScreen extends ConsumerStatefulWidget {
   const DiscountManagementScreen({super.key});
 
@@ -14,16 +18,15 @@ class DiscountManagementScreen extends ConsumerStatefulWidget {
 
 class _DiscountManagementScreenState
     extends ConsumerState<DiscountManagementScreen> {
-  String _searchQuery = '';
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(discountsControllerProvider);
     final allDiscounts = state.discounts;
+    final searchQuery = ref.watch(discountSearchQueryProvider);
 
     final filtered = allDiscounts.where((d) {
-      if (_searchQuery.isEmpty) return true;
-      final q = _searchQuery.toLowerCase();
+      if (searchQuery.isEmpty) return true;
+      final q = searchQuery.toLowerCase();
       return d.code.toLowerCase().contains(q) ||
           d.title.toLowerCase().contains(q) ||
           (d.description?.toLowerCase().contains(q) ?? false);
@@ -108,7 +111,7 @@ class _DiscountManagementScreenState
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: TextField(
-              onChanged: (val) => setState(() => _searchQuery = val.trim()),
+              onChanged: (val) => ref.read(discountSearchQueryProvider.notifier).state = val.trim(),
               decoration: InputDecoration(
                 hintText: 'جستجو با کد تخفیف، عنوان یا مناسبت...',
                 prefixIcon: const Icon(Icons.search, size: 20),
@@ -424,9 +427,6 @@ class _CreateEditDiscountDialogState
   late TextEditingController _expiresAtCtrl;
   late TextEditingController _descCtrl;
 
-  late String _discountType;
-  late bool _isActive;
-
   @override
   void initState() {
     super.initState();
@@ -444,8 +444,10 @@ class _CreateEditDiscountDialogState
     );
     _descCtrl = TextEditingController(text: d?.description ?? '');
 
-    _discountType = d?.discountType ?? 'percentage';
-    _isActive = d?.isActive ?? true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(discountDialogTypeProvider.notifier).state = d?.discountType ?? 'percentage';
+      ref.read(discountDialogIsActiveProvider.notifier).state = d?.isActive ?? true;
+    });
   }
 
   @override
@@ -462,6 +464,7 @@ class _CreateEditDiscountDialogState
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.existing != null;
+    final discountType = ref.watch(discountDialogTypeProvider);
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -534,7 +537,7 @@ class _CreateEditDiscountDialogState
                           Expanded(
                             flex: 2,
                             child: DropdownButtonFormField<String>(
-                              value: _discountType,
+                              value: ref.watch(discountDialogTypeProvider),
                               decoration: InputDecoration(
                                 labelText: 'نوع تخفیف',
                                 border: OutlineInputBorder(
@@ -552,7 +555,9 @@ class _CreateEditDiscountDialogState
                                 ),
                               ],
                               onChanged: (val) {
-                                if (val != null) setState(() => _discountType = val);
+                                if (val != null) {
+                                  ref.read(discountDialogTypeProvider.notifier).state = val;
+                                }
                               },
                             ),
                           ),
@@ -587,10 +592,10 @@ class _CreateEditDiscountDialogState
                               controller: _valueCtrl,
                               keyboardType: TextInputType.number,
                               decoration: InputDecoration(
-                                labelText: _discountType == 'percentage'
+                                labelText: discountType == 'percentage'
                                     ? 'درصد تخفیف (از ۱۰۰)'
                                     : 'مبلغ تخفیف (تومان)',
-                                hintText: _discountType == 'percentage' ? 'مثال: ۲۰' : 'مثال: ۳۰۰۰۰۰',
+                                hintText: discountType == 'percentage' ? 'مثال: ۲۰' : 'مثال: ۳۰۰۰۰۰',
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -603,14 +608,14 @@ class _CreateEditDiscountDialogState
                                 if (num == null || num <= 0) {
                                   return 'مقدار باید بزرگتر از صفر باشد';
                                 }
-                                if (_discountType == 'percentage' && num > 100) {
+                                if (discountType == 'percentage' && num > 100) {
                                   return 'درصد نمی‌تواند بیش از ۱۰۰ باشد';
                                 }
                                 return null;
                               },
                             ),
                           ),
-                          if (_discountType == 'percentage') ...[
+                          if (discountType == 'percentage') ...[
                             const SizedBox(width: 12),
                             Expanded(
                               child: TextFormField(
@@ -660,9 +665,9 @@ class _CreateEditDiscountDialogState
 
                       // سوییچ فعال بودن
                       SwitchListTile(
-                        value: _isActive,
+                        value: ref.watch(discountDialogIsActiveProvider),
                         activeColor: const Color(0xFF0D9488),
-                        onChanged: (val) => setState(() => _isActive = val),
+                        onChanged: (val) => ref.read(discountDialogIsActiveProvider.notifier).state = val,
                         title: const Text('کد تخفیف هم‌اکنون فعال باشد',
                             style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                         subtitle: const Text('در صورت غیرفعال بودن، در ثبت‌نام اعمال نمی‌شود',
@@ -716,32 +721,35 @@ class _CreateEditDiscountDialogState
     final value = double.tryParse(_valueCtrl.text.trim()) ?? 0.0;
     final maxDiscount = int.tryParse(_maxDiscountCtrl.text.trim());
 
+    final discountType = ref.read(discountDialogTypeProvider);
+    final isActive = ref.read(discountDialogIsActiveProvider);
+
     if (widget.existing != null) {
       final updated = widget.existing!.copyWith(
         code: _codeCtrl.text.trim().toUpperCase(),
         title: _titleCtrl.text.trim(),
-        discountType: _discountType,
+        discountType: discountType,
         value: value,
         maxDiscountTomans: maxDiscount,
         expiresAtJalali: _expiresAtCtrl.text.trim().isEmpty
             ? null
             : _expiresAtCtrl.text.trim(),
         description: _descCtrl.text.trim(),
-        isActive: _isActive,
+        isActive: isActive,
       );
       controller.updateDiscount(updated);
     } else {
       controller.addDiscount(
         code: _codeCtrl.text.trim().toUpperCase(),
         title: _titleCtrl.text.trim(),
-        discountType: _discountType,
+        discountType: discountType,
         value: value,
         maxDiscountTomans: maxDiscount,
         expiresAtJalali: _expiresAtCtrl.text.trim().isEmpty
             ? null
             : _expiresAtCtrl.text.trim(),
         description: _descCtrl.text.trim(),
-        isActive: _isActive,
+        isActive: isActive,
       );
     }
 

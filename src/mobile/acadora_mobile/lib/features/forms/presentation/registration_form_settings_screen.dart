@@ -2,6 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/forms_repository.dart';
 
+final regFormFieldConfigsProvider =
+    StateProvider.autoDispose<List<RegistrationFieldConfigModel>>((ref) => []);
+
+final regFormSelectedSectionProvider =
+    StateProvider.autoDispose<String>((ref) => 'all');
+
 class RegistrationFormSettingsScreen extends ConsumerStatefulWidget {
   const RegistrationFormSettingsScreen({super.key});
 
@@ -34,8 +40,10 @@ class _RegistrationFormSettingsScreenState
 
   void _loadFields() {
     final repo = ref.read(formsRepositoryProvider);
-    setState(() {
-      _fields = repo.getRegistrationFieldConfigs();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(regFormFieldConfigsProvider.notifier).state = repo.getRegistrationFieldConfigs();
+      }
     });
   }
 
@@ -306,9 +314,11 @@ class _RegistrationFormSettingsScreenState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final filteredFields = _selectedSectionFilter == 'all'
-        ? _fields
-        : _fields.where((f) => f.sectionKey == _selectedSectionFilter).toList();
+    final fields = ref.watch(regFormFieldConfigsProvider);
+    final selectedSectionFilter = ref.watch(regFormSelectedSectionProvider);
+    final filteredFields = selectedSectionFilter == 'all'
+        ? fields
+        : fields.where((f) => f.sectionKey == selectedSectionFilter).toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -378,7 +388,7 @@ class _RegistrationFormSettingsScreenState
             scrollDirection: Axis.horizontal,
             child: Row(
               children: _sectionLabels.entries.map((e) {
-                final isSelected = _selectedSectionFilter == e.key;
+                final isSelected = selectedSectionFilter == e.key;
                 return Padding(
                   padding: const EdgeInsets.only(left: 8),
                   child: FilterChip(
@@ -387,9 +397,7 @@ class _RegistrationFormSettingsScreenState
                     selectedColor: const Color(0xFF0D9488).withOpacity(0.2),
                     checkmarkColor: const Color(0xFF0D9488),
                     onSelected: (selected) {
-                      setState(() {
-                        _selectedSectionFilter = e.key;
-                      });
+                      ref.read(regFormSelectedSectionProvider.notifier).state = e.key;
                     },
                   ),
                 );

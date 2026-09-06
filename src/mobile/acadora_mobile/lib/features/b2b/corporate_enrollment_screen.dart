@@ -28,6 +28,9 @@ class CorporatePartnerModel {
 
 /// ثبت‌نام سازمانی و قرارداد B2B2C — متصل به API واقعی:
 /// POST /corporate-accounts → POST /contracts/calculate-shares → POST /bulk-enroll
+final corporateEmployeesListProvider =
+    StateProvider.autoDispose<List<String>>((ref) => ['مهندس علی رضایی', 'خانم مریم صادقی', 'مهندس پویا نیکزاد']);
+
 class CorporateEnrollmentScreen extends ConsumerStatefulWidget {
   final CorporatePartnerModel? samplePartner;
   final Function(int employeeCount, int totalAmountTomans)? onCompleteEnrollment;
@@ -46,7 +49,6 @@ class _CorporateEnrollmentScreenState extends ConsumerState<CorporateEnrollmentS
   late CorporatePartnerModel _partner;
   final _employeeNameController = TextEditingController();
   final _classGroupIdController = TextEditingController();
-  final List<String> _enrolledEmployees = ['مهندس علی رضایی', 'خانم مریم صادقی', 'مهندس پویا نیکزاد'];
   final int _coursePricePerPersonTomans = 1800000;
 
   @override
@@ -73,10 +75,12 @@ class _CorporateEnrollmentScreenState extends ConsumerState<CorporateEnrollmentS
 
   void _addEmployee() {
     if (_employeeNameController.text.trim().isNotEmpty) {
-      setState(() {
-        _enrolledEmployees.add(_employeeNameController.text.trim());
-        _employeeNameController.clear();
-      });
+      final current = ref.read(corporateEmployeesListProvider);
+      ref.read(corporateEmployeesListProvider.notifier).state = [
+        ...current,
+        _employeeNameController.text.trim(),
+      ];
+      _employeeNameController.clear();
     }
   }
 
@@ -97,17 +101,18 @@ class _CorporateEnrollmentScreenState extends ConsumerState<CorporateEnrollmentS
           employeeSharePercentage: _partner.employeeSharePercentage,
           maxStudentsQuota: _partner.maxQuota,
           classGroupId: classGroupId,
-          employeeNames: _enrolledEmployees,
+          employeeNames: ref.read(corporateEmployeesListProvider),
           totalAmountTomans: totalTuitionTomans,
         );
 
     if (!mounted) return;
 
     if (success) {
-      widget.onCompleteEnrollment?.call(_enrolledEmployees.length, totalTuitionTomans);
+      final empCount = ref.read(corporateEmployeesListProvider).length;
+      widget.onCompleteEnrollment?.call(empCount, totalTuitionTomans);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('ثبت‌نام گروهی ${_enrolledEmployees.length} نفر از پرسنل با موفقیت قطعی و فاکتور شرکتی صادر گردید.'),
+          content: Text('ثبت‌نام گروهی $empCount نفر از پرسنل با موفقیت قطعی و فاکتور شرکتی صادر گردید.'),
           backgroundColor: AcadoraTheme.successColor,
         ),
       );
@@ -121,8 +126,9 @@ class _CorporateEnrollmentScreenState extends ConsumerState<CorporateEnrollmentS
 
   @override
   Widget build(BuildContext context) {
+    final enrolledEmployees = ref.watch(corporateEmployeesListProvider);
     final state = ref.watch(corporateEnrollmentControllerProvider);
-    final totalTuitionTomans = _enrolledEmployees.length * _coursePricePerPersonTomans;
+    final totalTuitionTomans = enrolledEmployees.length * _coursePricePerPersonTomans;
     final employerShareTomans = (totalTuitionTomans * (_partner.employerSharePercentage / 100)).toInt();
     final employeeShareTomans = totalTuitionTomans - employerShareTomans;
 
@@ -213,7 +219,7 @@ class _CorporateEnrollmentScreenState extends ConsumerState<CorporateEnrollmentS
                     const SizedBox(height: 14),
                     const Text('لیست پرسنل معرفی‌شده در این دوره:', style: TextStyle(fontSize: 12, color: Colors.grey)),
                     const SizedBox(height: 6),
-                    ..._enrolledEmployees.map((emp) => Padding(
+                    ...enrolledEmployees.map((emp) => Padding(
                           padding: const EdgeInsets.symmetric(vertical: 3),
                           child: Row(
                             children: [
@@ -270,7 +276,7 @@ class _CorporateEnrollmentScreenState extends ConsumerState<CorporateEnrollmentS
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text('تعداد کل پرسنل ثبت‌نامی:', style: TextStyle(fontSize: 12)),
-                      Text('${JalaliUtils.toPersianDigits(_enrolledEmployees.length.toString())} نفر', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                      Text('${JalaliUtils.toPersianDigits(enrolledEmployees.length.toString())} نفر', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                     ],
                   ),
                   const SizedBox(height: 6),

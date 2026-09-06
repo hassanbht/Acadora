@@ -49,7 +49,8 @@ class OperationalSummaryModel {
 
 class ExpenseItemModel {
   final String expenseId;
-  final String category; // 'اجاره آتلیه', 'حقوق و دستمزد', 'ملزومات هنری', 'تجهیزات و ابزار', 'قبوض و نگهداری', 'بازاریابی و تبلیغات'
+  final String
+      category; // 'اجاره اتاق', 'حقوق و دستمزد', 'ملزومات هنری', 'تجهیزات و ابزار', 'قبوض و نگهداری', 'بازاریابی و تبلیغات'
   final int amountTomans;
   final String jalaliDate;
   final String description;
@@ -92,15 +93,18 @@ class PosReconciliationModel {
     this.settledAtJalali,
     required this.settlementStatusJalali,
     required this.isSettled,
-  })  : actualPosSlipAmountTomans = actualPosSlipAmountTomans ?? totalPosAmountTomans,
+  })  : actualPosSlipAmountTomans =
+            actualPosSlipAmountTomans ?? totalPosAmountTomans,
         actualCashCountTomans = actualCashCountTomans ?? totalCashAmountTomans,
         discrepancyTomans = discrepancyTomans ??
             ((actualPosSlipAmountTomans ?? totalPosAmountTomans) +
-                    (actualCashCountTomans ?? totalCashAmountTomans) -
-                    (totalPosAmountTomans + totalCashAmountTomans));
+                (actualCashCountTomans ?? totalCashAmountTomans) -
+                (totalPosAmountTomans + totalCashAmountTomans));
 
-  int get systemTotalAmountTomans => totalPosAmountTomans + totalCashAmountTomans;
-  int get actualTotalAmountTomans => actualPosSlipAmountTomans + actualCashCountTomans;
+  int get systemTotalAmountTomans =>
+      totalPosAmountTomans + totalCashAmountTomans;
+  int get actualTotalAmountTomans =>
+      actualPosSlipAmountTomans + actualCashCountTomans;
 
   PosReconciliationModel copyWith({
     bool? isSettled,
@@ -112,10 +116,12 @@ class PosReconciliationModel {
     String? supervisorName,
     String? settledAtJalali,
   }) {
-    final newActualPos = actualPosSlipAmountTomans ?? this.actualPosSlipAmountTomans;
+    final newActualPos =
+        actualPosSlipAmountTomans ?? this.actualPosSlipAmountTomans;
     final newActualCash = actualCashCountTomans ?? this.actualCashCountTomans;
     final newDiscrepancy = discrepancyTomans ??
-        ((newActualPos + newActualCash) - (totalPosAmountTomans + totalCashAmountTomans));
+        ((newActualPos + newActualCash) -
+            (totalPosAmountTomans + totalCashAmountTomans));
 
     return PosReconciliationModel(
       terminalId: terminalId,
@@ -128,7 +134,8 @@ class PosReconciliationModel {
       notes: notes ?? this.notes,
       supervisorName: supervisorName ?? this.supervisorName,
       settledAtJalali: settledAtJalali ?? this.settledAtJalali,
-      settlementStatusJalali: settlementStatusJalali ?? this.settlementStatusJalali,
+      settlementStatusJalali:
+          settlementStatusJalali ?? this.settlementStatusJalali,
       isSettled: isSettled ?? this.isSettled,
     );
   }
@@ -149,29 +156,46 @@ class ManagerRepository {
     final nowJalali = Jalali.now();
     // shamsi_date: weekDay 1 = شنبه (Saturday), ..., 7 = جمعه (Friday)
     final dayIndex = (nowJalali.weekDay - 1) % 7;
-    const dayNames = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنج‌شنبه', 'جمعه'];
+    const dayNames = [
+      'شنبه',
+      'یکشنبه',
+      'دوشنبه',
+      'سه‌شنبه',
+      'چهارشنبه',
+      'پنج‌شنبه',
+      'جمعه'
+    ];
     final currentDayName = dayNames[dayIndex];
-    final jalaliFormatted = '${JalaliUtils.toPersianDigits(nowJalali.day.toString())} ${nowJalali.formatter.mN} ${JalaliUtils.toPersianDigits(nowJalali.year.toString())}';
+    final jalaliFormatted =
+        '${JalaliUtils.toPersianDigits(nowJalali.day.toString())} ${nowJalali.formatter.mN} ${JalaliUtils.toPersianDigits(nowJalali.year.toString())}';
 
     // Find classes running on current weekday
     final todayClasses = allClassGroups.where((cls) {
-      return cls.schedulePatterns.any((p) => p.dayOfWeek == dayIndex || p.dayName == currentDayName);
+      return cls.schedulePatterns
+          .any((p) => p.dayOfWeek == dayIndex || p.dayName == currentDayName);
     }).toList();
 
     final todayClassesCount = todayClasses.length;
-    final activeTeachersTodayCount = todayClasses.map((c) => c.teacherId).toSet().length;
+    final activeTeachersTodayCount =
+        todayClasses.map((c) => c.teacherId).toSet().length;
     final totalTeachersCount = allTeachers.length;
 
-    final todayActiveStudents = todayClasses.fold<int>(0, (sum, c) => sum + c.enrolledCount);
-    final totalEnrolledInAcademy = allClassGroups.fold<int>(0, (sum, c) => sum + c.enrolledCount);
-    final totalAcademyCapacity = allClassGroups.fold<int>(0, (sum, c) => sum + c.capacity);
+    final todayActiveStudents =
+        todayClasses.fold<int>(0, (sum, c) => sum + c.enrolledCount);
+    final totalEnrolledInAcademy =
+        allClassGroups.fold<int>(0, (sum, c) => sum + c.enrolledCount);
+    final totalAcademyCapacity =
+        allClassGroups.fold<int>(0, (sum, c) => sum + c.capacity);
 
     final roomUtilization = totalAcademyCapacity > 0
-        ? ((totalEnrolledInAcademy / totalAcademyCapacity) * 100).round().clamp(0, 100)
+        ? ((totalEnrolledInAcademy / totalAcademyCapacity) * 100)
+            .round()
+            .clamp(0, 100)
         : 0;
 
     const averageCourseTuitionTomans = 2850000;
-    final estimatedMonthlyTuition = totalEnrolledInAcademy * averageCourseTuitionTomans;
+    final estimatedMonthlyTuition =
+        totalEnrolledInAcademy * averageCourseTuitionTomans;
     final monthlyRevenueTomans = estimatedMonthlyTuition;
     const todayRevenueTomans = 0;
 
@@ -206,7 +230,8 @@ class ManagerRepository {
     required String description,
   }) async {
     final nowJalali = Jalali.now();
-    final jalaliDate = '${JalaliUtils.toPersianDigits(nowJalali.year.toString())}/${JalaliUtils.toPersianDigits(nowJalali.month.toString().padLeft(2, '0'))}/${JalaliUtils.toPersianDigits(nowJalali.day.toString().padLeft(2, '0'))}';
+    final jalaliDate =
+        '${JalaliUtils.toPersianDigits(nowJalali.year.toString())}/${JalaliUtils.toPersianDigits(nowJalali.month.toString().padLeft(2, '0'))}/${JalaliUtils.toPersianDigits(nowJalali.day.toString().padLeft(2, '0'))}';
 
     final newExpense = ExpenseItemModel(
       expenseId: 'exp-${DateTime.now().millisecondsSinceEpoch}',
@@ -229,10 +254,14 @@ class ManagerRepository {
           final m = json as Map<String, dynamic>;
           return PosReconciliationModel(
             terminalId: m['terminalId']?.toString() ?? 'POS-01',
-            totalPosTransactionsCount: (m['totalPosTransactionsCount'] as num?)?.toInt() ?? 0,
-            totalPosAmountTomans: (m['totalPosAmountTomans'] as num?)?.toInt() ?? 0,
-            totalCashAmountTomans: (m['totalCashAmountTomans'] as num?)?.toInt() ?? 0,
-            settlementStatusJalali: m['settlementStatusJalali']?.toString() ?? 'در انتظار بستن شیفت کاری منشی',
+            totalPosTransactionsCount:
+                (m['totalPosTransactionsCount'] as num?)?.toInt() ?? 0,
+            totalPosAmountTomans:
+                (m['totalPosAmountTomans'] as num?)?.toInt() ?? 0,
+            totalCashAmountTomans:
+                (m['totalCashAmountTomans'] as num?)?.toInt() ?? 0,
+            settlementStatusJalali: m['settlementStatusJalali']?.toString() ??
+                'در انتظار بستن شیفت کاری منشی',
             isSettled: m['isSettled'] == true,
           );
         },

@@ -776,16 +776,16 @@ rooms.MapDelete("/{id:guid}", async (Guid branchId, Guid id, AppDbContext db, IT
 {
     var room = await db.Rooms.FirstOrDefaultAsync(r => r.Id == id && r.BranchId == branchId && r.TenantId == tenant.TenantId);
     if (room == null)
-        return Results.NotFound(new { error = "room.not_found", message = "اتاق/آتلیه یافت نشد" });
+        return Results.NotFound(new { error = "room.not_found", message = "اتاق/اتاق یافت نشد" });
 
     var hasActiveClasses = await db.ClassGroups.AnyAsync(c => c.RoomId == id && (c.Status == ClassGroupStatus.Ongoing || c.Status == ClassGroupStatus.Enrolling || c.Status == ClassGroupStatus.Planned));
     if (hasActiveClasses)
-        return Results.BadRequest(new { error = "room.has_active_classes", message = "امکان حذف این آتلیه وجود ندارد زیرا کلاس فعالی در آن دایر است." });
+        return Results.BadRequest(new { error = "room.has_active_classes", message = "امکان حذف این اتاق وجود ندارد زیرا کلاس فعالی در آن دایر است." });
 
     room.SetStatus(false);
     await db.SaveChangesAsync();
 
-    return Results.Ok(new { message = "اتاق / آتلیه با موفقیت غیرفعال شد" });
+    return Results.Ok(new { message = "اتاق / اتاق با موفقیت غیرفعال شد" });
 }).RequireCapability(AppPermissions.RoomsManage);
 
 // 5. Roles & Permissions Endpoints (ACD-1002 & ACD-1003)
@@ -829,36 +829,225 @@ roles.MapPost("/", (CreateRoleDto dto, IValidator<CreateRoleDto> validator, ITen
 }).RequireCapability(AppPermissions.RolesManage);
 
 // 6. Users Management Endpoints (ACD-1001 & ACD-1004)
-var users = app.MapGroup("/api/v1/admin/users").WithTags("Users");
-
-users.MapGet("/", (ITenantContext tenant) =>
+void MapUserEndpoints(RouteGroupBuilder group)
 {
-    var sampleUsers = new[]
+    group.MapGet("/", async (AppDbContext db, ITenantContext tenant, string? role) =>
     {
-        new { id = Guid.NewGuid(), username = "admin", email = "admin@acadora.ir", isActive = true, roles = new[] { "AcademyOwner" }, allowedBranches = Array.Empty<string>() },
-        new { id = Guid.NewGuid(), username = "reception_br1", email = "reception1@acadora.ir", isActive = true, roles = new[] { "Receptionist" }, allowedBranches = new[] { "شعبه مرکزی" } }
-    };
-    return Results.Ok(sampleUsers);
-}).RequireCapability(AppPermissions.UsersRead);
+        var usersList = await db.Users
+            .Where(u => u.DeletedAtUtc == null)
+            .ToListAsync();
 
-users.MapPost("/", (CreateUserDto dto, IValidator<CreateUserDto> validator, IPasswordHasher hasher, ITenantContext tenant) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
+        var personIds = usersList.Select(u => u.PersonId).Distinct().ToList();
+        var persons = await db.Persons
+            .Where(p => personIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id);
 
-    var passwordHash = hasher.HashPassword(dto.Password);
-    var user = AppUser.Create(tenant.TenantId, dto.PersonId, dto.Username, passwordHash, dto.Email, dto.RoleIds, dto.AssignedBranchIds);
-    if (user.IsFailure)
-        return Results.BadRequest(new { error = user.Error });
+        var allRoles = await db.Roles.ToDictionaryAsync(r => r.Id);
 
-    return Results.Created($"/api/v1/admin/users/{user.Value.Id}", new
+        var result = usersList.Select(u =>
+        {
+            persons.TryGetValue(u.PersonId, out var person);
+            var userRoles = u.RoleIds
+                .Select(rid => allRoles.TryGetValue(rid, out var r) ? r : null)
+                .Where(r => r != null)
+                .ToList();
+
+            var primaryRole = userRoles.FirstOrDefault()?.Name ?? "Student";
+            var caps = userRoles.SelectMany(r => r!.Permissions).Distinct().ToList();
+
+            return new
+            {
+                userId = u.Id.ToString(),
+                id = u.Id.ToString(),
+                username = u.Username,
+                fullName = person != null ? $"{person.FirstName} {person.LastName}".Trim() : u.Username,
+                phoneNumber = person?.MobilePhone?.Value ?? "",
+                email = u.Email ?? person?.Email ?? "",
+                role = primaryRole.ToLowerInvariant(),
+                capabilities = caps,
+                isInitialPassword = false,
+                isActive = u.IsActive,
+                createdAtUtc = u.CreatedAtUtc,
+                updatedAtUtc = u.UpdatedAtUtc ?? u.CreatedAtUtc
+            };
+        })
+        .Where(u => string.IsNullOrWhiteSpace(role) || role.Equals("all", StringComparison.OrdinalIgnoreCase) || u.role.Equals(role, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+        return Results.Ok(result);
+    }).RequireCapability(AppPermissions.UsersRead);
+
+    group.MapPost("/", async (CreateUserRequestDto dto, AppDbContext db, IPasswordHasher hasher, ITenantContext tenant) =>
     {
-        id = user.Value.Id,
-        username = user.Value.Username,
-        message = "کاربر با موفقیت ایجاد شد"
-    });
-}).RequireCapability(AppPermissions.UsersManage);
+        var username = (dto.Username ?? "").Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(username))
+            return Results.BadRequest(new { error = "user.username_empty", message = "نام کاربری الزامی است" });
+
+        var existingUser = await db.Users.FirstOrDefaultAsync(u => u.Username == username && u.DeletedAtUtc == null);
+        if (existingUser != null)
+            return Results.Conflict(new { error = "users.duplicate_username", message = "این نام کاربری یا شماره همراه قبلاً ثبت شده است" });
+
+        var rawPassword = !string.IsNullOrWhiteSpace(dto.InitialPassword)
+            ? dto.InitialPassword
+            : (!string.IsNullOrWhiteSpace(dto.Password) ? dto.Password : "Admin@123456");
+        var passwordHash = hasher.HashPassword(rawPassword);
+
+        Guid personId;
+        Person? person = null;
+        if (dto.PersonId.HasValue && dto.PersonId != Guid.Empty)
+        {
+            person = await db.Persons.FirstOrDefaultAsync(p => p.Id == dto.PersonId.Value);
+            personId = dto.PersonId.Value;
+        }
+        else
+        {
+            var rawName = (dto.FullName ?? "کاربر سامانه").Trim();
+            var parts = rawName.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+            var firstName = parts.Length > 0 ? parts[0] : "کاربر";
+            var lastName = parts.Length > 1 ? parts[1] : "آکادورا";
+            var phoneResult = PhoneNumber.Create(dto.PhoneNumber ?? "");
+            var phone = phoneResult.IsSuccess ? phoneResult.Value : null;
+
+            var personType = PersonType.Staff;
+            if (string.Equals(dto.Role, "teacher", StringComparison.OrdinalIgnoreCase)) personType = PersonType.Teacher;
+            else if (string.Equals(dto.Role, "student", StringComparison.OrdinalIgnoreCase)) personType = PersonType.Student;
+            else if (string.Equals(dto.Role, "guardian", StringComparison.OrdinalIgnoreCase) || string.Equals(dto.Role, "parent", StringComparison.OrdinalIgnoreCase)) personType = PersonType.Guardian;
+
+            var createdPerson = Person.Create(tenant.TenantId, firstName, lastName, personType, phone, email: dto.Email);
+            if (createdPerson.IsFailure)
+                return Results.BadRequest(new { error = createdPerson.Error });
+
+            person = createdPerson.Value;
+            db.Persons.Add(person);
+            personId = person.Id;
+        }
+
+        var roleIds = new List<Guid>();
+        if (dto.RoleIds != null && dto.RoleIds.Any())
+        {
+            roleIds.AddRange(dto.RoleIds);
+        }
+        else if (!string.IsNullOrWhiteSpace(dto.Role))
+        {
+            var matchedRole = await db.Roles.FirstOrDefaultAsync(r => r.Name.ToLower() == dto.Role.ToLower());
+            if (matchedRole != null)
+            {
+                roleIds.Add(matchedRole.Id);
+            }
+        }
+
+        var userResult = AppUser.Create(tenant.TenantId, personId, username, passwordHash, dto.Email, roleIds, dto.AssignedBranchIds);
+        if (userResult.IsFailure)
+            return Results.BadRequest(new { error = userResult.Error });
+
+        var user = userResult.Value;
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        var fullName = person != null ? $"{person.FirstName} {person.LastName}".Trim() : username;
+
+        return Results.Created($"/api/v1/users/{user.Id}", new
+        {
+            userId = user.Id.ToString(),
+            id = user.Id.ToString(),
+            username = user.Username,
+            fullName,
+            phoneNumber = person?.MobilePhone?.Value ?? dto.PhoneNumber ?? "",
+            role = dto.Role ?? "staff",
+            capabilities = dto.Capabilities ?? new List<string>(),
+            isInitialPassword = true,
+            isActive = user.IsActive,
+            createdAtUtc = user.CreatedAtUtc,
+            updatedAtUtc = user.CreatedAtUtc,
+            message = "کاربر با موفقیت ایجاد شد"
+        });
+    }).RequireCapability(AppPermissions.UsersManage);
+
+    group.MapPut("/{id:guid}", async (Guid id, UpdateUserRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && u.DeletedAtUtc == null);
+        if (user == null)
+            return Results.NotFound(new { error = "user_not_found", message = "کاربر یافت نشد" });
+
+        var person = await db.Persons.FirstOrDefaultAsync(p => p.Id == user.PersonId);
+        if (person != null && !string.IsNullOrWhiteSpace(dto.FullName))
+        {
+            var parts = dto.FullName.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+            var fn = parts.Length > 0 ? parts[0] : person.FirstName;
+            var ln = parts.Length > 1 ? parts[1] : person.LastName;
+            typeof(Person).GetProperty("FirstName")?.SetValue(person, fn);
+            typeof(Person).GetProperty("LastName")?.SetValue(person, ln);
+            if (!string.IsNullOrWhiteSpace(dto.PhoneNumber))
+            {
+                var pRes = PhoneNumber.Create(dto.PhoneNumber);
+                if (pRes.IsSuccess)
+                    typeof(Person).GetProperty("MobilePhone")?.SetValue(person, pRes.Value);
+            }
+        }
+
+        if (dto.IsActive.HasValue)
+        {
+            user.SetStatus(dto.IsActive.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(dto.Role))
+        {
+            var matchedRole = await db.Roles.FirstOrDefaultAsync(r => r.Name.ToLower() == dto.Role.ToLower());
+            if (matchedRole != null)
+            {
+                user.AssignRoles(new[] { matchedRole.Id });
+            }
+        }
+
+        await db.SaveChangesAsync();
+
+        return Results.Ok(new
+        {
+            userId = user.Id.ToString(),
+            id = user.Id.ToString(),
+            username = user.Username,
+            fullName = person != null ? $"{person.FirstName} {person.LastName}".Trim() : user.Username,
+            phoneNumber = person?.MobilePhone?.Value ?? dto.PhoneNumber ?? "",
+            role = dto.Role ?? "staff",
+            capabilities = dto.Capabilities ?? new List<string>(),
+            isInitialPassword = false,
+            isActive = user.IsActive,
+            createdAtUtc = user.CreatedAtUtc,
+            updatedAtUtc = DateTime.UtcNow
+        });
+    }).RequireCapability(AppPermissions.UsersManage);
+
+    group.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && u.DeletedAtUtc == null);
+        if (user == null)
+            return Results.NotFound(new { error = "user_not_found", message = "کاربر یافت نشد" });
+
+        user.SoftDelete(DateTime.UtcNow);
+        await db.SaveChangesAsync();
+
+        return Results.Ok(new { success = true, message = "کاربر با موفقیت غیرفعال و حذف شد" });
+    }).RequireCapability(AppPermissions.UsersManage);
+
+    group.MapPost("/{id:guid}/reset-password", async (Guid id, ResetUserPasswordRequestDto dto, AppDbContext db, IPasswordHasher hasher, ITenantContext tenant) =>
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && u.DeletedAtUtc == null);
+        if (user == null)
+            return Results.NotFound(new { error = "user_not_found", message = "کاربر یافت نشد" });
+
+        var newPass = dto.NewInitialPassword ?? dto.NewPassword;
+        if (string.IsNullOrWhiteSpace(newPass))
+            return Results.BadRequest(new { error = "password_empty", message = "رمز عبور جدید الزامی است" });
+
+        user.SetPassword(hasher.HashPassword(newPass.Trim()));
+        await db.SaveChangesAsync();
+
+        return Results.Ok(new { success = true, message = "رمز عبور با موفقیت بازنشانی شد" });
+    }).RequireCapability(AppPermissions.UsersManage);
+}
+
+MapUserEndpoints(app.MapGroup("/api/v1/users").WithTags("Users"));
+MapUserEndpoints(app.MapGroup("/api/v1/admin/users").WithTags("Users"));
 
 // 7. Audit Trail Endpoints (ACD-1005)
 var audit = app.MapGroup("/api/v1/admin/audit-logs").WithTags("Audit Logs").RequireCapability(AppPermissions.AuditView);
@@ -8795,7 +8984,7 @@ facilityOps.MapPost("/room-bookings", async (CreateRoomBookingDto dto, AppDbCont
     {
         id = booking.Value.Id,
         title = booking.Value.Title,
-        message = "رزرو آتلیه/اتاق با موفقیت تأیید گردید"
+        message = "رزرو اتاق/اتاق با موفقیت تأیید گردید"
     });
 }).RequireCapability(AppPermissions.RoomsManage);
 
@@ -10440,7 +10629,7 @@ rentalOps.MapGet("/available-slots", () =>
     return Results.Ok(new[]
     {
         new { slotId = Guid.NewGuid(), studioName = "استودیو ضبط انیمیشن و کروماکی", hourlyRateTomans = 250000, availableDate = "۱۴۰۵/۰۶/۱۵", timeRange = "۱۴:۰۰ الی ۱۸:۰۰" },
-        new { slotId = Guid.NewGuid(), studioName = "آتلیه عکاسی و نورپردازی پرتره", hourlyRateTomans = 200000, availableDate = "۱۴۰۵/۰۶/۱۶", timeRange = "۱۰:۰۰ الی ۱۳:۰۰" }
+        new { slotId = Guid.NewGuid(), studioName = "اتاق عکاسی و نورپردازی پرتره", hourlyRateTomans = 200000, availableDate = "۱۴۰۵/۰۶/۱۶", timeRange = "۱۰:۰۰ الی ۱۳:۰۰" }
     });
 });
 
@@ -11074,6 +11263,9 @@ public sealed record SubmitSelfServiceRequestDto(Guid StudentPersonId, StudentSe
 public sealed record SignContractDto(string ParentSignatureBase64, string ParentNationalCode);
 public sealed record BulkCorporateEnrollmentDto(Guid CorporateContractId, Guid ClassGroupId, List<string> EmployeeNames, int TotalAmountTomans);
 public sealed record CheckoutEquipmentDto(Guid AssetId, Guid BorrowerPersonId, int LoanDaysCount, int DepositAmountTomans = 0);
+public sealed record CreateUserRequestDto(string? Username, string? FullName, string? PhoneNumber, string? Email, string? Role, List<Guid>? RoleIds = null, List<Guid>? AssignedBranchIds = null, string? InitialPassword = null, string? Password = null, Guid? PersonId = null, List<string>? Capabilities = null);
+public sealed record UpdateUserRequestDto(string? FullName, string? PhoneNumber, bool? IsActive = null, string? Role = null, List<string>? Capabilities = null);
+public sealed record ResetUserPasswordRequestDto(string? NewInitialPassword = null, string? NewPassword = null);
 public sealed record AiCopilotQueryDto(string Query);
 public sealed record TransferStudentBranchDto(Guid StudentId, Guid SourceBranchId, Guid DestinationBranchId, int TransferredSessionsCount, int SettlementAmountTomans);
 public sealed record TranscribeVoiceObservationDto(Guid SessionId, Guid StudentPersonId, string AudioBase64);

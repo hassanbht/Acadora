@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
@@ -22,7 +23,10 @@ class RoomResourceModel {
   });
 }
 
-class RoomResourceBookingScreen extends StatefulWidget {
+final roomBookingSelectedBranchProvider =
+    StateProvider.autoDispose<String>((ref) => 'شعبه مرکزی');
+
+class RoomResourceBookingScreen extends ConsumerStatefulWidget {
   final List<RoomResourceModel>? sampleRooms;
   final Function(String roomId, String title, String purpose)? onBook;
 
@@ -33,43 +37,45 @@ class RoomResourceBookingScreen extends StatefulWidget {
   });
 
   @override
-  State<RoomResourceBookingScreen> createState() => _RoomResourceBookingScreenState();
+  ConsumerState<RoomResourceBookingScreen> createState() =>
+      _RoomResourceBookingScreenState();
 }
 
-class _RoomResourceBookingScreenState extends State<RoomResourceBookingScreen> {
+class _RoomResourceBookingScreenState extends ConsumerState<RoomResourceBookingScreen> {
   late List<RoomResourceModel> _rooms;
-  String _selectedBranch = 'شعبه مرکزی';
+
 
   @override
   void initState() {
     super.initState();
-    _rooms = widget.sampleRooms ?? [
-      RoomResourceModel(
-        id: 'rm-101',
-        name: 'آتلیه طراحی و نقاشی کمال‌الملک',
-        code: 'A-101',
-        type: 'آتلیه هنری',
-        capacity: 15,
-        isOccupied: true,
-        currentClassTitle: 'کلاس نقاشی خلاق کودک (۱۶:۰۰ الی ۱۷:۳۰)',
-      ),
-      RoomResourceModel(
-        id: 'rm-102',
-        name: 'لابراتوار انیمیشن و کامپیوتر تورینگ',
-        code: 'LAB-2',
-        type: 'کارگاه کامپیوتر',
-        capacity: 12,
-        isOccupied: false,
-      ),
-      RoomResourceModel(
-        id: 'rm-103',
-        name: 'استودیو صداگذاری و تدوین پیکسار',
-        code: 'ST-3',
-        type: 'استودیو تخصصی',
-        capacity: 6,
-        isOccupied: false,
-      ),
-    ];
+    _rooms = widget.sampleRooms ??
+        [
+          RoomResourceModel(
+            id: 'rm-101',
+            name: 'اتاق طراحی و نقاشی کمال‌الملک',
+            code: 'A-101',
+            type: 'اتاق هنری',
+            capacity: 15,
+            isOccupied: true,
+            currentClassTitle: 'کلاس نقاشی خلاق کودک (۱۶:۰۰ الی ۱۷:۳۰)',
+          ),
+          RoomResourceModel(
+            id: 'rm-102',
+            name: 'لابراتوار انیمیشن و کامپیوتر تورینگ',
+            code: 'LAB-2',
+            type: 'کارگاه کامپیوتر',
+            capacity: 12,
+            isOccupied: false,
+          ),
+          RoomResourceModel(
+            id: 'rm-103',
+            name: 'استودیو صداگذاری و تدوین پیکسار',
+            code: 'ST-3',
+            type: 'استودیو تخصصی',
+            capacity: 6,
+            isOccupied: false,
+          ),
+        ];
   }
 
   void _showBookingDialog(RoomResourceModel room) {
@@ -85,16 +91,26 @@ class _RoomResourceBookingScreenState extends State<RoomResourceBookingScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'عنوان رویداد / جلسه')),
+                TextField(
+                    controller: titleCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'عنوان رویداد / جلسه')),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   value: purpose,
                   decoration: const InputDecoration(labelText: 'هدف از رزرو'),
                   items: const [
-                    DropdownMenuItem(value: 'کارگاه ورکشاپ', child: Text('کارگاه ورکشاپ')),
-                    DropdownMenuItem(value: 'کلاس فوق‌العاده', child: Text('کلاس فوق‌العاده')),
-                    DropdownMenuItem(value: 'تمرین و پروژه شخصی استاد', child: Text('تمرین و پروژه شخصی استاد')),
-                    DropdownMenuItem(value: 'جلسه آزمون عملی', child: Text('جلسه آزمون عملی')),
+                    DropdownMenuItem(
+                        value: 'کارگاه ورکشاپ', child: Text('کارگاه ورکشاپ')),
+                    DropdownMenuItem(
+                        value: 'کلاس فوق‌العاده',
+                        child: Text('کلاس فوق‌العاده')),
+                    DropdownMenuItem(
+                        value: 'تمرین و پروژه شخصی استاد',
+                        child: Text('تمرین و پروژه شخصی استاد')),
+                    DropdownMenuItem(
+                        value: 'جلسه آزمون عملی',
+                        child: Text('جلسه آزمون عملی')),
                   ],
                   onChanged: (val) {
                     if (val != null) setDialogState(() => purpose = val);
@@ -109,7 +125,9 @@ class _RoomResourceBookingScreenState extends State<RoomResourceBookingScreen> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('انصراف')),
             ElevatedButton(
               onPressed: () {
                 widget.onBook?.call(room.id, titleCtrl.text.trim(), purpose);
@@ -131,9 +149,10 @@ class _RoomResourceBookingScreenState extends State<RoomResourceBookingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final selectedBranch = ref.watch(roomBookingSelectedBranchProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('تقویم رزرو آتلیه‌ها و کارگاه‌ها'),
+        title: const Text('تقویم رزرو اتاق‌ها و کارگاه‌ها'),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -145,7 +164,7 @@ class _RoomResourceBookingScreenState extends State<RoomResourceBookingScreen> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: ['شعبه مرکزی', 'شعبه غرب', 'شعبه شمیرانات'].map((b) {
-                  final isSelected = _selectedBranch == b;
+                  final isSelected = selectedBranch == b;
                   return Padding(
                     padding: const EdgeInsets.only(left: 8),
                     child: ChoiceChip(
@@ -153,7 +172,7 @@ class _RoomResourceBookingScreenState extends State<RoomResourceBookingScreen> {
                       selected: isSelected,
                       selectedColor: AcadoraTheme.primary.withAlpha(40),
                       onSelected: (val) {
-                        if (val) setState(() => _selectedBranch = b);
+                        if (val) ref.read(roomBookingSelectedBranchProvider.notifier).state = b;
                       },
                     ),
                   );
@@ -177,24 +196,38 @@ class _RoomResourceBookingScreenState extends State<RoomResourceBookingScreen> {
                           Row(
                             children: [
                               Icon(
-                                room.type.contains('کامپیوتر') ? Icons.computer : (room.type.contains('استودیو') ? Icons.mic : Icons.palette),
+                                room.type.contains('کامپیوتر')
+                                    ? Icons.computer
+                                    : (room.type.contains('استودیو')
+                                        ? Icons.mic
+                                        : Icons.palette),
                                 color: AcadoraTheme.primary,
                                 size: 20,
                               ),
                               const SizedBox(width: 8),
-                              Text(room.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                              Text(room.name,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14)),
                             ],
                           ),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: room.isOccupied ? AcadoraTheme.errorColor.withAlpha(25) : AcadoraTheme.successColor.withAlpha(25),
+                              color: room.isOccupied
+                                  ? AcadoraTheme.errorColor.withAlpha(25)
+                                  : AcadoraTheme.successColor.withAlpha(25),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              room.isOccupied ? 'در حال برگزاری کلاس' : 'آماده رزرو',
+                              room.isOccupied
+                                  ? 'در حال برگزاری کلاس'
+                                  : 'آماده رزرو',
                               style: TextStyle(
-                                color: room.isOccupied ? AcadoraTheme.errorColor : AcadoraTheme.successColor,
+                                color: room.isOccupied
+                                    ? AcadoraTheme.errorColor
+                                    : AcadoraTheme.successColor,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 11,
                               ),
@@ -205,23 +238,35 @@ class _RoomResourceBookingScreenState extends State<RoomResourceBookingScreen> {
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          Text('کد: ${room.code}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                          Text('کد: ${room.code}',
+                              style: const TextStyle(
+                                  fontSize: 12, color: Colors.grey)),
                           const SizedBox(width: 16),
-                          Text('نوع: ${room.type}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                          Text('نوع: ${room.type}',
+                              style: const TextStyle(
+                                  fontSize: 12, color: Colors.grey)),
                           const SizedBox(width: 16),
-                          Text('ظرفیت: ${JalaliUtils.toPersianDigits(room.capacity.toString())} نفر', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                          Text(
+                              'ظرفیت: ${JalaliUtils.toPersianDigits(room.capacity.toString())} نفر',
+                              style: const TextStyle(
+                                  fontSize: 12, color: Colors.grey)),
                         ],
                       ),
                       const SizedBox(height: 8),
                       Text(
                         'وضعیت کنونی: ${room.currentClassTitle}',
-                        style: TextStyle(fontSize: 12, color: room.isOccupied ? Colors.grey[800] : AcadoraTheme.successColor),
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: room.isOccupied
+                                ? Colors.grey[800]
+                                : AcadoraTheme.successColor),
                       ),
                       const SizedBox(height: 12),
                       ElevatedButton(
                         onPressed: () => _showBookingDialog(room),
-                        style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(36)),
-                        child: const Text('رزرو ساعت و تقویم این آتلیه'),
+                        style: ElevatedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(36)),
+                        child: const Text('رزرو ساعت و تقویم این اتاق'),
                       ),
                     ],
                   ),

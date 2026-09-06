@@ -91,7 +91,8 @@ class DigitalStudentIdCardScreen extends StatelessWidget {
                   Positioned(
                     left: -20,
                     bottom: -20,
-                    child: Icon(Icons.palette_outlined, size: 140, color: Colors.white.withAlpha(15)),
+                    child: Icon(Icons.palette_outlined,
+                        size: 140, color: Colors.white.withAlpha(15)),
                   ),
                   Padding(
                     padding: const EdgeInsets.all(20),
@@ -105,23 +106,31 @@ class DigitalStudentIdCardScreen extends StatelessWidget {
                           children: [
                             const Row(
                               children: [
-                                Icon(Icons.school, color: AcadoraTheme.accent, size: 22),
+                                Icon(Icons.school,
+                                    color: AcadoraTheme.accent, size: 22),
                                 SizedBox(width: 8),
                                 Text(
                                   'آکادمی هنر و فناوری آکادورا',
-                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13),
                                 ),
                               ],
                             ),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
                                 color: AcadoraTheme.successColor,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: const Text(
                                 'عضو فعال',
-                                style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold),
                               ),
                             ),
                           ],
@@ -135,7 +144,10 @@ class DigitalStudentIdCardScreen extends StatelessWidget {
                               backgroundColor: Colors.white24,
                               child: Text(
                                 card.studentName[0],
-                                style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.bold),
                               ),
                             ),
                             const SizedBox(width: 14),
@@ -145,16 +157,23 @@ class DigitalStudentIdCardScreen extends StatelessWidget {
                                 children: [
                                   Text(
                                     card.studentName,
-                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17),
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 17),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
                                     'کد ملی: ${JalaliUtils.toPersianDigits(card.nationalCode)}',
-                                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                                    style: const TextStyle(
+                                        color: Colors.white70, fontSize: 11),
                                   ),
                                   Text(
                                     card.courseTitle,
-                                    style: const TextStyle(color: AcadoraTheme.accent, fontSize: 11, fontWeight: FontWeight.w600),
+                                    style: const TextStyle(
+                                        color: AcadoraTheme.accent,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -170,11 +189,15 @@ class DigitalStudentIdCardScreen extends StatelessWidget {
                           children: [
                             Text(
                               'شناسه کارت: ${card.cardNumber}',
-                              style: const TextStyle(color: Colors.white60, fontSize: 10, fontFamily: 'monospace'),
+                              style: const TextStyle(
+                                  color: Colors.white60,
+                                  fontSize: 10,
+                                  fontFamily: 'monospace'),
                             ),
                             Text(
                               'اعتبار: ${JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(card.validUntil))}',
-                              style: const TextStyle(color: Colors.white70, fontSize: 11),
+                              style: const TextStyle(
+                                  color: Colors.white70, fontSize: 11),
                             ),
                           ],
                         ),
@@ -194,7 +217,10 @@ class DigitalStudentIdCardScreen extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: Colors.grey.withAlpha(50)),
                 boxShadow: [
-                  BoxShadow(color: Colors.black.withAlpha(10), blurRadius: 6, offset: const Offset(0, 2)),
+                  BoxShadow(
+                      color: Colors.black.withAlpha(10),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2)),
                 ],
               ),
               child: Column(
@@ -202,11 +228,15 @@ class DigitalStudentIdCardScreen extends StatelessWidget {
                   const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.qr_code_scanner, color: AcadoraTheme.primary, size: 20),
+                      Icon(Icons.qr_code_scanner,
+                          color: AcadoraTheme.primary, size: 20),
                       SizedBox(width: 8),
                       Text(
                         'بارکد ورود به آموزشگاه و گیت تردد',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AcadoraTheme.primaryDark),
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: AcadoraTheme.primaryDark),
                       ),
                     ],
                   ),
@@ -219,18 +249,25 @@ class DigitalStudentIdCardScreen extends StatelessWidget {
                     child: Center(
                       child: Text(
                         '||| | |||| | ||| |||| | || ||||',
-                        style: TextStyle(color: Colors.white, fontSize: 24, letterSpacing: 4, fontFamily: 'monospace'),
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 24,
+                            letterSpacing: 4,
+                            fontFamily: 'monospace'),
                       ),
                     ),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     JalaliUtils.toPersianDigits('9823410582'),
-                    style: const TextStyle(fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                        fontSize: 12,
+                        letterSpacing: 2,
+                        fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'این بارکد برای تردد در گیت ورودی و امانت کتاب و تجهیزات آتلیه معتبر است.',
+                    'این بارکد برای تردد در گیت ورودی و امانت کتاب و تجهیزات اتاق معتبر است.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.grey[700], fontSize: 11),
                   ),

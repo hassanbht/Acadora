@@ -5,6 +5,9 @@ import '../data/events_repository.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../../core/theme.dart';
 
+final eventTypesSearchQueryProvider =
+    StateProvider.autoDispose<String>((ref) => '');
+
 class EventTypesManagementScreen extends ConsumerStatefulWidget {
   const EventTypesManagementScreen({super.key});
 
@@ -13,7 +16,7 @@ class EventTypesManagementScreen extends ConsumerStatefulWidget {
 }
 
 class _EventTypesManagementScreenState extends ConsumerState<EventTypesManagementScreen> {
-  String _searchQuery = '';
+
 
   static const List<Map<String, dynamic>> _presetColors = [
     {'name': 'فیروزه‌ای (پیش‌فرض)', 'hex': '#0D9488', 'color': Color(0xFF0D9488)},
@@ -61,6 +64,7 @@ class _EventTypesManagementScreenState extends ConsumerState<EventTypesManagemen
     final state = ref.watch(eventsControllerProvider);
     final authState = ref.watch(authControllerProvider);
     final user = authState.session?.user;
+    final searchQuery = ref.watch(eventTypesSearchQueryProvider);
 
     final canManage = authState.isAdmin ||
         authState.activeExperience == 'staff' ||
@@ -71,8 +75,8 @@ class _EventTypesManagementScreenState extends ConsumerState<EventTypesManagemen
         user?.role == 'owner';
 
     final filteredTypes = state.eventTypes.where((t) {
-      if (_searchQuery.isEmpty) return true;
-      final q = _searchQuery.toLowerCase().trim();
+      if (searchQuery.isEmpty) return true;
+      final q = searchQuery.toLowerCase().trim();
       return t.name.toLowerCase().contains(q) ||
           t.code.toLowerCase().contains(q) ||
           (t.description?.toLowerCase().contains(q) ?? false);
@@ -151,10 +155,10 @@ class _EventTypesManagementScreenState extends ConsumerState<EventTypesManagemen
               decoration: InputDecoration(
                 hintText: 'جستجوی نام یا کد نوع رویداد...',
                 prefixIcon: const Icon(Icons.search),
-                suffixIcon: _searchQuery.isNotEmpty
+                suffixIcon: searchQuery.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear),
-                        onPressed: () => setState(() => _searchQuery = ''),
+                        onPressed: () => ref.read(eventTypesSearchQueryProvider.notifier).state = '',
                       )
                     : null,
                 filled: true,
@@ -165,7 +169,7 @@ class _EventTypesManagementScreenState extends ConsumerState<EventTypesManagemen
                   borderSide: BorderSide.none,
                 ),
               ),
-              onChanged: (val) => setState(() => _searchQuery = val),
+              onChanged: (val) => ref.read(eventTypesSearchQueryProvider.notifier).state = val,
             ),
           ),
           const SizedBox(height: 12),

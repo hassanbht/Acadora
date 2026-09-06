@@ -5,6 +5,15 @@ import '../../../academic/data/academic_repository.dart';
 import '../../data/certificates_repository.dart';
 import '../../application/certificates_controller.dart';
 
+final certCourseIdProvider =
+    StateProvider.autoDispose<String>((ref) => 'crs-general');
+final certCourseTitleProvider =
+    StateProvider.autoDispose<String>((ref) => 'دوره آموزشی آزاد آکادورا');
+final certGradeProvider =
+    StateProvider.autoDispose<String>((ref) => 'ممتاز (A+)');
+final certPublishedProvider =
+    StateProvider.autoDispose<bool>((ref) => true);
+
 class CreateEditCertificateDialog extends ConsumerStatefulWidget {
   final CourseCertificateModel? existingCertificate;
   final String? defaultCourseId;
@@ -38,10 +47,7 @@ class _CreateEditCertificateDialogState
   late TextEditingController _certNumberCtrl;
   late TextEditingController _descEnCtrl;
 
-  late String _selectedCourseId;
-  late String _selectedCourseTitle;
-  late String _selectedGrade;
-  late bool _isPublished;
+
 
   final List<String> _gradeOptions = [
     'ممتاز (A+)',
@@ -78,15 +84,30 @@ class _CreateEditCertificateDialogState
       text: cert?.descriptionEn ?? '',
     );
 
-    _selectedCourseId = cert?.courseId ?? widget.defaultCourseId ?? '';
-    _selectedCourseTitle = cert?.courseTitle ?? widget.defaultCourseTitle ?? '';
-
-    _selectedGrade = cert?.grade ?? _gradeOptions.first;
-    if (!_gradeOptions.contains(_selectedGrade)) {
-      _gradeOptions.insert(0, _selectedGrade);
+    final initCourseId = (cert?.courseId != null && cert!.courseId.isNotEmpty)
+        ? cert.courseId
+        : ((widget.defaultCourseId != null && widget.defaultCourseId!.isNotEmpty)
+            ? widget.defaultCourseId!
+            : 'crs-general');
+    final initCourseTitle = (cert?.courseTitle != null && cert!.courseTitle.isNotEmpty)
+        ? cert.courseTitle
+        : ((widget.defaultCourseTitle != null && widget.defaultCourseTitle!.isNotEmpty)
+            ? widget.defaultCourseTitle!
+            : 'دوره آموزشی آزاد آکادورا');
+    var initGrade = cert?.grade ?? _gradeOptions.first;
+    if (!_gradeOptions.contains(initGrade)) {
+      _gradeOptions.insert(0, initGrade);
     }
+    final initPublished = cert?.isPublished ?? true;
 
-    _isPublished = cert?.isPublished ?? true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(certCourseIdProvider.notifier).state = initCourseId;
+        ref.read(certCourseTitleProvider.notifier).state = initCourseTitle;
+        ref.read(certGradeProvider.notifier).state = initGrade;
+        ref.read(certPublishedProvider.notifier).state = initPublished;
+      }
+    });
   }
 
   @override
@@ -108,15 +129,18 @@ class _CreateEditCertificateDialogState
     final coursesMap = <String, String>{
       for (final c in academicRepo.courses) c.id: c.title,
     };
+    final selectedCourseId = ref.watch(certCourseIdProvider);
+    final selectedCourseTitle = ref.watch(certCourseTitleProvider);
+    final selectedGrade = ref.watch(certGradeProvider);
+    final isPublished = ref.watch(certPublishedProvider);
 
-    if (_selectedCourseId.isEmpty && coursesMap.isNotEmpty) {
-      _selectedCourseId = coursesMap.keys.first;
-      _selectedCourseTitle = coursesMap.values.first;
-    } else if (_selectedCourseTitle.isEmpty && coursesMap.containsKey(_selectedCourseId)) {
-      _selectedCourseTitle = coursesMap[_selectedCourseId]!;
-    } else if (_selectedCourseId.isEmpty) {
-      _selectedCourseId = 'crs-general';
-      _selectedCourseTitle = 'دوره آموزشی آزاد آکادورا';
+    if (selectedCourseId.isEmpty && coursesMap.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(certCourseIdProvider.notifier).state = coursesMap.keys.first;
+          ref.read(certCourseTitleProvider.notifier).state = coursesMap.values.first;
+        }
+      });
     }
 
     return Dialog(
@@ -170,7 +194,7 @@ class _CreateEditCertificateDialogState
                   children: [
                     // انتخاب دوره
                     DropdownButtonFormField<String>(
-                      value: coursesMap.containsKey(_selectedCourseId) ? _selectedCourseId : null,
+                      value: coursesMap.containsKey(selectedCourseId) ? selectedCourseId : null,
                       isExpanded: true,
                       decoration: InputDecoration(
                         labelText: 'نام دوره آموزشی تخصصی',
@@ -185,10 +209,8 @@ class _CreateEditCertificateDialogState
                           .toList(),
                       onChanged: (val) {
                         if (val != null) {
-                          setState(() {
-                            _selectedCourseId = val;
-                            _selectedCourseTitle = coursesMap[val] ?? '';
-                          });
+                          ref.read(certCourseIdProvider.notifier).state = val;
+                          ref.read(certCourseTitleProvider.notifier).state = coursesMap[val] ?? '';
                         }
                       },
                     ),
@@ -255,7 +277,7 @@ class _CreateEditCertificateDialogState
                       children: [
                         Expanded(
                           child: DropdownButtonFormField<String>(
-                            value: _selectedGrade,
+                            value: selectedGrade,
                             isExpanded: true,
                             decoration: InputDecoration(
                               labelText: 'رتبه و درجه افتخاری',
@@ -268,7 +290,7 @@ class _CreateEditCertificateDialogState
                                     ))
                                 .toList(),
                             onChanged: (val) {
-                              if (val != null) setState(() => _selectedGrade = val);
+                              if (val != null) ref.read(certGradeProvider.notifier).state = val;
                             },
                           ),
                         ),
@@ -323,8 +345,8 @@ class _CreateEditCertificateDialogState
                           border: Border.all(color: Colors.grey.shade300),
                         ),
                         child: SwitchListTile(
-                          value: _isPublished,
-                          onChanged: (val) => setState(() => _isPublished = val),
+                          value: isPublished,
+                          onChanged: (val) => ref.read(certPublishedProvider.notifier).state = val,
                           title: const Text('انتشار زنده در پرتال اولیا و هنرجو', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                           subtitle: const Text('هنرجو بلافاصله گواهینامه معتبر با QR کد را در اپلیکیشن مشاهده می‌کند', style: TextStyle(fontSize: 11, color: Colors.grey)),
                           contentPadding: EdgeInsets.zero,
@@ -379,7 +401,9 @@ class _CreateEditCertificateDialogState
       return;
     }
 
-    if (_selectedCourseId.isEmpty) {
+    final selectedCourseId = ref.read(certCourseIdProvider);
+    final selectedCourseTitle = ref.read(certCourseTitleProvider);
+    if (selectedCourseId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('لطفاً ابتدا دوره‌ای انتخاب یا تعریف کنید')),
       );
@@ -393,32 +417,32 @@ class _CreateEditCertificateDialogState
     if (widget.existingCertificate != null) {
       final updated = widget.existingCertificate!.copyWith(
         studentName: _studentNameCtrl.text.trim(),
-        courseId: _selectedCourseId,
-        courseTitle: _selectedCourseTitle,
+        courseId: selectedCourseId,
+        courseTitle: selectedCourseTitle,
         courseHours: hours,
         instructorName: _instructorNameCtrl.text.trim(),
-        grade: _selectedGrade,
+        grade: ref.read(certGradeProvider),
         scorePercent: score,
         issueDateJalali: _dateCtrl.text.trim(),
         certificateNumber: _certNumberCtrl.text.trim(),
         descriptionEn: _descEnCtrl.text.trim(),
-        isPublished: _isPublished,
+        isPublished: ref.read(certPublishedProvider),
       );
       await controller.updateCertificate(updated);
     } else {
       await controller.createCertificate(
         studentId: widget.defaultStudentId ?? 'child-1',
         studentName: _studentNameCtrl.text.trim(),
-        courseId: _selectedCourseId,
-        courseTitle: _selectedCourseTitle,
+        courseId: selectedCourseId,
+        courseTitle: selectedCourseTitle,
         courseHours: hours,
         instructorName: _instructorNameCtrl.text.trim(),
-        grade: _selectedGrade,
+        grade: ref.read(certGradeProvider),
         scorePercent: score,
         issueDateJalali: _dateCtrl.text.trim(),
         customCertNumber: _certNumberCtrl.text.trim(),
         descriptionEn: _descEnCtrl.text.trim(),
-        isPublished: _isPublished,
+        isPublished: ref.read(certPublishedProvider),
       );
     }
 

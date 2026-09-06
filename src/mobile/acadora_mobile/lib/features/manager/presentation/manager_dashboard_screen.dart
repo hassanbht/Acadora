@@ -37,7 +37,9 @@ class ManagerDashboardScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isStaff ? 'میز کار و داشبورد پذیرش' : 'داشبورد عملیاتی و مالی مدیریت'),
+        title: Text(isStaff
+            ? 'میز کار و داشبورد پذیرش'
+            : 'داشبورد عملیاتی و مالی مدیریت'),
         actions: [
           IconButton(
             icon: const Icon(Icons.calendar_month_outlined),
@@ -45,7 +47,8 @@ class ManagerDashboardScreen extends ConsumerWidget {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const WeeklyScheduleReportScreen()),
+                MaterialPageRoute(
+                    builder: (context) => const WeeklyScheduleReportScreen()),
               );
             },
           ),
@@ -55,7 +58,8 @@ class ManagerDashboardScreen extends ConsumerWidget {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const ExpenseLoggerScreen()),
+                MaterialPageRoute(
+                    builder: (context) => const ExpenseLoggerScreen()),
               );
             },
           ),
@@ -65,7 +69,8 @@ class ManagerDashboardScreen extends ConsumerWidget {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const PosCashReconciliationScreen()),
+                MaterialPageRoute(
+                    builder: (context) => const PosCashReconciliationScreen()),
               );
             },
           ),
@@ -74,7 +79,8 @@ class ManagerDashboardScreen extends ConsumerWidget {
       body: summary == null
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
-              onRefresh: () => ref.read(managerControllerProvider.notifier).loadAllData(),
+              onRefresh: () =>
+                  ref.read(managerControllerProvider.notifier).loadAllData(),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -107,16 +113,21 @@ class ManagerDashboardScreen extends ConsumerWidget {
                             children: [
                               Row(
                                 children: [
-                                  const Icon(Icons.today, color: Colors.white70, size: 16),
+                                  const Icon(Icons.today,
+                                      color: Colors.white70, size: 16),
                                   const SizedBox(width: 6),
                                   Text(
                                     'امروز ${summary.todayDayName} ${summary.todayJalaliFormatted}',
-                                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold),
                                   ),
                                 ],
                               ),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
                                   color: Colors.white.withOpacity(0.18),
                                   borderRadius: BorderRadius.circular(12),
@@ -124,9 +135,15 @@ class ManagerDashboardScreen extends ConsumerWidget {
                                 child: const Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    CircleAvatar(radius: 3.5, backgroundColor: Color(0xFF10B981)),
+                                    CircleAvatar(
+                                        radius: 3.5,
+                                        backgroundColor: Color(0xFF10B981)),
                                     SizedBox(width: 5),
-                                    Text('صندوق فعال • شیفت منشی', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                                    Text('صندوق فعال • شیفت منشی',
+                                        style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold)),
                                   ],
                                 ),
                               ),
@@ -145,22 +162,34 @@ class ManagerDashboardScreen extends ConsumerWidget {
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text('وصولی امروز آموزشگاه', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                                    const Text('وصولی امروز آموزشگاه',
+                                        style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11)),
                                     const SizedBox(height: 4),
                                     Text(
                                       '${JalaliUtils.toPersianDigits(_formatNumber(summary.todayRevenueTomans))} تومان',
-                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                                      style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16),
                                     ),
                                   ],
                                 ),
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
-                                    const Text('درآمد ماه جاری (شهریه)', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                                    const Text('درآمد ماه جاری (شهریه)',
+                                        style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11)),
                                     const SizedBox(height: 4),
                                     Text(
                                       '${JalaliUtils.toPersianDigits(_formatNumber(summary.monthlyRevenueTomans))} تومان',
-                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                                      style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16),
                                     ),
                                   ],
                                 ),
@@ -174,22 +203,34 @@ class ManagerDashboardScreen extends ConsumerWidget {
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text('کلاس‌های فعال نوبت امروز', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                                    const Text('کلاس‌های فعال نوبت امروز',
+                                        style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11)),
                                     const SizedBox(height: 4),
                                     Text(
                                       '${JalaliUtils.toPersianDigits(summary.todayClassesCount.toString())} کلاس فعال',
-                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                                      style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15),
                                     ),
                                   ],
                                 ),
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
-                                    const Text('اساتید حاضر در شیفت', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                                    const Text('اساتید حاضر در شیفت',
+                                        style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11)),
                                     const SizedBox(height: 4),
                                     Text(
                                       '${JalaliUtils.toPersianDigits(summary.activeTeachersTodayCount.toString())} استاد',
-                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                                      style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15),
                                     ),
                                   ],
                                 ),
@@ -197,19 +238,22 @@ class ManagerDashboardScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 8),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
                                 color: Colors.black.withOpacity(0.15),
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: const Row(
                                 children: [
-                                  Icon(Icons.lock_outline, size: 13, color: Colors.white70),
+                                  Icon(Icons.lock_outline,
+                                      size: 13, color: Colors.white70),
                                   SizedBox(width: 5),
                                   Expanded(
                                     child: Text(
                                       'گزارشات وصولی و درآمد مالی کل آموزشگاه در دسترسی مدیریت قرار دارد',
-                                      style: TextStyle(color: Colors.white70, fontSize: 10),
+                                      style: TextStyle(
+                                          color: Colors.white70, fontSize: 10),
                                     ),
                                   ),
                                 ],
@@ -221,7 +265,9 @@ class ManagerDashboardScreen extends ConsumerWidget {
                     ),
 
                     const SizedBox(height: 20),
-                    const Text('شاخص‌های عملیاتی زنده امروز', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                    const Text('شاخص‌های عملیاتی زنده امروز',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 14)),
                     const SizedBox(height: 12),
 
                     // Grid of 4 Key Operational Metrics
@@ -235,27 +281,33 @@ class ManagerDashboardScreen extends ConsumerWidget {
                       children: [
                         KpiMetricCard(
                           title: 'کلاس‌های فعال امروز',
-                          value: '${JalaliUtils.toPersianDigits(summary.todayClassesCount.toString())} کلاس',
-                          subtitle: '${JalaliUtils.toPersianDigits(summary.activeTeachersTodayCount.toString())} استاد در حال تدریس',
+                          value:
+                              '${JalaliUtils.toPersianDigits(summary.todayClassesCount.toString())} کلاس',
+                          subtitle:
+                              '${JalaliUtils.toPersianDigits(summary.activeTeachersTodayCount.toString())} استاد در حال تدریس',
                           icon: Icons.school_outlined,
                           color: const Color(0xFF0D9488),
                           onTap: () {
                             Navigator.push(
                               context,
-                              MaterialPageRoute(builder: (context) => const WeeklyScheduleReportScreen()),
+                              MaterialPageRoute(
+                                  builder: (context) =>
+                                      const WeeklyScheduleReportScreen()),
                             );
                           },
                         ),
                         KpiMetricCard(
                           title: 'هنرجویان حاضر و فعال',
-                          value: '${JalaliUtils.toPersianDigits(summary.todayActiveStudentsCount.toString())} نفر',
-                          subtitle: 'تردد زنده آتلیه‌ها',
+                          value:
+                              '${JalaliUtils.toPersianDigits(summary.todayActiveStudentsCount.toString())} نفر',
+                          subtitle: 'تردد زنده اتاق‌ها',
                           icon: Icons.people_outline,
                           color: Colors.indigo,
                         ),
                         KpiMetricCard(
                           title: 'غیبت‌های پیگیری‌نشده',
-                          value: '${JalaliUtils.toPersianDigits(summary.todayAbsencesCount.toString())} مورد',
+                          value:
+                              '${JalaliUtils.toPersianDigits(summary.todayAbsencesCount.toString())} مورد',
                           subtitle: 'نیاز به تماس منشی',
                           icon: Icons.person_off_outlined,
                           color: Colors.redAccent,
@@ -264,7 +316,8 @@ class ManagerDashboardScreen extends ConsumerWidget {
                         ),
                         KpiMetricCard(
                           title: 'اقساط معوقه سررسید',
-                          value: '${JalaliUtils.toPersianDigits(summary.overdueInstallmentsCount.toString())} فقره',
+                          value:
+                              '${JalaliUtils.toPersianDigits(summary.overdueInstallmentsCount.toString())} فقره',
                           subtitle: 'ارسال پیامک یادآوری',
                           icon: Icons.access_alarms,
                           color: Colors.amber.shade800,
@@ -281,14 +334,16 @@ class ManagerDashboardScreen extends ConsumerWidget {
                       elevation: 2,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(color: const Color(0xFF0D9488).withOpacity(0.3)),
+                        side: BorderSide(
+                            color: const Color(0xFF0D9488).withOpacity(0.3)),
                       ),
                       child: InkWell(
                         onTap: () {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) => const RequestsApprovalCenterScreen(),
+                              builder: (context) =>
+                                  const RequestsApprovalCenterScreen(),
                             ),
                           );
                         },
@@ -300,10 +355,12 @@ class ManagerDashboardScreen extends ConsumerWidget {
                               Container(
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF0D9488).withOpacity(0.12),
+                                  color:
+                                      const Color(0xFF0D9488).withOpacity(0.12),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: const Icon(Icons.rule_folder_outlined, color: Color(0xFF0D9488), size: 24),
+                                child: const Icon(Icons.rule_folder_outlined,
+                                    color: Color(0xFF0D9488), size: 24),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
@@ -312,29 +369,38 @@ class ManagerDashboardScreen extends ConsumerWidget {
                                   children: [
                                     const Text(
                                       'کارتابل درخواست‌های مرخصی و جبرانی اولیا',
-                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13),
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
                                       'بررسی، موافقت با مرخصی‌ها و تایید سانس‌های جبرانی',
-                                      style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                                      style: TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.grey.shade700),
                                     ),
                                   ],
                                 ),
                               ),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 4),
                                 decoration: BoxDecoration(
                                   color: Colors.amber.shade100,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
                                   '${JalaliUtils.toPersianDigits(RequestsRepository.instance.leaveRequests.where((r) => r.status == RequestStatus.pending).length.toString())} معوق',
-                                  style: TextStyle(color: Colors.amber.shade900, fontSize: 11, fontWeight: FontWeight.bold),
+                                  style: TextStyle(
+                                      color: Colors.amber.shade900,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold),
                                 ),
                               ),
                               const SizedBox(width: 4),
-                              const Icon(Icons.chevron_left, color: Colors.grey),
+                              const Icon(Icons.chevron_left,
+                                  color: Colors.grey),
                             ],
                           ),
                         ),
@@ -348,14 +414,16 @@ class ManagerDashboardScreen extends ConsumerWidget {
                       elevation: 2,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(color: const Color(0xFFD97706).withOpacity(0.35)),
+                        side: BorderSide(
+                            color: const Color(0xFFD97706).withOpacity(0.35)),
                       ),
                       child: InkWell(
                         onTap: () {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) => const CourseCertificatesManagementScreen(),
+                              builder: (context) =>
+                                  const CourseCertificatesManagementScreen(),
                             ),
                           );
                         },
@@ -367,10 +435,12 @@ class ManagerDashboardScreen extends ConsumerWidget {
                               Container(
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFD97706).withOpacity(0.12),
+                                  color:
+                                      const Color(0xFFD97706).withOpacity(0.12),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: const Icon(Icons.workspace_premium, color: Color(0xFFD97706), size: 24),
+                                child: const Icon(Icons.workspace_premium,
+                                    color: Color(0xFFD97706), size: 24),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
@@ -379,17 +449,22 @@ class ManagerDashboardScreen extends ConsumerWidget {
                                   children: [
                                     const Text(
                                       'صدور و استعلام گواهی‌نامه‌های پایان دوره',
-                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13),
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
                                       'ثبت مدرک رسمی، مهر اصالت دیجیتال و چاپ نسخه PDF با QR کد',
-                                      style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                                      style: TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.grey.shade700),
                                     ),
                                   ],
                                 ),
                               ),
-                              const Icon(Icons.chevron_left, color: Colors.grey),
+                              const Icon(Icons.chevron_left,
+                                  color: Colors.grey),
                             ],
                           ),
                         ),
@@ -404,11 +479,13 @@ class ManagerDashboardScreen extends ConsumerWidget {
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.access_time_filled, color: Color(0xFF0D9488), size: 18),
+                            const Icon(Icons.access_time_filled,
+                                color: Color(0xFF0D9488), size: 18),
                             const SizedBox(width: 6),
                             Text(
-                              'برنامه کلاس‌ها و آتلیه‌های امروز (${summary.todayDayName})',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                              'برنامه کلاس‌ها و اتاق‌های امروز (${summary.todayDayName})',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 13),
                             ),
                           ],
                         ),
@@ -416,10 +493,13 @@ class ManagerDashboardScreen extends ConsumerWidget {
                           onPressed: () {
                             Navigator.push(
                               context,
-                              MaterialPageRoute(builder: (context) => const WeeklyScheduleReportScreen()),
+                              MaterialPageRoute(
+                                  builder: (context) =>
+                                      const WeeklyScheduleReportScreen()),
                             );
                           },
-                          child: const Text('مشاهده کامل', style: TextStyle(fontSize: 12)),
+                          child: const Text('مشاهده کامل',
+                              style: TextStyle(fontSize: 12)),
                         ),
                       ],
                     ),
@@ -427,25 +507,33 @@ class ManagerDashboardScreen extends ConsumerWidget {
 
                     if (summary.todayClassesList.isEmpty)
                       Card(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
                         child: const Padding(
                           padding: EdgeInsets.all(16),
                           child: Center(
-                            child: Text('امروز کلاسی برای برگزاری ثبت نشده است.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                            child: Text(
+                                'امروز کلاسی برای برگزاری ثبت نشده است.',
+                                style: TextStyle(
+                                    color: Colors.grey, fontSize: 12)),
                           ),
                         ),
                       )
                     else
-                      ...summary.todayClassesList.map((cls) => _buildTodayClassCard(context, cls)),
+                      ...summary.todayClassesList
+                          .map((cls) => _buildTodayClassCard(context, cls)),
 
                     const SizedBox(height: 20),
-                    const Text('بهره‌وری فضا و آتلیه‌ها', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                    const Text('بهره‌وری فضا و اتاق‌ها',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 14)),
                     const SizedBox(height: 10),
 
                     // Room & Systems Utilization Card
                     Card(
                       elevation: 1.5,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)),
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(
@@ -454,10 +542,16 @@ class ManagerDashboardScreen extends ConsumerWidget {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text('ضریب اشغال آتلیه‌ها و صندلی‌ها', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                const Text('ضریب اشغال اتاق‌ها و صندلی‌ها',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13)),
                                 Text(
                                   '${JalaliUtils.toPersianDigits(summary.roomUtilizationRatePercent.toString())}٪',
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0D9488)),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                      color: Color(0xFF0D9488)),
                                 ),
                               ],
                             ),
@@ -468,13 +562,15 @@ class ManagerDashboardScreen extends ConsumerWidget {
                                 value: summary.roomUtilizationRatePercent / 100,
                                 minHeight: 8,
                                 backgroundColor: Colors.grey.shade200,
-                                valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF0D9488)),
+                                valueColor: const AlwaysStoppedAnimation<Color>(
+                                    Color(0xFF0D9488)),
                               ),
                             ),
                             const SizedBox(height: 10),
                             Text(
                               '${JalaliUtils.toPersianDigits(summary.totalEnrolledStudentsCount.toString())} هنرجوی ثبت‌نام‌شده از مجموع ظرفیت ${JalaliUtils.toPersianDigits(summary.totalCapacity.toString())} صندلی فعال آموزشگاه',
-                              style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                              style: TextStyle(
+                                  fontSize: 11, color: Colors.grey.shade700),
                             ),
                           ],
                         ),
@@ -487,16 +583,21 @@ class ManagerDashboardScreen extends ConsumerWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('هزینه‌های ثبت‌شده اخیر آموزشگاه', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                        const Text('هزینه‌های ثبت‌شده اخیر آموزشگاه',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 14)),
                         TextButton.icon(
                           onPressed: () {
                             Navigator.push(
                               context,
-                              MaterialPageRoute(builder: (context) => const ExpenseLoggerScreen()),
+                              MaterialPageRoute(
+                                  builder: (context) =>
+                                      const ExpenseLoggerScreen()),
                             );
                           },
                           icon: const Icon(Icons.add, size: 16),
-                          label: const Text('ثبت هزینه', style: TextStyle(fontSize: 12)),
+                          label: const Text('ثبت هزینه',
+                              style: TextStyle(fontSize: 12)),
                         ),
                       ],
                     ),
@@ -505,7 +606,8 @@ class ManagerDashboardScreen extends ConsumerWidget {
                     ...state.expenses.take(3).map((exp) {
                       return Card(
                         margin: const EdgeInsets.only(bottom: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
                         child: ListTile(
                           leading: Container(
                             padding: const EdgeInsets.all(8),
@@ -513,21 +615,32 @@ class ManagerDashboardScreen extends ConsumerWidget {
                               color: Colors.amber.shade50,
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: Icon(Icons.receipt_outlined, color: Colors.amber.shade800, size: 20),
+                            child: Icon(Icons.receipt_outlined,
+                                color: Colors.amber.shade800, size: 20),
                           ),
-                          title: Text(exp.category, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                          subtitle: Text(exp.description, style: const TextStyle(fontSize: 11, color: Colors.grey), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          title: Text(exp.category,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 13)),
+                          subtitle: Text(exp.description,
+                              style: const TextStyle(
+                                  fontSize: 11, color: Colors.grey),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis),
                           trailing: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
                                 '${JalaliUtils.toPersianDigits(_formatNumber(exp.amountTomans))} ت',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.redAccent),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                    color: Colors.redAccent),
                               ),
                               Text(
                                 JalaliUtils.toPersianDigits(exp.jalaliDate),
-                                style: const TextStyle(fontSize: 10, color: Colors.grey),
+                                style: const TextStyle(
+                                    fontSize: 10, color: Colors.grey),
                               ),
                             ],
                           ),
@@ -536,7 +649,9 @@ class ManagerDashboardScreen extends ConsumerWidget {
                     }),
 
                     const SizedBox(height: 20),
-                    const Text('عملیات مالی و صندوق', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                    const Text('عملیات مالی و صندوق',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 14)),
                     const SizedBox(height: 10),
 
                     // Action buttons row
@@ -547,16 +662,20 @@ class ManagerDashboardScreen extends ConsumerWidget {
                             onPressed: () {
                               Navigator.push(
                                 context,
-                                MaterialPageRoute(builder: (context) => const ExpenseLoggerScreen()),
+                                MaterialPageRoute(
+                                    builder: (context) =>
+                                        const ExpenseLoggerScreen()),
                               );
                             },
                             icon: const Icon(Icons.add_shopping_cart, size: 16),
-                            label: const Text('ثبت هزینه جدید', style: TextStyle(fontSize: 12)),
+                            label: const Text('ثبت هزینه جدید',
+                                style: TextStyle(fontSize: 12)),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Colors.teal.shade700,
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10)),
                             ),
                           ),
                         ),
@@ -566,14 +685,18 @@ class ManagerDashboardScreen extends ConsumerWidget {
                             onPressed: () {
                               Navigator.push(
                                 context,
-                                MaterialPageRoute(builder: (context) => const PosCashReconciliationScreen()),
+                                MaterialPageRoute(
+                                    builder: (context) =>
+                                        const PosCashReconciliationScreen()),
                               );
                             },
                             icon: const Icon(Icons.receipt_long, size: 16),
-                            label: const Text('تسویه پوز و صندوق', style: TextStyle(fontSize: 12)),
+                            label: const Text('تسویه پوز و صندوق',
+                                style: TextStyle(fontSize: 12)),
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10)),
                             ),
                           ),
                         ),
@@ -601,22 +724,28 @@ class ManagerDashboardScreen extends ConsumerWidget {
                 Expanded(
                   child: Text(
                     cls.title,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 13),
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: const Color(0xFF0D9488).withOpacity(0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.meeting_room_outlined, size: 12, color: Color(0xFF0D9488)),
+                      const Icon(Icons.meeting_room_outlined,
+                          size: 12, color: Color(0xFF0D9488)),
                       const SizedBox(width: 4),
                       Text(
                         cls.roomName,
-                        style: const TextStyle(fontSize: 11, color: Color(0xFF0D9488), fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF0D9488),
+                            fontWeight: FontWeight.bold),
                       ),
                     ],
                   ),
@@ -636,14 +765,18 @@ class ManagerDashboardScreen extends ConsumerWidget {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
                     color: Colors.grey.shade100,
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
                     '${JalaliUtils.toPersianDigits(cls.enrolledCount.toString())} از ${JalaliUtils.toPersianDigits(cls.capacity.toString())} هنرجو',
-                    style: TextStyle(fontSize: 10, color: Colors.grey.shade800, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                        fontSize: 10,
+                        color: Colors.grey.shade800,
+                        fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
@@ -671,7 +804,8 @@ class ManagerDashboardScreen extends ConsumerWidget {
   void _showAbsencesModal(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -682,36 +816,48 @@ class ManagerDashboardScreen extends ConsumerWidget {
               children: [
                 Icon(Icons.person_off_outlined, color: Colors.redAccent),
                 SizedBox(width: 8),
-                Text('لیست غیبت‌های نیازمند پیگیری امروز', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                Text('لیست غیبت‌های نیازمند پیگیری امروز',
+                    style:
+                        TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
               ],
             ),
             const SizedBox(height: 12),
             ListTile(
-              leading: const CircleAvatar(backgroundColor: Color(0xFFFFE4E6), child: Icon(Icons.person, color: Colors.red)),
-              title: const Text('امیرعلی کاظمی', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFFFE4E6),
+                  child: Icon(Icons.person, color: Colors.red)),
+              title: const Text('امیرعلی کاظمی',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               subtitle: const Text('کلاس تصویرسازی دیجیتال • غیبت غیرموجه'),
               trailing: IconButton(
-                icon: const Icon(Icons.phone_outlined, color: Color(0xFF0D9488)),
+                icon:
+                    const Icon(Icons.phone_outlined, color: Color(0xFF0D9488)),
                 tooltip: 'تماس با اولیا',
                 onPressed: () {
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('تماس با ولی هنرجو برقرار شد')),
+                    const SnackBar(
+                        content: Text('تماس با ولی هنرجو برقرار شد')),
                   );
                 },
               ),
             ),
             ListTile(
-              leading: const CircleAvatar(backgroundColor: Color(0xFFFFE4E6), child: Icon(Icons.person, color: Colors.red)),
-              title: const Text('سارا رستمی', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFFFE4E6),
+                  child: Icon(Icons.person, color: Colors.red)),
+              title: const Text('سارا رستمی',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               subtitle: const Text('کارگاه ساخت انیمیشن • عدم ثبت ورود'),
               trailing: IconButton(
-                icon: const Icon(Icons.phone_outlined, color: Color(0xFF0D9488)),
+                icon:
+                    const Icon(Icons.phone_outlined, color: Color(0xFF0D9488)),
                 tooltip: 'تماس با اولیا',
                 onPressed: () {
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('تماس با ولی هنرجو برقرار شد')),
+                    const SnackBar(
+                        content: Text('تماس با ولی هنرجو برقرار شد')),
                   );
                 },
               ),
@@ -725,7 +871,8 @@ class ManagerDashboardScreen extends ConsumerWidget {
   void _showOverdueInstallmentsModal(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -736,27 +883,37 @@ class ManagerDashboardScreen extends ConsumerWidget {
               children: [
                 Icon(Icons.access_alarms, color: Colors.amber),
                 SizedBox(width: 8),
-                Text('لیست اقساط معوقه سررسید‌شده', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                Text('لیست اقساط معوقه سررسید‌شده',
+                    style:
+                        TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
               ],
             ),
             const SizedBox(height: 12),
             ListTile(
-              leading: const CircleAvatar(backgroundColor: Color(0xFFFEF3C7), child: Icon(Icons.receipt_long, color: Colors.amber)),
-              title: const Text('قسط دوم شهریه — آوا کاظمی', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              subtitle: const Text('مبلغ: ۱،۴۵۰،۰۰۰ تومان • سررسید: ۵ روز گذشته'),
+              leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFFEF3C7),
+                  child: Icon(Icons.receipt_long, color: Colors.amber)),
+              title: const Text('قسط دوم شهریه — آوا کاظمی',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              subtitle:
+                  const Text('مبلغ: ۱،۴۵۰،۰۰۰ تومان • سررسید: ۵ روز گذشته'),
               trailing: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF0D9488),
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 ),
                 onPressed: () {
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('پیامک یادآوری پرداخت قسط با موفقیت ارسال شد')),
+                    const SnackBar(
+                        content: Text(
+                            'پیامک یادآوری پرداخت قسط با موفقیت ارسال شد')),
                   );
                 },
-                child: const Text('ارسال پیامک', style: TextStyle(fontSize: 11)),
+                child:
+                    const Text('ارسال پیامک', style: TextStyle(fontSize: 11)),
               ),
             ),
           ],

@@ -1,9 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/jalali_utils.dart';
 import '../../../academic/data/academic_repository.dart';
 import '../../data/crm_repository.dart';
 
-class QuickCreateLeadDialog extends StatefulWidget {
+final leadSourceProvider =
+    StateProvider.autoDispose<LeadSource>((ref) => LeadSource.instagram);
+final leadAssignedStaffProvider =
+    StateProvider.autoDispose<String>((ref) => 'خانم رضایی');
+final leadCourseTitleProvider =
+    StateProvider.autoDispose<String>((ref) => 'دوره جامع تصویرسازی دیجیتال و نقاشی');
+
+class QuickCreateLeadDialog extends ConsumerStatefulWidget {
   final Function({
     required String fullName,
     required String phoneNumber,
@@ -20,27 +28,30 @@ class QuickCreateLeadDialog extends StatefulWidget {
   });
 
   @override
-  State<QuickCreateLeadDialog> createState() => _QuickCreateLeadDialogState();
+  ConsumerState<QuickCreateLeadDialog> createState() => _QuickCreateLeadDialogState();
 }
 
-class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
+class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _followupController = TextEditingController(text: 'فردا ساعت ۱۱:۰۰');
   final _notesController = TextEditingController();
 
-  LeadSource _selectedSource = LeadSource.instagram;
-  String _assignedStaff = 'خانم رضایی';
-  late String _selectedCourseTitle;
+
 
   @override
   void initState() {
     super.initState();
     final availableCourses = AcademicRepository.instance.courses;
-    _selectedCourseTitle = availableCourses.isNotEmpty
+    final initialCourse = availableCourses.isNotEmpty
         ? availableCourses.first.title
         : 'دوره جامع تصویرسازی دیجیتال و نقاشی';
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(leadCourseTitleProvider.notifier).state = initialCourse;
+      }
+    });
   }
 
   @override
@@ -56,6 +67,9 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final availableCourses = AcademicRepository.instance.courses;
+    final selectedSource = ref.watch(leadSourceProvider);
+    final assignedStaff = ref.watch(leadAssignedStaffProvider);
+    final selectedCourseTitle = ref.watch(leadCourseTitleProvider);
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -120,7 +134,7 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
                 const SizedBox(height: 10),
 
                 DropdownButtonFormField<LeadSource>(
-                  value: _selectedSource,
+                  value: selectedSource,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'منبع ورودی لید',
@@ -135,14 +149,14 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
                     DropdownMenuItem(value: LeadSource.phoneCall, child: Text('تماس تلفنی')),
                   ],
                   onChanged: (val) {
-                    if (val != null) setState(() => _selectedSource = val);
+                    if (val != null) ref.read(leadSourceProvider.notifier).state = val;
                   },
                 ),
 
                 const SizedBox(height: 10),
 
                 DropdownButtonFormField<String>(
-                  value: _selectedCourseTitle,
+                  value: selectedCourseTitle,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'دوره مورد علاقه (انتخاب از دوره‌ها) *',
@@ -160,14 +174,14 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
                     );
                   }).toList(),
                   onChanged: (val) {
-                    if (val != null) setState(() => _selectedCourseTitle = val);
+                    if (val != null) ref.read(leadCourseTitleProvider.notifier).state = val;
                   },
                 ),
 
                 const SizedBox(height: 10),
 
                 DropdownButtonFormField<String>(
-                  value: _assignedStaff,
+                  value: assignedStaff,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'کارشناس پیگیری',
@@ -179,7 +193,7 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
                     DropdownMenuItem(value: 'آقای حسینی', child: Text('آقای حسینی')),
                   ],
                   onChanged: (val) {
-                    if (val != null) setState(() => _assignedStaff = val);
+                    if (val != null) ref.read(leadAssignedStaffProvider.notifier).state = val;
                   },
                 ),
 
@@ -197,9 +211,7 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
                       onPressed: () async {
                         final time = await JalaliUtils.showPersianTimePicker(context);
                         if (time != null) {
-                          setState(() {
-                            _followupController.text = 'امروز ساعت $time';
-                          });
+                          _followupController.text = 'امروز ساعت $time';
                         }
                       },
                     ),
@@ -235,9 +247,9 @@ class _QuickCreateLeadDialogState extends State<QuickCreateLeadDialog> {
                           widget.onSubmit(
                             fullName: _nameController.text.trim(),
                             phoneNumber: _phoneController.text.trim(),
-                            source: _selectedSource,
-                            interestedCourseTitle: _selectedCourseTitle,
-                            assignedStaffName: _assignedStaff,
+                            source: ref.read(leadSourceProvider),
+                            interestedCourseTitle: ref.read(leadCourseTitleProvider),
+                            assignedStaffName: ref.read(leadAssignedStaffProvider),
                             nextFollowupJalali: _followupController.text.trim(),
                             notes: _notesController.text.trim().isNotEmpty ? _notesController.text.trim() : null,
                           );

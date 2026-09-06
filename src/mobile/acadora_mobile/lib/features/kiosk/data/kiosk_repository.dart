@@ -62,7 +62,8 @@ class KioskRepository {
     final cleanPayload = qrPayload.trim();
     if (cleanPayload.isEmpty) {
       return Result.failure(
-        AppError(code: 'invalid_qr', message: 'بارکد اسکن‌شده خالی یا نامعتبر است.'),
+        AppError(
+            code: 'invalid_qr', message: 'بارکد اسکن‌شده خالی یا نامعتبر است.'),
       );
     }
 
@@ -87,7 +88,7 @@ class KioskRepository {
           studentId: formMatch.id,
           studentName: formMatch.studentFullName,
           courseTitle: formMatch.courseTitle,
-          roomName: 'آتلیه آموزشی',
+          roomName: 'اتاق آموزشی',
           eventType: AccessEventType.entry,
           timestampJalali: timeStr,
           authorizedPickupPersons: [
@@ -117,7 +118,7 @@ class KioskRepository {
           courseTitle: profileMatch.enrolledCourses.isNotEmpty
               ? profileMatch.enrolledCourses.first
               : 'کلاس آموزشی',
-          roomName: 'آتلیه',
+          roomName: 'اتاق',
           eventType: AccessEventType.entry,
           timestampJalali: timeStr,
           authorizedPickupPersons: [
@@ -140,7 +141,8 @@ class KioskRepository {
     );
   }
 
-  Future<Result<bool>> confirmChildPickup(String studentId, String pickupPersonId) async {
+  Future<Result<bool>> confirmChildPickup(
+      String studentId, String pickupPersonId) async {
     return Result.success(true);
   }
 }

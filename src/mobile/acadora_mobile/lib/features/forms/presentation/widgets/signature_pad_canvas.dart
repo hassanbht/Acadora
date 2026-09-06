@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class SignaturePadCanvas extends StatefulWidget {
+final signatureCanvasPointsProvider =
+    StateProvider.autoDispose<List<Offset?>>((ref) => []);
+
+class SignaturePadCanvas extends ConsumerStatefulWidget {
   final ValueChanged<List<Offset?>> onSignatureChanged;
   final VoidCallback onClear;
 
@@ -11,14 +15,15 @@ class SignaturePadCanvas extends StatefulWidget {
   });
 
   @override
-  State<SignaturePadCanvas> createState() => _SignaturePadCanvasState();
+  ConsumerState<SignaturePadCanvas> createState() => _SignaturePadCanvasState();
 }
 
-class _SignaturePadCanvasState extends State<SignaturePadCanvas> {
-  final List<Offset?> _points = [];
+class _SignaturePadCanvasState extends ConsumerState<SignaturePadCanvas> {
+
 
   @override
   Widget build(BuildContext context) {
+    final points = ref.watch(signatureCanvasPointsProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -34,7 +39,7 @@ class _SignaturePadCanvasState extends State<SignaturePadCanvas> {
             borderRadius: BorderRadius.circular(16),
             child: Stack(
               children: [
-                if (_points.isEmpty)
+                if (points.isEmpty)
                   const Center(
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -50,25 +55,25 @@ class _SignaturePadCanvasState extends State<SignaturePadCanvas> {
                   ),
                 GestureDetector(
                   onPanStart: (details) {
-                    setState(() {
-                      _points.add(details.localPosition);
-                    });
-                    widget.onSignatureChanged(List.from(_points));
+                    final current = ref.read(signatureCanvasPointsProvider);
+                    final updated = [...current, details.localPosition];
+                    ref.read(signatureCanvasPointsProvider.notifier).state = updated;
+                    widget.onSignatureChanged(updated);
                   },
                   onPanUpdate: (details) {
-                    setState(() {
-                      _points.add(details.localPosition);
-                    });
-                    widget.onSignatureChanged(List.from(_points));
+                    final current = ref.read(signatureCanvasPointsProvider);
+                    final updated = [...current, details.localPosition];
+                    ref.read(signatureCanvasPointsProvider.notifier).state = updated;
+                    widget.onSignatureChanged(updated);
                   },
                   onPanEnd: (details) {
-                    setState(() {
-                      _points.add(null);
-                    });
-                    widget.onSignatureChanged(List.from(_points));
+                    final current = ref.read(signatureCanvasPointsProvider);
+                    final updated = [...current, null];
+                    ref.read(signatureCanvasPointsProvider.notifier).state = updated;
+                    widget.onSignatureChanged(updated);
                   },
                   child: CustomPaint(
-                    painter: _SignaturePainter(points: _points),
+                    painter: _SignaturePainter(points: points),
                     size: Size.infinite,
                   ),
                 ),
@@ -81,14 +86,12 @@ class _SignaturePadCanvasState extends State<SignaturePadCanvas> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              _points.isNotEmpty ? 'امضای ثبت شده (${_points.where((p) => p != null).length} نقطه)' : 'بدون امضا',
-              style: TextStyle(fontSize: 11, color: _points.isNotEmpty ? Colors.green.shade800 : Colors.grey),
+              points.isNotEmpty ? 'امضای ثبت شده (${points.where((p) => p != null).length} نقطه)' : 'بدون امضا',
+              style: TextStyle(fontSize: 11, color: points.isNotEmpty ? Colors.green.shade800 : Colors.grey),
             ),
             TextButton.icon(
               onPressed: () {
-                setState(() {
-                  _points.clear();
-                });
+                ref.read(signatureCanvasPointsProvider.notifier).state = [];
                 widget.onClear();
               },
               icon: const Icon(Icons.refresh, size: 16, color: Colors.red),

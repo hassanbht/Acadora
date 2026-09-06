@@ -50,7 +50,8 @@ class AuthRepository {
     final cleanUsername = JalaliUtils.toEnglishDigits(username.trim().toLowerCase());
     final cleanPassword = JalaliUtils.toEnglishDigits(password.trim());
 
-    // 1. Try backend API first
+    // 1. Try backend API first (clear old session tokens/tenant first to prevent cross-tenant header pollution)
+    _apiClient.clearSession();
     final deviceId = await DeviceIdentity.instance.getOrCreateDeviceId();
     final result = await _apiClient.post<AuthSessionResult>(
       ApiEndpoints.loginWithPassword,

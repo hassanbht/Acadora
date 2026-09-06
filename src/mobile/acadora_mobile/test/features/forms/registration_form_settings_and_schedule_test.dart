@@ -80,7 +80,7 @@ void main() {
         startDateJalali: '۱۴۰۵/۰۷/۰۱',
         endDateJalali: '۱۴۰۵/۰۹/۳۰',
         durationHours: 40,
-        roomName: 'آتلیه دیجیتال ۲',
+        roomName: 'اتاق دیجیتال ۲',
         syllabus: 'مبانی مدلسازی سه‌بعدی، تکسچر، ریگ و انیمیشن کاراکتر',
         schedulePatterns: [
           ClassSchedulePatternModel(
@@ -89,7 +89,7 @@ void main() {
             dayName: 'شنبه',
             startTime: '۱۶:۳۰',
             endTime: '۱۸:۰۰',
-            roomName: 'آتلیه دیجیتال ۲',
+            roomName: 'اتاق دیجیتال ۲',
           ),
           ClassSchedulePatternModel(
             id: 'pat-test-2',
@@ -97,7 +97,7 @@ void main() {
             dayName: 'سه‌شنبه',
             startTime: '۱۶:۳۰',
             endTime: '۱۸:۰۰',
-            roomName: 'آتلیه دیجیتال ۲',
+            roomName: 'اتاق دیجیتال ۲',
           ),
         ],
       );

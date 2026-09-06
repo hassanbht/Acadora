@@ -1,7 +1,10 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import '../../data/equipment_repository.dart';
 
-class QuickLoanDialog extends StatefulWidget {
+final quickLoanBorrowerTypeProvider = StateProvider.autoDispose<String>((ref) => 'هنرجو');
+
+class QuickLoanDialog extends ConsumerStatefulWidget {
   final AssetModel asset;
   final Function({
     required String borrowerName,
@@ -17,15 +20,16 @@ class QuickLoanDialog extends StatefulWidget {
   });
 
   @override
-  State<QuickLoanDialog> createState() => _QuickLoanDialogState();
+  ConsumerState<QuickLoanDialog> createState() => _QuickLoanDialogState();
 }
 
-class _QuickLoanDialogState extends State<QuickLoanDialog> {
+class _QuickLoanDialogState extends ConsumerState<QuickLoanDialog> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _dueDateController = TextEditingController(text: '۱۴۰۳/۰۶/۲۵');
-  final _depositController = TextEditingController(text: 'کارت ملی / سفته امانت');
-  String _borrowerType = 'هنرجو';
+  final _depositController =
+      TextEditingController(text: 'کارت ملی / سفته امانت');
+  
 
   @override
   void dispose() {
@@ -37,6 +41,7 @@ class _QuickLoanDialogState extends State<QuickLoanDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final borrowerType = ref.watch(quickLoanBorrowerTypeProvider);
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Container(
@@ -58,19 +63,26 @@ class _QuickLoanDialogState extends State<QuickLoanDialog> {
                         color: const Color(0xFF0D9488).withOpacity(0.12),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(Icons.handshake_outlined, color: Color(0xFF0D9488), size: 24),
+                      child: const Icon(Icons.handshake_outlined,
+                          color: Color(0xFF0D9488), size: 24),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('ثبت امانت کالا و تجهیزات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                          Text(widget.asset.assetName, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                          const Text('ثبت امانت کالا و تجهیزات',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 14)),
+                          Text(widget.asset.assetName,
+                              style: TextStyle(
+                                  fontSize: 12, color: Colors.grey.shade700)),
                         ],
                       ),
                     ),
-                    IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+                    IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close)),
                   ],
                 ),
 
@@ -80,28 +92,35 @@ class _QuickLoanDialogState extends State<QuickLoanDialog> {
                   controller: _nameController,
                   decoration: InputDecoration(
                     labelText: 'نام و نام‌خانوادگی تحویل‌گیرنده *',
-                    hintText: 'مثال: آوا کاظمی',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    hintText: '',
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty) ? 'نام الزامی است' : null,
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? 'نام الزامی است' : null,
                 ),
 
                 const SizedBox(height: 10),
 
                 DropdownButtonFormField<String>(
-                  value: _borrowerType,
+                  value: borrowerType,
                   decoration: InputDecoration(
                     labelText: 'سمت تحویل‌گیرنده',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                   ),
                   items: const [
-                    DropdownMenuItem(value: 'هنرجو', child: Text('هنرجوی آموزشگاه')),
-                    DropdownMenuItem(value: 'استاد', child: Text('استاد / مربی کارگاه')),
+                    DropdownMenuItem(
+                        value: 'هنرجو', child: Text('هنرجوی آموزشگاه')),
+                    DropdownMenuItem(
+                        value: 'استاد', child: Text('استاد / مربی کارگاه')),
                   ],
                   onChanged: (val) {
-                    if (val != null) setState(() => _borrowerType = val);
+                    if (val != null) ref.read(quickLoanBorrowerTypeProvider.notifier).state = val;
                   },
                 ),
 
@@ -112,10 +131,14 @@ class _QuickLoanDialogState extends State<QuickLoanDialog> {
                   decoration: InputDecoration(
                     labelText: 'تاریخ سررسید بازگشت (جلالی) *',
                     hintText: '۱۴۰۳/۰۶/۲۵',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty) ? 'تاریخ بازگشت الزامی است' : null,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'تاریخ بازگشت الزامی است'
+                      : null,
                 ),
 
                 const SizedBox(height: 10),
@@ -125,8 +148,10 @@ class _QuickLoanDialogState extends State<QuickLoanDialog> {
                   decoration: InputDecoration(
                     labelText: 'توضیحات ضمانت / ودیعه امانت',
                     hintText: 'رسید کارت، چک یا سفته ضمانت...',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                   ),
                 ),
 
@@ -145,7 +170,7 @@ class _QuickLoanDialogState extends State<QuickLoanDialog> {
                         if (_formKey.currentState!.validate()) {
                           widget.onSubmit(
                             borrowerName: _nameController.text.trim(),
-                            borrowerType: _borrowerType,
+                            borrowerType: ref.read(quickLoanBorrowerTypeProvider),
                             dueDateJalali: _dueDateController.text.trim(),
                             depositNotes: _depositController.text.trim(),
                           );
@@ -153,12 +178,15 @@ class _QuickLoanDialogState extends State<QuickLoanDialog> {
                         }
                       },
                       icon: const Icon(Icons.check, size: 18),
-                      label: const Text('ثبت و صدور رسید امانت', style: TextStyle(fontSize: 12)),
+                      label: const Text('ثبت و صدور رسید امانت',
+                          style: TextStyle(fontSize: 12)),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF0D9488),
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 10),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
                   ],

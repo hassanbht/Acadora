@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:acadora_mobile/features/ai/voice_observation_recorder_screen.dart';
@@ -8,12 +9,15 @@ import 'package:acadora_mobile/features/sync/offline_conflict_resolution_screen.
 
 void main() {
   group('VoiceObservationRecorderScreen Tests', () {
-    testWidgets('Toggles voice recording, renders transcription, and saves observation', (tester) async {
+    testWidgets(
+        'Toggles voice recording, renders transcription, and saves observation',
+        (tester) async {
       String? savedTranscription;
       int? savedScore;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: VoiceObservationRecorderScreen(
             onSaveObservation: (t, s) {
               savedTranscription = t;
@@ -21,7 +25,9 @@ void main() {
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('ثبت صوتی بازخورد کلاسی استاد'), findsOneWidget);
       expect(find.text('آرتین بهتویی'), findsOneWidget);
@@ -56,20 +62,24 @@ void main() {
       String? sentText;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: ParentTeacherChatScreen(
             onSendMessage: (t) {
               sentText = t;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('استاد علیرضا بهرامی'), findsOneWidget);
       expect(find.textContaining('عملکرد درخشانی'), findsOneWidget);
 
       // Type and send message
-      await tester.enterText(find.byType(TextField), 'سلام استاد، تکلیف ارسال شد.');
+      await tester.enterText(
+          find.byType(TextField), 'سلام استاد، تکلیف ارسال شد.');
       await tester.tap(find.byIcon(Icons.send));
       await tester.pump();
 
@@ -79,18 +89,22 @@ void main() {
   });
 
   group('OfflineConflictResolutionScreen Tests', () {
-    testWidgets('Renders pending sync conflicts and resolves with device value', (tester) async {
+    testWidgets('Renders pending sync conflicts and resolves with device value',
+        (tester) async {
       String? resolvedResolution;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: OfflineConflictResolutionScreen(
             onResolve: (id, res) {
               resolvedResolution = res;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('مرکز حل تعارضات همگام‌سازی آفلاین'), findsOneWidget);
       expect(find.textContaining('SessionAttendance'), findsOneWidget);
@@ -101,7 +115,8 @@ void main() {
       await tester.pump();
 
       expect(resolvedResolution, equals('UseDeviceValue'));
-      expect(find.textContaining('دیتابیس Drift کاملاً سینک است'), findsOneWidget);
+      expect(
+          find.textContaining('دیتابیس Drift کاملاً سینک است'), findsOneWidget);
     });
   });
 
@@ -110,14 +125,17 @@ void main() {
       String? exportedFormat;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: DynamicReportBuilderScreen(
             onExportReport: (title, format) {
               exportedFormat = format;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('موتور گزارش‌ساز پویا و خروجی رسمی'), findsOneWidget);
       expect(find.text('خروجی PDF رسمی'), findsOneWidget);
@@ -134,12 +152,14 @@ void main() {
   });
 
   group('StudioRentalManagerScreen Tests', () {
-    testWidgets('Selects studio and submits booking with hours calculation', (tester) async {
+    testWidgets('Selects studio and submits booking with hours calculation',
+        (tester) async {
       String? bookedStudio;
       int? bookedTotal;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: StudioRentalManagerScreen(
             onBook: (studio, renter, hours, total) {
               bookedStudio = studio;
@@ -147,9 +167,11 @@ void main() {
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
-      expect(find.text('مدیریت رزرو و اجاره استودیو و آتلیه'), findsOneWidget);
+      expect(find.text('مدیریت رزرو و اجاره استودیو و اتاق'), findsOneWidget);
       expect(find.text('استودیو ضبط انیمیشن و کروماکی'), findsWidgets);
 
       // Increase hours from 3 to 4
@@ -166,7 +188,8 @@ void main() {
       await tester.pump();
 
       expect(bookedStudio, equals('استودیو ضبط انیمیشن و کروماکی'));
-      expect(bookedTotal, equals(1000000)); // 4 hours * 250,000 = 1,000,000 Tomans
+      expect(
+          bookedTotal, equals(1000000)); // 4 hours * 250,000 = 1,000,000 Tomans
     });
   });
 }

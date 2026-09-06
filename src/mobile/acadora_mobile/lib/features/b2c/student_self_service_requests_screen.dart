@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
@@ -20,7 +21,27 @@ class SelfServiceRequestItemModel {
   });
 }
 
-class StudentSelfServiceRequestsScreen extends StatefulWidget {
+final studentSelfServiceRequestsProvider =
+    StateProvider.autoDispose<List<SelfServiceRequestItemModel>>((ref) => [
+          SelfServiceRequestItemModel(
+            id: 'req-101',
+            requestType: 'مرخصی و غیبت موجه',
+            reason: 'سفر خانوادگی و عدم امکان حضور در جلسه ۵ کلاس تصویرسازی.',
+            status: 'Approved',
+            decisionNotes:
+                'با مرخصی موافقت گردید و جلسه جبرانی در پایان ماه تنظیم شد.',
+            createdAt: DateTime.now().subtract(const Duration(days: 3)),
+          ),
+          SelfServiceRequestItemModel(
+            id: 'req-102',
+            requestType: 'رزرو جلسه جبرانی',
+            reason: 'هماهنگی برای جلسه جبرانی غیبت ۲۵ مرداد ماه.',
+            status: 'Pending',
+            createdAt: DateTime.now().subtract(const Duration(hours: 4)),
+          ),
+        ]);
+
+class StudentSelfServiceRequestsScreen extends ConsumerStatefulWidget {
   final List<SelfServiceRequestItemModel>? sampleRequests;
   final Function(String type, String reason)? onSubmitRequest;
 
@@ -31,10 +52,10 @@ class StudentSelfServiceRequestsScreen extends StatefulWidget {
   });
 
   @override
-  State<StudentSelfServiceRequestsScreen> createState() => _StudentSelfServiceRequestsScreenState();
+  ConsumerState<StudentSelfServiceRequestsScreen> createState() => _StudentSelfServiceRequestsScreenState();
 }
 
-class _StudentSelfServiceRequestsScreenState extends State<StudentSelfServiceRequestsScreen> {
+class _StudentSelfServiceRequestsScreenState extends ConsumerState<StudentSelfServiceRequestsScreen> {
   late List<SelfServiceRequestItemModel> _requests;
 
   final List<String> _requestTypes = [
@@ -122,7 +143,7 @@ class _StudentSelfServiceRequestsScreenState extends State<StudentSelfServiceReq
                     status: 'Pending',
                     createdAt: DateTime.now(),
                   );
-                  setState(() => _requests.insert(0, newReq));
+                  ref.read(studentSelfServiceRequestsProvider.notifier).state = [newReq, ...ref.read(studentSelfServiceRequestsProvider)];
                   widget.onSubmitRequest?.call(selectedType, reasonCtrl.text.trim());
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -143,6 +164,7 @@ class _StudentSelfServiceRequestsScreenState extends State<StudentSelfServiceReq
 
   @override
   Widget build(BuildContext context) {
+    final requests = ref.watch(studentSelfServiceRequestsProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('درخواست‌های سلف‌سرویس والدین و هنرجو'),
@@ -155,9 +177,9 @@ class _StudentSelfServiceRequestsScreenState extends State<StudentSelfServiceReq
       ),
       body: ListView.builder(
         padding: const EdgeInsets.all(16),
-        itemCount: _requests.length,
+        itemCount: requests.length,
         itemBuilder: (context, index) {
-          final req = _requests[index];
+          final req = requests[index];
 
           Color statusColor;
           String statusTitle;

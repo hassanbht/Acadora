@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:acadora_mobile/features/academic/data/academic_repository.dart';
@@ -36,7 +37,7 @@ void main() {
         capacity: 12,
         startDateJalali: '۱۴۰۵/۰۱/۱۵',
         durationHours: 36,
-        roomName: 'آتلیه ۱',
+        roomName: 'اتاق ۱',
         syllabus: 'طراحی',
         schedulePatterns: [
           ClassSchedulePatternModel(
@@ -45,7 +46,7 @@ void main() {
             dayName: 'شنبه',
             startTime: '16:00',
             endTime: '18:00',
-            roomName: 'آتلیه ۱',
+            roomName: 'اتاق ۱',
           ),
         ],
       );
@@ -67,7 +68,7 @@ void main() {
         capacity: 15,
         startDateJalali: '۱۴۰۳/۰۷/۱۰',
         durationHours: 40,
-        roomName: 'آتلیه ۳',
+        roomName: 'اتاق ۳',
         syllabus: 'تکنیک‌های پیشرفته رندرینگ',
         schedulePatterns: [
           ClassSchedulePatternModel(
@@ -76,7 +77,7 @@ void main() {
             dayName: 'شنبه',
             startTime: '10:00',
             endTime: '12:00',
-            roomName: 'آتلیه ۳',
+            roomName: 'اتاق ۳',
           ),
         ],
       );
@@ -95,7 +96,7 @@ void main() {
         capacity: 10,
         startDateJalali: '۱۴۰۳/۰۷/۱۵',
         durationHours: 30,
-        roomName: 'آتلیه ۱',
+        roomName: 'اتاق ۱',
         syllabus: 'مقدماتی',
         schedulePatterns: [],
       );
@@ -117,7 +118,7 @@ void main() {
         capacity: 20,
         startDateJalali: '۱۴۰۳/۰۷/۰۱',
         durationHours: 50,
-        roomName: 'آتلیه ۲',
+        roomName: 'اتاق ۲',
         syllabus: 'پیشرفته',
         schedulePatterns: [],
       );
@@ -136,10 +137,15 @@ void main() {
     testWidgets('Renders screen header, tabs, and class items', (tester) async {
       final repo = AcademicRepository.instance;
       if (repo.courses.isEmpty) {
-        repo.addCourse(title: 'تصویرسازی دیجیتال', code: 'CRS-1', description: '', syllabus: '');
+        repo.addCourse(
+            title: 'تصویرسازی دیجیتال',
+            code: 'CRS-1',
+            description: '',
+            syllabus: '');
       }
       if (repo.teachers.isEmpty) {
-        repo.addTeacher(fullName: 'استاد تست', skills: 'هنر', mobile: '09120000000');
+        repo.addTeacher(
+            fullName: 'استاد تست', skills: 'هنر', mobile: '09120000000');
       }
       if (repo.classGroups.isEmpty) {
         repo.addClassGroup(
@@ -151,17 +157,20 @@ void main() {
           capacity: 10,
           startDateJalali: '۱۴۰۵/۰۱/۰۱',
           durationHours: 20,
-          roomName: 'آتلیه ۱',
+          roomName: 'اتاق ۱',
           syllabus: '',
           schedulePatterns: [],
         );
       }
 
       await tester.pumpWidget(
-        const MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: WeeklyScheduleReportScreen(),
         ),
-      );
+      
+              ),
+            );
 
       // Verify Header
       expect(find.text('برنامه هفتگی و گزارش کلاس‌ها'), findsOneWidget);
@@ -171,7 +180,7 @@ void main() {
       // Verify Tabs
       expect(find.text('به تفکیک دوره'), findsOneWidget);
       expect(find.text('به تفکیک استاد'), findsOneWidget);
-      expect(find.text('به تفکیک کلاس / آتلیه'), findsOneWidget);
+      expect(find.text('به تفکیک کلاس / اتاق'), findsOneWidget);
       expect(find.text('جدول تقویم هفتگی'), findsOneWidget);
 
       // Verify Class Card Title

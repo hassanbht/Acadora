@@ -10,7 +10,8 @@ final branchesRepositoryProvider = Provider<BranchesRepository>((ref) {
 
 class BranchModel {
   final String branchId;
-  final String name; // 'شعبه مرکزی ونک', 'شعبه سعادت‌آباد', 'شعبه نیاوران', 'شعبه مجازی/آنلاین'
+  final String
+      name; // 'شعبه مرکزی ونک', 'شعبه سعادت‌آباد', 'شعبه نیاوران', 'شعبه مجازی/آنلاین'
   final String address;
   final String phone;
   final int roomsCount;
@@ -55,8 +56,10 @@ class BranchModel {
 class RoomScheduleModel {
   final String roomId;
   final String branchId;
-  final String roomName; // 'آتلیه طراحی و نقاشی ۱', 'کارگاه سفال و مجسمه‌سازی', 'سایت انیمیشن و کامپیوتر', 'استودیو صدا و موسیقی'
-  final String roomType; // 'art_studio', 'digital_lab', 'pottery_workshop', 'voice_studio', 'general_class'
+  final String
+      roomName; // 'اتاق طراحی و نقاشی ۱', 'کارگاه سفال و مجسمه‌سازی', 'سایت انیمیشن و کامپیوتر', 'استودیو صدا و موسیقی'
+  final String
+      roomType; // 'art_studio', 'digital_lab', 'pottery_workshop', 'voice_studio', 'general_class'
   final int capacity;
   final String? currentClassTitle;
   final String? instructorName;
@@ -151,7 +154,8 @@ class BranchesRepository {
     return Result.success(List.from(_branchesStore));
   }
 
-  Future<Result<List<RoomScheduleModel>>> getRoomSchedules(String branchId) async {
+  Future<Result<List<RoomScheduleModel>>> getRoomSchedules(
+      String branchId) async {
     return Result.success(List.from(_roomsStore));
   }
 
@@ -168,7 +172,8 @@ class BranchesRepository {
     bool isOnline = false,
   }) async {
     final newBranch = BranchModel(
-      branchId: 'br-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+      branchId:
+          'br-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
       name: name,
       address: address,
       phone: phone,
@@ -181,8 +186,12 @@ class BranchesRepository {
   }
 
   Future<Result<BranchModel>> updateBranch(BranchModel updated) async {
-    final index = _branchesStore.indexWhere((b) => b.branchId == updated.branchId);
-    if (index == -1) return Result.failure(const AppError(code: 'not_found', message: 'شعبه یافت نشد'));
+    final index =
+        _branchesStore.indexWhere((b) => b.branchId == updated.branchId);
+    if (index == -1) {
+      return Result.failure(
+          const AppError(code: 'not_found', message: 'شعبه یافت نشد'));
+    }
     _branchesStore[index] = updated;
     return Result.success(updated);
   }
@@ -191,15 +200,25 @@ class BranchesRepository {
   Future<Result<bool>> deleteBranch(String branchId) async {
     final branch = _branchesStore.firstWhere(
       (b) => b.branchId == branchId,
-      orElse: () => BranchModel(branchId: '', name: '', address: '', phone: '', roomsCount: 0, activeClassesCount: 0),
+      orElse: () => BranchModel(
+          branchId: '',
+          name: '',
+          address: '',
+          phone: '',
+          roomsCount: 0,
+          activeClassesCount: 0),
     );
-    if (branch.branchId.isEmpty) return Result.failure(const AppError(code: 'not_found', message: 'شعبه مورد نظر یافت نشد'));
+    if (branch.branchId.isEmpty) {
+      return Result.failure(
+          const AppError(code: 'not_found', message: 'شعبه مورد نظر یافت نشد'));
+    }
 
     // Invariant check: Active classes circulation
     if (branch.activeClassesCount > 0) {
       return Result.failure(AppError(
         code: 'invariant.active_classes_exist',
-        message: 'امکان حذف این شعبه وجود ندارد زیرا دارای ${branch.activeClassesCount} کلاس و گردش آموزشی فعال است. ابتدا کلاس‌ها را منتقل یا بایگانی کنید.',
+        message:
+            'امکان حذف این شعبه وجود ندارد زیرا دارای ${branch.activeClassesCount} کلاس و گردش آموزشی فعال است. ابتدا کلاس‌ها را منتقل یا بایگانی کنید.',
       ));
     }
 
@@ -215,7 +234,8 @@ class BranchesRepository {
     required int capacity,
   }) async {
     final newRoom = RoomScheduleModel(
-      roomId: 'rm-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+      roomId:
+          'rm-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
       branchId: branchId,
       roomName: roomName,
       roomType: roomType,
@@ -227,25 +247,38 @@ class BranchesRepository {
     return Result.success(newRoom);
   }
 
-  Future<Result<RoomScheduleModel>> updateRoom(RoomScheduleModel updated) async {
+  Future<Result<RoomScheduleModel>> updateRoom(
+      RoomScheduleModel updated) async {
     final index = _roomsStore.indexWhere((r) => r.roomId == updated.roomId);
-    if (index == -1) return Result.failure(const AppError(code: 'not_found', message: 'آتلیه یافت نشد'));
+    if (index == -1) {
+      return Result.failure(
+          const AppError(code: 'not_found', message: 'اتاق یافت نشد'));
+    }
     _roomsStore[index] = updated;
     return Result.success(updated);
   }
 
-  /// Invariant Rule: آتلیه‌ای که کلاس در جریان دارد یا سانس فعال دارد حذف نمی‌شود
+  /// Invariant Rule: اتاق‌ای که کلاس در جریان دارد یا سانس فعال دارد حذف نمی‌شود
   Future<Result<bool>> deleteRoom(String roomId) async {
     final room = _roomsStore.firstWhere(
       (r) => r.roomId == roomId,
-      orElse: () => RoomScheduleModel(roomId: '', roomName: '', capacity: 0, timeSlotJalali: '', status: ''),
+      orElse: () => RoomScheduleModel(
+          roomId: '',
+          roomName: '',
+          capacity: 0,
+          timeSlotJalali: '',
+          status: ''),
     );
-    if (room.roomId.isEmpty) return Result.failure(const AppError(code: 'not_found', message: 'آتلیه مورد نظر یافت نشد'));
+    if (room.roomId.isEmpty) {
+      return Result.failure(
+          const AppError(code: 'not_found', message: 'اتاق مورد نظر یافت نشد'));
+    }
 
     if (room.currentClassTitle != null || room.status == 'in_session') {
       return Result.failure(AppError(
         code: 'invariant.room_in_use',
-        message: 'امکان حذف این آتلیه وجود ندارد زیرا در حال حاضر کلاس «${room.currentClassTitle ?? "در حال برگزاری"}» در این مکان فعال است.',
+        message:
+            'امکان حذف این اتاق وجود ندارد زیرا در حال حاضر کلاس «${room.currentClassTitle ?? "در حال برگزاری"}» در این مکان فعال است.',
       ));
     }
 
@@ -277,4 +310,3 @@ class BranchesRepository {
     return Result.success(true);
   }
 }
-

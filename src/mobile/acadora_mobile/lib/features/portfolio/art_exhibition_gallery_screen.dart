@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
@@ -22,7 +23,10 @@ class ArtworkModel {
   });
 }
 
-class ArtExhibitionGalleryScreen extends StatefulWidget {
+final artLikedArtworkIdsProvider =
+    StateProvider.autoDispose<Set<String>>((ref) => {});
+
+class ArtExhibitionGalleryScreen extends ConsumerStatefulWidget {
   final List<ArtworkModel>? sampleArtworks;
   final Function(String artworkId)? onLike;
 
@@ -33,10 +37,10 @@ class ArtExhibitionGalleryScreen extends StatefulWidget {
   });
 
   @override
-  State<ArtExhibitionGalleryScreen> createState() => _ArtExhibitionGalleryScreenState();
+  ConsumerState<ArtExhibitionGalleryScreen> createState() => _ArtExhibitionGalleryScreenState();
 }
 
-class _ArtExhibitionGalleryScreenState extends State<ArtExhibitionGalleryScreen> {
+class _ArtExhibitionGalleryScreenState extends ConsumerState<ArtExhibitionGalleryScreen> {
   late List<ArtworkModel> _artworks;
 
   @override
@@ -69,20 +73,23 @@ class _ArtExhibitionGalleryScreenState extends State<ArtExhibitionGalleryScreen>
   }
 
   void _toggleLike(ArtworkModel artwork) {
-    setState(() {
-      if (artwork.isLikedByMe) {
-        artwork.isLikedByMe = false;
-        artwork.likesCount--;
-      } else {
-        artwork.isLikedByMe = true;
-        artwork.likesCount++;
-        widget.onLike?.call(artwork.id);
-      }
-    });
+    final currentLikes = ref.read(artLikedArtworkIdsProvider);
+    final isLiked = currentLikes.contains(artwork.id) || (artwork.isLikedByMe && !currentLikes.contains('unliked_${artwork.id}'));
+    if (isLiked) {
+      ref.read(artLikedArtworkIdsProvider.notifier).state = (Set<String>.from(currentLikes)..remove(artwork.id)..add('unliked_${artwork.id}'));
+      artwork.likesCount--;
+      artwork.isLikedByMe = false;
+    } else {
+      ref.read(artLikedArtworkIdsProvider.notifier).state = (Set<String>.from(currentLikes)..add(artwork.id)..remove('unliked_${artwork.id}'));
+      artwork.likesCount++;
+      artwork.isLikedByMe = true;
+      widget.onLike?.call(artwork.id);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(artLikedArtworkIdsProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('گالری و مسابقه آثار برتر ماه'),

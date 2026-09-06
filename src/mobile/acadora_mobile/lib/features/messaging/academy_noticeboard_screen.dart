@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
@@ -22,7 +23,12 @@ class AnnouncementModel {
   });
 }
 
-class AcademyNoticeboardScreen extends StatefulWidget {
+final noticeboardCategoryProvider =
+    StateProvider.autoDispose<String>((ref) => 'همه');
+final noticeboardReadIdsProvider =
+    StateProvider.autoDispose<Set<String>>((ref) => {});
+
+class AcademyNoticeboardScreen extends ConsumerStatefulWidget {
   final List<AnnouncementModel>? sampleAnnouncements;
   final Function(String announcementId)? onMarkRead;
 
@@ -33,12 +39,12 @@ class AcademyNoticeboardScreen extends StatefulWidget {
   });
 
   @override
-  State<AcademyNoticeboardScreen> createState() => _AcademyNoticeboardScreenState();
+  ConsumerState<AcademyNoticeboardScreen> createState() => _AcademyNoticeboardScreenState();
 }
 
-class _AcademyNoticeboardScreenState extends State<AcademyNoticeboardScreen> {
+class _AcademyNoticeboardScreenState extends ConsumerState<AcademyNoticeboardScreen> {
   late List<AnnouncementModel> _announcements;
-  String _selectedCategory = 'همه';
+
 
   final List<String> _categories = ['همه', 'فوری', 'رویداد و نمایشگاه', 'تعطیلات', 'آموزشی'];
 
@@ -76,11 +82,13 @@ class _AcademyNoticeboardScreenState extends State<AcademyNoticeboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _selectedCategory == 'همه'
+    final selectedCategory = ref.watch(noticeboardCategoryProvider);
+    final readIds = ref.watch(noticeboardReadIdsProvider);
+    final filtered = selectedCategory == 'همه'
         ? _announcements
-        : (_selectedCategory == 'فوری'
+        : (selectedCategory == 'فوری'
             ? _announcements.where((a) => a.isUrgent).toList()
-            : _announcements.where((a) => a.category == _selectedCategory).toList());
+            : _announcements.where((a) => a.category == selectedCategory).toList());
 
     return Scaffold(
       appBar: AppBar(
@@ -96,7 +104,7 @@ class _AcademyNoticeboardScreenState extends State<AcademyNoticeboardScreen> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: _categories.map((cat) {
-                  final isSelected = _selectedCategory == cat;
+                  final isSelected = selectedCategory == cat;
                   return Padding(
                     padding: const EdgeInsets.only(left: 8),
                     child: FilterChip(
@@ -104,7 +112,7 @@ class _AcademyNoticeboardScreenState extends State<AcademyNoticeboardScreen> {
                       selected: isSelected,
                       selectedColor: cat == 'فوری' ? AcadoraTheme.errorColor.withAlpha(40) : AcadoraTheme.primary.withAlpha(40),
                       onSelected: (val) {
-                        if (val) setState(() => _selectedCategory = cat);
+                        if (val) ref.read(noticeboardCategoryProvider.notifier).state = cat;
                       },
                     ),
                   );
@@ -120,7 +128,7 @@ class _AcademyNoticeboardScreenState extends State<AcademyNoticeboardScreen> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                   side: BorderSide(
-                    color: ann.isUrgent ? AcadoraTheme.errorColor : (ann.isRead ? Colors.grey.withAlpha(60) : AcadoraTheme.primary.withAlpha(90)),
+                    color: ann.isUrgent ? AcadoraTheme.errorColor : ((ann.isRead || readIds.contains(ann.id)) ? Colors.grey.withAlpha(60) : AcadoraTheme.primary.withAlpha(90)),
                     width: ann.isUrgent ? 2 : 1,
                   ),
                 ),
@@ -176,36 +184,24 @@ class _AcademyNoticeboardScreenState extends State<AcademyNoticeboardScreen> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: ann.isRead ? Colors.grey.withAlpha(30) : AcadoraTheme.successColor.withAlpha(25),
+                              color: (ann.isRead || readIds.contains(ann.id)) ? Colors.grey.withAlpha(30) : AcadoraTheme.successColor.withAlpha(25),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              ann.isRead ? 'مشاهده شده' : 'جدید / خوانده‌نشده',
+                              (ann.isRead || readIds.contains(ann.id)) ? 'مشاهده شده' : 'جدید / خوانده‌نشده',
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
-                                color: ann.isRead ? Colors.grey[700] : AcadoraTheme.successColor,
+                                color: (ann.isRead || readIds.contains(ann.id)) ? Colors.grey[700] : AcadoraTheme.successColor,
                               ),
                             ),
                           ),
-                          if (!ann.isRead)
+                          if (!ann.isRead && !readIds.contains(ann.id))
                             TextButton.icon(
                               onPressed: () {
-                                setState(() {
-                                  final idx = _announcements.indexWhere((a) => a.id == ann.id);
-                                  if (idx >= 0) {
-                                    _announcements[idx] = AnnouncementModel(
-                                      id: ann.id,
-                                      title: ann.title,
-                                      content: ann.content,
-                                      category: ann.category,
-                                      isUrgent: ann.isUrgent,
-                                      publishedDate: ann.publishedDate,
-                                      isRead: true,
-                                    );
-                                  }
-                                });
-                                widget.onMarkRead?.call(ann.id);
+                                final current = ref.read(noticeboardReadIdsProvider);
+                                ref.read(noticeboardReadIdsProvider.notifier).state = {...current, ann.id};
+                                                                widget.onMarkRead?.call(ann.id);
                               },
                               icon: const Icon(Icons.check, size: 16),
                               label: const Text('خواندم و متوجه شدم', style: TextStyle(fontSize: 11)),

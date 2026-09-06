@@ -3,34 +3,37 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/manager_controller.dart';
 import '../../../../core/jalali_utils.dart';
 
+final customExpenseCategoriesProvider =
+    StateProvider.autoDispose<List<String>>((ref) => []);
+final selectedExpenseCategoryProvider =
+    StateProvider.autoDispose<String>((ref) => 'ملزومات هنری');
+final expenseHasReceiptAttachmentProvider =
+    StateProvider.autoDispose<bool>((ref) => false);
+
+List<String> _getAllCategories(List<String> custom) {
+  return {
+    'ملزومات هنری',
+    'تجهیزات و ابزار',
+    'حقوق و دستمزد',
+    'اجاره اتاق',
+    'قبوض و نگهداری',
+    'بازاریابی و تبلیغات',
+    ...custom,
+  }.toList();
+}
+
 class ExpenseLoggerScreen extends ConsumerStatefulWidget {
   const ExpenseLoggerScreen({super.key});
 
   @override
-  ConsumerState<ExpenseLoggerScreen> createState() => _ExpenseLoggerScreenState();
+  ConsumerState<ExpenseLoggerScreen> createState() =>
+      _ExpenseLoggerScreenState();
 }
 
 class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
   final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _descController = TextEditingController();
-  String _selectedCategory = 'ملزومات هنری';
-  bool _hasReceiptAttachment = false;
-
-  final List<String> _customCategories = [];
-
-  List<String> get _allCategories {
-    final set = <String>{
-      'ملزومات هنری',
-      'تجهیزات و ابزار',
-      'حقوق و دستمزد',
-      'اجاره آتلیه',
-      'قبوض و نگهداری',
-      'بازاریابی و تبلیغات',
-      ..._customCategories,
-    };
-    return set.toList();
-  }
 
   @override
   void dispose() {
@@ -42,16 +45,20 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
   void _showManageCategoriesDialog() {
     showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          final cats = _allCategories;
+      builder: (ctx) => Consumer(
+        builder: (context, ref, _) {
+          final custom = ref.watch(customExpenseCategoriesProvider);
+          final cats = _getAllCategories(custom);
           return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             title: const Row(
               children: [
                 Icon(Icons.category_outlined, color: Color(0xFF0D9488)),
                 SizedBox(width: 8),
-                Text('مدیریت سرفصل‌های هزینه', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                Text('مدیریت سرفصل‌های هزینه',
+                    style:
+                        TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               ],
             ),
             content: SizedBox(
@@ -67,11 +74,17 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
                         foregroundColor: Colors.white,
                       ),
                       onPressed: () async {
-                        final newCat = await _promptName('تعریف سرفصل هزینه جدید', 'نام سرفصل هزینه را وارد کنید');
+                        final newCat = await _promptName(
+                            'تعریف سرفصل هزینه جدید',
+                            'نام سرفصل هزینه را وارد کنید');
                         if (newCat != null && newCat.isNotEmpty) {
                           if (!cats.contains(newCat)) {
-                            setState(() => _customCategories.add(newCat));
-                            setDialogState(() {});
+                            final list = List<String>.from(
+                                ref.read(customExpenseCategoriesProvider));
+                            list.add(newCat);
+                            ref
+                                .read(customExpenseCategoriesProvider.notifier)
+                                .state = list;
                           }
                         }
                       },
@@ -88,38 +101,67 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
                         final cat = cats[idx];
                         return ListTile(
                           dense: true,
-                          title: Text(cat, style: const TextStyle(fontWeight: FontWeight.w500)),
+                          title: Text(cat,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w500)),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               IconButton(
-                                icon: const Icon(Icons.edit, size: 18, color: Colors.blueGrey),
+                                icon: const Icon(Icons.edit,
+                                    size: 18, color: Colors.blueGrey),
                                 onPressed: () async {
-                                  final edited = await _promptName('ویرایش سرفصل هزینه', 'نام جدید سرفصل را وارد کنید', initialValue: cat);
-                                  if (edited != null && edited.isNotEmpty && edited != cat) {
-                                    setState(() {
-                                      final index = _customCategories.indexOf(cat);
-                                      if (index != -1) {
-                                        _customCategories[index] = edited;
-                                      } else {
-                                        _customCategories.add(edited);
-                                      }
-                                      if (_selectedCategory == cat) _selectedCategory = edited;
-                                    });
-                                    setDialogState(() {});
+                                  final edited = await _promptName(
+                                      'ویرایش سرفصل هزینه',
+                                      'نام جدید سرفصل را وارد کنید',
+                                      initialValue: cat);
+                                  if (edited != null &&
+                                      edited.isNotEmpty &&
+                                      edited != cat) {
+                                    final list = List<String>.from(ref
+                                        .read(customExpenseCategoriesProvider));
+                                    final index = list.indexOf(cat);
+                                    if (index != -1) {
+                                      list[index] = edited;
+                                    } else {
+                                      list.add(edited);
+                                    }
+                                    ref
+                                        .read(customExpenseCategoriesProvider
+                                            .notifier)
+                                        .state = list;
+                                    if (ref.read(
+                                            selectedExpenseCategoryProvider) ==
+                                        cat) {
+                                      ref
+                                          .read(selectedExpenseCategoryProvider
+                                              .notifier)
+                                          .state = edited;
+                                    }
                                   }
                                 },
                               ),
                               IconButton(
-                                icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                                icon: const Icon(Icons.delete_outline,
+                                    size: 18, color: Colors.red),
                                 onPressed: () {
-                                  setState(() {
-                                    _customCategories.remove(cat);
-                                    if (_selectedCategory == cat && _allCategories.isNotEmpty) {
-                                      _selectedCategory = _allCategories.first;
-                                    }
-                                  });
-                                  setDialogState(() {});
+                                  final list = List<String>.from(ref
+                                      .read(customExpenseCategoriesProvider));
+                                  list.remove(cat);
+                                  ref
+                                      .read(customExpenseCategoriesProvider
+                                          .notifier)
+                                      .state = list;
+                                  final all = _getAllCategories(list);
+                                  if (ref.read(
+                                              selectedExpenseCategoryProvider) ==
+                                          cat &&
+                                      all.isNotEmpty) {
+                                    ref
+                                        .read(selectedExpenseCategoryProvider
+                                            .notifier)
+                                        .state = all.first;
+                                  }
                                 },
                               ),
                             ],
@@ -132,7 +174,9 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
               ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('بستن')),
             ],
           );
         },
@@ -140,13 +184,15 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
     );
   }
 
-  Future<String?> _promptName(String title, String hint, {String initialValue = ''}) async {
+  Future<String?> _promptName(String title, String hint,
+      {String initialValue = ''}) async {
     final controller = TextEditingController(text: initialValue);
     return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        title: Text(title,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -156,7 +202,8 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF0D9488),
@@ -173,10 +220,14 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(managerControllerProvider);
-    final categories = _allCategories;
+    final customCats = ref.watch(customExpenseCategoriesProvider);
+    final allCategories = _getAllCategories(customCats);
+    var selectedCategory = ref.watch(selectedExpenseCategoryProvider);
+    final hasReceiptAttachment = ref.watch(expenseHasReceiptAttachmentProvider);
+    final categories = allCategories;
 
-    if (!categories.contains(_selectedCategory) && categories.isNotEmpty) {
-      _selectedCategory = categories.first;
+    if (!categories.contains(selectedCategory) && categories.isNotEmpty) {
+      selectedCategory = categories.first;
     }
 
     return Scaffold(
@@ -198,7 +249,8 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
             // Expense Registration Card
             Card(
               elevation: 2,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Form(
@@ -211,41 +263,69 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
                         children: [
                           const Text(
                             'ثبت سند هزینه جدید',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0D9488)),
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                color: Color(0xFF0D9488)),
                           ),
                           InkWell(
                             onTap: () => _showManageCategoriesDialog(),
-                            child: const Text('مدیریت سرفصل‌ها', style: TextStyle(fontSize: 12, color: Color(0xFF0D9488), fontWeight: FontWeight.bold)),
+                            child: const Text('مدیریت سرفصل‌ها',
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF0D9488),
+                                    fontWeight: FontWeight.bold)),
                           ),
                         ],
                       ),
                       const SizedBox(height: 14),
 
                       DropdownButtonFormField<String>(
-                        value: categories.contains(_selectedCategory) ? _selectedCategory : null,
+                        value: categories.contains(selectedCategory)
+                            ? selectedCategory
+                            : null,
                         decoration: InputDecoration(
                           labelText: 'سرفصل هزینه *',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
                         ),
                         items: [
-                          ...categories.map((c) => DropdownMenuItem(value: c, child: Text(c))),
+                          ...categories.map((c) =>
+                              DropdownMenuItem(value: c, child: Text(c))),
                           const DropdownMenuItem(
                             value: '__ADD_NEW_EXPENSE_CAT__',
-                            child: Text('+ تعریف سرفصل هزینه جدید...', style: TextStyle(color: Color(0xFF0D9488), fontWeight: FontWeight.bold)),
+                            child: Text('+ تعریف سرفصل هزینه جدید...',
+                                style: TextStyle(
+                                    color: Color(0xFF0D9488),
+                                    fontWeight: FontWeight.bold)),
                           ),
                         ],
                         onChanged: (val) async {
                           if (val == '__ADD_NEW_EXPENSE_CAT__') {
-                            final newCat = await _promptName('تعریف سرفصل هزینه جدید', 'نام سرفصل هزینه جدید را وارد کنید');
+                            final newCat = await _promptName(
+                                'تعریف سرفصل هزینه جدید',
+                                'نام سرفصل هزینه جدید را وارد کنید');
                             if (newCat != null && newCat.isNotEmpty) {
-                              setState(() {
-                                if (!_customCategories.contains(newCat)) _customCategories.add(newCat);
-                                _selectedCategory = newCat;
-                              });
+                              final list = List<String>.from(
+                                  ref.read(customExpenseCategoriesProvider));
+                              if (!list.contains(newCat)) {
+                                list.add(newCat);
+                                ref
+                                    .read(customExpenseCategoriesProvider
+                                        .notifier)
+                                    .state = list;
+                              }
+                              ref
+                                  .read(
+                                      selectedExpenseCategoryProvider.notifier)
+                                  .state = newCat;
                             }
                           } else if (val != null) {
-                            setState(() => _selectedCategory = val);
+                            ref
+                                .read(selectedExpenseCategoryProvider.notifier)
+                                .state = val;
                           }
                         },
                       ),
@@ -258,10 +338,14 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
                         decoration: InputDecoration(
                           labelText: 'مبلغ هزینه (تومان) *',
                           hintText: 'مثال: ۵۰۰،۰۰۰',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
                         ),
-                        validator: (v) => (v == null || v.trim().isEmpty) ? 'مبلغ الزامی است' : null,
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? 'مبلغ الزامی است'
+                            : null,
                       ),
 
                       const SizedBox(height: 12),
@@ -272,10 +356,13 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
                         decoration: InputDecoration(
                           labelText: 'شرح هزینه و نام فروشگاه/تامین‌کننده *',
                           hintText: 'توضیحات فاکتور و علت پرداخت...',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
                           contentPadding: const EdgeInsets.all(12),
                         ),
-                        validator: (v) => (v == null || v.trim().isEmpty) ? 'شرح الزامی است' : null,
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? 'شرح الزامی است'
+                            : null,
                       ),
 
                       const SizedBox(height: 14),
@@ -283,38 +370,57 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
                       // Receipt Attachment Simulator
                       InkWell(
                         onTap: () {
-                          setState(() => _hasReceiptAttachment = !_hasReceiptAttachment);
+                          final newVal = !hasReceiptAttachment;
+                          ref
+                              .read(
+                                  expenseHasReceiptAttachmentProvider.notifier)
+                              .state = newVal;
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text(_hasReceiptAttachment ? 'تصویر فاکتور ضمیمه شد' : 'تصویر حذف شد'),
+                              content: Text(newVal
+                                  ? 'تصویر فاکتور ضمیمه شد'
+                                  : 'تصویر حذف شد'),
                               duration: const Duration(seconds: 1),
                             ),
                           );
                         },
                         borderRadius: BorderRadius.circular(10),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
                           decoration: BoxDecoration(
-                            color: _hasReceiptAttachment ? Colors.green.shade50 : Colors.grey.shade100,
+                            color: hasReceiptAttachment
+                                ? Colors.green.shade50
+                                : Colors.grey.shade100,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: _hasReceiptAttachment ? Colors.green.shade400 : Colors.grey.shade300,
+                              color: hasReceiptAttachment
+                                  ? Colors.green.shade400
+                                  : Colors.grey.shade300,
                             ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                _hasReceiptAttachment ? Icons.check_circle : Icons.camera_alt_outlined,
+                                hasReceiptAttachment
+                                    ? Icons.check_circle
+                                    : Icons.camera_alt_outlined,
                                 size: 18,
-                                color: _hasReceiptAttachment ? Colors.green : Colors.grey.shade700,
+                                color: hasReceiptAttachment
+                                    ? Colors.green
+                                    : Colors.grey.shade700,
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                _hasReceiptAttachment ? 'عکس فاکتور ضمیمه است' : 'ضمیمه عکس فاکتور / رسید خرید',
+                                hasReceiptAttachment
+                                    ? 'عکس فاکتور ضمیمه است'
+                                    : 'ضمیمه عکس فاکتور / رسید خرید',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: _hasReceiptAttachment ? Colors.green.shade800 : Colors.grey.shade700,
+                                  color: hasReceiptAttachment
+                                      ? Colors.green.shade800
+                                      : Colors.grey.shade700,
                                 ),
                               ),
                             ],
@@ -329,11 +435,16 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
                         child: ElevatedButton.icon(
                           onPressed: () async {
                             if (_formKey.currentState!.validate()) {
-                              final raw = _amountController.text.replaceAll('،', '').replaceAll(',', '').trim();
+                              final raw = _amountController.text
+                                  .replaceAll('،', '')
+                                  .replaceAll(',', '')
+                                  .trim();
                               final amount = int.tryParse(raw) ?? 0;
 
-                              final res = await ref.read(managerControllerProvider.notifier).logExpense(
-                                    category: _selectedCategory,
+                              final res = await ref
+                                  .read(managerControllerProvider.notifier)
+                                  .logExpense(
+                                    category: selectedCategory,
                                     amountTomans: amount,
                                     description: _descController.text.trim(),
                                   );
@@ -341,11 +452,15 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
                               if (res.isSuccess && mounted) {
                                 _amountController.clear();
                                 _descController.clear();
-                                setState(() => _hasReceiptAttachment = false);
+                                ref
+                                    .read(expenseHasReceiptAttachmentProvider
+                                        .notifier)
+                                    .state = false;
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
                                     backgroundColor: Color(0xFF10B981),
-                                    content: Text('سند هزینه با موفقیت در سیستم ثبت گردید.'),
+                                    content: Text(
+                                        'سند هزینه با موفقیت در سیستم ثبت گردید.'),
                                   ),
                                 );
                               }
@@ -357,7 +472,8 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
                             backgroundColor: const Color(0xFF0D9488),
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
                           ),
                         ),
                       ),
@@ -368,14 +484,16 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
             ),
 
             const SizedBox(height: 24),
-            const Text('سوابق هزینه‌های ثبت‌شده اخیر', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            const Text('سوابق هزینه‌های ثبت‌شده اخیر',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
             const SizedBox(height: 10),
 
             // Recent Expenses List
             if (state.expenses.isEmpty)
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
                 decoration: BoxDecoration(
                   color: Colors.grey.shade50,
                   borderRadius: BorderRadius.circular(12),
@@ -390,23 +508,32 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
               )
             else
               ...state.expenses.map(
-              (exp) => Card(
-                margin: const EdgeInsets.only(bottom: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                child: ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: Color(0xFFE0F2FE),
-                    child: Icon(Icons.receipt_outlined, color: Color(0xFF0284C7), size: 20),
-                  ),
-                  title: Text(exp.description, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                  subtitle: Text('${exp.category} • ${exp.jalaliDate}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-                  trailing: Text(
-                    '${JalaliUtils.toPersianDigits(_formatNumber(exp.amountTomans))} تومان',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.redAccent),
+                (exp) => Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                  child: ListTile(
+                    leading: const CircleAvatar(
+                      backgroundColor: Color(0xFFE0F2FE),
+                      child: Icon(Icons.receipt_outlined,
+                          color: Color(0xFF0284C7), size: 20),
+                    ),
+                    title: Text(exp.description,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 13)),
+                    subtitle: Text('${exp.category} • ${exp.jalaliDate}',
+                        style: TextStyle(
+                            fontSize: 11, color: Colors.grey.shade600)),
+                    trailing: Text(
+                      '${JalaliUtils.toPersianDigits(_formatNumber(exp.amountTomans))} تومان',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                          color: Colors.redAccent),
+                    ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),

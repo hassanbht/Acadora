@@ -11,14 +11,19 @@ import '../../../core/theme.dart';
 import '../../../core/jalali_utils.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
+final eventsCategoryFilterProvider =
+    StateProvider.autoDispose<String>((ref) => 'همه رویدادها');
+
 class EventsManagementScreen extends ConsumerStatefulWidget {
   const EventsManagementScreen({super.key});
 
   @override
-  ConsumerState<EventsManagementScreen> createState() => _EventsManagementScreenState();
+  ConsumerState<EventsManagementScreen> createState() =>
+      _EventsManagementScreenState();
 }
 
-class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen> {
+class _EventsManagementScreenState
+    extends ConsumerState<EventsManagementScreen> {
   String _selectedCategory = 'همه';
 
   Color _parseColor(String hex) {
@@ -33,6 +38,7 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(eventsControllerProvider);
+    final selectedCategory = ref.watch(eventsCategoryFilterProvider);
     final controller = ref.read(eventsControllerProvider.notifier);
     final authState = ref.watch(authControllerProvider);
     final user = authState.session?.user;
@@ -47,7 +53,9 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
 
     final filteredEvents = state.events.where((e) {
       if (_selectedCategory == 'همه') return true;
-      return e.typePersian == _selectedCategory || e.category == _selectedCategory || e.type == _selectedCategory;
+      return e.typePersian == _selectedCategory ||
+          e.category == _selectedCategory ||
+          e.type == _selectedCategory;
     }).toList();
 
     final activeCategories = [
@@ -66,7 +74,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const EventTypesManagementScreen()),
+                  MaterialPageRoute(
+                      builder: (context) => const EventTypesManagementScreen()),
                 );
               },
             ),
@@ -81,7 +90,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const EventsComprehensiveReportScreen()),
+                MaterialPageRoute(
+                    builder: (_) => const EventsComprehensiveReportScreen()),
               );
             },
           ),
@@ -110,7 +120,7 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: activeCategories.map((cat) {
-                  final isSelected = _selectedCategory == cat;
+                  final isSelected = selectedCategory == cat;
                   return Padding(
                     padding: const EdgeInsets.only(left: 8),
                     child: ChoiceChip(
@@ -118,7 +128,7 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                       selected: isSelected,
                       onSelected: (selected) {
                         if (selected) {
-                          setState(() => _selectedCategory = cat);
+                          ref.read(eventsCategoryFilterProvider.notifier).state = cat;
                         }
                       },
                     ),
@@ -139,11 +149,15 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.event_busy, size: 64, color: Colors.grey[400]),
+                            Icon(Icons.event_busy,
+                                size: 64, color: Colors.grey[400]),
                             const SizedBox(height: 12),
                             const Text(
                               'هیچ رویداد یا کارگاهی تعریف نشده است',
-                              style: TextStyle(fontSize: 14, color: Colors.grey, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.grey,
+                                  fontWeight: FontWeight.bold),
                             ),
                             const SizedBox(height: 16),
                             ElevatedButton.icon(
@@ -161,7 +175,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                           itemCount: filteredEvents.length,
                           itemBuilder: (context, index) {
                             final ev = filteredEvents[index];
-                            return _buildEventCard(context, ev, canManage: canCreateOrEditEvents);
+                            return _buildEventCard(context, ev,
+                                canManage: canCreateOrEditEvents);
                           },
                         ),
                       ),
@@ -171,7 +186,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
     );
   }
 
-  Widget _buildEventCard(BuildContext context, EventModel ev, {required bool canManage}) {
+  Widget _buildEventCard(BuildContext context, EventModel ev,
+      {required bool canManage}) {
     final controller = ref.read(eventsControllerProvider.notifier);
 
     return Card(
@@ -187,7 +203,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: AcadoraTheme.primary.withAlpha(25),
                     borderRadius: BorderRadius.circular(8),
@@ -205,7 +222,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                 Expanded(
                   child: Text(
                     ev.title,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 15),
                   ),
                 ),
               ],
@@ -213,7 +231,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
             const SizedBox(height: 8),
             Text(
               ev.description,
-              style: TextStyle(color: Colors.grey[800], fontSize: 13, height: 1.4),
+              style:
+                  TextStyle(color: Colors.grey[800], fontSize: 13, height: 1.4),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -226,7 +245,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
               children: [
                 _buildInfoBadge(
                   icon: Icons.people_alt_outlined,
-                  text: 'ظرفیت: ${ev.registeredCount} از ${ev.capacity} نفر (مانده: ${ev.remainingCapacity})',
+                  text:
+                      'ظرفیت: ${ev.registeredCount} از ${ev.capacity} نفر (مانده: ${ev.remainingCapacity})',
                   color: ev.remainingCapacity <= 3 ? Colors.red : Colors.teal,
                 ),
                 _buildInfoBadge(
@@ -251,7 +271,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                 Expanded(
                   child: Text(
                     'مدرس: ${ev.instructorNames}',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w600),
                   ),
                 ),
               ],
@@ -259,7 +280,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
             const SizedBox(height: 4),
             Row(
               children: [
-                const Icon(Icons.location_on_outlined, size: 16, color: Colors.grey),
+                const Icon(Icons.location_on_outlined,
+                    size: 16, color: Colors.grey),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -281,19 +303,23 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0D9488),
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
                   ),
                 ),
                 const Spacer(),
                 if (canManage) ...[
                   OutlinedButton.icon(
-                    onPressed: () => _showCreateEditDialog(context, eventToEdit: ev),
+                    onPressed: () =>
+                        _showCreateEditDialog(context, eventToEdit: ev),
                     icon: const Icon(Icons.edit_outlined, size: 16),
                     label: const Text('ویرایش'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AcadoraTheme.primaryDark,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -304,7 +330,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.red[700],
                       side: BorderSide(color: Colors.red.shade300),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
                     ),
                   ),
                 ],
@@ -316,7 +343,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
     );
   }
 
-  Widget _buildInfoBadge({required IconData icon, required String text, required Color color}) {
+  Widget _buildInfoBadge(
+      {required IconData icon, required String text, required Color color}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
@@ -331,7 +359,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
           const SizedBox(width: 4),
           Text(
             text,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color),
+            style: TextStyle(
+                fontSize: 11, fontWeight: FontWeight.bold, color: color),
           ),
         ],
       ),
@@ -340,26 +369,42 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
 
   void _showCreateEditDialog(BuildContext context, {EventModel? eventToEdit}) {
     final isEditing = eventToEdit != null;
-    final titleController = TextEditingController(text: eventToEdit?.title ?? '');
-    final descriptionController = TextEditingController(text: eventToEdit?.description ?? '');
-    final instructorController = TextEditingController(text: eventToEdit?.instructorNames ?? '');
-    final locationController = TextEditingController(text: eventToEdit?.locationDetails ?? '');
-    final capacityController = TextEditingController(text: (eventToEdit?.capacity ?? 20).toString());
-    final durationController = TextEditingController(text: (eventToEdit?.durationHours ?? 4.0).toString());
-    final priceController = TextEditingController(text: (eventToEdit?.ticketPriceTomans ?? 450000).toString());
+    final titleController =
+        TextEditingController(text: eventToEdit?.title ?? '');
+    final descriptionController =
+        TextEditingController(text: eventToEdit?.description ?? '');
+    final instructorController =
+        TextEditingController(text: eventToEdit?.instructorNames ?? '');
+    final locationController =
+        TextEditingController(text: eventToEdit?.locationDetails ?? '');
+    final capacityController =
+        TextEditingController(text: (eventToEdit?.capacity ?? 20).toString());
+    final durationController = TextEditingController(
+        text: (eventToEdit?.durationHours ?? 4.0).toString());
+    final priceController = TextEditingController(
+        text: (eventToEdit?.ticketPriceTomans ?? 450000).toString());
     final dateController = TextEditingController(
       text: eventToEdit != null
-          ? JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(eventToEdit.startDateTimeUtc))
-          : JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(DateTime.now().add(const Duration(days: 4)))),
+          ? JalaliUtils.toPersianDigits(
+              JalaliUtils.formatJalali(eventToEdit.startDateTimeUtc))
+          : JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(
+              DateTime.now().add(const Duration(days: 4)))),
     );
 
-    final availableEventTypes = ref.read(eventsControllerProvider).eventTypes.where((t) => t.isActive).toList();
-    String selectedTypeCode = availableEventTypes.isNotEmpty ? availableEventTypes.first.code : 'workshop';
+    final availableEventTypes = ref
+        .read(eventsControllerProvider)
+        .eventTypes
+        .where((t) => t.isActive)
+        .toList();
+    String selectedTypeCode = availableEventTypes.isNotEmpty
+        ? availableEventTypes.first.code
+        : 'workshop';
     if (eventToEdit != null) {
       final match = availableEventTypes.firstWhere(
-        (t) => t.code.toLowerCase() == eventToEdit.type.toLowerCase() ||
-               t.name == eventToEdit.type ||
-               t.name == eventToEdit.typePersian,
+        (t) =>
+            t.code.toLowerCase() == eventToEdit.type.toLowerCase() ||
+            t.name == eventToEdit.type ||
+            t.name == eventToEdit.typePersian,
         orElse: () => availableEventTypes.isNotEmpty
             ? availableEventTypes.first
             : EventTypeModel(id: '1', name: 'ورکشاپ آموزشی', code: 'workshop'),
@@ -373,7 +418,9 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: Text(isEditing ? 'ویرایش مشخصات کارگاه / رویداد' : 'تعریف رویداد / کارگاه جدید'),
+              title: Text(isEditing
+                  ? 'ویرایش مشخصات کارگاه / رویداد'
+                  : 'تعریف رویداد / کارگاه جدید'),
               content: SingleChildScrollView(
                 child: SizedBox(
                   width: 460,
@@ -390,9 +437,12 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                         isExpanded: true,
-                        value: availableEventTypes.any((t) => t.code == selectedTypeCode)
+                        value: availableEventTypes
+                                .any((t) => t.code == selectedTypeCode)
                             ? selectedTypeCode
-                            : (availableEventTypes.isNotEmpty ? availableEventTypes.first.code : null),
+                            : (availableEventTypes.isNotEmpty
+                                ? availableEventTypes.first.code
+                                : null),
                         decoration: InputDecoration(
                           labelText: 'نوع رویداد',
                           prefixIcon: const Icon(Icons.category_outlined),
@@ -402,7 +452,9 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                             onPressed: () {
                               Navigator.push(
                                 context,
-                                MaterialPageRoute(builder: (_) => const EventTypesManagementScreen()),
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const EventTypesManagementScreen()),
                               );
                             },
                           ),
@@ -413,7 +465,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                             value: t.code,
                             child: Row(
                               children: [
-                                CircleAvatar(radius: 5, backgroundColor: tColor),
+                                CircleAvatar(
+                                    radius: 5, backgroundColor: tColor),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
@@ -426,7 +479,9 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                           );
                         }).toList(),
                         onChanged: (val) {
-                          if (val != null) setDialogState(() => selectedTypeCode = val);
+                          if (val != null) {
+                            setDialogState(() => selectedTypeCode = val);
+                          }
                         },
                       ),
                       const SizedBox(height: 12),
@@ -446,7 +501,9 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                           Expanded(
                             child: TextField(
                               controller: durationController,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
                               decoration: const InputDecoration(
                                 labelText: 'مدت زمان (ساعت) *',
                                 prefixIcon: Icon(Icons.timer_outlined),
@@ -470,17 +527,21 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                         decoration: InputDecoration(
                           labelText: 'تاریخ برگزاری رویداد (شمسی) *',
                           hintText: 'مثال: ۱۴۰۵/۰۲/۱۵',
-                          prefixIcon: const Icon(Icons.calendar_today, size: 20),
+                          prefixIcon:
+                              const Icon(Icons.calendar_today, size: 20),
                           suffixIcon: IconButton(
-                            icon: const Icon(Icons.calendar_month, color: Color(0xFF0D9488)),
+                            icon: const Icon(Icons.calendar_month,
+                                color: Color(0xFF0D9488)),
                             tooltip: 'انتخاب از تقویم شمسی',
                             onPressed: () async {
-                              final picked = await JalaliUtils.showJalaliDatePicker(
+                              final picked =
+                                  await JalaliUtils.showJalaliDatePicker(
                                 context,
                                 initialDate: dateController.text,
                               );
                               if (picked != null) {
-                                setDialogState(() => dateController.text = picked);
+                                setDialogState(
+                                    () => dateController.text = picked);
                               }
                             },
                           ),
@@ -493,26 +554,33 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                           labelText: 'نام اساتید / مدرسان *',
                           prefixIcon: const Icon(Icons.person_pin_outlined),
                           suffixIcon: PopupMenuButton<String>(
-                            icon: const Icon(Icons.arrow_drop_down_circle_outlined, color: Color(0xFF0D9488)),
+                            icon: const Icon(
+                                Icons.arrow_drop_down_circle_outlined,
+                                color: Color(0xFF0D9488)),
                             tooltip: 'انتخاب از لیست اساتید آکادمی',
                             onSelected: (teacherName) {
                               setDialogState(() {
-                                final current = instructorController.text.trim();
+                                final current =
+                                    instructorController.text.trim();
                                 if (current.isEmpty) {
                                   instructorController.text = teacherName;
                                 } else if (!current.contains(teacherName)) {
-                                  instructorController.text = '$current، $teacherName';
+                                  instructorController.text =
+                                      '$current، $teacherName';
                                 }
                               });
                             },
-                            itemBuilder: (ctx) => AcademicRepository.instance.teachers.map((t) {
+                            itemBuilder: (ctx) =>
+                                AcademicRepository.instance.teachers.map((t) {
                               return PopupMenuItem<String>(
                                 value: t.fullName,
                                 child: Row(
                                   children: [
-                                    const Icon(Icons.person, size: 16, color: Color(0xFF0D9488)),
+                                    const Icon(Icons.person,
+                                        size: 16, color: Color(0xFF0D9488)),
                                     const SizedBox(width: 8),
-                                    Text('${t.fullName} (${t.skills ?? "مدرس تخصصی"})'),
+                                    Text(
+                                        '${t.fullName} (${t.skills ?? "مدرس تخصصی"})'),
                                   ],
                                 ),
                               );
@@ -524,37 +592,46 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                       TextField(
                         controller: locationController,
                         decoration: InputDecoration(
-                          labelText: 'محل برگزاری (آتلیه / شعبه / لینک)',
+                          labelText: 'محل برگزاری (اتاق / شعبه / لینک)',
                           prefixIcon: const Icon(Icons.place_outlined),
                           suffixIcon: PopupMenuButton<String>(
-                            icon: const Icon(Icons.room_outlined, color: Color(0xFF0D9488)),
-                            tooltip: 'انتخاب از آتلیه‌ها و شعب تعریف‌شده',
+                            icon: const Icon(Icons.room_outlined,
+                                color: Color(0xFF0D9488)),
+                            tooltip: 'انتخاب از اتاق‌ها و شعب تعریف‌شده',
                             onSelected: (locName) {
                               setDialogState(() {
                                 locationController.text = locName;
                               });
                             },
                             itemBuilder: (ctx) => [
-                              ...BranchesRepository.sampleBranches.map((b) => PopupMenuItem<String>(
-                                value: b.name,
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.domain, size: 16, color: Color(0xFF0F766E)),
-                                    const SizedBox(width: 8),
-                                    Text(b.name),
-                                  ],
-                                ),
-                              )),
-                              ...BranchesRepository.sampleRoomSchedules.map((r) => PopupMenuItem<String>(
-                                value: '${r.roomName} (ظرفیت ${r.capacity})',
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.meeting_room, size: 16, color: Color(0xFF0D9488)),
-                                    const SizedBox(width: 8),
-                                    Text('${r.roomName} (ظرفیت ${r.capacity})'),
-                                  ],
-                                ),
-                              )),
+                              ...BranchesRepository.sampleBranches
+                                  .map((b) => PopupMenuItem<String>(
+                                        value: b.name,
+                                        child: Row(
+                                          children: [
+                                            const Icon(Icons.domain,
+                                                size: 16,
+                                                color: Color(0xFF0F766E)),
+                                            const SizedBox(width: 8),
+                                            Text(b.name),
+                                          ],
+                                        ),
+                                      )),
+                              ...BranchesRepository.sampleRoomSchedules
+                                  .map((r) => PopupMenuItem<String>(
+                                        value:
+                                            '${r.roomName} (ظرفیت ${r.capacity})',
+                                        child: Row(
+                                          children: [
+                                            const Icon(Icons.meeting_room,
+                                                size: 16,
+                                                color: Color(0xFF0D9488)),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                                '${r.roomName} (ظرفیت ${r.capacity})'),
+                                          ],
+                                        ),
+                                      )),
                             ],
                           ),
                         ),
@@ -582,21 +659,26 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                     final title = titleController.text.trim();
                     if (title.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('عنوان کارگاه الزامی است')),
+                        const SnackBar(
+                            content: Text('عنوان کارگاه الزامی است')),
                       );
                       return;
                     }
 
-                    final capacity = int.tryParse(capacityController.text.trim()) ?? 20;
-                    final durationHours = double.tryParse(durationController.text.trim()) ?? 4.0;
-                    final priceTomans = int.tryParse(priceController.text.trim()) ?? 0;
+                    final capacity =
+                        int.tryParse(capacityController.text.trim()) ?? 20;
+                    final durationHours =
+                        double.tryParse(durationController.text.trim()) ?? 4.0;
+                    final priceTomans =
+                        int.tryParse(priceController.text.trim()) ?? 0;
                     final instructors = instructorController.text.trim();
                     final location = locationController.text.trim();
                     final description = descriptionController.text.trim();
 
                     DateTime start;
                     try {
-                      final clean = JalaliUtils.toEnglishDigits(dateController.text.trim());
+                      final clean = JalaliUtils.toEnglishDigits(
+                          dateController.text.trim());
                       final parts = clean.split(RegExp(r'[/\\-]'));
                       if (parts.length == 3) {
                         final y = int.parse(parts[0]);
@@ -609,7 +691,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                     } catch (_) {
                       start = DateTime.now().add(const Duration(days: 4));
                     }
-                    final end = start.add(Duration(minutes: (durationHours * 60).round()));
+                    final end = start
+                        .add(Duration(minutes: (durationHours * 60).round()));
 
                     final typeInt = selectedTypeCode == 'seminar'
                         ? 2
@@ -622,7 +705,9 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                     Navigator.pop(dialogCtx);
 
                     if (isEditing) {
-                      final res = await ref.read(eventsControllerProvider.notifier).updateEvent(
+                      final res = await ref
+                          .read(eventsControllerProvider.notifier)
+                          .updateEvent(
                             id: eventToEdit.id,
                             title: title,
                             description: description,
@@ -639,13 +724,18 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(res.isSuccess ? 'کارگاه با موفقیت به روز شد' : 'خطا: ${res.error.message}'),
-                            backgroundColor: res.isSuccess ? Colors.green : Colors.red,
+                            content: Text(res.isSuccess
+                                ? 'کارگاه با موفقیت به روز شد'
+                                : 'خطا: ${res.error.message}'),
+                            backgroundColor:
+                                res.isSuccess ? Colors.green : Colors.red,
                           ),
                         );
                       }
                     } else {
-                      final res = await ref.read(eventsControllerProvider.notifier).createEvent(
+                      final res = await ref
+                          .read(eventsControllerProvider.notifier)
+                          .createEvent(
                             title: title,
                             description: description,
                             type: selectedTypeCode,
@@ -661,8 +751,11 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(res.isSuccess ? 'کارگاه جدید با موفقیت ایجاد شد' : 'خطا: ${res.error.message}'),
-                            backgroundColor: res.isSuccess ? Colors.green : Colors.red,
+                            content: Text(res.isSuccess
+                                ? 'کارگاه جدید با موفقیت ایجاد شد'
+                                : 'خطا: ${res.error.message}'),
+                            backgroundColor:
+                                res.isSuccess ? Colors.green : Colors.red,
                           ),
                         );
                       }
@@ -685,16 +778,21 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
         title: const Text('حذف رویداد / کارگاه'),
         content: Text('آیا از حذف کارگاه «${ev.title}» اطمینان دارید؟'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () async {
               Navigator.pop(ctx);
-              final res = await ref.read(eventsControllerProvider.notifier).deleteEvent(ev.id);
+              final res = await ref
+                  .read(eventsControllerProvider.notifier)
+                  .deleteEvent(ev.id);
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(res.isSuccess ? 'کارگاه با موفقیت حذف گردید' : 'خطا در حذف کارگاه'),
+                    content: Text(res.isSuccess
+                        ? 'کارگاه با موفقیت حذف گردید'
+                        : 'خطا در حذف کارگاه'),
                     backgroundColor: res.isSuccess ? Colors.green : Colors.red,
                   ),
                 );
@@ -708,7 +806,9 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
   }
 
   void _showAttendeesReport(BuildContext context, EventModel ev) async {
-    final attendees = await ref.read(eventsControllerProvider.notifier).getAttendeesForEvent(ev.eventId);
+    final attendees = await ref
+        .read(eventsControllerProvider.notifier)
+        .getAttendeesForEvent(ev.eventId);
     if (!context.mounted) return;
 
     showModalBottomSheet(
@@ -724,10 +824,17 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
             final filteredAttendees = attendees.where((a) {
               if (searchQuery.isEmpty) return true;
               final clean = searchQuery.trim().toLowerCase();
-              return a.attendeeName.toLowerCase().contains(clean) || a.phoneNumber.contains(clean);
+              return a.attendeeName.toLowerCase().contains(clean) ||
+                  a.phoneNumber.contains(clean);
             }).toList();
 
-            final totalPaidTomans = attendees.fold<int>(0, (sum, a) => sum + (a.paidAmountTomans > 0 ? a.paidAmountTomans : a.seatsCount * ev.priceTomans));
+            final totalPaidTomans = attendees.fold<int>(
+                0,
+                (sum, a) =>
+                    sum +
+                    (a.paidAmountTomans > 0
+                        ? a.paidAmountTomans
+                        : a.seatsCount * ev.priceTomans));
 
             return Container(
               height: MediaQuery.of(context).size.height * 0.85,
@@ -757,7 +864,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                           color: const Color(0xFF0D9488).withOpacity(0.12),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.people_alt, color: Color(0xFF0D9488), size: 24),
+                        child: const Icon(Icons.people_alt,
+                            color: Color(0xFF0D9488), size: 24),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -766,14 +874,16 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                           children: [
                             Text(
                               'گزارش ثبت‌نام‌شدگان: ${ev.title}',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 15),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 2),
                             Text(
                               '${ev.jalaliDate} • مدرس: ${ev.instructorNames}',
-                              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                              style: TextStyle(
+                                  fontSize: 11, color: Colors.grey.shade600),
                             ),
                           ],
                         ),
@@ -797,10 +907,20 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
-                        _buildMetricCol('کل صندلی‌ها', '${ev.capacityTotal} نفر', Colors.grey.shade800),
-                        _buildMetricCol('ثبت‌نام شده', '${ev.registeredCount} نفر', const Color(0xFF0D9488)),
-                        _buildMetricCol('باقیمانده', '${ev.capacityRemaining} نفر', Colors.amber.shade800),
-                        _buildMetricCol('درآمد حاصله', '${_formatNumber(totalPaidTomans)} ت', Colors.teal.shade800),
+                        _buildMetricCol('کل صندلی‌ها',
+                            '${ev.capacityTotal} نفر', Colors.grey.shade800),
+                        _buildMetricCol(
+                            'ثبت‌نام شده',
+                            '${ev.registeredCount} نفر',
+                            const Color(0xFF0D9488)),
+                        _buildMetricCol(
+                            'باقیمانده',
+                            '${ev.capacityRemaining} نفر',
+                            Colors.amber.shade800),
+                        _buildMetricCol(
+                            'درآمد حاصله',
+                            '${_formatNumber(totalPaidTomans)} ت',
+                            Colors.teal.shade800),
                       ],
                     ),
                   ),
@@ -814,7 +934,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                       prefixIcon: const Icon(Icons.search, size: 20),
                       filled: true,
                       fillColor: Colors.grey.shade100,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
@@ -830,20 +951,24 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(Icons.person_off_outlined, size: 48, color: Colors.grey.shade400),
+                                Icon(Icons.person_off_outlined,
+                                    size: 48, color: Colors.grey.shade400),
                                 const SizedBox(height: 8),
                                 Text(
                                   attendees.isEmpty
                                       ? 'هنوز فردی در این کارگاه ثبت‌نام نکرده است'
                                       : 'موردی با این مشخصات یافت نشد',
-                                  style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      color: Colors.grey.shade600),
                                 ),
                               ],
                             ),
                           )
                         : ListView.separated(
                             itemCount: filteredAttendees.length,
-                            separatorBuilder: (_, __) => const SizedBox(height: 8),
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 8),
                             itemBuilder: (context, idx) {
                               final item = filteredAttendees[idx];
                               final isCheckedIn = item.status == 'checked_in';
@@ -853,7 +978,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                                 decoration: BoxDecoration(
                                   color: Colors.white,
                                   borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: Colors.grey.shade200),
+                                  border:
+                                      Border.all(color: Colors.grey.shade200),
                                   boxShadow: [
                                     BoxShadow(
                                       color: Colors.black.withOpacity(0.02),
@@ -867,37 +993,55 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                                     CircleAvatar(
                                       backgroundColor: isCheckedIn
                                           ? Colors.blue.shade50
-                                          : const Color(0xFF0D9488).withOpacity(0.12),
+                                          : const Color(0xFF0D9488)
+                                              .withOpacity(0.12),
                                       child: Icon(
-                                        isCheckedIn ? Icons.verified : Icons.person,
-                                        color: isCheckedIn ? Colors.blue : const Color(0xFF0D9488),
+                                        isCheckedIn
+                                            ? Icons.verified
+                                            : Icons.person,
+                                        color: isCheckedIn
+                                            ? Colors.blue
+                                            : const Color(0xFF0D9488),
                                         size: 20,
                                       ),
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
                                           Row(
                                             children: [
                                               Text(
                                                 item.attendeeName,
-                                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                                style: const TextStyle(
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 13),
                                               ),
                                               const SizedBox(width: 8),
                                               Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2),
                                                 decoration: BoxDecoration(
-                                                  color: isCheckedIn ? Colors.blue.shade50 : Colors.green.shade50,
-                                                  borderRadius: BorderRadius.circular(4),
+                                                  color: isCheckedIn
+                                                      ? Colors.blue.shade50
+                                                      : Colors.green.shade50,
+                                                  borderRadius:
+                                                      BorderRadius.circular(4),
                                                 ),
                                                 child: Text(
-                                                  isCheckedIn ? 'حضور یافته' : 'بلیت معتبر',
+                                                  isCheckedIn
+                                                      ? 'حضور یافته'
+                                                      : 'بلیت معتبر',
                                                   style: TextStyle(
                                                     fontSize: 10,
                                                     fontWeight: FontWeight.bold,
-                                                    color: isCheckedIn ? Colors.blue.shade800 : Colors.green.shade800,
+                                                    color: isCheckedIn
+                                                        ? Colors.blue.shade800
+                                                        : Colors.green.shade800,
                                                   ),
                                                 ),
                                               ),
@@ -906,7 +1050,9 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                                           const SizedBox(height: 4),
                                           Text(
                                             'تلفن: ${item.phoneNumber} • ${item.seatsCount} صندلی • ثبت: ${item.bookedAtJalali}',
-                                            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                                            style: TextStyle(
+                                                fontSize: 11,
+                                                color: Colors.grey.shade600),
                                           ),
                                         ],
                                       ),
@@ -914,25 +1060,43 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
                                     if (!isCheckedIn)
                                       OutlinedButton(
                                         onPressed: () async {
-                                          await ref.read(eventsControllerProvider.notifier).checkinTicket(item.ticketId);
+                                          await ref
+                                              .read(eventsControllerProvider
+                                                  .notifier)
+                                              .checkinTicket(item.ticketId);
                                           setSheetState(() {
-                                            final targetIdx = attendees.indexWhere((t) => t.ticketId == item.ticketId);
+                                            final targetIdx =
+                                                attendees.indexWhere((t) =>
+                                                    t.ticketId ==
+                                                    item.ticketId);
                                             if (targetIdx != -1) {
-                                              attendees[targetIdx] = attendees[targetIdx].copyWith(status: 'checked_in');
+                                              attendees[targetIdx] =
+                                                  attendees[targetIdx].copyWith(
+                                                      status: 'checked_in');
                                             }
                                           });
                                           if (context.mounted) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(content: Text('ورود «${item.attendeeName}» ثبت شد.')),
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                              SnackBar(
+                                                  content: Text(
+                                                      'ورود «${item.attendeeName}» ثبت شد.')),
                                             );
                                           }
                                         },
                                         style: OutlinedButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                          side: const BorderSide(color: Color(0xFF0D9488)),
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 10, vertical: 4),
+                                          side: const BorderSide(
+                                              color: Color(0xFF0D9488)),
+                                          shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(8)),
                                         ),
-                                        child: const Text('ثبت ورود', style: TextStyle(fontSize: 11, color: Color(0xFF0D9488))),
+                                        child: const Text('ثبت ورود',
+                                            style: TextStyle(
+                                                fontSize: 11,
+                                                color: Color(0xFF0D9488))),
                                       ),
                                   ],
                                 ),
@@ -952,9 +1116,12 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
   Widget _buildMetricCol(String label, String value, Color color) {
     return Column(
       children: [
-        Text(value, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: color)),
+        Text(value,
+            style: TextStyle(
+                fontWeight: FontWeight.bold, fontSize: 13, color: color)),
         const SizedBox(height: 2),
-        Text(label, style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
+        Text(label,
+            style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
       ],
     );
   }
@@ -962,9 +1129,13 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
   void _showGlobalSummaryReport(BuildContext context, List<EventModel> events) {
     final totalEvents = events.length;
     final totalCapacity = events.fold<int>(0, (s, e) => s + e.capacityTotal);
-    final totalRegistered = events.fold<int>(0, (s, e) => s + e.registeredCount);
-    final totalRevenue = events.fold<int>(0, (s, e) => s + (e.registeredCount * e.priceTomans));
-    final occupancyRate = totalCapacity > 0 ? ((totalRegistered / totalCapacity) * 100).toStringAsFixed(1) : '0';
+    final totalRegistered =
+        events.fold<int>(0, (s, e) => s + e.registeredCount);
+    final totalRevenue =
+        events.fold<int>(0, (s, e) => s + (e.registeredCount * e.priceTomans));
+    final occupancyRate = totalCapacity > 0
+        ? ((totalRegistered / totalCapacity) * 100).toStringAsFixed(1)
+        : '0';
 
     showDialog(
       context: context,
@@ -974,16 +1145,21 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
           children: [
             Icon(Icons.analytics, color: Color(0xFF0D9488)),
             SizedBox(width: 8),
-            Text('گزارش جامع رویدادها و کارگاه‌ها', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+            Text('گزارش جامع رویدادها و کارگاه‌ها',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           ],
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _buildSummaryTile('تعداد کل رویدادها و کارگاه‌ها', '$totalEvents دوره', Icons.celebration_outlined),
-            _buildSummaryTile('مجموع کل صندلی‌ها و ظرفیت', '$totalCapacity صندلی', Icons.event_seat_outlined),
-            _buildSummaryTile('تعداد افراد ثبت‌نامی تا امروز', '$totalRegistered نفر', Icons.group_outlined),
-            _buildSummaryTile('درصد تکمیل ظرفیت (ضریب اشغال)', '$occupancyRate ٪', Icons.pie_chart_outline),
+            _buildSummaryTile('تعداد کل رویدادها و کارگاه‌ها',
+                '$totalEvents دوره', Icons.celebration_outlined),
+            _buildSummaryTile('مجموع کل صندلی‌ها و ظرفیت',
+                '$totalCapacity صندلی', Icons.event_seat_outlined),
+            _buildSummaryTile('تعداد افراد ثبت‌نامی تا امروز',
+                '$totalRegistered نفر', Icons.group_outlined),
+            _buildSummaryTile('درصد تکمیل ظرفیت (ضریب اشغال)',
+                '$occupancyRate ٪', Icons.pie_chart_outline),
             const Divider(height: 20),
             _buildSummaryTile(
               'مجموع درآمدهای بلیت و کارگاه‌ها',
@@ -999,7 +1175,8 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF0D9488),
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
             ),
             child: const Text('بستن گزارش'),
           ),
@@ -1008,19 +1185,25 @@ class _EventsManagementScreenState extends ConsumerState<EventsManagementScreen>
     );
   }
 
-  Widget _buildSummaryTile(String title, String value, IconData icon, {bool isHighlight = false}) {
+  Widget _buildSummaryTile(String title, String value, IconData icon,
+      {bool isHighlight = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: isHighlight ? const Color(0xFF0D9488) : Colors.grey.shade600),
+          Icon(icon,
+              size: 18,
+              color:
+                  isHighlight ? const Color(0xFF0D9488) : Colors.grey.shade600),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               title,
               style: TextStyle(
                 fontSize: 12,
-                color: isHighlight ? const Color(0xFF0D9488) : Colors.grey.shade800,
+                color: isHighlight
+                    ? const Color(0xFF0D9488)
+                    : Colors.grey.shade800,
                 fontWeight: isHighlight ? FontWeight.bold : FontWeight.normal,
               ),
             ),

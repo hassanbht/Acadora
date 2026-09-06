@@ -4,7 +4,8 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
 
-final academicRepositoryProvider = ChangeNotifierProvider<AcademicRepository>((ref) {
+final academicRepositoryProvider =
+    ChangeNotifierProvider<AcademicRepository>((ref) {
   return AcademicRepository.instance;
 });
 
@@ -76,7 +77,7 @@ class ClassSchedulePatternModel {
   String dayName; // "شنبه", "یکشنبه", ...
   String startTime; // "16:00"
   String endTime; // "18:00"
-  String roomName; // "آتلیه ۱ (دیجیتال)"
+  String roomName; // "اتاق ۱ (دیجیتال)"
 
   ClassSchedulePatternModel({
     required this.id,
@@ -173,7 +174,8 @@ class AcademicRepository extends ChangeNotifier {
   }
 
   static int _idCounter = 0;
-  static String _nextId(String prefix) => '$prefix-${DateTime.now().millisecondsSinceEpoch}-${++_idCounter}';
+  static String _nextId(String prefix) =>
+      '$prefix-${DateTime.now().millisecondsSinceEpoch}-${++_idCounter}';
 
   TeacherItem addTeacher({
     required String fullName,
@@ -418,7 +420,8 @@ class AcademicRepository extends ChangeNotifier {
         for (final item in coursesRes.value) {
           if (item is Map<String, dynamic>) {
             final id = item['id']?.toString() ?? '';
-            final title = item['title'] as String? ?? item['name'] as String? ?? '';
+            final title =
+                item['title'] as String? ?? item['name'] as String? ?? '';
             final code = item['code'] as String? ?? 'CRS-100';
             if (id.isNotEmpty && title.isNotEmpty) {
               final exists = _courses.any((c) => c.id == id);
@@ -459,9 +462,10 @@ class AcademicRepository extends ChangeNotifier {
                   title: title,
                   code: code,
                   capacity: (item['capacity'] as num?)?.toInt() ?? 12,
-                  startDateJalali: item['startDateJalali'] as String? ?? '۱۴۰۵/۰۱/۱۵',
+                  startDateJalali:
+                      item['startDateJalali'] as String? ?? '۱۴۰۵/۰۱/۱۵',
                   durationHours: (item['durationHours'] as num?)?.toInt() ?? 36,
-                  roomName: item['roomName'] as String? ?? 'آتلیه اصلی',
+                  roomName: item['roomName'] as String? ?? 'اتاق اصلی',
                   syllabus: item['syllabus'] as String? ?? '',
                   schedulePatterns: [],
                 ));

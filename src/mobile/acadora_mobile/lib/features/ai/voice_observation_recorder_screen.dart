@@ -1,8 +1,58 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
-class VoiceObservationRecorderScreen extends StatefulWidget {
+class VoiceObservationState {
+  final bool isRecording;
+  final bool isTranscribed;
+  final String transcription;
+  const VoiceObservationState({
+    this.isRecording = false,
+    this.isTranscribed = false,
+    this.transcription = '',
+  });
+
+  VoiceObservationState copyWith({
+    bool? isRecording,
+    bool? isTranscribed,
+    String? transcription,
+  }) {
+    return VoiceObservationState(
+      isRecording: isRecording ?? this.isRecording,
+      isTranscribed: isTranscribed ?? this.isTranscribed,
+      transcription: transcription ?? this.transcription,
+    );
+  }
+}
+
+class VoiceObservationNotifier extends StateNotifier<VoiceObservationState> {
+  VoiceObservationNotifier() : super(const VoiceObservationState());
+
+  void toggleRecording() {
+    if (!state.isRecording) {
+      state = state.copyWith(
+        isRecording: true,
+        isTranscribed: false,
+        transcription: '',
+      );
+    } else {
+      state = state.copyWith(
+        isRecording: false,
+        isTranscribed: true,
+        transcription:
+            'هنرجو در کارگاه امروز تسلط بسیار بالایی در لایه‌بندی فتوشاپ و ترکیب رنگ‌های مکمل نشان داد. پروژه طراحی کاراکتر فانتزی را با دقت بالا و پیش از پایان تایم کلاس تحویل داد.',
+      );
+    }
+  }
+}
+
+final voiceObservationProvider =
+    StateNotifierProvider.autoDispose<VoiceObservationNotifier, VoiceObservationState>(
+  (ref) => VoiceObservationNotifier(),
+);
+
+class VoiceObservationRecorderScreen extends ConsumerWidget {
   final String studentName;
   final String courseName;
   final Function(String transcription, int score)? onSaveObservation;
@@ -14,33 +64,18 @@ class VoiceObservationRecorderScreen extends StatefulWidget {
     this.onSaveObservation,
   });
 
-  @override
-  State<VoiceObservationRecorderScreen> createState() => _VoiceObservationRecorderScreenState();
-}
-
-class _VoiceObservationRecorderScreenState extends State<VoiceObservationRecorderScreen> {
-  bool _isRecording = false;
-  bool _isTranscribed = false;
-  String _transcription = '';
-  final List<String> _tags = ['تسلط به قلم نوری', 'خلاقیت در رنگ‌آمیزی', 'تحویل به‌موقع تکلیف'];
-  final int _suggestedScore = 95;
-
-  void _toggleRecording() {
-    setState(() {
-      if (!_isRecording) {
-        _isRecording = true;
-        _isTranscribed = false;
-        _transcription = '';
-      } else {
-        _isRecording = false;
-        _isTranscribed = true;
-        _transcription = 'هنرجو در کارگاه امروز تسلط بسیار بالایی در لایه‌بندی فتوشاپ و ترکیب رنگ‌های مکمل نشان داد. پروژه طراحی کاراکتر فانتزی را با دقت بالا و پیش از پایان تایم کلاس تحویل داد.';
-      }
-    });
-  }
+  static const List<String> _tags = [
+    'تسلط به قلم نوری',
+    'خلاقیت در رنگ‌آمیزی',
+    'تحویل به‌موقع تکلیف'
+  ];
+  static const int _suggestedScore = 95;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(voiceObservationProvider);
+    final notifier = ref.read(voiceObservationProvider.notifier);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('ثبت صوتی بازخورد کلاسی استاد'),
@@ -68,8 +103,8 @@ class _VoiceObservationRecorderScreenState extends State<VoiceObservationRecorde
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(widget.studentName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      Text(widget.courseName, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                      Text(studentName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      Text(courseName, style: const TextStyle(fontSize: 11, color: Colors.grey)),
                     ],
                   ),
                 ],
@@ -82,24 +117,24 @@ class _VoiceObservationRecorderScreenState extends State<VoiceObservationRecorde
               child: Column(
                 children: [
                   GestureDetector(
-                    onTap: _toggleRecording,
+                    onTap: notifier.toggleRecording,
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 300),
-                      width: _isRecording ? 90 : 80,
-                      height: _isRecording ? 90 : 80,
+                      width: state.isRecording ? 90 : 80,
+                      height: state.isRecording ? 90 : 80,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: _isRecording ? AcadoraTheme.errorColor : AcadoraTheme.primary,
+                        color: state.isRecording ? AcadoraTheme.errorColor : AcadoraTheme.primary,
                         boxShadow: [
                           BoxShadow(
-                            color: (_isRecording ? AcadoraTheme.errorColor : AcadoraTheme.primary).withAlpha(100),
-                            blurRadius: _isRecording ? 20 : 10,
-                            spreadRadius: _isRecording ? 6 : 2,
+                            color: (state.isRecording ? AcadoraTheme.errorColor : AcadoraTheme.primary).withAlpha(100),
+                            blurRadius: state.isRecording ? 20 : 10,
+                            spreadRadius: state.isRecording ? 6 : 2,
                           ),
                         ],
                       ),
                       child: Icon(
-                        _isRecording ? Icons.stop : Icons.mic,
+                        state.isRecording ? Icons.stop : Icons.mic,
                         color: Colors.white,
                         size: 36,
                       ),
@@ -107,11 +142,11 @@ class _VoiceObservationRecorderScreenState extends State<VoiceObservationRecorde
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    _isRecording ? 'در حال ضبط صدا... برای اتمام ضربه بزنید' : 'برای ضبط بازخورد صوتی ضربه بزنید',
+                    state.isRecording ? 'در حال ضبط صدا... برای اتمام ضربه بزنید' : 'برای ضبط بازخورد صوتی ضربه بزنید',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: _isRecording ? AcadoraTheme.errorColor : Colors.grey[700],
+                      color: state.isRecording ? AcadoraTheme.errorColor : Colors.grey[700],
                     ),
                   ),
                 ],
@@ -120,7 +155,7 @@ class _VoiceObservationRecorderScreenState extends State<VoiceObservationRecorde
             const SizedBox(height: 30),
 
             // Transcription Box
-            if (_isTranscribed) ...[
+            if (state.isTranscribed) ...[
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -135,7 +170,7 @@ class _VoiceObservationRecorderScreenState extends State<VoiceObservationRecorde
                         ],
                       ),
                       const SizedBox(height: 10),
-                      Text(_transcription, style: const TextStyle(fontSize: 13, height: 1.5)),
+                      Text(state.transcription, style: const TextStyle(fontSize: 13, height: 1.5)),
                       const SizedBox(height: 14),
 
                       const Text('برچسب‌های مهارتی استخراج‌شده:', style: TextStyle(fontSize: 11, color: Colors.grey)),
@@ -165,7 +200,7 @@ class _VoiceObservationRecorderScreenState extends State<VoiceObservationRecorde
 
               ElevatedButton.icon(
                 onPressed: () {
-                  widget.onSaveObservation?.call(_transcription, _suggestedScore);
+                  onSaveObservation?.call(state.transcription, _suggestedScore);
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text('بازخورد صوتی و نمره کلاسی با موفقیت در پرونده هنرجو ثبت شد.'),

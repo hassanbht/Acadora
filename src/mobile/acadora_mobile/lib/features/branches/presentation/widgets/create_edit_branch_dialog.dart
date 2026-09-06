@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/branches_repository.dart';
 import '../../application/branches_controller.dart';
 
+final _branchIsOnlineProvider =
+    StateProvider.autoDispose<bool>((ref) => false);
+
 class CreateEditBranchDialog extends ConsumerStatefulWidget {
   final BranchModel? branchToEdit;
 
@@ -20,7 +23,7 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
   late TextEditingController _nameCtrl;
   late TextEditingController _addressCtrl;
   late TextEditingController _phoneCtrl;
-  late bool _isOnline;
+  
 
   @override
   void initState() {
@@ -29,7 +32,12 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
     _nameCtrl = TextEditingController(text: b?.name ?? '');
     _addressCtrl = TextEditingController(text: b?.address ?? '');
     _phoneCtrl = TextEditingController(text: b?.phone ?? '');
-    _isOnline = b?.isOnline ?? false;
+    final isOnlineInit = b?.isOnline ?? false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(_branchIsOnlineProvider.notifier).state = isOnlineInit;
+      }
+    });
   }
 
   @override
@@ -43,6 +51,7 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.branchToEdit != null;
+    final isOnline = ref.watch(_branchIsOnlineProvider);
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -140,8 +149,8 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
                       border: Border.all(color: Colors.grey.shade300),
                     ),
                     child: SwitchListTile(
-                      value: _isOnline,
-                      onChanged: (val) => setState(() => _isOnline = val),
+                      value: isOnline,
+                      onChanged: (val) => ref.read(_branchIsOnlineProvider.notifier).state = val,
                       title: const Text('شعبه آموزش مجازی و آنلاین', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                       subtitle: const Text('کلاس‌های این شعبه در بستر اتاق‌های آنلاین WebRTC تشکیل می‌شوند', style: TextStyle(fontSize: 11, color: Colors.grey)),
                       contentPadding: EdgeInsets.zero,
@@ -191,7 +200,7 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
         name: _nameCtrl.text.trim(),
         address: _addressCtrl.text.trim(),
         phone: _phoneCtrl.text.trim(),
-        isOnline: _isOnline,
+        isOnline: ref.read(_branchIsOnlineProvider),
       );
       await controller.updateBranch(updated);
     } else {
@@ -199,7 +208,7 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
         name: _nameCtrl.text.trim(),
         address: _addressCtrl.text.trim(),
         phone: _phoneCtrl.text.trim(),
-        isOnline: _isOnline,
+        isOnline: ref.read(_branchIsOnlineProvider),
       );
     }
 

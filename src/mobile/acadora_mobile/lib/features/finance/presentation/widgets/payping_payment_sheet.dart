@@ -45,24 +45,30 @@ class PayPingPaymentSheet extends ConsumerStatefulWidget {
   }
 
   @override
-  ConsumerState<PayPingPaymentSheet> createState() => _PayPingPaymentSheetState();
+  ConsumerState<PayPingPaymentSheet> createState() =>
+      _PayPingPaymentSheetState();
 }
 
-class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
-  int _currentStep = 0; // 0: Review, 1: Connecting/Gateway, 2: Success
-  PaymentInitiationModel? _initiation;
-  PaymentVerificationModel? _verification;
+final paypingStepProvider = StateProvider.autoDispose<int>((ref) => 0);
+final paypingInitiationProvider =
+    StateProvider.autoDispose<PaymentInitiationModel?>((ref) => null);
+final paypingVerificationProvider =
+    StateProvider.autoDispose<PaymentVerificationModel?>((ref) => null);
 
+class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(paymentControllerProvider.notifier).reset();
+      ref.read(paypingStepProvider.notifier).state = 0;
+      ref.read(paypingInitiationProvider.notifier).state = null;
+      ref.read(paypingVerificationProvider.notifier).state = null;
     });
   }
 
   Future<void> _startPayment() async {
-    setState(() => _currentStep = 1);
+    ref.read(paypingStepProvider.notifier).state = 1;
 
     final controller = ref.read(paymentControllerProvider.notifier);
     final initData = await controller.initiateOnlinePayment(
@@ -73,9 +79,7 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
     );
 
     if (initData != null && mounted) {
-      setState(() {
-        _initiation = initData;
-      });
+      ref.read(paypingInitiationProvider.notifier).state = initData;
 
       // خودکار یا با کلیک کاربر فرآیند تأیید شبیه‌سازی/تراکنش انجام می‌شود
       await Future.delayed(const Duration(milliseconds: 800));
@@ -89,21 +93,23 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
     final controller = ref.read(paymentControllerProvider.notifier);
     final verifData = await controller.verifyPayment(
       paymentCode: paymentCode,
-      refId: 'TRK-${DateTime.now().millisecondsSinceEpoch.toString().substring(4)}',
+      refId:
+          'TRK-${DateTime.now().millisecondsSinceEpoch.toString().substring(4)}',
       amountTomans: widget.amountTomans,
     );
 
     if (verifData != null && verifData.isSuccess && mounted) {
-      setState(() {
-        _verification = verifData;
-        _currentStep = 2;
-      });
+      ref.read(paypingVerificationProvider.notifier).state = verifData;
+      ref.read(paypingStepProvider.notifier).state = 2;
       widget.onPaymentSuccess?.call();
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final currentStep = ref.watch(paypingStepProvider);
+    final initiation = ref.watch(paypingInitiationProvider);
+    final verification = ref.watch(paypingVerificationProvider);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final paymentState = ref.watch(paymentControllerProvider);
@@ -128,9 +134,9 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
       ),
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 300),
-        child: _currentStep == 2
+        child: currentStep == 2
             ? _buildSuccessReceipt(theme)
-            : _currentStep == 1
+            : currentStep == 1
                 ? _buildProcessingView(theme, paymentState)
                 : _buildReviewView(theme),
       ),
@@ -168,7 +174,8 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
                     color: const Color(0xFF0284C7).withOpacity(0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(Icons.payment_rounded, color: Color(0xFF0284C7), size: 24),
+                  child: const Icon(Icons.payment_rounded,
+                      color: Color(0xFF0284C7), size: 24),
                 ),
                 const SizedBox(width: 12),
                 Column(
@@ -176,7 +183,8 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
                   children: const [
                     Text(
                       'درگاه پرداخت اینترنتی پی‌پینگ',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                     ),
                     Text(
                       'نسخه پروتکل امن PayPing API v3',
@@ -195,11 +203,15 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.verified_user, size: 13, color: Colors.green.shade700),
+                  Icon(Icons.verified_user,
+                      size: 13, color: Colors.green.shade700),
                   const SizedBox(width: 4),
                   Text(
                     'شاپرک',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.green.shade800),
+                    style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.green.shade800),
                   ),
                 ],
               ),
@@ -232,7 +244,8 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('مبلغ قابل پرداخت:', style: TextStyle(fontWeight: FontWeight.bold)),
+                  const Text('مبلغ قابل پرداخت:',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
                   Text(
                     '${JalaliUtils.toPersianDigits(_formatNumber(widget.amountTomans))} تومان',
                     style: const TextStyle(
@@ -256,7 +269,8 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
             backgroundColor: const Color(0xFF0284C7),
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             elevation: 2,
           ),
           child: Row(
@@ -274,7 +288,8 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
         const SizedBox(height: 8),
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('انصراف و بازگشت', style: TextStyle(color: Colors.grey)),
+          child: const Text('انصراف و بازگشت',
+              style: TextStyle(color: Colors.grey)),
         ),
       ],
     );
@@ -301,8 +316,8 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
         ),
         const SizedBox(height: 8),
         Text(
-          _initiation != null
-              ? 'کد پرداخت: ${_initiation!.paymentCode}'
+          ref.watch(paypingInitiationProvider) != null
+              ? 'کد پرداخت: ${ref.watch(paypingInitiationProvider)!.paymentCode}'
               : 'در حال تولید شناسه پرداخت امن...',
           style: const TextStyle(fontSize: 13, color: Colors.grey),
         ),
@@ -312,8 +327,10 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
   }
 
   Widget _buildSuccessReceipt(ThemeData theme) {
-    final tracking = _verification?.trackingCode ?? '—';
-    final card = _verification?.cardNumberMasked ?? '—';
+    final tracking =
+        ref.watch(paypingVerificationProvider)?.trackingCode ?? '—';
+    final card =
+        ref.watch(paypingVerificationProvider)?.cardNumberMasked ?? '—';
 
     return Column(
       key: const ValueKey('success_view'),
@@ -336,7 +353,10 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
         const Center(
           child: Text(
             'پرداخت با موفقیت انجام شد',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF059669)),
+            style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                color: Color(0xFF059669)),
           ),
         ),
         const Center(
@@ -346,7 +366,6 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
           ),
         ),
         const SizedBox(height: 20),
-
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -356,17 +375,19 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
           ),
           child: Column(
             children: [
-              _buildDetailRow('کد رهگیری پی‌پینگ:', JalaliUtils.toPersianDigits(tracking)),
+              _buildDetailRow(
+                  'کد رهگیری پی‌پینگ:', JalaliUtils.toPersianDigits(tracking)),
               const SizedBox(height: 8),
-              _buildDetailRow('کارت پرداخت‌کننده:', JalaliUtils.toPersianDigits(card)),
+              _buildDetailRow(
+                  'کارت پرداخت‌کننده:', JalaliUtils.toPersianDigits(card)),
               const SizedBox(height: 8),
-              _buildDetailRow('مبلغ کل تسویه شده:', '${JalaliUtils.toPersianDigits(_formatNumber(widget.amountTomans))} تومان'),
+              _buildDetailRow('مبلغ کل تسویه شده:',
+                  '${JalaliUtils.toPersianDigits(_formatNumber(widget.amountTomans))} تومان'),
               const SizedBox(height: 8),
               _buildDetailRow('وضعیت در دفترکل:', 'تسویه شده و قطعی'),
             ],
           ),
         ),
-
         const SizedBox(height: 24),
         ElevatedButton(
           onPressed: () => Navigator.of(context).pop(true),
@@ -374,9 +395,11 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
             backgroundColor: const Color(0xFF059669),
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
-          child: const Text('تکمیل فرآیند و بازگشت', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+          child: const Text('تکمیل فرآیند و بازگشت',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
         ),
       ],
     );
@@ -387,7 +410,8 @@ class _PayPingPaymentSheetState extends ConsumerState<PayPingPaymentSheet> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label, style: const TextStyle(fontSize: 13, color: Colors.grey)),
-        Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        Text(value,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
       ],
     );
   }

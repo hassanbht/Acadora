@@ -4,6 +4,15 @@ import '../data/events_repository.dart';
 import '../application/events_controller.dart';
 import '../../../core/jalali_utils.dart';
 
+final eventsReportSearchProvider =
+    StateProvider.autoDispose<String>((ref) => '');
+
+final eventsReportInstructorProvider =
+    StateProvider.autoDispose<String>((ref) => 'همه مدرسین');
+
+final eventsReportStatusProvider =
+    StateProvider.autoDispose<String>((ref) => 'همه وضعیت‌ها');
+
 class EventsComprehensiveReportScreen extends ConsumerStatefulWidget {
   const EventsComprehensiveReportScreen({super.key});
 
@@ -22,6 +31,9 @@ class _EventsComprehensiveReportScreenState
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(eventsControllerProvider);
+    final searchQuery = ref.watch(eventsReportSearchProvider);
+    final selectedInstructor = ref.watch(eventsReportInstructorProvider);
+    final statusFilter = ref.watch(eventsReportStatusProvider);
     final allEvents = state.events;
 
     // Build distinct instructors list
@@ -50,8 +62,8 @@ class _EventsComprehensiveReportScreenState
       if (_statusFilter == 'برگزارشده' && !e.isPast) return false;
       if (_statusFilter == 'تکمیل ظرفیت' && e.capacityRemaining > 0) return false;
 
-      if (_searchQuery.isNotEmpty) {
-        final q = _searchQuery.toLowerCase();
+      if (searchQuery.isNotEmpty) {
+        final q = searchQuery.toLowerCase();
         return e.title.toLowerCase().contains(q) ||
             e.locationDetails.toLowerCase().contains(q) ||
             e.instructorNames.toLowerCase().contains(q);
@@ -86,7 +98,7 @@ class _EventsComprehensiveReportScreenState
             child: Column(
               children: [
                 TextField(
-                  onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                  onChanged: (val) => ref.read(eventsReportSearchProvider.notifier).state = val.trim(),
                   decoration: InputDecoration(
                     hintText: 'جستجو در نام رویداد، استاد یا محل برگزاری...',
                     prefixIcon: const Icon(Icons.search, size: 20),
@@ -104,7 +116,7 @@ class _EventsComprehensiveReportScreenState
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        value: _selectedInstructor,
+                        value: selectedInstructor,
                         isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'مدرس',
@@ -112,14 +124,14 @@ class _EventsComprehensiveReportScreenState
                         ),
                         items: instructorsSet.map((ins) => DropdownMenuItem(value: ins, child: Text(ins, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)))).toList(),
                         onChanged: (val) {
-                          if (val != null) setState(() => _selectedInstructor = val);
+                          if (val != null) ref.read(eventsReportInstructorProvider.notifier).state = val;
                         },
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        value: _statusFilter,
+                        value: statusFilter,
                         isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'وضعیت',
@@ -132,7 +144,7 @@ class _EventsComprehensiveReportScreenState
                           DropdownMenuItem(value: 'برگزارشده', child: Text('برگزارشده', style: TextStyle(fontSize: 12))),
                         ],
                         onChanged: (val) {
-                          if (val != null) setState(() => _statusFilter = val);
+                          if (val != null) ref.read(eventsReportStatusProvider.notifier).state = val;
                         },
                       ),
                     ),

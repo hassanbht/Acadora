@@ -131,14 +131,17 @@ void main() {
       bool registered = false;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: PublicAcademyShowcaseScreen(
             onRegisterDirectly: () {
               registered = true;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('ویترین و پورتال عمومی آکادمی'), findsOneWidget);
       expect(find.text('آکادمی هنر و فناوری‌های نوین آکادورا'), findsOneWidget);
@@ -159,14 +162,17 @@ void main() {
       String? transferredStudent;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: InterBranchSettlementScreen(
             onTransferStudent: (name, from, to, credits) {
               transferredStudent = name;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('تراز و تسویه حساب‌های بین‌شعبه‌ای'), findsOneWidget);
       expect(find.textContaining('سعادت‌آباد'), findsWidgets);
@@ -189,14 +195,17 @@ void main() {
       String? resolvedAlertId;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: SecurityAuditVaultScreen(
             onResolveAlert: (id) {
               resolvedAlertId = id;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('گاوصندوق ممیزی امنیتی و ضدتقلب'), findsOneWidget);
       expect(find.textContaining('Geofence Mismatch'), findsOneWidget);

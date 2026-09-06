@@ -53,7 +53,7 @@ void main() {
         rooms: [
           RoomScheduleModel(
             roomId: 'rm-01',
-            roomName: 'آتلیه طراحی و نقاشی ۱',
+            roomName: 'اتاق طراحی و نقاشی ۱',
             capacity: 12,
             currentClassTitle: 'طراحی پایه و آناتومی نوجوانان',
             instructorName: 'استاد سحر علیزاده',
@@ -86,7 +86,9 @@ void main() {
       BranchesRepository.resetForTesting();
     });
 
-    testWidgets('BranchManagementScreen renders rooms schedule and current branch details', (tester) async {
+    testWidgets(
+        'BranchManagementScreen renders rooms schedule and current branch details',
+        (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -97,15 +99,16 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('مدیریت شعب، آتلیه‌ها و استقرار اساتید'), findsOneWidget);
+      expect(find.text('مدیریت شعب، اتاق‌ها و استقرار اساتید'), findsOneWidget);
       expect(find.text('شعبه مرکزی ونک'), findsWidgets);
-      expect(find.text('آتلیه طراحی و نقاشی ۱'), findsOneWidget);
+      expect(find.text('اتاق طراحی و نقاشی ۱'), findsOneWidget);
       expect(find.text('سایت انیمیشن و کامپیوتر (Wacom)'), findsOneWidget);
-      expect(find.text('وضعیت آتلیه‌ها و سانس‌ها'), findsOneWidget);
+      expect(find.text('وضعیت اتاق‌ها و سانس‌ها'), findsOneWidget);
       expect(find.text('استقرار و اعزام اساتید'), findsOneWidget);
     });
 
-    testWidgets('BranchSwitcherDropdown renders and switches active branch', (tester) async {
+    testWidgets('BranchSwitcherDropdown renders and switches active branch',
+        (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp(
@@ -130,7 +133,8 @@ void main() {
       expect(find.text('شعبه سعادت‌آباد'), findsWidgets);
     });
 
-    test('BranchesController switches active branch and loads room schedules', () async {
+    test('BranchesController switches active branch and loads room schedules',
+        () async {
       final client = ApiClient();
       final repository = BranchesRepository(client);
       final controller = BranchesController(repository);
@@ -149,7 +153,8 @@ void main() {
       expect(controller.state.isSuccess, true);
     });
 
-    test('BranchesController can create and update branches and rooms', () async {
+    test('BranchesController can create and update branches and rooms',
+        () async {
       final client = ApiClient();
       final repository = BranchesRepository(client);
       final controller = BranchesController(repository);
@@ -189,9 +194,11 @@ void main() {
       expect(createdRoom.branchId, createdBranch.branchId);
 
       // Update room
-      final updatedRoom = createdRoom.copyWith(roomName: 'کارگاه تصویرسازی پیشرفته');
+      final updatedRoom =
+          createdRoom.copyWith(roomName: 'کارگاه تصویرسازی پیشرفته');
       await controller.updateRoom(updatedRoom);
-      expect(controller.state.roomSchedules.last.roomName, 'کارگاه تصویرسازی پیشرفته');
+      expect(controller.state.roomSchedules.last.roomName,
+          'کارگاه تصویرسازی پیشرفته');
     });
   });
 }

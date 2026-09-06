@@ -11,10 +11,12 @@ class BranchManagementScreen extends ConsumerStatefulWidget {
   const BranchManagementScreen({super.key});
 
   @override
-  ConsumerState<BranchManagementScreen> createState() => _BranchManagementScreenState();
+  ConsumerState<BranchManagementScreen> createState() =>
+      _BranchManagementScreenState();
 }
 
-class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen> with SingleTickerProviderStateMixin {
+class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
   @override
@@ -37,7 +39,7 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('مدیریت شعب، آتلیه‌ها و استقرار اساتید'),
+        title: const Text('مدیریت شعب، اتاق‌ها و استقرار اساتید'),
         actions: [
           IconButton(
             icon: const Icon(Icons.add_business_outlined),
@@ -51,8 +53,12 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
           controller: _tabController,
           indicatorColor: const Color(0xFF0D9488),
           tabs: const [
-            Tab(icon: Icon(Icons.meeting_room_outlined), text: 'وضعیت آتلیه‌ها و سانس‌ها'),
-            Tab(icon: Icon(Icons.badge_outlined), text: 'استقرار و اعزام اساتید'),
+            Tab(
+                icon: Icon(Icons.meeting_room_outlined),
+                text: 'وضعیت اتاق‌ها و سانس‌ها'),
+            Tab(
+                icon: Icon(Icons.badge_outlined),
+                text: 'استقرار و اعزام اساتید'),
           ],
         ),
       ),
@@ -65,7 +71,9 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
           }
         },
         icon: const Icon(Icons.add),
-        label: Text(_tabController.index == 0 ? 'افزودن آتلیه جدید' : 'تخصیص استاد به شعبه'),
+        label: Text(_tabController.index == 0
+            ? 'افزودن اتاق جدید'
+            : 'تخصیص استاد به شعبه'),
         backgroundColor: const Color(0xFF0D9488),
       ),
       body: current == null
@@ -75,17 +83,20 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.apartment_outlined, size: 64, color: Colors.grey.shade400),
+                    Icon(Icons.apartment_outlined,
+                        size: 64, color: Colors.grey.shade400),
                     const SizedBox(height: 16),
                     const Text(
                       'هیچ شعبه‌ای در سامانه تعریف نشده است',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'جهت تخصیص آتلیه‌ها، کارگاه‌ها و استقرار اساتید، ابتدا اولین شعبه آموزشگاه را تعریف کنید.',
+                      'جهت تخصیص اتاق‌ها، کارگاه‌ها و استقرار اساتید، ابتدا اولین شعبه آموزشگاه را تعریف کنید.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                      style:
+                          TextStyle(color: Colors.grey.shade600, fontSize: 13),
                     ),
                     const SizedBox(height: 20),
                     ElevatedButton.icon(
@@ -95,8 +106,10 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF0D9488),
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 20, vertical: 12),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                   ],
@@ -125,17 +138,24 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                         children: [
                           Text(
                             current.name,
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15),
                           ),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
                               color: Colors.white24,
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              '${JalaliUtils.toPersianDigits(current.roomsCount.toString())} آتلیه فعال',
-                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                              '${JalaliUtils.toPersianDigits(current.roomsCount.toString())} اتاق فعال',
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold),
                             ),
                           ),
                         ],
@@ -143,12 +163,14 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                       const SizedBox(height: 6),
                       Row(
                         children: [
-                          const Icon(Icons.location_on, size: 14, color: Colors.white70),
+                          const Icon(Icons.location_on,
+                              size: 14, color: Colors.white70),
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
                               current.address,
-                              style: const TextStyle(color: Colors.white70, fontSize: 11),
+                              style: const TextStyle(
+                                  color: Colors.white70, fontSize: 11),
                             ),
                           ),
                         ],
@@ -156,16 +178,21 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          const Icon(Icons.phone, size: 14, color: Colors.white70),
+                          const Icon(Icons.phone,
+                              size: 14, color: Colors.white70),
                           const SizedBox(width: 4),
                           Text(
                             current.phone,
-                            style: const TextStyle(color: Colors.white70, fontSize: 11),
+                            style: const TextStyle(
+                                color: Colors.white70, fontSize: 11),
                           ),
                           const Spacer(),
                           Text(
                             '${JalaliUtils.toPersianDigits(current.activeClassesCount.toString())} کلاس فعال در ترم جاری',
-                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold),
                           ),
                         ],
                       ),
@@ -180,73 +207,98 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                     children: [
                       // Tab 1: Studio Rooms Timetable
                       state.roomSchedules.isEmpty
-                          ? const Center(child: Text('هیچ آتلیه‌ای یافت نشد'))
+                          ? const Center(child: Text('هیچ اتاق‌ای یافت نشد'))
                           : ListView.builder(
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
                               itemCount: state.roomSchedules.length,
                               itemBuilder: (context, index) {
                                 final room = state.roomSchedules[index];
                                 return RoomScheduleCard(
                                   room: room,
-                                  onDelete: () => _confirmDeleteRoom(context, room),
+                                  onDelete: () =>
+                                      _confirmDeleteRoom(context, room),
                                 );
                               },
                             ),
 
                       // Tab 2: Teacher Dispatches
                       state.teacherDispatches.isEmpty
-                          ? const Center(child: Text('لیست اعزام اساتید یافت نشد'))
+                          ? const Center(
+                              child: Text('لیست اعزام اساتید یافت نشد'))
                           : ListView.builder(
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
                               itemCount: state.teacherDispatches.length,
                               itemBuilder: (context, index) {
                                 final dispatch = state.teacherDispatches[index];
                                 return Card(
                                   margin: const EdgeInsets.only(bottom: 12),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14)),
                                   child: Padding(
                                     padding: const EdgeInsets.all(14),
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Row(
                                           children: [
                                             const CircleAvatar(
-                                              backgroundColor: Color(0xFFE0F2FE),
-                                              child: Icon(Icons.person, color: Color(0xFF0284C7)),
+                                              backgroundColor:
+                                                  Color(0xFFE0F2FE),
+                                              child: Icon(Icons.person,
+                                                  color: Color(0xFF0284C7)),
                                             ),
                                             const SizedBox(width: 12),
                                             Expanded(
                                               child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
                                                 children: [
                                                   Text(
                                                     dispatch.teacherName,
-                                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                                    style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                        fontSize: 13),
                                                   ),
                                                   Text(
                                                     dispatch.specialty,
-                                                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                                                    style: TextStyle(
+                                                        fontSize: 11,
+                                                        color: Colors
+                                                            .grey.shade600),
                                                   ),
                                                 ],
                                               ),
                                             ),
                                             IconButton(
-                                              icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                                              icon: const Icon(
+                                                  Icons.delete_outline,
+                                                  color: Colors.red,
+                                                  size: 20),
                                               tooltip: 'لغو استقرار استاد',
-                                              onPressed: () => _confirmDeleteDispatch(context, dispatch),
+                                              onPressed: () =>
+                                                  _confirmDeleteDispatch(
+                                                      context, dispatch),
                                             ),
                                           ],
                                         ),
                                         const Divider(height: 16),
                                         Row(
                                           children: [
-                                            const Icon(Icons.domain, size: 16, color: Color(0xFF0D9488)),
+                                            const Icon(Icons.domain,
+                                                size: 16,
+                                                color: Color(0xFF0D9488)),
                                             const SizedBox(width: 6),
                                             Expanded(
                                               child: Text(
                                                 'شعب مستقر: ${dispatch.assignedBranches.join(' • ')}',
-                                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                                style: const TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight:
+                                                        FontWeight.bold),
                                               ),
                                             ),
                                           ],
@@ -254,12 +306,16 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                                         const SizedBox(height: 4),
                                         Row(
                                           children: [
-                                            const Icon(Icons.calendar_today, size: 14, color: Colors.grey),
+                                            const Icon(Icons.calendar_today,
+                                                size: 14, color: Colors.grey),
                                             const SizedBox(width: 6),
                                             Expanded(
                                               child: Text(
                                                 dispatch.weeklyScheduleSummary,
-                                                style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                                                style: TextStyle(
+                                                    fontSize: 11,
+                                                    color:
+                                                        Colors.grey.shade700),
                                               ),
                                             ),
                                           ],
@@ -282,7 +338,8 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (sheetCtx) => Container(
         padding: const EdgeInsets.all(20),
         height: MediaQuery.of(context).size.height * 0.75,
@@ -292,20 +349,27 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('مدیریت شعب آموزشگاه آکادورا', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                const Text('مدیریت شعب آموزشگاه آکادورا',
+                    style:
+                        TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                 ElevatedButton.icon(
                   onPressed: () {
                     Navigator.pop(sheetCtx);
                     _showAddBranchDialog(context);
                   },
                   icon: const Icon(Icons.add, size: 16),
-                  label: const Text('شعبه جدید', style: TextStyle(fontSize: 12)),
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488), foregroundColor: Colors.white),
+                  label:
+                      const Text('شعبه جدید', style: TextStyle(fontSize: 12)),
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF0D9488),
+                      foregroundColor: Colors.white),
                 ),
               ],
             ),
             const SizedBox(height: 6),
-            Text('بر اساس قوانین پایداری سیستم، شعب دارای کلاس‌های فعال قابل حذف فیزیکی نیستند.', style: TextStyle(fontSize: 11, color: Colors.amber.shade900)),
+            Text(
+                'بر اساس قوانین پایداری سیستم، شعب دارای کلاس‌های فعال قابل حذف فیزیکی نیستند.',
+                style: TextStyle(fontSize: 11, color: Colors.amber.shade900)),
             const Divider(height: 20),
             Expanded(
               child: ListView.separated(
@@ -318,19 +382,32 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: CircleAvatar(
-                      backgroundColor: b.isOnline ? Colors.purple.shade50 : const Color(0xFF0D9488).withOpacity(0.12),
-                      child: Icon(b.isOnline ? Icons.laptop_chromebook : Icons.business, color: const Color(0xFF0D9488)),
+                      backgroundColor: b.isOnline
+                          ? Colors.purple.shade50
+                          : const Color(0xFF0D9488).withOpacity(0.12),
+                      child: Icon(
+                          b.isOnline ? Icons.laptop_chromebook : Icons.business,
+                          color: const Color(0xFF0D9488)),
                     ),
-                    title: Text(b.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                    subtitle: Text('${b.address}\nکلاس‌های فعال: ${b.activeClassesCount} • آتلیه‌ها: ${b.roomsCount}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                    title: Text(b.name,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 13)),
+                    subtitle: Text(
+                        '${b.address}\nکلاس‌های فعال: ${b.activeClassesCount} • اتاق‌ها: ${b.roomsCount}',
+                        style: TextStyle(
+                            fontSize: 11, color: Colors.grey.shade600)),
                     trailing: IconButton(
-                      icon: Icon(Icons.delete_outline, color: hasActiveClasses ? Colors.grey : Colors.red),
-                      tooltip: hasActiveClasses ? 'غیرقابل حذف (کلاس فعال دارد)' : 'حذف شعبه',
+                      icon: Icon(Icons.delete_outline,
+                          color: hasActiveClasses ? Colors.grey : Colors.red),
+                      tooltip: hasActiveClasses
+                          ? 'غیرقابل حذف (کلاس فعال دارد)'
+                          : 'حذف شعبه',
                       onPressed: () {
                         if (hasActiveClasses) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text('خطای Invariant: شعبه «${b.name}» به علت داشتن ${b.activeClassesCount} کلاس فعال در جریان، قابل حذف نیست.'),
+                              content: Text(
+                                  'خطای Invariant: شعبه «${b.name}» به علت داشتن ${b.activeClassesCount} کلاس فعال در جریان، قابل حذف نیست.'),
                               backgroundColor: Colors.red.shade800,
                             ),
                           );
@@ -359,21 +436,37 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
       context: context,
       builder: (dCtx) => StatefulBuilder(
         builder: (context, setDState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: const Text('تعریف شعبه جدید آموزشگاه', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Text('تعریف شعبه جدید آموزشگاه',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'نام شعبه *', prefixIcon: Icon(Icons.business))),
+                TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'نام شعبه *',
+                        prefixIcon: Icon(Icons.business))),
                 const SizedBox(height: 10),
-                TextField(controller: addressCtrl, decoration: const InputDecoration(labelText: 'آدرس کامل *', prefixIcon: Icon(Icons.place_outlined))),
+                TextField(
+                    controller: addressCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'آدرس کامل *',
+                        prefixIcon: Icon(Icons.place_outlined))),
                 const SizedBox(height: 10),
-                TextField(controller: phoneCtrl, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'شماره تلفن ثابت', prefixIcon: Icon(Icons.phone))),
+                TextField(
+                    controller: phoneCtrl,
+                    textDirection: TextDirection.ltr,
+                    decoration: const InputDecoration(
+                        labelText: 'شماره تلفن ثابت',
+                        prefixIcon: Icon(Icons.phone))),
                 const SizedBox(height: 10),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('شعبه آموزش مجازی / آنلاین', style: TextStyle(fontSize: 12)),
+                  title: const Text('شعبه آموزش مجازی / آنلاین',
+                      style: TextStyle(fontSize: 12)),
                   value: isOnline,
                   onChanged: (val) => setDState(() => isOnline = val ?? false),
                 ),
@@ -381,27 +474,36 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('انصراف')),
+            TextButton(
+                onPressed: () => Navigator.pop(dCtx),
+                child: const Text('انصراف')),
             ElevatedButton(
               onPressed: () async {
                 final name = nameCtrl.text.trim();
                 final address = addressCtrl.text.trim();
                 if (name.isEmpty || address.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نام و آدرس شعبه الزامی است')));
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      content: Text('نام و آدرس شعبه الزامی است')));
                   return;
                 }
                 Navigator.pop(dCtx);
-                await ref.read(branchesControllerProvider.notifier).createBranch(
-                  name: name,
-                  address: address,
-                  phone: phoneCtrl.text.trim(),
-                  isOnline: isOnline,
-                );
+                await ref
+                    .read(branchesControllerProvider.notifier)
+                    .createBranch(
+                      name: name,
+                      address: address,
+                      phone: phoneCtrl.text.trim(),
+                      isOnline: isOnline,
+                    );
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شعبه جدید با موفقیت ایجاد گردید'), backgroundColor: Color(0xFF0D9488)));
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      content: Text('شعبه جدید با موفقیت ایجاد گردید'),
+                      backgroundColor: Color(0xFF0D9488)));
                 }
               },
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488), foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0D9488),
+                  foregroundColor: Colors.white),
               child: const Text('ایجاد شعبه'),
             ),
           ],
@@ -417,21 +519,27 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
         title: const Text('حذف شعبه آموزشگاه'),
         content: Text('آیا از حذف شعبه «${b.name}» اطمینان دارید؟'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(ctx);
-              final res = await ref.read(branchesControllerProvider.notifier).deleteBranch(b.branchId);
+              final res = await ref
+                  .read(branchesControllerProvider.notifier)
+                  .deleteBranch(b.branchId);
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(res.isSuccess ? 'شعبه با موفقیت حذف گردید' : res.error.message),
+                    content: Text(res.isSuccess
+                        ? 'شعبه با موفقیت حذف گردید'
+                        : res.error.message),
                     backgroundColor: res.isSuccess ? Colors.green : Colors.red,
                   ),
                 );
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red, foregroundColor: Colors.white),
             child: const Text('تایید حذف'),
           ),
         ],
@@ -448,34 +556,56 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
       context: context,
       builder: (dCtx) => StatefulBuilder(
         builder: (context, setDState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: const Text('تعریف آتلیه / کارگاه جدید', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Text('تعریف اتاق / کارگاه جدید',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(controller: roomNameCtrl, decoration: const InputDecoration(labelText: 'نام آتلیه / کارگاه *', prefixIcon: Icon(Icons.meeting_room))),
+                TextField(
+                    controller: roomNameCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'نام اتاق / کارگاه *',
+                        prefixIcon: Icon(Icons.meeting_room))),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: selectedType,
-                  decoration: const InputDecoration(labelText: 'کاربری آتلیه', prefixIcon: Icon(Icons.category)),
+                  decoration: const InputDecoration(
+                      labelText: 'کاربری اتاق',
+                      prefixIcon: Icon(Icons.category)),
                   items: const [
-                    DropdownMenuItem(value: 'art_studio', child: Text('آتلیه طراحی و نقاشی')),
-                    DropdownMenuItem(value: 'digital_lab', child: Text('سایت دیجیتال و کامپیوتر')),
-                    DropdownMenuItem(value: 'pottery_workshop', child: Text('کارگاه سفال و مجسمه‌سازی')),
-                    DropdownMenuItem(value: 'voice_studio', child: Text('استودیو دوبلاژ و صدا')),
+                    DropdownMenuItem(
+                        value: 'art_studio', child: Text('اتاق طراحی و نقاشی')),
+                    DropdownMenuItem(
+                        value: 'digital_lab',
+                        child: Text('سایت دیجیتال و کامپیوتر')),
+                    DropdownMenuItem(
+                        value: 'pottery_workshop',
+                        child: Text('کارگاه سفال و مجسمه‌سازی')),
+                    DropdownMenuItem(
+                        value: 'voice_studio',
+                        child: Text('استودیو دوبلاژ و صدا')),
                   ],
                   onChanged: (val) {
                     if (val != null) setDState(() => selectedType = val);
                   },
                 ),
                 const SizedBox(height: 10),
-                TextField(controller: capacityCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'ظرفیت نفرات *', prefixIcon: Icon(Icons.people_outline))),
+                TextField(
+                    controller: capacityCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                        labelText: 'ظرفیت نفرات *',
+                        prefixIcon: Icon(Icons.people_outline))),
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('انصراف')),
+            TextButton(
+                onPressed: () => Navigator.pop(dCtx),
+                child: const Text('انصراف')),
             ElevatedButton(
               onPressed: () async {
                 final name = roomNameCtrl.text.trim();
@@ -483,18 +613,22 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                 if (name.isEmpty) return;
                 Navigator.pop(dCtx);
                 await ref.read(branchesControllerProvider.notifier).createRoom(
-                  branchId: branchId,
-                  roomName: name,
-                  capacity: capacity,
-                  roomType: selectedType,
-                  timeSlotJalali: 'آماده تخصیص سانس',
-                );
+                      branchId: branchId,
+                      roomName: name,
+                      capacity: capacity,
+                      roomType: selectedType,
+                      timeSlotJalali: 'آماده تخصیص سانس',
+                    );
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('آتلیه جدید با موفقیت اضافه شد'), backgroundColor: Color(0xFF0D9488)));
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      content: Text('اتاق جدید با موفقیت اضافه شد'),
+                      backgroundColor: Color(0xFF0D9488)));
                 }
               },
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488), foregroundColor: Colors.white),
-              child: const Text('افزودن آتلیه'),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0D9488),
+                  foregroundColor: Colors.white),
+              child: const Text('افزودن اتاق'),
             ),
           ],
         ),
@@ -506,24 +640,30 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('حذف آتلیه / کارگاه'),
+        title: const Text('حذف اتاق / کارگاه'),
         content: Text('آیا از حذف «${room.roomName}» اطمینان دارید؟'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(ctx);
-              final res = await ref.read(branchesControllerProvider.notifier).deleteRoom(room.roomId);
+              final res = await ref
+                  .read(branchesControllerProvider.notifier)
+                  .deleteRoom(room.roomId);
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(res.isSuccess ? 'آتلیه با موفقیت حذف گردید' : res.error.message),
+                    content: Text(res.isSuccess
+                        ? 'اتاق با موفقیت حذف گردید'
+                        : res.error.message),
                     backgroundColor: res.isSuccess ? Colors.green : Colors.red,
                   ),
                 );
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red, foregroundColor: Colors.white),
             child: const Text('تایید حذف'),
           ),
         ],
@@ -533,17 +673,22 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
 
   void _showAddDispatchDialog(BuildContext context) {
     final teachers = AcademicRepository.instance.teachers;
-    String selectedTeacherId = teachers.isNotEmpty ? teachers.first.id : 'tch-01';
+    String selectedTeacherId =
+        teachers.isNotEmpty ? teachers.first.id : 'tch-01';
     final branches = ref.read(branchesControllerProvider).branches;
-    final selectedBranchNames = <String>[branches.isNotEmpty ? branches.first.name : 'شعبه مرکزی ونک'];
+    final selectedBranchNames = <String>[
+      branches.isNotEmpty ? branches.first.name : 'شعبه مرکزی ونک'
+    ];
     final scheduleCtrl = TextEditingController(text: 'شنبه و دوشنبه: عصر');
 
     showDialog(
       context: context,
       builder: (dCtx) => StatefulBuilder(
         builder: (context, setDState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: const Text('تخصیص و اعزام استاد به شعب', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Text('تخصیص و اعزام استاد به شعب',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -551,35 +696,55 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                 DropdownButtonFormField<String>(
                   value: selectedTeacherId,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'انتخاب استاد', prefixIcon: Icon(Icons.person)),
-                  items: teachers.map((t) => DropdownMenuItem(value: t.id, child: Text('${t.fullName} (${t.skills ?? "مدرس"})', style: const TextStyle(fontSize: 12)))).toList(),
+                  decoration: const InputDecoration(
+                      labelText: 'انتخاب استاد',
+                      prefixIcon: Icon(Icons.person)),
+                  items: teachers
+                      .map((t) => DropdownMenuItem(
+                          value: t.id,
+                          child: Text('${t.fullName} (${t.skills ?? "مدرس"})',
+                              style: const TextStyle(fontSize: 12))))
+                      .toList(),
                   onChanged: (val) {
                     if (val != null) setDState(() => selectedTeacherId = val);
                   },
                 ),
                 const SizedBox(height: 10),
-                TextField(controller: scheduleCtrl, decoration: const InputDecoration(labelText: 'برنامه روزها و سانس‌های هفتگی *', prefixIcon: Icon(Icons.calendar_month))),
+                TextField(
+                    controller: scheduleCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'برنامه روزها و سانس‌های هفتگی *',
+                        prefixIcon: Icon(Icons.calendar_month))),
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('انصراف')),
+            TextButton(
+                onPressed: () => Navigator.pop(dCtx),
+                child: const Text('انصراف')),
             ElevatedButton(
               onPressed: () async {
-                final teacher = teachers.firstWhere((t) => t.id == selectedTeacherId);
+                final teacher =
+                    teachers.firstWhere((t) => t.id == selectedTeacherId);
                 Navigator.pop(dCtx);
-                await ref.read(branchesControllerProvider.notifier).addTeacherDispatch(
-                  teacherId: teacher.id,
-                  teacherName: teacher.fullName,
-                  specialty: teacher.skills ?? 'مدرس تخصصی',
-                  assignedBranches: selectedBranchNames,
-                  weeklyScheduleSummary: scheduleCtrl.text.trim(),
-                );
+                await ref
+                    .read(branchesControllerProvider.notifier)
+                    .addTeacherDispatch(
+                      teacherId: teacher.id,
+                      teacherName: teacher.fullName,
+                      specialty: teacher.skills ?? 'مدرس تخصصی',
+                      assignedBranches: selectedBranchNames,
+                      weeklyScheduleSummary: scheduleCtrl.text.trim(),
+                    );
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('استقرار استاد با موفقیت ثبت شد'), backgroundColor: Color(0xFF0D9488)));
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      content: Text('استقرار استاد با موفقیت ثبت شد'),
+                      backgroundColor: Color(0xFF0D9488)));
                 }
               },
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488), foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0D9488),
+                  foregroundColor: Colors.white),
               child: const Text('ثبت استقرار'),
             ),
           ],
@@ -588,28 +753,36 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
     );
   }
 
-  void _confirmDeleteDispatch(BuildContext context, TeacherDispatchModel dispatch) {
+  void _confirmDeleteDispatch(
+      BuildContext context, TeacherDispatchModel dispatch) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('لغو اعزام و استقرار استاد'),
-        content: Text('آیا از لغو استقرار «${dispatch.teacherName}» اطمینان دارید؟'),
+        content:
+            Text('آیا از لغو استقرار «${dispatch.teacherName}» اطمینان دارید؟'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(ctx);
-              final res = await ref.read(branchesControllerProvider.notifier).deleteTeacherDispatch(dispatch.teacherId);
+              final res = await ref
+                  .read(branchesControllerProvider.notifier)
+                  .deleteTeacherDispatch(dispatch.teacherId);
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(res.isSuccess ? 'استقرار با موفقیت لغو شد' : 'خطا در لغو استقرار'),
+                    content: Text(res.isSuccess
+                        ? 'استقرار با موفقیت لغو شد'
+                        : 'خطا در لغو استقرار'),
                     backgroundColor: res.isSuccess ? Colors.green : Colors.red,
                   ),
                 );
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red, foregroundColor: Colors.white),
             child: const Text('تایید لغو'),
           ),
         ],
@@ -617,4 +790,3 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
     );
   }
 }
-

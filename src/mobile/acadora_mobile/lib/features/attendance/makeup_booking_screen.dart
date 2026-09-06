@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
@@ -32,7 +33,10 @@ class AvailableMakeupClassModel {
   });
 }
 
-class MakeupBookingScreen extends StatefulWidget {
+final makeupSelectedSessionIdProvider =
+    StateProvider.autoDispose<String?>((ref) => 'sess-1');
+
+class MakeupBookingScreen extends ConsumerStatefulWidget {
   final List<MissedSessionModel>? sampleMissedSessions;
   final List<AvailableMakeupClassModel>? sampleAvailableClasses;
   final Function(String missedSessionId, String targetClassId)? onBook;
@@ -45,13 +49,13 @@ class MakeupBookingScreen extends StatefulWidget {
   });
 
   @override
-  State<MakeupBookingScreen> createState() => _MakeupBookingScreenState();
+  ConsumerState<MakeupBookingScreen> createState() => _MakeupBookingScreenState();
 }
 
-class _MakeupBookingScreenState extends State<MakeupBookingScreen> {
+class _MakeupBookingScreenState extends ConsumerState<MakeupBookingScreen> {
   late List<MissedSessionModel> _missedSessions;
   late List<AvailableMakeupClassModel> _availableClasses;
-  String? _selectedMissedSessionId;
+
 
   @override
   void initState() {
@@ -83,12 +87,17 @@ class _MakeupBookingScreenState extends State<MakeupBookingScreen> {
     ];
 
     if (_missedSessions.isNotEmpty) {
-      _selectedMissedSessionId = _missedSessions.first.sessionId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(makeupSelectedSessionIdProvider.notifier).state = _missedSessions.first.sessionId;
+        }
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final selectedMissedSessionId = ref.watch(makeupSelectedSessionIdProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('رزرو جلسه جبرانی'),
@@ -133,7 +142,7 @@ class _MakeupBookingScreenState extends State<MakeupBookingScreen> {
               )
             else
               ..._missedSessions.map((ms) {
-                final isSelected = _selectedMissedSessionId == ms.sessionId;
+                final isSelected = selectedMissedSessionId == ms.sessionId;
                 return Card(
                   elevation: isSelected ? 3 : 1,
                   shape: RoundedRectangleBorder(
@@ -152,9 +161,7 @@ class _MakeupBookingScreenState extends State<MakeupBookingScreen> {
                     subtitle: Text('${JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(ms.date))} | ${ms.reason}', style: const TextStyle(fontSize: 11)),
                     trailing: isSelected ? const Icon(Icons.check_circle, color: AcadoraTheme.primary) : null,
                     onTap: () {
-                      setState(() {
-                        _selectedMissedSessionId = ms.sessionId;
-                      });
+                      ref.read(makeupSelectedSessionIdProvider.notifier).state = ms.sessionId;
                     },
                   ),
                 );
@@ -206,10 +213,10 @@ class _MakeupBookingScreenState extends State<MakeupBookingScreen> {
                       ),
                       const SizedBox(height: 12),
                       ElevatedButton(
-                        onPressed: _selectedMissedSessionId == null
+                        onPressed: selectedMissedSessionId == null
                             ? null
                             : () {
-                                widget.onBook?.call(_selectedMissedSessionId!, ac.classId);
+                                widget.onBook?.call(selectedMissedSessionId, ac.classId);
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text('درخواست شرکت در کلاس جبرانی «${ac.title}» ثبت شد.'),

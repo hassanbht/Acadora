@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
-class RewardRaffleWheelScreen extends StatefulWidget {
+final raffleCoinsProvider =
+    StateProvider.autoDispose<int>((ref) => 120);
+final raffleIsSpinningProvider =
+    StateProvider.autoDispose<bool>((ref) => false);
+
+class RewardRaffleWheelScreen extends ConsumerStatefulWidget {
   final int initialCoins;
   final Function(String prize, int remainingCoins)? onWinPrize;
 
@@ -13,12 +19,10 @@ class RewardRaffleWheelScreen extends StatefulWidget {
   });
 
   @override
-  State<RewardRaffleWheelScreen> createState() => _RewardRaffleWheelScreenState();
+  ConsumerState<RewardRaffleWheelScreen> createState() => _RewardRaffleWheelScreenState();
 }
 
-class _RewardRaffleWheelScreenState extends State<RewardRaffleWheelScreen> with SingleTickerProviderStateMixin {
-  late int _coins;
-  bool _isSpinning = false;
+class _RewardRaffleWheelScreenState extends ConsumerState<RewardRaffleWheelScreen> with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   final List<String> _prizes = [
     'ست ماژیک حرفه‌ای تاچ ۲۴ رنگ',
@@ -30,7 +34,11 @@ class _RewardRaffleWheelScreenState extends State<RewardRaffleWheelScreen> with 
   @override
   void initState() {
     super.initState();
-    _coins = widget.initialCoins;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(raffleCoinsProvider.notifier).state = widget.initialCoins;
+      }
+    });
     _controller = AnimationController(vsync: this, duration: const Duration(seconds: 2));
   }
 
@@ -41,17 +49,17 @@ class _RewardRaffleWheelScreenState extends State<RewardRaffleWheelScreen> with 
   }
 
   void _spinWheel() {
-    if (_coins < 50 || _isSpinning) return;
+    final currentCoins = ref.read(raffleCoinsProvider);
+    final isSpinning = ref.read(raffleIsSpinningProvider);
+    if (currentCoins < 50 || isSpinning) return;
 
-    setState(() {
-      _isSpinning = true;
-      _coins -= 50;
-    });
+    ref.read(raffleIsSpinningProvider.notifier).state = true;
+    ref.read(raffleCoinsProvider.notifier).state = currentCoins - 50;
 
     _controller.forward(from: 0.0).then((_) {
-      setState(() => _isSpinning = false);
+      ref.read(raffleIsSpinningProvider.notifier).state = false;
       final won = _prizes[0];
-      widget.onWinPrize?.call(won, _coins);
+      widget.onWinPrize?.call(won, ref.read(raffleCoinsProvider));
 
       showDialog(
         context: context,
@@ -77,6 +85,8 @@ class _RewardRaffleWheelScreenState extends State<RewardRaffleWheelScreen> with 
 
   @override
   Widget build(BuildContext context) {
+    final coins = ref.watch(raffleCoinsProvider);
+    final isSpinning = ref.watch(raffleIsSpinningProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('گردونه شانس و جوایز پایان ترم'),
@@ -99,7 +109,7 @@ class _RewardRaffleWheelScreenState extends State<RewardRaffleWheelScreen> with 
                   const Icon(Icons.monetization_on, color: Colors.amber, size: 24),
                   const SizedBox(width: 8),
                   Text(
-                    'موجودی سکه‌ها: ${JalaliUtils.toPersianDigits(_coins.toString())} سکه طلایی',
+                    'موجودی سکه‌ها: ${JalaliUtils.toPersianDigits(coins.toString())} سکه طلایی',
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
                   ),
                 ],
@@ -159,7 +169,7 @@ class _RewardRaffleWheelScreenState extends State<RewardRaffleWheelScreen> with 
             const SizedBox(height: 20),
 
             ElevatedButton.icon(
-              onPressed: _coins >= 50 && !_isSpinning ? _spinWheel : null,
+              onPressed: coins >= 50 && !isSpinning ? _spinWheel : null,
               icon: const Icon(Icons.play_arrow),
               label: const Text('چرخاندن گردونه (کسر ۵۰ سکه)'),
               style: ElevatedButton.styleFrom(

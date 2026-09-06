@@ -154,6 +154,85 @@ class ComprehensiveRegistrationModel {
     this.isSigned = true,
     this.signedAtJalali,
   });
+
+  ComprehensiveRegistrationModel copyWith({
+    String? id,
+    String? trackingCode,
+    String? studentFullName,
+    String? fatherName,
+    String? studentNationalCode,
+    String? studentBirthDateJalali,
+    String? homeAddress,
+    String? landlinePhone,
+    String? mobilePhone,
+    List<String>? referralSources,
+    String? referralOtherDetails,
+    String? motivation,
+    String? healthAndAllergies,
+    String? livingSituation,
+    String? livingSituationDetails,
+    String? classId,
+    String? courseTitle,
+    String? teacherName,
+    String? scheduleDays,
+    String? scheduleHours,
+    int? tuitionFeeTomans,
+    int? discountTomans,
+    int? finalPayableTomans,
+    String? paymentMethod,
+    String? paymentRefNumber,
+    String? parentName,
+    String? parentNationalCode,
+    String? parentSignatureBase64,
+    String? studentSignatureBase64,
+    bool? rulesAccepted,
+    bool? conductAccepted,
+    String? sha256IntegrityHash,
+    bool? isSigned,
+    String? signedAtJalali,
+  }) {
+    return ComprehensiveRegistrationModel(
+      id: id ?? this.id,
+      trackingCode: trackingCode ?? this.trackingCode,
+      studentFullName: studentFullName ?? this.studentFullName,
+      fatherName: fatherName ?? this.fatherName,
+      studentNationalCode: studentNationalCode ?? this.studentNationalCode,
+      studentBirthDateJalali:
+          studentBirthDateJalali ?? this.studentBirthDateJalali,
+      homeAddress: homeAddress ?? this.homeAddress,
+      landlinePhone: landlinePhone ?? this.landlinePhone,
+      mobilePhone: mobilePhone ?? this.mobilePhone,
+      referralSources: referralSources ?? this.referralSources,
+      referralOtherDetails:
+          referralOtherDetails ?? this.referralOtherDetails,
+      motivation: motivation ?? this.motivation,
+      healthAndAllergies: healthAndAllergies ?? this.healthAndAllergies,
+      livingSituation: livingSituation ?? this.livingSituation,
+      livingSituationDetails:
+          livingSituationDetails ?? this.livingSituationDetails,
+      classId: classId ?? this.classId,
+      courseTitle: courseTitle ?? this.courseTitle,
+      teacherName: teacherName ?? this.teacherName,
+      scheduleDays: scheduleDays ?? this.scheduleDays,
+      scheduleHours: scheduleHours ?? this.scheduleHours,
+      tuitionFeeTomans: tuitionFeeTomans ?? this.tuitionFeeTomans,
+      discountTomans: discountTomans ?? this.discountTomans,
+      finalPayableTomans: finalPayableTomans ?? this.finalPayableTomans,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+      paymentRefNumber: paymentRefNumber ?? this.paymentRefNumber,
+      parentName: parentName ?? this.parentName,
+      parentNationalCode: parentNationalCode ?? this.parentNationalCode,
+      parentSignatureBase64:
+          parentSignatureBase64 ?? this.parentSignatureBase64,
+      studentSignatureBase64:
+          studentSignatureBase64 ?? this.studentSignatureBase64,
+      rulesAccepted: rulesAccepted ?? this.rulesAccepted,
+      conductAccepted: conductAccepted ?? this.conductAccepted,
+      sha256IntegrityHash: sha256IntegrityHash ?? this.sha256IntegrityHash,
+      isSigned: isSigned ?? this.isSigned,
+      signedAtJalali: signedAtJalali ?? this.signedAtJalali,
+    );
+  }
 }
 
 class StaffRepository {
@@ -364,6 +443,58 @@ class StaffRepository {
     _studentProfiles[model.studentFullName] = newProfile;
 
     return Result.success(model);
+  }
+
+  Future<Result<ComprehensiveRegistrationModel>> updateRegistration(
+    ComprehensiveRegistrationModel model,
+  ) async {
+    final index = _registeredForms.indexWhere((f) => f.id == model.id);
+    if (index != -1) {
+      _registeredForms[index] = model;
+    } else {
+      _registeredForms.insert(0, model);
+    }
+
+    final isDebt = model.paymentMethod != 'pos';
+    final payable = model.finalPayableTomans;
+
+    final updatedProfile = Student360ProfileModel(
+      studentId: model.id,
+      fullName: model.studentFullName,
+      nationalCode: model.studentNationalCode,
+      phoneNumber: model.mobilePhone,
+      guardianName:
+          '${model.parentName} (${model.fatherName.isNotEmpty ? "پدر" : "ولی"})',
+      guardianPhone: model.mobilePhone,
+      activeCoursesCount: 1,
+      attendanceRatePercent: 100,
+      financialBalanceTomans: isDebt ? -payable : 0,
+      enrolledCourses: [model.courseTitle],
+      recentInvoices: [
+        'فاکتور #${model.trackingCode} — ثبت‌نام ${model.courseTitle} ($payable تومان - ${isDebt ? "بدهکار" : "تسویه شده"})',
+      ],
+    );
+
+    _studentProfiles[model.id] = updatedProfile;
+    _studentProfiles[model.studentNationalCode] = updatedProfile;
+    _studentProfiles[model.studentFullName] = updatedProfile;
+
+    return Result.success(model);
+  }
+
+  Future<Result<bool>> deleteRegistration(String registrationId) async {
+    final index = _registeredForms.indexWhere((f) => f.id == registrationId);
+    if (index != -1) {
+      final removed = _registeredForms.removeAt(index);
+      _studentProfiles.remove(removed.id);
+      _studentProfiles.remove(removed.studentNationalCode);
+      _studentProfiles.remove(removed.studentFullName);
+      return Result.success(true);
+    }
+    return Result.failure(const AppError(
+      code: 'not_found',
+      message: 'پرونده ثبت‌نام مورد نظر یافت نشد',
+    ));
   }
 
   Future<Result<bool>> submitQuickEnrollment({

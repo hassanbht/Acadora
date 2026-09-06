@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:acadora_mobile/core/jalali_utils.dart';
@@ -153,7 +154,8 @@ void main() {
       bool submitted = false;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: Scaffold(
             body: Form(
               key: formKey,
@@ -182,7 +184,9 @@ void main() {
             ),
           ),
         ),
-      );
+      
+              ),
+            );
 
       // 1. Submit empty form
       await tester.tap(find.text('ثبت اطلاعات'));

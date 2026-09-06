@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:acadora_mobile/features/academic/certificate_viewer_screen.dart';
@@ -12,13 +13,15 @@ void main() {
       bool downloaded = false;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+          child: MaterialApp(
           home: CertificateViewerScreen(
             onDownloadPdf: () {
               downloaded = true;
             },
           ),
         ),
+      )
       );
 
       expect(find.text('گواهی‌نامه رسمی پایان دوره'), findsOneWidget);
@@ -40,7 +43,8 @@ void main() {
       String? wonPrizeName;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+          child: MaterialApp(
           home: RewardRaffleWheelScreen(
             initialCoins: 120,
             onWinPrize: (p, c) {
@@ -48,6 +52,7 @@ void main() {
             },
           ),
         ),
+      )
       );
 
       expect(find.text('گردونه شانس و جوایز پایان ترم'), findsOneWidget);
@@ -72,13 +77,15 @@ void main() {
       String? newPrimary;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+          child: MaterialApp(
           home: SmsGatewayMonitorScreen(
             onSwitchPrimary: (name) {
               newPrimary = name;
             },
           ),
         ),
+      )
       );
 
       expect(find.text('پایش و روتینگ درگاه‌های پیامک'), findsOneWidget);
@@ -97,13 +104,15 @@ void main() {
       String? signedGuardian;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+          child: MaterialApp(
           home: ExcursionConsentScreen(
             onSubmitConsent: (g, p) {
               signedGuardian = g;
             },
           ),
         ),
+      )
       );
 
       expect(find.text('رضایت‌نامه دیجیتال اردوی آموزشی'), findsOneWidget);
@@ -122,9 +131,11 @@ void main() {
   group('InstructorBenchmarkMatrixScreen Tests', () {
     testWidgets('Renders top teachers leaderboard cards and badges', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
+        ProviderScope(
+          child: MaterialApp(
           home: InstructorBenchmarkMatrixScreen(),
         ),
+      )
       );
 
       expect(find.text('ماتریس ارزیابی و بنچمارک اساتید'), findsOneWidget);

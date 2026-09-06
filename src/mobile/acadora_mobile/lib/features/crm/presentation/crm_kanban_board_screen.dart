@@ -7,6 +7,9 @@ import '../data/crm_repository.dart';
 import 'widgets/lead_card_widget.dart';
 import 'widgets/quick_create_lead_dialog.dart';
 
+final crmKanbanSearchQueryProvider =
+    StateProvider.autoDispose<String>((ref) => '');
+
 class CrmKanbanBoardScreen extends ConsumerStatefulWidget {
   const CrmKanbanBoardScreen({super.key});
 
@@ -17,7 +20,7 @@ class CrmKanbanBoardScreen extends ConsumerStatefulWidget {
 class _CrmKanbanBoardScreenState extends ConsumerState<CrmKanbanBoardScreen> {
   final _searchController = TextEditingController();
   final _horizontalScrollController = ScrollController();
-  String _searchQuery = '';
+
 
   @override
   void dispose() {
@@ -42,11 +45,12 @@ class _CrmKanbanBoardScreenState extends ConsumerState<CrmKanbanBoardScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(crmControllerProvider);
+    final searchQuery = ref.watch(crmKanbanSearchQueryProvider);
     final theme = Theme.of(context);
 
     final filteredLeads = state.leads.where((l) {
-      if (_searchQuery.isEmpty) return true;
-      final q = _searchQuery.toLowerCase();
+      if (searchQuery.isEmpty) return true;
+      final q = searchQuery.toLowerCase();
       return l.fullName.toLowerCase().contains(q) ||
           l.phoneNumber.contains(q) ||
           l.interestedCourseTitle.toLowerCase().contains(q);
@@ -128,16 +132,16 @@ class _CrmKanbanBoardScreenState extends ConsumerState<CrmKanbanBoardScreen> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     ),
-                    onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                    onChanged: (val) => ref.read(crmKanbanSearchQueryProvider.notifier).state = val.trim(),
                   ),
                 ),
-                if (_searchQuery.isNotEmpty) ...[
+                if (searchQuery.isNotEmpty) ...[
                   const SizedBox(width: 8),
                   IconButton(
                     icon: const Icon(Icons.clear),
                     onPressed: () {
                       _searchController.clear();
-                      setState(() => _searchQuery = '');
+                      ref.read(crmKanbanSearchQueryProvider.notifier).state = '';
                     },
                   ),
                 ],

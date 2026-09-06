@@ -16,7 +16,7 @@ public class Phase9SmartOptimizationTests
         {
             new(room1, "کارگاه دیجیتال ۱", 12, DayOfWeek.Saturday, TimeSpan.FromHours(14), TimeSpan.FromHours(16)),
             new(room1, "کارگاه دیجیتال ۱", 12, DayOfWeek.Saturday, TimeSpan.FromHours(16), TimeSpan.FromHours(18)),
-            new(room2, "آتلیه بزرگ ۲", 30, DayOfWeek.Saturday, TimeSpan.FromHours(14), TimeSpan.FromHours(16)),
+            new(room2, "اتاق بزرگ ۲", 30, DayOfWeek.Saturday, TimeSpan.FromHours(14), TimeSpan.FromHours(16)),
             new(room1, "کارگاه دیجیتال ۱", 12, DayOfWeek.Saturday, TimeSpan.FromHours(9), TimeSpan.FromHours(11))
         };
 

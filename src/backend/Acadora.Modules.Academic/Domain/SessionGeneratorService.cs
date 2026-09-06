@@ -100,7 +100,7 @@ public sealed class SessionGeneratorService
                         sessionNumber,
                         startUtc,
                         "RoomConflict",
-                        $"تداخل زمانی آتلیه/اتاق انتخابی در تاریخ {JalaliDate.FromDateTimeUtc(startUtc)} با جلسه فعال دیگر."
+                        $"تداخل زمانی اتاق/اتاق انتخابی در تاریخ {JalaliDate.FromDateTimeUtc(startUtc)} با جلسه فعال دیگر."
                     ));
                 }
 

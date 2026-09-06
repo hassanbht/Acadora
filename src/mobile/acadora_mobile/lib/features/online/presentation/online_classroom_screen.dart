@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/online_classroom_controller.dart';
 import '../../../../core/jalali_utils.dart';
 
+final onlinePlaybackSpeedProvider =
+    StateProvider.autoDispose<double>((ref) => 1.0);
+
 class OnlineClassroomScreen extends ConsumerStatefulWidget {
   const OnlineClassroomScreen({super.key});
 
@@ -14,7 +17,7 @@ class _OnlineClassroomScreenState extends ConsumerState<OnlineClassroomScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   final _chatInputController = TextEditingController();
-  double _playbackSpeed = 1.0;
+
 
   @override
   void initState() {
@@ -243,6 +246,7 @@ class _OnlineClassroomScreenState extends ConsumerState<OnlineClassroomScreen>
   }
 
   Widget _buildRecordingsArchiveTab(OnlineClassroomState state, ThemeData theme) {
+    final playbackSpeed = ref.watch(onlinePlaybackSpeedProvider);
     if (state.recordings.isEmpty) {
       return const Center(
         child: Text(
@@ -299,7 +303,7 @@ class _OnlineClassroomScreenState extends ConsumerState<OnlineClassroomScreen>
                       children: [
                         const Text('سرعت پخش: ', style: TextStyle(fontSize: 11, color: Colors.grey)),
                         DropdownButton<double>(
-                          value: _playbackSpeed,
+                          value: playbackSpeed,
                           isDense: true,
                           underline: const SizedBox.shrink(),
                           items: const [
@@ -308,7 +312,7 @@ class _OnlineClassroomScreenState extends ConsumerState<OnlineClassroomScreen>
                             DropdownMenuItem(value: 1.5, child: Text('1.5x', style: TextStyle(fontSize: 12))),
                           ],
                           onChanged: (val) {
-                            if (val != null) setState(() => _playbackSpeed = val);
+                            if (val != null) ref.read(onlinePlaybackSpeedProvider.notifier).state = val;
                           },
                         ),
                       ],
@@ -332,7 +336,7 @@ class _OnlineClassroomScreenState extends ConsumerState<OnlineClassroomScreen>
                         ElevatedButton.icon(
                           onPressed: () {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('پخش ویدیو با سرعت ${_playbackSpeed}x آغاز شد')),
+                              SnackBar(content: Text('پخش ویدیو با سرعت ${playbackSpeed}x آغاز شد')),
                             );
                           },
                           icon: const Icon(Icons.play_arrow, size: 16),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
 class JalaliUtils {
@@ -164,7 +165,52 @@ class JalaliUtils {
   static String _pad(int number) => number.toString().padLeft(2, '0');
 }
 
-class _JalaliDatePickerDialog extends StatefulWidget {
+class JalaliPickerState {
+  final int year;
+  final int month;
+  final int day;
+  const JalaliPickerState({required this.year, required this.month, required this.day});
+
+  JalaliPickerState copyWith({int? year, int? month, int? day}) => JalaliPickerState(
+    year: year ?? this.year,
+    month: month ?? this.month,
+    day: day ?? this.day,
+  );
+}
+
+class JalaliPickerController extends StateNotifier<JalaliPickerState> {
+  JalaliPickerController(super.state);
+
+  void setYear(int y) => state = state.copyWith(year: y);
+  void setMonth(int m) => state = state.copyWith(month: m);
+  void setDay(int d) => state = state.copyWith(day: d);
+  void setToday() {
+    final now = Jalali.now();
+    state = JalaliPickerState(year: now.year, month: now.month, day: now.day);
+  }
+}
+
+final _jalaliPickerProvider = StateNotifierProvider.autoDispose.family<JalaliPickerController, JalaliPickerState, String?>((ref, initialDate) {
+  final now = Jalali.now();
+  int y = now.year;
+  int m = now.month;
+  int d = now.day;
+  if (initialDate != null && initialDate.isNotEmpty) {
+    final clean = JalaliUtils.toEnglishDigits(initialDate);
+    final parts = clean.split(RegExp(r'[/\\-]'));
+    if (parts.length == 3) {
+      final py = int.tryParse(parts[0]);
+      final pm = int.tryParse(parts[1]);
+      final pd = int.tryParse(parts[2]);
+      if (py != null) y = py;
+      if (pm != null && pm >= 1 && pm <= 12) m = pm;
+      if (pd != null && pd >= 1 && pd <= 31) d = pd;
+    }
+  }
+  return JalaliPickerController(JalaliPickerState(year: y, month: m, day: d));
+});
+
+class _JalaliDatePickerDialog extends ConsumerWidget {
   final String? initialDate;
   final int? minYear;
   final int? maxYear;
@@ -175,78 +221,29 @@ class _JalaliDatePickerDialog extends StatefulWidget {
     this.maxYear,
   });
 
-  @override
-  State<_JalaliDatePickerDialog> createState() => _JalaliDatePickerDialogState();
-}
-
-class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
-  late int _selectedYear;
-  late int _selectedMonth;
-  late int _selectedDay;
-
-  final List<String> _monthNames = const [
+  static const List<String> _monthNames = [
     'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
     'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'
   ];
 
-  final List<String> _weekDayHeaders = const ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+  static const List<String> _weekDayHeaders = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
 
   @override
-  void initState() {
-    super.initState();
-    final now = Jalali.now();
-    _selectedYear = now.year;
-    _selectedMonth = now.month;
-    _selectedDay = now.day;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pickerState = ref.watch(_jalaliPickerProvider(initialDate));
+    final controller = ref.read(_jalaliPickerProvider(initialDate).notifier);
 
-    final effectiveMin = widget.minYear ?? 1340;
-    final effectiveMax = widget.maxYear ?? (now.year + 10);
+    final j = Jalali(pickerState.year, pickerState.month);
+    final maxDays = j.monthLength;
+    final selectedDay = pickerState.day > maxDays ? maxDays : pickerState.day;
 
-    if (widget.initialDate != null && widget.initialDate!.isNotEmpty) {
-      final clean = JalaliUtils.toEnglishDigits(widget.initialDate!);
-      final parts = clean.split(RegExp(r'[/\\-]'));
-      if (parts.length == 3) {
-        final y = int.tryParse(parts[0]);
-        final m = int.tryParse(parts[1]);
-        final d = int.tryParse(parts[2]);
-        if (y != null && y >= effectiveMin && y <= effectiveMax) {
-          _selectedYear = y;
-        }
-        if (m != null && m >= 1 && m <= 12) {
-          _selectedMonth = m;
-        }
-        if (d != null && d >= 1 && d <= 31) {
-          _selectedDay = d;
-        }
-      }
-    }
-
-    if (_selectedYear < effectiveMin) _selectedYear = effectiveMin;
-    if (_selectedYear > effectiveMax) _selectedYear = effectiveMax;
-  }
-
-  int get _maxDays {
-    final j = Jalali(_selectedYear, _selectedMonth);
-    return j.monthLength;
-  }
-
-  int get _firstDayOffset {
-    final firstDay = Jalali(_selectedYear, _selectedMonth, 1);
-    // Jalali weekDay: 1 is Saturday (شنبه), 7 is Friday (جمعه)
-    return (firstDay.weekDay - 1) % 7;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_selectedDay > _maxDays) {
-      _selectedDay = _maxDays;
-    }
+    final firstDay = Jalali(pickerState.year, pickerState.month, 1);
+    final firstDayOffset = (firstDay.weekDay - 1) % 7;
 
     final currentYear = Jalali.now().year;
-    final effectiveMin = widget.minYear ?? 1340;
-    final effectiveMax = widget.maxYear ?? (currentYear + 10);
+    final effectiveMin = minYear ?? 1340;
+    final effectiveMax = maxYear ?? (currentYear + 10);
 
-    // List of years in descending order so recent years are easily reached
     final count = (effectiveMax - effectiveMin + 1).clamp(1, 150);
     final years = List.generate(count, (i) => effectiveMax - i);
 
@@ -267,7 +264,7 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
               // Year Selector
               Expanded(
                 child: DropdownButtonFormField<int>(
-                  value: years.contains(_selectedYear) ? _selectedYear : years.first,
+                  value: years.contains(pickerState.year) ? pickerState.year : years.first,
                   decoration: InputDecoration(
                     labelText: 'سال',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -280,7 +277,7 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
                     );
                   }).toList(),
                   onChanged: (val) {
-                    if (val != null) setState(() => _selectedYear = val);
+                    if (val != null) controller.setYear(val);
                   },
                 ),
               ),
@@ -289,7 +286,7 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
               Expanded(
                 flex: 2,
                 child: DropdownButtonFormField<int>(
-                  value: _selectedMonth,
+                  value: pickerState.month,
                   decoration: InputDecoration(
                     labelText: 'ماه',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -302,7 +299,7 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
                     );
                   }),
                   onChanged: (val) {
-                    if (val != null) setState(() => _selectedMonth = val);
+                    if (val != null) controller.setMonth(val);
                   },
                 ),
               ),
@@ -314,53 +311,45 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
           Align(
             alignment: Alignment.centerRight,
             child: Text(
-              'روز: ${JalaliUtils.toPersianDigits(_selectedDay.toString())} ${_monthNames[_selectedMonth - 1]} ${JalaliUtils.toPersianDigits(_selectedYear.toString())}',
+              'روز: ${JalaliUtils.toPersianDigits(selectedDay.toString())} ${_monthNames[pickerState.month - 1]} ${JalaliUtils.toPersianDigits(pickerState.year.toString())}',
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0D9488)),
             ),
           ),
           const SizedBox(height: 8),
 
-          // Week day headers row (ش ی د س چ پ ج)
+          // Week day headers
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: _weekDayHeaders.map((name) {
-              return SizedBox(
-                width: 32,
-                child: Center(
-                  child: Text(
-                    name,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: name == 'ج' ? Colors.red.shade400 : Colors.grey.shade600,
-                    ),
-                  ),
-                ),
+            children: _weekDayHeaders.map((h) {
+              return Text(
+                h,
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey),
               );
             }).toList(),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
 
-          // Days Grid (1 to maxDays with weekday offset)
+          // Days Grid
           SizedBox(
-            height: 200,
-            width: 300,
+            height: 170,
+            width: double.maxFinite,
             child: GridView.builder(
-              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 7,
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
+                mainAxisSpacing: 4,
+                crossAxisSpacing: 4,
+                childAspectRatio: 1.1,
               ),
-              itemCount: _firstDayOffset + _maxDays,
+              itemCount: firstDayOffset + maxDays,
               itemBuilder: (ctx, index) {
-                if (index < _firstDayOffset) {
+                if (index < firstDayOffset) {
                   return const SizedBox.shrink();
                 }
-                final dayNum = index - _firstDayOffset + 1;
-                final isSelected = dayNum == _selectedDay;
+                final dayNum = index - firstDayOffset + 1;
+                final isSelected = dayNum == selectedDay;
                 return InkWell(
-                  onTap: () => setState(() => _selectedDay = dayNum),
+                  onTap: () => controller.setDay(dayNum),
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
                     decoration: BoxDecoration(
@@ -385,14 +374,7 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () {
-            final now = Jalali.now();
-            setState(() {
-              _selectedYear = now.year;
-              _selectedMonth = now.month;
-              _selectedDay = now.day;
-            });
-          },
+          onPressed: () => controller.setToday(),
           child: const Text('امروز'),
         ),
         TextButton(
@@ -405,7 +387,7 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
             foregroundColor: Colors.white,
           ),
           onPressed: () {
-            final formatted = '${JalaliUtils.toPersianDigits(_selectedYear.toString())}/${JalaliUtils.toPersianDigits(_selectedMonth.toString().padLeft(2, '0'))}/${JalaliUtils.toPersianDigits(_selectedDay.toString().padLeft(2, '0'))}';
+            final formatted = '${JalaliUtils.toPersianDigits(pickerState.year.toString())}/${JalaliUtils.toPersianDigits(pickerState.month.toString().padLeft(2, '0'))}/${JalaliUtils.toPersianDigits(selectedDay.toString().padLeft(2, '0'))}';
             Navigator.pop(context, formatted);
           },
           child: const Text('تایید تاریخ'),

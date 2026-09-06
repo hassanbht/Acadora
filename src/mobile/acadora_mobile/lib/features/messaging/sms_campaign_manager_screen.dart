@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
@@ -14,7 +15,14 @@ class SmsTemplateModel {
   });
 }
 
-class SmsCampaignManagerScreen extends StatefulWidget {
+final smsCampaignAudienceProvider =
+    StateProvider.autoDispose<String>((ref) => 'هنرجویان دارای بدهی شهریه');
+final smsCampaignRecipientsCountProvider =
+    StateProvider.autoDispose<int>((ref) => 38);
+final smsCampaignTemplateProvider =
+    StateProvider.autoDispose<SmsTemplateModel?>((ref) => null);
+
+class SmsCampaignManagerScreen extends ConsumerStatefulWidget {
   final Function(String title, String audience, int recipients, int costTomans)? onSendCampaign;
 
   const SmsCampaignManagerScreen({
@@ -23,14 +31,11 @@ class SmsCampaignManagerScreen extends StatefulWidget {
   });
 
   @override
-  State<SmsCampaignManagerScreen> createState() => _SmsCampaignManagerScreenState();
+  ConsumerState<SmsCampaignManagerScreen> createState() => _SmsCampaignManagerScreenState();
 }
 
-class _SmsCampaignManagerScreenState extends State<SmsCampaignManagerScreen> {
-  String _selectedAudience = 'هنرجویان دارای بدهی شهریه';
+class _SmsCampaignManagerScreenState extends ConsumerState<SmsCampaignManagerScreen> {
   late List<SmsTemplateModel> _templates;
-  late SmsTemplateModel _selectedTemplate;
-  int _recipientsCount = 38;
   final int _costPerSmsTomans = 180;
 
   final List<String> _audiences = [
@@ -60,27 +65,32 @@ class _SmsCampaignManagerScreenState extends State<SmsCampaignManagerScreen> {
         pattern: 'اولیاء گرامی، کلاس %course% امروز به دلیل جلسه اساتید با ۳۰ دقیقه تاخیر در ساعت %time% برگزار می‌گردد.',
       ),
     ];
-    _selectedTemplate = _templates.first;
-  }
-
-  void _updateRecipients(String audience) {
-    setState(() {
-      _selectedAudience = audience;
-      if (audience.contains('بدهی')) {
-        _recipientsCount = 38;
-      } else if (audience.contains('غایب')) {
-        _recipientsCount = 6;
-      } else if (audience.contains('اولیا')) {
-        _recipientsCount = 142;
-      } else {
-        _recipientsCount = 185;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(smsCampaignTemplateProvider.notifier).state = _templates.first;
       }
     });
   }
 
+  void _updateRecipients(String audience) {
+    ref.read(smsCampaignAudienceProvider.notifier).state = audience;
+    int count = 185;
+    if (audience.contains('بدهی')) {
+      count = 38;
+    } else if (audience.contains('غایب')) {
+      count = 6;
+    } else if (audience.contains('اولیا')) {
+      count = 142;
+    }
+    ref.read(smsCampaignRecipientsCountProvider.notifier).state = count;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final totalCostTomans = _recipientsCount * _costPerSmsTomans;
+    final selectedAudience = ref.watch(smsCampaignAudienceProvider);
+    final recipientsCount = ref.watch(smsCampaignRecipientsCountProvider);
+    final selectedTemplate = ref.watch(smsCampaignTemplateProvider) ?? _templates.first;
+    final totalCostTomans = recipientsCount * _costPerSmsTomans;
 
     return Scaffold(
       appBar: AppBar(
@@ -107,7 +117,7 @@ class _SmsCampaignManagerScreenState extends State<SmsCampaignManagerScreen> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: _selectedAudience,
+                      value: selectedAudience,
                       decoration: const InputDecoration(border: OutlineInputBorder()),
                       items: _audiences.map((a) => DropdownMenuItem(value: a, child: Text(a, style: const TextStyle(fontSize: 13)))).toList(),
                       onChanged: (val) {
@@ -116,7 +126,7 @@ class _SmsCampaignManagerScreenState extends State<SmsCampaignManagerScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'تعداد مخاطبان شناسایی‌شده: ${JalaliUtils.toPersianDigits(_recipientsCount.toString())} گیرنده فعال',
+                      'تعداد مخاطبان شناسایی‌شده: ${JalaliUtils.toPersianDigits(recipientsCount.toString())} گیرنده فعال',
                       style: const TextStyle(fontSize: 12, color: AcadoraTheme.accent, fontWeight: FontWeight.bold),
                     ),
                   ],
@@ -141,11 +151,11 @@ class _SmsCampaignManagerScreenState extends State<SmsCampaignManagerScreen> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<SmsTemplateModel>(
-                      value: _selectedTemplate,
+                      value: selectedTemplate,
                       decoration: const InputDecoration(border: OutlineInputBorder()),
                       items: _templates.map((t) => DropdownMenuItem(value: t, child: Text(t.title, style: const TextStyle(fontSize: 13)))).toList(),
                       onChanged: (val) {
-                        if (val != null) setState(() => _selectedTemplate = val);
+                        if (val != null) ref.read(smsCampaignTemplateProvider.notifier).state = val;
                       },
                     ),
                     const SizedBox(height: 12),
@@ -159,7 +169,7 @@ class _SmsCampaignManagerScreenState extends State<SmsCampaignManagerScreen> {
                         border: Border.all(color: Colors.grey[300]!),
                       ),
                       child: Text(
-                        _selectedTemplate.pattern,
+                        selectedTemplate.pattern,
                         style: const TextStyle(fontSize: 13, height: 1.4, fontFamily: 'monospace'),
                       ),
                     ),
@@ -183,7 +193,7 @@ class _SmsCampaignManagerScreenState extends State<SmsCampaignManagerScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text('تعداد کل گیرندگان:', style: TextStyle(fontSize: 13)),
-                      Text('${JalaliUtils.toPersianDigits(_recipientsCount.toString())} پیامک', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      Text('${JalaliUtils.toPersianDigits(recipientsCount.toString())} پیامک', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -213,10 +223,10 @@ class _SmsCampaignManagerScreenState extends State<SmsCampaignManagerScreen> {
             // Send Button
             ElevatedButton.icon(
               onPressed: () {
-                widget.onSendCampaign?.call(_selectedTemplate.title, _selectedAudience, _recipientsCount, totalCostTomans);
+                widget.onSendCampaign?.call(selectedTemplate.title, selectedAudience, recipientsCount, totalCostTomans);
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('کمپین «${_selectedTemplate.title}» با موفقیت برای ${JalaliUtils.toPersianDigits(_recipientsCount.toString())} نفر ارسال شد.'),
+                    content: Text('کمپین «${selectedTemplate.title}» با موفقیت برای ${JalaliUtils.toPersianDigits(recipientsCount.toString())} نفر ارسال شد.'),
                     backgroundColor: AcadoraTheme.successColor,
                   ),
                 );

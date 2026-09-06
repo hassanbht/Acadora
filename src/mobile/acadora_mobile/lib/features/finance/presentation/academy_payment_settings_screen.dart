@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/jalali_utils.dart';
 import '../application/academy_payment_settings_controller.dart';
 
+final academyPaymentPreviewRevisionProvider = StateProvider.autoDispose<int>((ref) => 0);
+
 class AcademyPaymentSettingsScreen extends ConsumerStatefulWidget {
   const AcademyPaymentSettingsScreen({super.key});
 
@@ -62,7 +64,7 @@ class _AcademyPaymentSettingsScreenState
   }
 
   void _onTextChanged() {
-    if (mounted) setState(() {});
+    if (mounted) ref.read(academyPaymentPreviewRevisionProvider.notifier).state++;
   }
 
   @override
@@ -134,7 +136,7 @@ class _AcademyPaymentSettingsScreenState
               _accountNumberController.text = def.accountNumber;
               _academicYearController.text = def.academicYear;
               _depositNoteController.text = def.depositNote;
-              setState(() {});
+              ref.read(academyPaymentPreviewRevisionProvider.notifier).state++;
             },
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             child: const Text('بازنشانی', style: TextStyle(color: Colors.white)),
@@ -157,6 +159,7 @@ class _AcademyPaymentSettingsScreenState
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(academyPaymentPreviewRevisionProvider);
     final theme = Theme.of(context);
     final displayedCard = _formatCardInput(_cardNumberController.text);
 

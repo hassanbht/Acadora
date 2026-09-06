@@ -42,15 +42,17 @@ class RoomScheduleCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     room.roomName,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 14),
                   ),
                 ),
                 _buildStatusBadge(),
                 if (onDelete != null) ...[
                   const SizedBox(width: 4),
                   IconButton(
-                    icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
-                    tooltip: 'حذف آتلیه',
+                    icon: const Icon(Icons.delete_outline,
+                        size: 18, color: Colors.red),
+                    tooltip: 'حذف اتاق',
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
                     onPressed: onDelete,
@@ -64,7 +66,8 @@ class RoomScheduleCard extends StatelessWidget {
             // Capacity & Time Slot
             Row(
               children: [
-                const Icon(Icons.people_alt_outlined, size: 16, color: Colors.grey),
+                const Icon(Icons.people_alt_outlined,
+                    size: 16, color: Colors.grey),
                 const SizedBox(width: 4),
                 Text(
                   'ظرفیت: ${JalaliUtils.toPersianDigits(room.capacity.toString())} نفر',
@@ -76,7 +79,10 @@ class RoomScheduleCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     room.timeSlotJalali,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.black87),
+                    style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.black87),
                   ),
                 ),
               ],
@@ -92,7 +98,8 @@ class RoomScheduleCard extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.school, size: 18, color: Color(0xFF0D9488)),
+                    const Icon(Icons.school,
+                        size: 18, color: Color(0xFF0D9488)),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Column(
@@ -100,11 +107,15 @@ class RoomScheduleCard extends StatelessWidget {
                         children: [
                           Text(
                             room.currentClassTitle ?? '',
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black87),
+                            style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.black87),
                           ),
                           Text(
                             'مدرس: ${room.instructorName}',
-                            style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                            style: TextStyle(
+                                fontSize: 11, color: Colors.grey.shade700),
                           ),
                         ],
                       ),
@@ -143,8 +154,11 @@ class RoomScheduleCard extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
-      child: Text(label, style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.bold)),
+      decoration:
+          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
+      child: Text(label,
+          style:
+              TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.bold)),
     );
   }
 }

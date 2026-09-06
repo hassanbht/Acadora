@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:acadora_mobile/features/evaluations/digital_certificate_viewer_screen.dart';
@@ -10,10 +11,13 @@ void main() {
   group('ChildPickupManagementScreen Tests', () {
     testWidgets('Renders pickup persons and opens QR bottomsheet', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: ChildPickupManagementScreen(),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('مدیریت تحویل کودک و اشخاص مجاز'), findsOneWidget);
       expect(find.text('زهرا رضایی'), findsOneWidget);
@@ -35,14 +39,17 @@ void main() {
       FamilyChildModel? selectedChild;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: ParentFamilyDashboardScreen(
             onChildSelected: (child) {
               selectedChild = child;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('داشبورد تجمیعی خانواده و فرزندان'), findsOneWidget);
       expect(find.text('آرتین بهتویی'), findsWidgets);
@@ -63,14 +70,17 @@ void main() {
       bool shared = false;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: DigitalCertificateViewerScreen(
             onShare: () {
               shared = true;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('گواهی‌نامه رسمی پایان دوره'), findsOneWidget);
       expect(find.text('آکادمی هنر و فناوری آکادورا'), findsOneWidget);
@@ -89,7 +99,8 @@ void main() {
       String? clickedQuickAction;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: ActionableOperationalDashboard(
             onAlertAction: (alert) {
               triggeredAlert = alert;
@@ -99,7 +110,9 @@ void main() {
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('داشبورد عملیاتی و اقدامات سریع'), findsOneWidget);
       expect(find.text('کلاس‌های امروز'), findsOneWidget);
@@ -129,10 +142,13 @@ void main() {
   group('ExpenseManagementScreen Tests', () {
     testWidgets('Renders cashflow summary and filters expenses', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: ExpenseManagementScreen(),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('مدیریت هزینه‌ها و تراز نقدینگی'), findsOneWidget);
       expect(find.text('تراز مالی و سود خالص ماهانه'), findsOneWidget);

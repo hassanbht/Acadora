@@ -46,10 +46,9 @@ class ChildProfileModel {
       avatarUrl: json['avatarUrl'] as String? ?? '',
       levelTitle: json['levelTitle'] as String? ?? firstCourse,
       makeupCreditsCount: (json['makeupCreditsCount'] as num?)?.toInt() ?? 1,
-      attendanceRatePercent:
-          (json['attendancePercentage'] as num?)?.toInt() ??
-              (json['attendanceRatePercent'] as num?)?.toInt() ??
-              95,
+      attendanceRatePercent: (json['attendancePercentage'] as num?)?.toInt() ??
+          (json['attendanceRatePercent'] as num?)?.toInt() ??
+          95,
       todayAttendanceStatus: json['todaySchedule'] != null &&
               json['todaySchedule'].toString().contains('بدون کلاس')
           ? 'بدون کلاس برای امروز'
@@ -57,8 +56,7 @@ class ChildProfileModel {
       todayAttendanceDetail: json['todaySchedule'] as String? ??
           json['todayAttendanceDetail'] as String? ??
           'ورود با کارت هوشمند',
-      remainingDebtTomans:
-          (json['remainingDebtTomans'] as num?)?.toInt() ?? 0,
+      remainingDebtTomans: (json['remainingDebtTomans'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -90,7 +88,7 @@ class ChildCourseScheduleModel {
       weeklyTime: json['startDateJalali'] != null
           ? 'شروع: ${json['startDateJalali']} • ${json['durationHours'] ?? 36} ساعت'
           : 'روزهای زوج • ۱۶:۰۰ الی ۱۸:۰۰',
-      roomName: json['roomName'] as String? ?? 'آتلیه تخصصی هنر',
+      roomName: json['roomName'] as String? ?? 'اتاق تخصصی هنر',
       nextSessionNumber: (json['sessionsCount'] as num?)?.toInt() ?? 1,
       nextSessionDate: json['startDateJalali'] as String? ?? 'جلسه بعد',
     );

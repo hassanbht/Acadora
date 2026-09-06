@@ -10,6 +10,12 @@ import '../data/safety_alert_repository.dart';
 import 'widgets/student_attendance_row.dart';
 import 'widgets/safety_alert_banner.dart';
 
+final attendanceSearchQueryProvider =
+    StateProvider.autoDispose<String>((ref) => '');
+
+final attendanceSelectedClassIdProvider =
+    StateProvider.autoDispose<String>((ref) => '');
+
 class TeacherAttendanceScreen extends ConsumerStatefulWidget {
   const TeacherAttendanceScreen({super.key});
 
@@ -21,7 +27,7 @@ class TeacherAttendanceScreen extends ConsumerStatefulWidget {
 class _TeacherAttendanceScreenState
     extends ConsumerState<TeacherAttendanceScreen> {
   String? _selectedClassId;
-  String _studentSearchQuery = '';
+
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -183,6 +189,8 @@ class _TeacherAttendanceScreenState
     final authState = ref.watch(authControllerProvider);
     final academicRepo = ref.watch(academicRepositoryProvider);
     final attendanceState = ref.watch(attendanceControllerProvider);
+    final studentSearchQuery = ref.watch(attendanceSearchQueryProvider);
+    final selectedClassId = ref.watch(attendanceSelectedClassIdProvider);
 
     final teacher = _resolveTeacher(authState, academicRepo.teachers);
     final teacherClasses =
@@ -232,9 +240,9 @@ class _TeacherAttendanceScreenState
       }
     }
 
-    final effectiveTargetClass = _selectedClassId != null
+    final effectiveTargetClass = selectedClassId.isNotEmpty
         ? teacherClasses.firstWhere(
-            (c) => c.id == _selectedClassId,
+            (c) => c.id == selectedClassId,
             orElse: () => teacherClasses.first,
           )
         : (ongoingClass ?? todayUpcomingClass ?? teacherClasses.first);
@@ -246,7 +254,7 @@ class _TeacherAttendanceScreenState
     if (currentSession == null ||
         currentSession.classId != selectedClass.id ||
         (currentSession.sessionId == 'session-live-001' &&
-            _selectedClassId != null)) {
+            selectedClassId.isNotEmpty)) {
       final timing = _evaluateClassTiming(selectedClass);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         ref
@@ -284,8 +292,8 @@ class _TeacherAttendanceScreenState
 
     // فیلتر جستجوی هنرجویان در کلاس
     final filteredStudents = session.students.where((s) {
-      if (_studentSearchQuery.isEmpty) return true;
-      return s.studentName.contains(_studentSearchQuery.trim());
+      if (studentSearchQuery.isEmpty) return true;
+      return s.studentName.contains(studentSearchQuery.trim());
     }).toList();
 
     return Scaffold(
@@ -328,16 +336,16 @@ class _TeacherAttendanceScreenState
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: TextField(
               controller: _searchController,
-              onChanged: (val) => setState(() => _studentSearchQuery = val),
+              onChanged: (val) => ref.read(attendanceSearchQueryProvider.notifier).state = val,
               decoration: InputDecoration(
                 hintText: 'جستجوی نام هنرجو در لیست کلاس...',
                 prefixIcon: const Icon(Icons.search, size: 20),
-                suffixIcon: _studentSearchQuery.isNotEmpty
+                suffixIcon: studentSearchQuery.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear, size: 18),
                         onPressed: () {
                           _searchController.clear();
-                          setState(() => _studentSearchQuery = '');
+                          ref.read(attendanceSearchQueryProvider.notifier).state = '';
                         },
                       )
                     : null,
@@ -364,7 +372,7 @@ class _TeacherAttendanceScreenState
             child: filteredStudents.isEmpty
                 ? Center(
                     child: Text(
-                      _studentSearchQuery.isNotEmpty
+                      studentSearchQuery.isNotEmpty
                           ? 'هنرجویی با این نام در کلاس یافت نشد'
                           : 'هنرجویی در این کلاس ثبت‌نام نشده است',
                       style: TextStyle(color: Colors.grey.shade600),
@@ -610,7 +618,7 @@ class _TeacherAttendanceScreenState
               selected: isSelected,
               onSelected: (selected) {
                 if (selected) {
-                  setState(() => _selectedClassId = cls.id);
+                  ref.read(attendanceSelectedClassIdProvider.notifier).state = cls.id;
                   ref
                       .read(attendanceControllerProvider.notifier)
                       .loadSessionForClass(cls, timing.activePattern);

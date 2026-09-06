@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
@@ -20,7 +21,12 @@ class NotificationItemModel {
   });
 }
 
-class NotificationCenterScreen extends StatefulWidget {
+final notifSelectedTabProvider =
+    StateProvider.autoDispose<String>((ref) => 'همه');
+final notifReadIdsProvider =
+    StateProvider.autoDispose<Set<String>>((ref) => {});
+
+class NotificationCenterScreen extends ConsumerStatefulWidget {
   final List<NotificationItemModel>? sampleNotifications;
   final Function(String notifId)? onMarkRead;
 
@@ -31,53 +37,63 @@ class NotificationCenterScreen extends StatefulWidget {
   });
 
   @override
-  State<NotificationCenterScreen> createState() => _NotificationCenterScreenState();
+  ConsumerState<NotificationCenterScreen> createState() =>
+      _NotificationCenterScreenState();
 }
 
-class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
+class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScreen> {
   late List<NotificationItemModel> _notifications;
-  String _selectedTab = 'همه';
 
-  final List<String> _tabs = ['همه', 'مالی و شهریه', 'کلاس‌ها و آموزش', 'سیستمی'];
+
+  final List<String> _tabs = [
+    'همه',
+    'مالی و شهریه',
+    'کلاس‌ها و آموزش',
+    'سیستمی'
+  ];
 
   @override
   void initState() {
     super.initState();
-    _notifications = widget.sampleNotifications ?? [
-      NotificationItemModel(
-        id: 'notif-1',
-        title: 'تأیید پرداخت و صدور فاکتور',
-        body: 'پرداخت فاکتور ترم تابستان (مبلغ ۱,۵۰۰,۰۰۰ تومان) با موفقیت در درگاه بانکی تأیید شد.',
-        category: 'مالی و شهریه',
-        timestamp: DateTime.now().subtract(const Duration(minutes: 45)),
-        isRead: false,
-      ),
-      NotificationItemModel(
-        id: 'notif-2',
-        title: 'یادآوری جلسه کارگاهی امروز',
-        body: 'کلاس تصویرسازی دیجیتال سطح پیشرفته امروز ساعت ۱۶:۰۰ در آتلیه شماره ۱ برگزار می‌گردد.',
-        category: 'کلاس‌ها و آموزش',
-        timestamp: DateTime.now().subtract(const Duration(hours: 3)),
-        isRead: false,
-      ),
-      NotificationItemModel(
-        id: 'notif-3',
-        title: 'صدور کارنامه و گواهی‌نامه دوره',
-        body: 'کارنامه پایان دوره طراحی کاراکتر برای آرتین بهتویی صادر گردید و در پنل قابل مشاهده است.',
-        category: 'سیستمی',
-        timestamp: DateTime.now().subtract(const Duration(days: 1)),
-        isRead: true,
-      ),
-    ];
+    _notifications = widget.sampleNotifications ??
+        [
+          NotificationItemModel(
+            id: 'notif-1',
+            title: 'تأیید پرداخت و صدور فاکتور',
+            body:
+                'پرداخت فاکتور ترم تابستان (مبلغ ۱,۵۰۰,۰۰۰ تومان) با موفقیت در درگاه بانکی تأیید شد.',
+            category: 'مالی و شهریه',
+            timestamp: DateTime.now().subtract(const Duration(minutes: 45)),
+            isRead: false,
+          ),
+          NotificationItemModel(
+            id: 'notif-2',
+            title: 'یادآوری جلسه کارگاهی امروز',
+            body:
+                'کلاس تصویرسازی دیجیتال سطح پیشرفته امروز ساعت ۱۶:۰۰ در اتاق شماره ۱ برگزار می‌گردد.',
+            category: 'کلاس‌ها و آموزش',
+            timestamp: DateTime.now().subtract(const Duration(hours: 3)),
+            isRead: false,
+          ),
+          NotificationItemModel(
+            id: 'notif-3',
+            title: 'صدور کارنامه و گواهی‌نامه دوره',
+            body:
+                'کارنامه پایان دوره طراحی کاراکتر برای آرتین بهتویی صادر گردید و در پنل قابل مشاهده است.',
+            category: 'سیستمی',
+            timestamp: DateTime.now().subtract(const Duration(days: 1)),
+            isRead: true,
+          ),
+        ];
   }
 
   void _markAllRead() {
-    setState(() {
-      for (var n in _notifications) {
-        n.isRead = true;
-        widget.onMarkRead?.call(n.id);
-      }
-    });
+    final allIds = _notifications.map((n) => n.id).toSet();
+    ref.read(notifReadIdsProvider.notifier).state = allIds;
+    for (var n in _notifications) {
+      n.isRead = true;
+      widget.onMarkRead?.call(n.id);
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('تمامی اعلان‌ها به عنوان خوانده‌شده علامت‌گذاری شدند.'),
@@ -88,9 +104,11 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _selectedTab == 'همه'
+    final selectedTab = ref.watch(notifSelectedTabProvider);
+    final readIds = ref.watch(notifReadIdsProvider);
+    final filtered = selectedTab == 'همه'
         ? _notifications
-        : _notifications.where((n) => n.category == _selectedTab).toList();
+        : _notifications.where((n) => n.category == selectedTab).toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -111,7 +129,7 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
               children: _tabs.map((tab) {
-                final isSelected = _selectedTab == tab;
+                final isSelected = selectedTab == tab;
                 return Padding(
                   padding: const EdgeInsets.only(left: 8),
                   child: FilterChip(
@@ -119,7 +137,7 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                     selected: isSelected,
                     selectedColor: AcadoraTheme.primary.withAlpha(40),
                     onSelected: (val) {
-                      if (val) setState(() => _selectedTab = tab);
+                      if (val) ref.read(notifSelectedTabProvider.notifier).state = tab;
                     },
                   ),
                 );
@@ -139,13 +157,17 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                   margin: const EdgeInsets.only(bottom: 12),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
-                    side: notif.isRead
+                    side: (notif.isRead || readIds.contains(notif.id))
                         ? BorderSide.none
-                        : BorderSide(color: AcadoraTheme.primary.withAlpha(90), width: 1.5),
+                        : BorderSide(
+                            color: AcadoraTheme.primary.withAlpha(90),
+                            width: 1.5),
                   ),
                   child: InkWell(
                     onTap: () {
-                      setState(() => notif.isRead = true);
+                      final current = ref.read(notifReadIdsProvider);
+                      ref.read(notifReadIdsProvider.notifier).state = {...current, notif.id};
+                      notif.isRead = true;
                       widget.onMarkRead?.call(notif.id);
                     },
                     borderRadius: BorderRadius.circular(14),
@@ -158,14 +180,20 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                             radius: 18,
                             backgroundColor: notif.category.contains('مالی')
                                 ? AcadoraTheme.successColor.withAlpha(25)
-                                : (notif.category.contains('کلاس') ? AcadoraTheme.primary.withAlpha(25) : AcadoraTheme.secondary.withAlpha(25)),
+                                : (notif.category.contains('کلاس')
+                                    ? AcadoraTheme.primary.withAlpha(25)
+                                    : AcadoraTheme.secondary.withAlpha(25)),
                             child: Icon(
                               notif.category.contains('مالی')
                                   ? Icons.receipt_long
-                                  : (notif.category.contains('کلاس') ? Icons.school : Icons.notifications),
+                                  : (notif.category.contains('کلاس')
+                                      ? Icons.school
+                                      : Icons.notifications),
                               color: notif.category.contains('مالی')
                                   ? AcadoraTheme.successColor
-                                  : (notif.category.contains('کلاس') ? AcadoraTheme.primary : AcadoraTheme.secondary),
+                                  : (notif.category.contains('کلاس')
+                                      ? AcadoraTheme.primary
+                                      : AcadoraTheme.secondary),
                               size: 20,
                             ),
                           ),
@@ -175,15 +203,20 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
                                     Expanded(
                                       child: Text(
                                         notif.title,
                                         style: TextStyle(
-                                          fontWeight: notif.isRead ? FontWeight.w600 : FontWeight.bold,
+                                          fontWeight: notif.isRead
+                                              ? FontWeight.w600
+                                              : FontWeight.bold,
                                           fontSize: 13,
-                                          color: notif.isRead ? Colors.grey[800] : Colors.black,
+                                          color: notif.isRead
+                                              ? Colors.grey[800]
+                                              : Colors.black,
                                         ),
                                       ),
                                     ),
@@ -201,12 +234,18 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                                 const SizedBox(height: 6),
                                 Text(
                                   notif.body,
-                                  style: TextStyle(fontSize: 12, color: Colors.grey[700], height: 1.4),
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey[700],
+                                      height: 1.4),
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(notif.timestamp)),
-                                  style: const TextStyle(fontSize: 10, color: Colors.grey),
+                                  JalaliUtils.toPersianDigits(
+                                      JalaliUtils.formatJalali(
+                                          notif.timestamp)),
+                                  style: const TextStyle(
+                                      fontSize: 10, color: Colors.grey),
                                 ),
                               ],
                             ),

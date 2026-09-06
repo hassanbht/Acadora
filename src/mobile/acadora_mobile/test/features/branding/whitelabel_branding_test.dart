@@ -35,7 +35,8 @@ void main() {
       String? selectedHex;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: Scaffold(
             body: ColorPalettePicker(
               selectedHex: '#0D9488',
@@ -45,7 +46,9 @@ void main() {
             ),
           ),
         ),
-      );
+      
+              ),
+            );
 
       await tester.pumpAndSettle();
 

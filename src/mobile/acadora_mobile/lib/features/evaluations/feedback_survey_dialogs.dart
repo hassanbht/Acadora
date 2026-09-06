@@ -1,8 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
-class TeacherEvaluationDialog extends StatefulWidget {
+final teacherEvalMasteryProvider = StateProvider.autoDispose<int>((ref) => 5);
+final teacherEvalDeliveryProvider = StateProvider.autoDispose<int>((ref) => 5);
+final teacherEvalEthicsProvider = StateProvider.autoDispose<int>((ref) => 5);
+final teacherEvalPunctualityProvider = StateProvider.autoDispose<int>((ref) => 5);
+final teacherEvalHomeworkProvider = StateProvider.autoDispose<int>((ref) => 5);
+
+class TeacherEvaluationDialog extends ConsumerStatefulWidget {
   final String teacherName;
   final String courseTitle;
   final Function(int mastery, int delivery, int ethics, int punctuality, int homework, String? notes)? onSubmit;
@@ -15,15 +22,10 @@ class TeacherEvaluationDialog extends StatefulWidget {
   });
 
   @override
-  State<TeacherEvaluationDialog> createState() => _TeacherEvaluationDialogState();
+  ConsumerState<TeacherEvaluationDialog> createState() => _TeacherEvaluationDialogState();
 }
 
-class _TeacherEvaluationDialogState extends State<TeacherEvaluationDialog> {
-  int _mastery = 5;
-  int _delivery = 5;
-  int _ethics = 5;
-  int _punctuality = 5;
-  int _homework = 5;
+class _TeacherEvaluationDialogState extends ConsumerState<TeacherEvaluationDialog> {
   final TextEditingController _notesController = TextEditingController();
 
   @override
@@ -34,6 +36,12 @@ class _TeacherEvaluationDialogState extends State<TeacherEvaluationDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final mastery = ref.watch(teacherEvalMasteryProvider);
+    final delivery = ref.watch(teacherEvalDeliveryProvider);
+    final ethics = ref.watch(teacherEvalEthicsProvider);
+    final punctuality = ref.watch(teacherEvalPunctualityProvider);
+    final homework = ref.watch(teacherEvalHomeworkProvider);
+
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: SingleChildScrollView(
@@ -58,11 +66,11 @@ class _TeacherEvaluationDialogState extends State<TeacherEvaluationDialog> {
             Text(widget.courseTitle, style: TextStyle(color: Colors.grey[700], fontSize: 12)),
             const Divider(height: 24),
 
-            _buildRatingRow('تسلط علمی بر مباحث:', _mastery, (val) => setState(() => _mastery = val)),
-            _buildRatingRow('نحوه بیان و انتقال مفاهیم:', _delivery, (val) => setState(() => _delivery = val)),
-            _buildRatingRow('اخلاق و ارتباط با هنرجو:', _ethics, (val) => setState(() => _ethics = val)),
-            _buildRatingRow('نظم و حضور به‌موقع:', _punctuality, (val) => setState(() => _punctuality = val)),
-            _buildRatingRow('بررسی تکالیف و بازخورد:', _homework, (val) => setState(() => _homework = val)),
+            _buildRatingRow('تسلط علمی بر مباحث:', mastery, (val) => ref.read(teacherEvalMasteryProvider.notifier).state = val),
+            _buildRatingRow('نحوه بیان و انتقال مفاهیم:', delivery, (val) => ref.read(teacherEvalDeliveryProvider.notifier).state = val),
+            _buildRatingRow('اخلاق و ارتباط با هنرجو:', ethics, (val) => ref.read(teacherEvalEthicsProvider.notifier).state = val),
+            _buildRatingRow('نظم و حضور به‌موقع:', punctuality, (val) => ref.read(teacherEvalPunctualityProvider.notifier).state = val),
+            _buildRatingRow('بررسی تکالیف و بازخورد:', homework, (val) => ref.read(teacherEvalHomeworkProvider.notifier).state = val),
 
             const SizedBox(height: 12),
             TextField(
@@ -87,7 +95,7 @@ class _TeacherEvaluationDialogState extends State<TeacherEvaluationDialog> {
                 const SizedBox(width: 8),
                 ElevatedButton(
                   onPressed: () {
-                    widget.onSubmit?.call(_mastery, _delivery, _ethics, _punctuality, _homework, _notesController.text);
+                    widget.onSubmit?.call(mastery, delivery, ethics, punctuality, homework, _notesController.text);
                     Navigator.of(context).pop();
                   },
                   child: const Text('ثبت نهایی ارزیابی'),
@@ -126,7 +134,9 @@ class _TeacherEvaluationDialogState extends State<TeacherEvaluationDialog> {
   }
 }
 
-class NpsSurveyDialog extends StatefulWidget {
+final npsScoreProvider = StateProvider.autoDispose<double>((ref) => 9.0);
+
+class NpsSurveyDialog extends ConsumerStatefulWidget {
   final String courseTitle;
   final Function(int score, String? reason)? onSubmit;
 
@@ -137,11 +147,10 @@ class NpsSurveyDialog extends StatefulWidget {
   });
 
   @override
-  State<NpsSurveyDialog> createState() => _NpsSurveyDialogState();
+  ConsumerState<NpsSurveyDialog> createState() => _NpsSurveyDialogState();
 }
 
-class _NpsSurveyDialogState extends State<NpsSurveyDialog> {
-  double _score = 9;
+class _NpsSurveyDialogState extends ConsumerState<NpsSurveyDialog> {
   final TextEditingController _reasonController = TextEditingController();
 
   @override
@@ -164,7 +173,8 @@ class _NpsSurveyDialogState extends State<NpsSurveyDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final intScore = _score.round();
+    final score = ref.watch(npsScoreProvider);
+    final intScore = score.round();
     final categoryColor = _getNpsColor(intScore);
 
     return Dialog(
@@ -216,12 +226,12 @@ class _NpsSurveyDialogState extends State<NpsSurveyDialog> {
 
             // Slider from 0 to 10
             Slider(
-              value: _score,
+              value: score,
               min: 0,
               max: 10,
               divisions: 10,
               activeColor: categoryColor,
-              onChanged: (val) => setState(() => _score = val),
+              onChanged: (val) => ref.read(npsScoreProvider.notifier).state = val,
             ),
 
             const SizedBox(height: 8),

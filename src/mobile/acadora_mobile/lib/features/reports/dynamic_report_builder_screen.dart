@@ -1,7 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
 
-class DynamicReportBuilderScreen extends StatefulWidget {
+final reportBuilderCategoryProvider =
+    StateProvider.autoDispose<String>((ref) => 'گزارش مالی و تراز بدهکاران');
+final reportBuilderColumnsProvider =
+    StateProvider.autoDispose<Map<String, bool>>((ref) => {
+          'نام و نام خانوادگی هنرجو': true,
+          'عنوان دوره و کلاس': true,
+          'مبلغ شهریه کل': true,
+          'بدهی معوق (بستانکاری)': true,
+          'تعداد جلسات باقیمانده': true,
+          'نمره ارزشیابی توصیفی': false,
+          'شماره تلفن والد': false,
+        });
+
+class DynamicReportBuilderScreen extends ConsumerStatefulWidget {
   final Function(String title, String format)? onExportReport;
 
   const DynamicReportBuilderScreen({
@@ -10,11 +24,11 @@ class DynamicReportBuilderScreen extends StatefulWidget {
   });
 
   @override
-  State<DynamicReportBuilderScreen> createState() => _DynamicReportBuilderScreenState();
+  ConsumerState<DynamicReportBuilderScreen> createState() => _DynamicReportBuilderScreenState();
 }
 
-class _DynamicReportBuilderScreenState extends State<DynamicReportBuilderScreen> {
-  String _selectedCategory = 'گزارش مالی و تراز بدهکاران';
+class _DynamicReportBuilderScreenState extends ConsumerState<DynamicReportBuilderScreen> {
+
   final Map<String, bool> _columns = {
     'نام و نام خانوادگی هنرجو': true,
     'عنوان دوره آموزشی': true,
@@ -26,10 +40,11 @@ class _DynamicReportBuilderScreenState extends State<DynamicReportBuilderScreen>
   };
 
   void _export(String format) {
-    widget.onExportReport?.call(_selectedCategory, format);
+    final cat = ref.read(reportBuilderCategoryProvider);
+    widget.onExportReport?.call(cat, format);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('فایل خروجی $format برای «$_selectedCategory» با موفقیت آماده دانلود گردید.'),
+        content: Text('فایل خروجی $format برای «$cat» با موفقیت آماده دانلود گردید.'),
         backgroundColor: AcadoraTheme.successColor,
       ),
     );
@@ -37,6 +52,8 @@ class _DynamicReportBuilderScreenState extends State<DynamicReportBuilderScreen>
 
   @override
   Widget build(BuildContext context) {
+    final selectedCategory = ref.watch(reportBuilderCategoryProvider);
+    final columns = ref.watch(reportBuilderColumnsProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('موتور گزارش‌ساز پویا و خروجی رسمی'),
@@ -56,7 +73,7 @@ class _DynamicReportBuilderScreenState extends State<DynamicReportBuilderScreen>
                     const Text('نوع گزارش مورد نظر:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
-                      value: _selectedCategory,
+                      value: selectedCategory,
                       decoration: const InputDecoration(
                         border: OutlineInputBorder(),
                         contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -67,7 +84,7 @@ class _DynamicReportBuilderScreenState extends State<DynamicReportBuilderScreen>
                         DropdownMenuItem(value: 'گزارش تراز و تسویه شعب', child: Text('گزارش تراز و تسویه شعب')),
                       ],
                       onChanged: (val) {
-                        if (val != null) setState(() => _selectedCategory = val);
+                        if (val != null) ref.read(reportBuilderCategoryProvider.notifier).state = val;
                       },
                     ),
                   ],
@@ -85,14 +102,16 @@ class _DynamicReportBuilderScreenState extends State<DynamicReportBuilderScreen>
                   children: [
                     const Text('ستون‌ها و شاخص‌های انتخابی خروجی:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                     const SizedBox(height: 10),
-                    ..._columns.keys.map((k) {
+                    ...columns.keys.map((k) {
                       return CheckboxListTile(
                         title: Text(k, style: const TextStyle(fontSize: 12)),
-                        value: _columns[k],
+                        value: columns[k],
                         dense: true,
                         activeColor: AcadoraTheme.primary,
                         onChanged: (val) {
-                          setState(() => _columns[k] = val ?? false);
+                          final updated = Map<String, bool>.from(columns);
+                          updated[k] = val ?? false;
+                          ref.read(reportBuilderColumnsProvider.notifier).state = updated;
                         },
                       );
                     }),

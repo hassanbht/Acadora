@@ -1,8 +1,54 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../jalali_utils.dart';
 
+class SignaturePadState {
+  final List<Offset?> points;
+  final bool isSigned;
+  final String? signatureTimestamp;
+
+  const SignaturePadState({
+    this.points = const [],
+    this.isSigned = false,
+    this.signatureTimestamp,
+  });
+
+  SignaturePadState copyWith({
+    List<Offset?>? points,
+    bool? isSigned,
+    String? signatureTimestamp,
+  }) {
+    return SignaturePadState(
+      points: points ?? this.points,
+      isSigned: isSigned ?? this.isSigned,
+      signatureTimestamp: signatureTimestamp ?? this.signatureTimestamp,
+    );
+  }
+}
+
+class SignaturePadController extends StateNotifier<SignaturePadState> {
+  SignaturePadController(super.state);
+
+  void addPoint(Offset? point) {
+    if (state.isSigned) return;
+    state = state.copyWith(points: [...state.points, point]);
+  }
+
+  void clear() {
+    state = const SignaturePadState(points: [], isSigned: false, signatureTimestamp: null);
+  }
+
+  void markSigned(String timestamp) {
+    state = state.copyWith(isSigned: true, signatureTimestamp: timestamp);
+  }
+}
+
+final signaturePadProvider = StateNotifierProvider.autoDispose.family<SignaturePadController, SignaturePadState, String>((ref, key) {
+  return SignaturePadController(const SignaturePadState());
+});
+
 /// ویجت پد امضای دیجیتال برای فرم‌های رضایت‌نامه، ثبت‌نام و اسناد مالی
-class DigitalSignaturePadWidget extends StatefulWidget {
+class DigitalSignaturePadWidget extends ConsumerWidget {
   final String signerName;
   final String signerRole;
   final String? initialSignature;
@@ -18,51 +64,28 @@ class DigitalSignaturePadWidget extends StatefulWidget {
     this.onSignatureConfirmed,
   });
 
-  @override
-  State<DigitalSignaturePadWidget> createState() => _DigitalSignaturePadWidgetState();
-}
+  String get _providerKey => '$signerName-$signerRole';
 
-class _DigitalSignaturePadWidgetState extends State<DigitalSignaturePadWidget> {
-  final List<Offset?> _points = [];
-  bool _isSigned = false;
-  String? _signatureTimestamp;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.initialSignature != null && widget.initialSignature!.isNotEmpty) {
-      _isSigned = true;
-      _signatureTimestamp = JalaliUtils.formatJalali(DateTime.now());
-    }
+  void _clear(WidgetRef ref) {
+    ref.read(signaturePadProvider(_providerKey).notifier).clear();
   }
 
-  void _clear() {
-    setState(() {
-      _points.clear();
-      _isSigned = false;
-      _signatureTimestamp = null;
-    });
-  }
-
-  void _confirmSignature() {
-    if (_points.isEmpty && !_isSigned) return;
+  void _confirmSignature(BuildContext context, WidgetRef ref) {
+    final state = ref.read(signaturePadProvider(_providerKey));
+    if (state.points.isEmpty && !state.isSigned) return;
     final nowJalali = JalaliUtils.formatJalali(DateTime.now());
-    final signatureToken = 'SIG-${DateTime.now().millisecondsSinceEpoch}-${widget.signerName.hashCode.abs()}';
-    setState(() {
-      _isSigned = true;
-      _signatureTimestamp = '$nowJalali ساعت ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')}';
-    });
-    widget.onSignatureConfirmed?.call(signatureToken);
+    final signatureToken = 'SIG-${DateTime.now().millisecondsSinceEpoch}-${signerName.hashCode.abs()}';
+    final timestamp = '$nowJalali ساعت ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')}';
+    ref.read(signaturePadProvider(_providerKey).notifier).markSigned(timestamp);
+    onSignatureConfirmed?.call(signatureToken);
   }
 
-  void _simulateUploadSignature() {
+  void _simulateUploadSignature(BuildContext context, WidgetRef ref) {
     final nowJalali = JalaliUtils.formatJalali(DateTime.now());
     final signatureToken = 'SIG-UPLOAD-${DateTime.now().millisecondsSinceEpoch}';
-    setState(() {
-      _isSigned = true;
-      _signatureTimestamp = '$nowJalali ساعت ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')}';
-    });
-    widget.onSignatureConfirmed?.call(signatureToken);
+    final timestamp = '$nowJalali ساعت ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')}';
+    ref.read(signaturePadProvider(_providerKey).notifier).markSigned(timestamp);
+    onSignatureConfirmed?.call(signatureToken);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('فایل تصویر امضای دیجیتال با موفقیت بارگذاری و ثبت گردید.'),
@@ -72,8 +95,11 @@ class _DigitalSignaturePadWidgetState extends State<DigitalSignaturePadWidget> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (widget.readOnly || (_isSigned && widget.onSignatureConfirmed == null)) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final padState = ref.watch(signaturePadProvider(_providerKey));
+    final isSigned = padState.isSigned || (initialSignature != null && initialSignature!.isNotEmpty);
+
+    if (readOnly || (isSigned && onSignatureConfirmed == null)) {
       return _buildReadOnlyDisplay();
     }
 
@@ -82,7 +108,7 @@ class _DigitalSignaturePadWidgetState extends State<DigitalSignaturePadWidget> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: _isSigned ? const Color(0xFF10B981) : const Color(0xFF0D9488).withOpacity(0.3),
+          color: isSigned ? const Color(0xFF10B981) : const Color(0xFF0D9488).withOpacity(0.3),
           width: 1.5,
         ),
         boxShadow: [
@@ -100,28 +126,28 @@ class _DigitalSignaturePadWidgetState extends State<DigitalSignaturePadWidget> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: _isSigned ? const Color(0xFF10B981).withOpacity(0.1) : const Color(0xFF0D9488).withOpacity(0.08),
+              color: isSigned ? const Color(0xFF10B981).withOpacity(0.1) : const Color(0xFF0D9488).withOpacity(0.08),
               borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
             ),
             child: Row(
               children: [
                 Icon(
-                  _isSigned ? Icons.verified : Icons.draw,
+                  isSigned ? Icons.verified : Icons.draw,
                   size: 18,
-                  color: _isSigned ? const Color(0xFF10B981) : const Color(0xFF0D9488),
+                  color: isSigned ? const Color(0xFF10B981) : const Color(0xFF0D9488),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'محل امضای الکترونیک ${widget.signerName} (${widget.signerRole})',
+                    'محل امضای الکترونیک $signerName ($signerRole)',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: _isSigned ? const Color(0xFF065F46) : const Color(0xFF0F766E),
+                      color: isSigned ? const Color(0xFF065F46) : const Color(0xFF0F766E),
                     ),
                   ),
                 ),
-                if (_isSigned)
+                if (isSigned)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
@@ -143,29 +169,23 @@ class _DigitalSignaturePadWidgetState extends State<DigitalSignaturePadWidget> {
             color: Colors.grey.shade50,
             child: GestureDetector(
               onPanStart: (details) {
-                if (_isSigned) return;
+                if (isSigned) return;
                 final RenderBox box = context.findRenderBox();
                 final localPos = box.globalToLocal(details.globalPosition);
-                setState(() {
-                  _points.add(localPos);
-                });
+                ref.read(signaturePadProvider(_providerKey).notifier).addPoint(localPos);
               },
               onPanUpdate: (details) {
-                if (_isSigned) return;
+                if (isSigned) return;
                 final RenderBox box = context.findRenderBox();
                 final localPos = box.globalToLocal(details.globalPosition);
-                setState(() {
-                  _points.add(localPos);
-                });
+                ref.read(signaturePadProvider(_providerKey).notifier).addPoint(localPos);
               },
               onPanEnd: (details) {
-                if (_isSigned) return;
-                setState(() {
-                  _points.add(null);
-                });
+                if (isSigned) return;
+                ref.read(signaturePadProvider(_providerKey).notifier).addPoint(null);
               },
               child: CustomPaint(
-                painter: _SignaturePainter(_points, _isSigned),
+                painter: _SignaturePainter(padState.points, isSigned),
                 size: Size.infinite,
               ),
             ),
@@ -181,15 +201,15 @@ class _DigitalSignaturePadWidgetState extends State<DigitalSignaturePadWidget> {
             ),
             child: Row(
               children: [
-                if (!_isSigned) ...[
+                if (!isSigned) ...[
                   TextButton.icon(
-                    onPressed: _points.isNotEmpty ? _clear : null,
+                    onPressed: padState.points.isNotEmpty ? () => _clear(ref) : null,
                     icon: const Icon(Icons.clear, size: 16, color: Colors.red),
                     label: const Text('پاک کردن', style: TextStyle(fontSize: 11, color: Colors.red)),
                   ),
                   const Spacer(),
                   OutlinedButton.icon(
-                    onPressed: _simulateUploadSignature,
+                    onPressed: () => _simulateUploadSignature(context, ref),
                     icon: const Icon(Icons.upload_file, size: 16),
                     label: const Text('آپلود فایل امضا', style: TextStyle(fontSize: 11)),
                     style: OutlinedButton.styleFrom(
@@ -198,7 +218,7 @@ class _DigitalSignaturePadWidgetState extends State<DigitalSignaturePadWidget> {
                   ),
                   const SizedBox(width: 8),
                   ElevatedButton.icon(
-                    onPressed: _points.isNotEmpty ? _confirmSignature : null,
+                    onPressed: padState.points.isNotEmpty ? () => _confirmSignature(context, ref) : null,
                     icon: const Icon(Icons.check, size: 16),
                     label: const Text('تایید امضا', style: TextStyle(fontSize: 11)),
                     style: ElevatedButton.styleFrom(
@@ -212,12 +232,12 @@ class _DigitalSignaturePadWidgetState extends State<DigitalSignaturePadWidget> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'ثبت‌شده در: ${_signatureTimestamp ?? ""}',
+                      'ثبت‌شده در: ${padState.signatureTimestamp ?? JalaliUtils.formatJalali(DateTime.now())}',
                       style: const TextStyle(fontSize: 11, color: Color(0xFF065F46)),
                     ),
                   ),
                   TextButton(
-                    onPressed: _clear,
+                    onPressed: () => _clear(ref),
                     child: const Text('امضای مجدد', style: TextStyle(fontSize: 11)),
                   ),
                 ],
@@ -244,11 +264,17 @@ class _DigitalSignaturePadWidgetState extends State<DigitalSignaturePadWidget> {
             children: [
               const Icon(Icons.verified, color: Color(0xFF10B981), size: 18),
               const SizedBox(width: 8),
-              Text(
-                'امضای الکترونیک تایید شده: ${widget.signerName}',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF065F46)),
+              Expanded(
+                child: Text(
+                  'امضای الکترونیک تایید شده: $signerName',
+                  style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF065F46)),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
@@ -285,7 +311,7 @@ class _DigitalSignaturePadWidgetState extends State<DigitalSignaturePadWidget> {
                       const Icon(Icons.draw, size: 28, color: Color(0xFF0D9488)),
                       const SizedBox(width: 12),
                       Text(
-                        'امضا شده به نام: ${widget.signerName}',
+                        'امضا شده به نام: $signerName',
                         style: const TextStyle(
                           fontFamily: 'Courier',
                           fontSize: 14,
@@ -302,7 +328,7 @@ class _DigitalSignaturePadWidgetState extends State<DigitalSignaturePadWidget> {
           ),
           const SizedBox(height: 8),
           Text(
-            'زمان ثبت دیجیتال: ${_signatureTimestamp ?? "۱۴۰۵/۰۶/۳۰ ساعت ۱۱:۴۵"} • شناسه رهگیری امضا: SHA256-ACAD-${widget.signerName.hashCode.abs()}',
+            'زمان ثبت دیجیتال: ${initialSignature ?? "۱۴۰۵/۰۶/۳۰ ساعت ۱۱:۴۵"} • شناسه رهگیری امضا: SHA256-ACAD-${signerName.hashCode.abs()}',
             style: TextStyle(fontSize: 10, color: Colors.grey.shade700),
           ),
         ],

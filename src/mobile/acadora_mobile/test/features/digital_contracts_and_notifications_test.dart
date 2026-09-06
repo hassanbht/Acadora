@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:acadora_mobile/features/academic/digital_enrollment_contract_screen.dart';
@@ -10,10 +11,13 @@ void main() {
   group('TeacherContractManagementScreen Tests', () {
     testWidgets('Renders teacher contract details and payroll model', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: TeacherContractManagementScreen(),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('قرارداد مالی و مدل دستمزد مدرس'), findsOneWidget);
       expect(find.text('استاد علیرضا بهرامی'), findsOneWidget);
@@ -25,10 +29,13 @@ void main() {
   group('NotificationCenterScreen Tests', () {
     testWidgets('Renders notifications and marks all as read', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: NotificationCenterScreen(),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('صندوق اعلان‌ها و پیام‌های سیستمی'), findsOneWidget);
       expect(find.text('تأیید پرداخت و صدور فاکتور'), findsOneWidget);
@@ -46,14 +53,17 @@ void main() {
       String? submittedType;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: StudentSelfServiceRequestsScreen(
             onSubmitRequest: (type, reason) {
               submittedType = type;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('درخواست‌های سلف‌سرویس والدین و هنرجو'), findsOneWidget);
       expect(find.text('مرخصی و غیبت موجه'), findsWidgets);
@@ -78,14 +88,17 @@ void main() {
       String? signedNationalCode;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: DigitalEnrollmentContractScreen(
             onSignContract: (code) {
               signedNationalCode = code;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('قرارداد الکترونیکی و تعهدنامه ثبت‌نام'), findsOneWidget);
       expect(find.textContaining('CTR-1405-9B2A41'), findsOneWidget);
@@ -114,14 +127,17 @@ void main() {
       bool downloaded = false;
 
       await tester.pumpWidget(
-        MaterialApp(
+        ProviderScope(
+                child: MaterialApp(
           home: HolisticProgressReportScreen(
             onDownloadPdf: () {
               downloaded = true;
             },
           ),
         ),
-      );
+      
+              ),
+            );
 
       expect(find.text('کارنامه جامع ارزیابی پایان‌ترم'), findsOneWidget);
       expect(find.textContaining('آرتین بهتویی'), findsWidgets);
