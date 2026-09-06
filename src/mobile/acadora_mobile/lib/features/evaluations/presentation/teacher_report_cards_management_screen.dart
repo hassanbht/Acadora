@@ -40,7 +40,7 @@ class _TeacherReportCardsManagementScreenState
     final reportCards = evalState.reportCards;
 
     final currentStudents = <Map<String, String>>[];
-    for (final rc in reportCards.where((r) => r.classId == _selectedClassId)) {
+    for (final rc in reportCards.where((r) => _selectedClassId.isEmpty || r.classId == _selectedClassId)) {
       if (!currentStudents.any((s) => s['name'] == rc.studentName)) {
         currentStudents.add({'id': rc.studentId, 'name': rc.studentName, 'phone': ''});
       }

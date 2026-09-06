@@ -10,9 +10,85 @@ import 'package:acadora_mobile/core/network/api_client.dart';
 
 import 'package:acadora_mobile/features/staff/presentation/screens/comprehensive_enrollment_screen.dart';
 import 'package:acadora_mobile/features/forms/presentation/widgets/registration_form_details_sheet.dart';
+import 'package:acadora_mobile/features/academic/data/academic_repository.dart';
 
 void main() {
   group('App Phase 9 — Staff Console, Omnisearch & Comprehensive Registration Tests', () {
+    setUp(() {
+      AcademicRepository.instance.resetForTesting();
+      AcademicRepository.instance.addClassGroup(
+        courseId: 'crs-1',
+        title: 'کارگاه انیمیشن دو بعدی و طراحی حرکت',
+        code: 'CLS-2D-01',
+        teacherId: 'tch-1',
+        teacherName: 'استاد مهدی نادری',
+        capacity: 12,
+        startDateJalali: '۱۴۰۵/۰۱/۱۵',
+        durationHours: 36,
+        roomName: 'سایت انیمیشن و کامپیوتر',
+        syllabus: 'مبانی حرکت و متحرک‌سازی',
+        schedulePatterns: [
+          ClassSchedulePatternModel(
+            id: 'csp-1',
+            dayOfWeek: 5,
+            dayName: 'پنج‌شنبه',
+            startTime: '۱۰:۰۰',
+            endTime: '۱۲:۰۰',
+            roomName: 'سایت انیمیشن و کامپیوتر',
+          ),
+        ],
+      );
+
+      StaffRepository.seedForTesting(
+        profiles: {
+          'std-101': Student360ProfileModel(
+            studentId: 'std-101',
+            fullName: 'آوا کاظمی',
+            nationalCode: '۰۰۱۲۳۴۵۶۷۸',
+            phoneNumber: '۰۹۱۲۱۱۱۰۰۰۱',
+            guardianName: 'علیرضا کاظمی',
+            guardianPhone: '۰۹۱۲۲۲۲۳۳۴۴',
+            activeCoursesCount: 2,
+            attendanceRatePercent: 95,
+            financialBalanceTomans: -1200000,
+            enrolledCourses: ['کارگاه انیمیشن دو بعدی'],
+            recentInvoices: ['INV-1405-01'],
+          ),
+          'std-102': Student360ProfileModel(
+            studentId: 'std-102',
+            fullName: 'امیرعلی کاظمی',
+            nationalCode: '۰۰۲۳۴۵۶۷۸۹',
+            phoneNumber: '۰۹۱۲۱۱۱۰۰۰۲',
+            guardianName: 'علیرضا کاظمی',
+            guardianPhone: '۰۹۱۲۲۲۲۳۳۴۴',
+            activeCoursesCount: 1,
+            attendanceRatePercent: 90,
+            financialBalanceTomans: 0,
+            enrolledCourses: ['طراحی پایه'],
+            recentInvoices: [],
+          ),
+          'std-103': Student360ProfileModel(
+            studentId: 'std-103',
+            fullName: 'مهندس علیرضا کاظمی',
+            nationalCode: '۰۰۱۴۴۵۵۶۶۷',
+            phoneNumber: '۰۹۱۲۲۲۲۳۳۴۴',
+            guardianName: 'علیرضا کاظمی',
+            guardianPhone: '۰۹۱۲۲۲۲۳۳۴۴',
+            activeCoursesCount: 0,
+            attendanceRatePercent: 100,
+            financialBalanceTomans: 0,
+            enrolledCourses: [],
+            recentInvoices: [],
+          ),
+        },
+      );
+    });
+
+    tearDown(() {
+      AcademicRepository.instance.resetForTesting();
+      StaffRepository.resetForTesting();
+    });
+
     testWidgets('StaffShell renders omnisearch bar and quick action cards on mobile', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(

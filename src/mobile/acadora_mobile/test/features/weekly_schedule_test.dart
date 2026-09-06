@@ -7,12 +7,52 @@ void main() {
   group('AcademicRepository Class Group CRUD Tests', () {
     final repo = AcademicRepository.instance;
 
-    test('Initial seed data contains class groups with schedule patterns', () {
-      expect(repo.classGroups.isNotEmpty, isTrue);
-      final firstClass = repo.classGroups.first;
-      expect(firstClass.title, isNotEmpty);
-      expect(firstClass.teacherName, isNotEmpty);
-      expect(firstClass.schedulePatterns, isNotEmpty);
+    setUp(() {
+      if (repo.courses.isEmpty) {
+        repo.addCourse(
+          title: 'تصویرسازی دیجیتال',
+          code: 'CRS-TEST-01',
+          description: '',
+          syllabus: '',
+        );
+      }
+      if (repo.teachers.isEmpty) {
+        repo.addTeacher(
+          fullName: 'استاد علیرضا کاظمی',
+          skills: 'تصویرسازی',
+          mobile: '09121110001',
+        );
+      }
+    });
+
+    test('Initial state allows adding class groups with schedule patterns', () {
+      final initialCount = repo.classGroups.length;
+      final newClass = repo.addClassGroup(
+        courseId: repo.courses.first.id,
+        teacherId: repo.teachers.first.id,
+        teacherName: repo.teachers.first.fullName,
+        title: 'کلاس تصویرسازی دیجیتال گروه A',
+        code: 'CLS-TEST-01',
+        capacity: 12,
+        startDateJalali: '۱۴۰۵/۰۱/۱۵',
+        durationHours: 36,
+        roomName: 'آتلیه ۱',
+        syllabus: 'طراحی',
+        schedulePatterns: [
+          ClassSchedulePatternModel(
+            id: 'pat-01',
+            dayOfWeek: 0,
+            dayName: 'شنبه',
+            startTime: '16:00',
+            endTime: '18:00',
+            roomName: 'آتلیه ۱',
+          ),
+        ],
+      );
+      expect(repo.classGroups.length, initialCount + 1);
+      expect(newClass.title, isNotEmpty);
+      expect(newClass.teacherName, isNotEmpty);
+      expect(newClass.schedulePatterns, isNotEmpty);
     });
 
     test('addClassGroup creates new class group', () {
@@ -53,20 +93,40 @@ void main() {
         title: 'کلاس موقت بدون هنرجو',
         code: 'CLS-TEMP',
         capacity: 10,
-        startDateJalali: '۱۴۰۳/۰۸/۰۱',
-        durationHours: 20,
-        roomName: 'آتلیه ۴',
-        syllabus: 'تست',
+        startDateJalali: '۱۴۰۳/۰۷/۱۵',
+        durationHours: 30,
+        roomName: 'آتلیه ۱',
+        syllabus: 'مقدماتی',
         schedulePatterns: [],
       );
 
+      final beforeDeleteCount = repo.classGroups.length;
       final error = repo.deleteClassGroup(newClass.id);
+
       expect(error, isNull);
+      expect(repo.classGroups.length, equals(beforeDeleteCount - 1));
     });
 
-    test('deleteClassGroup returns error when class has active enrollments', () {
-      final enrolledClass = repo.classGroups.firstWhere((c) => c.hasEnrollments);
-      final error = repo.deleteClassGroup(enrolledClass.id);
+    test('deleteClassGroup fails when class has active enrollments', () {
+      final busyClass = repo.addClassGroup(
+        courseId: repo.courses.first.id,
+        teacherId: repo.teachers.first.id,
+        teacherName: repo.teachers.first.fullName,
+        title: 'کلاس شلوغ پر از هنرجو',
+        code: 'CLS-BUSY',
+        capacity: 20,
+        startDateJalali: '۱۴۰۳/۰۷/۰۱',
+        durationHours: 50,
+        roomName: 'آتلیه ۲',
+        syllabus: 'پیشرفته',
+        schedulePatterns: [],
+      );
+
+      busyClass.enrolledCount = 5;
+      busyClass.hasEnrollments = true;
+
+      final error = repo.deleteClassGroup(busyClass.id);
+
       expect(error, isNotNull);
       expect(error, contains('هنرجوی ثبت‌نام‌شده'));
     });
@@ -74,6 +134,29 @@ void main() {
 
   group('WeeklyScheduleReportScreen Widget Tests', () {
     testWidgets('Renders screen header, tabs, and class items', (tester) async {
+      final repo = AcademicRepository.instance;
+      if (repo.courses.isEmpty) {
+        repo.addCourse(title: 'تصویرسازی دیجیتال', code: 'CRS-1', description: '', syllabus: '');
+      }
+      if (repo.teachers.isEmpty) {
+        repo.addTeacher(fullName: 'استاد تست', skills: 'هنر', mobile: '09120000000');
+      }
+      if (repo.classGroups.isEmpty) {
+        repo.addClassGroup(
+          courseId: repo.courses.first.id,
+          teacherId: repo.teachers.first.id,
+          teacherName: repo.teachers.first.fullName,
+          title: 'کلاس تصویرسازی',
+          code: 'CLS-1',
+          capacity: 10,
+          startDateJalali: '۱۴۰۵/۰۱/۰۱',
+          durationHours: 20,
+          roomName: 'آتلیه ۱',
+          syllabus: '',
+          schedulePatterns: [],
+        );
+      }
+
       await tester.pumpWidget(
         const MaterialApp(
           home: WeeklyScheduleReportScreen(),

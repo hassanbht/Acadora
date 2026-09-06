@@ -151,203 +151,10 @@ class AcademicRepository extends ChangeNotifier {
     // Singleton remains reusable across widget and test lifecycles
   }
 
-  final List<TeacherItem> _teachers = [
-    TeacherItem(id: 'tch-01', fullName: 'استاد علیرضا کاظمی', mobile: '09121112233', skills: 'انیمیشن و تصویرسازی'),
-    TeacherItem(id: 'tch-02', fullName: 'استاد مریم شریفی', mobile: '09122223344', skills: 'طراحی دیجیتال و Procreate'),
-    TeacherItem(id: 'tch-03', fullName: 'استاد محمد حسینی', mobile: '09123334455', skills: 'پایتون و بازی‌سازی'),
-    TeacherItem(id: 'tch-04', fullName: 'استاد نیلوفر حسینی', mobile: '09124445566', skills: 'سفال‌گری و لعاب'),
-  ];
-
-  final List<CourseItem> _courses = [
-    CourseItem(
-      id: 'crs-01',
-      title: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
-      code: 'ART-101',
-      description: 'دوره پایه تا پیشرفته طراحی دیجیتال با تبلت و قلم هوشمند',
-      syllabus: 'آشنایی با لایه‌ها، ترکیب‌بندی، رنگ‌شناسی، ساخت استوری‌بورد و کاراکتر',
-      hasEnrollments: false,
-    ),
-    CourseItem(
-      id: 'crs-02',
-      title: 'کارگاه ساخت انیمیشن دوبعدی کودکان',
-      code: 'ANIM-201',
-      description: 'آموزش مفاهیم ۱۲ قانون انیمیشن و متحرک‌سازی فریم به فریم',
-      syllabus: 'طراحی کلیدها (Keys)، این‌بین (Inbetweens)، صداگذاری و خروجی ویدیو',
-      hasEnrollments: true,
-    ),
-    CourseItem(
-      id: 'crs-03',
-      title: 'دوره برنامه‌نویسی پایتون و توسعه بازی برای نوجوانان',
-      code: 'CS-301',
-      description: 'یادگیری الگوریتم‌ها و ساخت بازی با پایتون و Pygame',
-      syllabus: 'متغیرها، حلقه‌ها، توابع، برنامه‌نویسی شی‌گرا و توسعه بازی دوبعدی',
-      hasEnrollments: false,
-    ),
-    CourseItem(
-      id: 'crs-04',
-      title: 'دوره مجسمه‌سازی و سفال‌گری خلاق',
-      code: 'CLAY-102',
-      description: 'تقویت مهارت‌های حرکتی و دست‌ورزی کودکان',
-      syllabus: 'احجام هندسی، فرم‌دهی سفال، لعاب‌کاری اولیه و پخت',
-      hasEnrollments: false,
-    ),
-  ];
-
-  final List<CourseOfferingDetailItem> _offerings = [
-    CourseOfferingDetailItem(
-      id: 'off-101',
-      courseId: 'crs-01',
-      courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
-      courseCode: 'ART-101',
-      teacherId: 'tch-01',
-      teacherName: 'استاد علیرضا کاظمی',
-      durationHours: 36,
-      syllabus: 'مبانی رنگ‌شناسی، کار با فتوشاپ و نرم‌افزار Procreate، طراحی شخصیت و پس‌زمینه',
-      startDateJalali: '۱۴۰۳/۰۶/۱۵',
-      capacity: 12,
-      hasEnrollments: false,
-    ),
-    CourseOfferingDetailItem(
-      id: 'off-102',
-      courseId: 'crs-02',
-      courseTitle: 'کارگاه ساخت انیمیشن دوبعدی کودکان',
-      courseCode: 'ANIM-201',
-      teacherId: 'tch-02',
-      teacherName: 'استاد مریم شریفی',
-      durationHours: 48,
-      syllabus: 'اصل استرچ و اسكواش، استوری‌بورد تصویری، کار با Animate و انیمیت کاراکتر',
-      startDateJalali: '۱۴۰۳/۰۶/۲۰',
-      capacity: 10,
-      hasEnrollments: true,
-    ),
-  ];
-
-  final List<ClassGroupItem> _classGroups = [
-    ClassGroupItem(
-      id: 'cls-101',
-      courseId: 'crs-01',
-      courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
-      courseCode: 'ART-101',
-      teacherId: 'tch-01',
-      teacherName: 'استاد علیرضا کاظمی',
-      title: 'کلاس تصویرسازی دیجیتال - گروه ۱',
-      code: 'CLS-ART-01',
-      capacity: 12,
-      enrolledCount: 10,
-      startDateJalali: '۱۴۰۳/۰۶/۱۵',
-      durationHours: 36,
-      roomName: 'آتلیه دیجیتال ۱',
-      syllabus: 'طراحی فیگور، رنگ‌شناسی و پروژه‌های پورتفولیو',
-      schedulePatterns: [
-        ClassSchedulePatternModel(
-          id: 'pat-1',
-          dayOfWeek: 0, // شنبه
-          dayName: 'شنبه',
-          startTime: '16:00',
-          endTime: '18:00',
-          roomName: 'آتلیه دیجیتال ۱',
-        ),
-        ClassSchedulePatternModel(
-          id: 'pat-2',
-          dayOfWeek: 4, // چهارشنبه
-          dayName: 'چهارشنبه',
-          startTime: '16:00',
-          endTime: '18:00',
-          roomName: 'آتلیه دیجیتال ۱',
-        ),
-      ],
-      hasEnrollments: false,
-    ),
-    ClassGroupItem(
-      id: 'cls-102',
-      courseId: 'crs-02',
-      courseTitle: 'کارگاه ساخت انیمیشن دوبعدی کودکان',
-      courseCode: 'ANIM-201',
-      teacherId: 'tch-02',
-      teacherName: 'استاد مریم شریفی',
-      title: 'کارگاه انیمیشن - گروه پیشرفته',
-      code: 'CLS-ANIM-02',
-      capacity: 10,
-      enrolledCount: 8,
-      startDateJalali: '۱۴۰۳/۰۶/۲۰',
-      durationHours: 48,
-      roomName: 'آتلیه انیمیشن ۲',
-      syllabus: 'استوری‌بورد و متحرک‌سازی فریم به فریم کاراکتر',
-      schedulePatterns: [
-        ClassSchedulePatternModel(
-          id: 'pat-3',
-          dayOfWeek: 1, // یکشنبه
-          dayName: 'یکشنبه',
-          startTime: '17:00',
-          endTime: '19:00',
-          roomName: 'آتلیه انیمیشن ۲',
-        ),
-        ClassSchedulePatternModel(
-          id: 'pat-4',
-          dayOfWeek: 3, // سه‌شنبه
-          dayName: 'سه‌شنبه',
-          startTime: '17:00',
-          endTime: '19:00',
-          roomName: 'آتلیه انیمیشن ۲',
-        ),
-      ],
-      hasEnrollments: true,
-    ),
-    ClassGroupItem(
-      id: 'cls-103',
-      courseId: 'crs-03',
-      courseTitle: 'دوره برنامه‌نویسی پایتون و توسعه بازی برای نوجوانان',
-      courseCode: 'CS-301',
-      teacherId: 'tch-03',
-      teacherName: 'استاد محمد حسینی',
-      title: 'کلاس پایتون و بازی‌سازی - کد ۱۰۳',
-      code: 'CLS-PY-03',
-      capacity: 15,
-      enrolledCount: 12,
-      startDateJalali: '۱۴۰۳/۰۷/۰۱',
-      durationHours: 40,
-      roomName: 'سایت کامپیوتر غرب',
-      syllabus: 'الگوریتم، پایتون پایه و توسعه بازی با Pygame',
-      schedulePatterns: [
-        ClassSchedulePatternModel(
-          id: 'pat-5',
-          dayOfWeek: 5, // پنج‌شنبه
-          dayName: 'پنج‌شنبه',
-          startTime: '10:00',
-          endTime: '12:30',
-          roomName: 'سایت کامپیوتر غرب',
-        ),
-      ],
-      hasEnrollments: false,
-    ),
-    ClassGroupItem(
-      id: 'cls-104',
-      courseId: 'crs-04',
-      courseTitle: 'دوره مجسمه‌سازی و سفال‌گری خلاق',
-      courseCode: 'CLAY-102',
-      teacherId: 'tch-04',
-      teacherName: 'استاد نیلوفر حسینی',
-      title: 'کارگاه سفال‌گری و لعاب خلاق',
-      code: 'CLS-CLAY-04',
-      capacity: 8,
-      enrolledCount: 5,
-      startDateJalali: '۱۴۰۳/۰۶/۲۵',
-      durationHours: 24,
-      roomName: 'کارگاه هنر و لعاب',
-      syllabus: 'احجام هندسی، فرم‌دهی و تکنیک‌های رنگ‌آمیزی لعاب',
-      schedulePatterns: [
-        ClassSchedulePatternModel(
-          id: 'pat-6',
-          dayOfWeek: 2, // دوشنبه
-          dayName: 'دوشنبه',
-          startTime: '14:30',
-          endTime: '16:30',
-          roomName: 'کارگاه هنر و لعاب',
-        ),
-      ],
-      hasEnrollments: false,
-    ),
-  ];
+  final List<TeacherItem> _teachers = [];
+  final List<CourseItem> _courses = [];
+  final List<CourseOfferingDetailItem> _offerings = [];
+  final List<ClassGroupItem> _classGroups = [];
 
   List<TeacherItem> get teachers => List.unmodifiable(_teachers);
   List<CourseItem> get courses => List.unmodifiable(_courses);
@@ -357,13 +164,24 @@ class AcademicRepository extends ChangeNotifier {
 
   List<String> get courseTitles => _courses.map((c) => c.title).toList();
 
+  void resetForTesting() {
+    _teachers.clear();
+    _courses.clear();
+    _offerings.clear();
+    _classGroups.clear();
+    notifyListeners();
+  }
+
+  static int _idCounter = 0;
+  static String _nextId(String prefix) => '$prefix-${DateTime.now().millisecondsSinceEpoch}-${++_idCounter}';
+
   TeacherItem addTeacher({
     required String fullName,
     required String mobile,
     String? skills,
   }) {
     final newTeacher = TeacherItem(
-      id: 'tch-${DateTime.now().millisecondsSinceEpoch}',
+      id: _nextId('tch'),
       fullName: fullName.trim(),
       mobile: mobile.trim(),
       skills: skills?.trim(),
@@ -373,14 +191,14 @@ class AcademicRepository extends ChangeNotifier {
     return newTeacher;
   }
 
-  void addCourse({
+  CourseItem addCourse({
     required String title,
     required String code,
     String? description,
     String? syllabus,
   }) {
     final newCourse = CourseItem(
-      id: 'crs-${DateTime.now().millisecondsSinceEpoch}',
+      id: _nextId('crs'),
       title: title.trim(),
       code: code.trim().toUpperCase(),
       description: description?.trim(),
@@ -388,6 +206,7 @@ class AcademicRepository extends ChangeNotifier {
     );
     _courses.insert(0, newCourse);
     notifyListeners();
+    return newCourse;
   }
 
   void updateCourse({
@@ -449,16 +268,13 @@ class AcademicRepository extends ChangeNotifier {
     required String startDateJalali,
     required int capacity,
   }) {
-    final course = _courses.firstWhere(
-      (c) => c.id == courseId,
-      orElse: () => _courses.first,
-    );
+    final course = _courses.where((c) => c.id == courseId).firstOrNull;
 
     final newOffering = CourseOfferingDetailItem(
-      id: 'off-${DateTime.now().millisecondsSinceEpoch}',
-      courseId: course.id,
-      courseTitle: course.title,
-      courseCode: course.code,
+      id: _nextId('off'),
+      courseId: course?.id ?? courseId,
+      courseTitle: course?.title ?? 'دوره تخصصی',
+      courseCode: course?.code ?? 'CRS-00',
       teacherId: teacherId,
       teacherName: teacherName.trim(),
       durationHours: durationHours,
@@ -519,16 +335,13 @@ class AcademicRepository extends ChangeNotifier {
     required String syllabus,
     required List<ClassSchedulePatternModel> schedulePatterns,
   }) {
-    final course = _courses.firstWhere(
-      (c) => c.id == courseId,
-      orElse: () => _courses.first,
-    );
+    final course = _courses.where((c) => c.id == courseId).firstOrNull;
 
     final newClass = ClassGroupItem(
-      id: 'cls-${DateTime.now().millisecondsSinceEpoch}',
-      courseId: course.id,
-      courseTitle: course.title,
-      courseCode: course.code,
+      id: _nextId('cls'),
+      courseId: course?.id ?? courseId,
+      courseTitle: course?.title ?? title.trim(),
+      courseCode: course?.code ?? code.trim().toUpperCase(),
       teacherId: teacherId,
       teacherName: teacherName.trim(),
       assistantTeacherName: assistantTeacherName?.trim(),

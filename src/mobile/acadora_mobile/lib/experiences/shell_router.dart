@@ -7,6 +7,7 @@ import '../features/auth/presentation/otp_login_screen.dart';
 import '../features/users/presentation/user_management_screen.dart';
 import '../features/events/presentation/events_management_screen.dart';
 import '../features/manager/presentation/manager_dashboard_screen.dart';
+import '../features/debug/presentation/debug_log_viewer_screen.dart';
 import 'parent_shell.dart';
 import 'shells.dart';
 import 'teacher_shell.dart';
@@ -68,60 +69,33 @@ class ShellRouter extends ConsumerWidget {
               ),
             ),
 
-            if (allowedExperiences.contains('staff') || authState.isAdmin)
-              ListTile(
-                leading: const Icon(Icons.admin_panel_settings),
-                title: const Text('پوسته منشی و پذیرش (Staff Shell)'),
-                selected: experienceKey == 'staff',
-                onTap: () {
-                  ref.read(authControllerProvider.notifier).switchExperience('staff');
-                  Navigator.pop(context);
-                },
-              ),
-
-            if (allowedExperiences.contains('teacher'))
-              ListTile(
-                leading: const Icon(Icons.school),
-                title: const Text('پوسته استاد (Teacher Shell)'),
-                selected: experienceKey == 'teacher',
-                onTap: () {
-                  ref.read(authControllerProvider.notifier).switchExperience('teacher');
-                  Navigator.pop(context);
-                },
-              ),
-
-            if (allowedExperiences.contains('parent'))
-              ListTile(
-                leading: const Icon(Icons.family_restroom),
-                title: const Text('پوسته والد (Parent Shell)'),
-                selected: experienceKey == 'parent',
-                onTap: () {
-                  ref.read(authControllerProvider.notifier).switchExperience('parent');
-                  Navigator.pop(context);
-                },
-              ),
-
-            if (allowedExperiences.contains('student'))
-              ListTile(
-                leading: const Icon(Icons.person),
-                title: const Text('پوسته هنرجو (Student Shell)'),
-                selected: experienceKey == 'student',
-                onTap: () {
-                  ref.read(authControllerProvider.notifier).switchExperience('student');
-                  Navigator.pop(context);
-                },
-              ),
-
-            if (allowedExperiences.contains('kiosk'))
-              ListTile(
-                leading: const Icon(Icons.tablet),
-                title: const Text('کیوسک حضوری (Kiosk Shell)'),
-                selected: experienceKey == 'kiosk',
-                onTap: () {
-                  ref.read(authControllerProvider.notifier).switchExperience('kiosk');
-                  Navigator.pop(context);
-                },
-              ),
+            // سوییچ بین پنل اداری و کیوسک (منحصراً برای منشی، مدیر و ادمین)
+            if (authState.isAdmin ||
+                user?.role == 'staff' ||
+                user?.role == 'manager' ||
+                user?.role == 'admin' ||
+                user?.role == 'owner' ||
+                user?.role == 'academyowner') ...[
+              if (experienceKey == 'kiosk')
+                ListTile(
+                  leading: const Icon(Icons.admin_panel_settings, color: Color(0xFF0D9488)),
+                  title: const Text('بازگشت به پنل اداری (Staff Shell)'),
+                  onTap: () {
+                    ref.read(authControllerProvider.notifier).switchExperience('staff');
+                    Navigator.pop(context);
+                  },
+                )
+              else
+                ListTile(
+                  leading: const Icon(Icons.tablet, color: Color(0xFF0D9488)),
+                  title: const Text('کیوسک حضور و غیاب (Kiosk Mode)'),
+                  subtitle: const Text('حالت اسکن بارکد و ترخیص امن', style: TextStyle(fontSize: 11)),
+                  onTap: () {
+                    ref.read(authControllerProvider.notifier).switchExperience('kiosk');
+                    Navigator.pop(context);
+                  },
+                ),
+            ],
 
             // Executive Financial Reports Link (Managers / Admins only — Strictly hidden for Receptionist & Teacher)
             if (!(['staff', 'teacher'].contains(user?.role) || ['staff', 'teacher'].contains(authState.activeExperience)) &&
@@ -172,6 +146,20 @@ class ShellRouter extends ConsumerWidget {
                   );
                 },
               ),
+
+            // Debug Log Viewer Screen Link (Useful during development/debugging and diagnostics)
+            ListTile(
+              leading: const Icon(Icons.bug_report, color: Colors.deepOrange),
+              title: const Text('کنسول لاگ و دیباگ سیستم'),
+              subtitle: const Text('مشاهده لحظه‌ای خطاها و درخواست‌های API', style: TextStyle(fontSize: 11)),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const DebugLogViewerScreen()),
+                );
+              },
+            ),
 
             // Change Password Link for All Users
             ListTile(

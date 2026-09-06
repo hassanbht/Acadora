@@ -58,7 +58,6 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
                     setState(() => _selectedNavIndex = 3);
                   },
                 ),
-                const ProfileSwitcherWidget(),
                 const SizedBox(width: 8),
               ],
             ),

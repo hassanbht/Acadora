@@ -20,24 +20,43 @@ class AuthState {
   });
 
   bool get isAuthenticated => session != null;
-  bool get isAdmin => session?.user.role == 'admin' || (session?.user.capabilities.contains('academy.manage') ?? false);
+  bool get isAdmin {
+    final role = session?.user.role.toLowerCase();
+    final caps = session?.user.capabilities ?? [];
+    return role == 'admin' ||
+        role == 'academyowner' ||
+        role == 'owner' ||
+        caps.contains('academy.manage') ||
+        caps.contains('*');
+  }
 
   List<String> get allowedExperiences {
-    final caps = session?.user.capabilities;
-    final role = session?.user.role;
-    if (caps == null && role == null) {
-      return ['teacher', 'parent', 'student', 'staff', 'manager', 'kiosk'];
+    final caps = session?.user.capabilities ?? [];
+    final role = session?.user.role.toLowerCase() ?? '';
+    final isFullAdmin = isAdmin || role == 'admin' || role == 'academyowner' || role == 'owner' || role == 'manager';
+
+    if (isFullAdmin) {
+      return ['staff', 'manager', 'kiosk'];
     }
 
-    final capList = caps ?? [];
-    return [
-      if (role == 'admin' || capList.contains('attendance.mark') || capList.contains('attendance.finalize')) 'teacher',
-      'parent',
-      'student',
-      if (role == 'admin' || capList.contains('finance.collect') || capList.contains('student.manage')) 'staff',
-      if (role == 'admin' || capList.contains('kiosk.checkin') || capList.contains('kiosk.access')) 'kiosk',
-      if (role == 'admin' || capList.contains('report.view') || capList.contains('academy.manage')) 'manager',
-    ];
+    if (role == 'staff' || caps.contains('student.manage') || caps.contains('finance.collect')) {
+      return ['staff', 'kiosk'];
+    }
+
+    if (role == 'teacher' || caps.contains('attendance.mark') || caps.contains('attendance.finalize')) {
+      return ['teacher'];
+    }
+
+    if (role == 'student') {
+      return ['student'];
+    }
+
+    if (role == 'kiosk' || caps.contains('kiosk.access')) {
+      return ['kiosk'];
+    }
+
+    // Default: parent role can only access parent shell
+    return ['parent'];
   }
 
   AuthState copyWith({
@@ -155,7 +174,7 @@ class AuthController extends StateNotifier<AuthState> {
     final role = session.user.role.toLowerCase();
     final caps = session.user.capabilities;
 
-    if (role == 'admin') return 'staff';
+    if (role == 'admin' || role == 'academyowner' || role == 'owner') return 'staff';
     if (role == 'manager' || caps.contains('academy.manage')) return 'manager';
     if (role == 'staff' || caps.contains('student.manage')) return 'staff';
     if (role == 'teacher' || caps.contains('attendance.finalize')) return 'teacher';
@@ -165,38 +184,12 @@ class AuthController extends StateNotifier<AuthState> {
   }
 
   bool switchExperience(String experience) {
-    final caps = state.session?.user.capabilities;
-    final role = state.session?.user.role;
-    final isAllowed = caps == null || _isExperienceAllowed(experience, caps, role);
-
-    if (isAllowed) {
-      state = state.copyWith(activeExperience: experience);
-      return true;
+    if (!state.allowedExperiences.contains(experience)) {
+      return false;
     }
-    return false;
-  }
 
-  /// بررسی می‌کند که آیا کاربر مجوز این شل را دارد
-  bool _isExperienceAllowed(String experience, List<String> capabilities, String? role) {
-    if (role == 'admin') return true;
-
-    return switch (experience) {
-      'teacher' => capabilities.contains('attendance.mark') ||
-          capabilities.contains('attendance.finalize') ||
-          role == 'teacher',
-      'parent' => true,
-      'student' => true,
-      'staff' => capabilities.contains('finance.collect') ||
-          capabilities.contains('student.manage') ||
-          role == 'staff',
-      'kiosk' => capabilities.contains('kiosk.checkin') ||
-          capabilities.contains('kiosk.access') ||
-          role == 'kiosk',
-      'manager' => capabilities.contains('report.view') ||
-          capabilities.contains('academy.manage') ||
-          role == 'manager',
-      _ => false,
-    };
+    state = state.copyWith(activeExperience: experience);
+    return true;
   }
 
   List<String> get allowedExperiences => state.allowedExperiences;

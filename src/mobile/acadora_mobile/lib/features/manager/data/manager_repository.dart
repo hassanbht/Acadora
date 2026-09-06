@@ -139,32 +139,7 @@ class ManagerRepository {
 
   ManagerRepository(this._apiClient);
 
-  final List<ExpenseItemModel> _expenses = [
-    ExpenseItemModel(
-      expenseId: 'exp-01',
-      category: 'ملزومات هنری',
-      amountTomans: 2800000,
-      jalaliDate: '۱۴۰۳/۰۶/۰۲',
-      description: 'خرید مقوای آبرنگ فابریانو و رنگ روغن وینزور برای آتلیه نقاشی',
-      status: 'approved',
-    ),
-    ExpenseItemModel(
-      expenseId: 'exp-02',
-      category: 'قبوض و نگهداری',
-      amountTomans: 1200000,
-      jalaliDate: '۱۴۰۳/۰۶/۰۴',
-      description: 'سرویس دوره‌ای پروژکتور سالن همایش و سیستم تهویه',
-      status: 'approved',
-    ),
-    ExpenseItemModel(
-      expenseId: 'exp-03',
-      category: 'تجهیزات و ابزار',
-      amountTomans: 4500000,
-      jalaliDate: '۱۴۰۳/۰۶/۰۷',
-      description: 'خرید قلم‌های نوری و کابل‌های رابط تبلت طراحی دیجیتال',
-      status: 'approved',
-    ),
-  ];
+  final List<ExpenseItemModel> _expenses = [];
 
   Future<Result<OperationalSummaryModel>> getOperationalSummary() async {
     final academicRepo = AcademicRepository.instance;
@@ -183,42 +158,40 @@ class ManagerRepository {
       return cls.schedulePatterns.any((p) => p.dayOfWeek == dayIndex || p.dayName == currentDayName);
     }).toList();
 
-    final effectiveTodayClasses = todayClasses.isNotEmpty ? todayClasses : allClassGroups;
-
-    final todayClassesCount = effectiveTodayClasses.length;
-    final activeTeachersTodayCount = effectiveTodayClasses.map((c) => c.teacherId).toSet().length;
+    final todayClassesCount = todayClasses.length;
+    final activeTeachersTodayCount = todayClasses.map((c) => c.teacherId).toSet().length;
     final totalTeachersCount = allTeachers.length;
 
-    final todayActiveStudents = effectiveTodayClasses.fold<int>(0, (sum, c) => sum + c.enrolledCount);
+    final todayActiveStudents = todayClasses.fold<int>(0, (sum, c) => sum + c.enrolledCount);
     final totalEnrolledInAcademy = allClassGroups.fold<int>(0, (sum, c) => sum + c.enrolledCount);
     final totalAcademyCapacity = allClassGroups.fold<int>(0, (sum, c) => sum + c.capacity);
 
     final roomUtilization = totalAcademyCapacity > 0
-        ? ((totalEnrolledInAcademy / totalAcademyCapacity) * 100).round().clamp(10, 100)
-        : 85;
+        ? ((totalEnrolledInAcademy / totalAcademyCapacity) * 100).round().clamp(0, 100)
+        : 0;
 
     const averageCourseTuitionTomans = 2850000;
     final estimatedMonthlyTuition = totalEnrolledInAcademy * averageCourseTuitionTomans;
-    final monthlyRevenueTomans = estimatedMonthlyTuition > 0 ? estimatedMonthlyTuition : 185000000;
-    const todayRevenueTomans = 14800000;
+    final monthlyRevenueTomans = estimatedMonthlyTuition;
+    const todayRevenueTomans = 0;
 
     return Result.success(
       OperationalSummaryModel(
         todayClassesCount: todayClassesCount,
-        todayActiveStudentsCount: todayActiveStudents > 0 ? todayActiveStudents : 142,
-        todayAbsencesCount: 4,
-        overdueInstallmentsCount: 2,
+        todayActiveStudentsCount: todayActiveStudents,
+        todayAbsencesCount: 0,
+        overdueInstallmentsCount: 0,
         todayRevenueTomans: todayRevenueTomans,
         monthlyRevenueTomans: monthlyRevenueTomans,
         roomUtilizationRatePercent: roomUtilization,
-        churnRiskCount: 3,
-        activeTeachersTodayCount: activeTeachersTodayCount > 0 ? activeTeachersTodayCount : 4,
-        totalTeachersCount: totalTeachersCount > 0 ? totalTeachersCount : 4,
+        churnRiskCount: 0,
+        activeTeachersTodayCount: activeTeachersTodayCount,
+        totalTeachersCount: totalTeachersCount,
         totalCapacity: totalAcademyCapacity,
         totalEnrolledStudentsCount: totalEnrolledInAcademy,
         todayDayName: currentDayName,
         todayJalaliFormatted: jalaliFormatted,
-        todayClassesList: effectiveTodayClasses,
+        todayClassesList: todayClasses,
       ),
     );
   }
@@ -255,10 +228,10 @@ class ManagerRepository {
         fromJson: (json) {
           final m = json as Map<String, dynamic>;
           return PosReconciliationModel(
-            terminalId: m['terminalId']?.toString() ?? 'POS-TEP-8841',
-            totalPosTransactionsCount: (m['totalPosTransactionsCount'] as num?)?.toInt() ?? 18,
-            totalPosAmountTomans: (m['totalPosAmountTomans'] as num?)?.toInt() ?? 12400000,
-            totalCashAmountTomans: (m['totalCashAmountTomans'] as num?)?.toInt() ?? 2400000,
+            terminalId: m['terminalId']?.toString() ?? 'POS-01',
+            totalPosTransactionsCount: (m['totalPosTransactionsCount'] as num?)?.toInt() ?? 0,
+            totalPosAmountTomans: (m['totalPosAmountTomans'] as num?)?.toInt() ?? 0,
+            totalCashAmountTomans: (m['totalCashAmountTomans'] as num?)?.toInt() ?? 0,
             settlementStatusJalali: m['settlementStatusJalali']?.toString() ?? 'در انتظار بستن شیفت کاری منشی',
             isSettled: m['isSettled'] == true,
           );
@@ -271,10 +244,10 @@ class ManagerRepository {
 
     return Result.success(
       PosReconciliationModel(
-        terminalId: 'POS-TEP-8841',
-        totalPosTransactionsCount: 18,
-        totalPosAmountTomans: 12400000,
-        totalCashAmountTomans: 2400000,
+        terminalId: 'POS-01',
+        totalPosTransactionsCount: 0,
+        totalPosAmountTomans: 0,
+        totalCashAmountTomans: 0,
         settlementStatusJalali: 'در انتظار بستن شیفت کاری منشی',
         isSettled: false,
       ),
@@ -282,9 +255,9 @@ class ManagerRepository {
   }
 
   Future<Result<bool>> settleDailyPos({
-    String terminalId = 'POS-TEP-8841',
-    int actualPosSlipAmountTomans = 12400000,
-    int actualCashCountTomans = 2400000,
+    String terminalId = 'POS-01',
+    int actualPosSlipAmountTomans = 0,
+    int actualCashCountTomans = 0,
     String? notes,
     String? supervisorName,
   }) async {
@@ -308,4 +281,3 @@ class ManagerRepository {
     return Result.success(true);
   }
 }
-

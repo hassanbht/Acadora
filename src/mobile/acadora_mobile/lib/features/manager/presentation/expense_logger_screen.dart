@@ -372,7 +372,24 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
             const SizedBox(height: 10),
 
             // Recent Expenses List
-            ...state.expenses.map(
+            if (state.expenses.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey.shade200),
+                ),
+                child: const Center(
+                  child: Text(
+                    'هنوز هیچ سندی برای هزینه‌ها ثبت نشده است.',
+                    style: TextStyle(color: Colors.grey, fontSize: 13),
+                  ),
+                ),
+              )
+            else
+              ...state.expenses.map(
               (exp) => Card(
                 margin: const EdgeInsets.only(bottom: 10),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

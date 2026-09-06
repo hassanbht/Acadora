@@ -48,6 +48,17 @@ void main() {
     });
 
     testWidgets('DiscountManagementScreen renders search, stats banner and discount list', (tester) async {
+      DiscountsRepository.seedForTesting([
+        const DiscountCouponModel(
+          id: 'coupon-sibava',
+          code: 'SIBAVA',
+          title: 'تخفیف ثبت‌نام آوا',
+          discountType: 'percentage',
+          value: 20,
+        ),
+      ]);
+      addTearDown(() => DiscountsRepository.resetForTesting());
+
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(

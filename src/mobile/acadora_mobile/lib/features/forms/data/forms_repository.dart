@@ -317,63 +317,21 @@ class FormsRepository {
     ];
   }
 
+  static final List<FormSubmissionModel> _staticSubmissions = [];
+
+  List<FormSubmissionModel> get _submissions => _staticSubmissions;
+
+  static void resetForTesting() {
+    _staticSubmissions.clear();
+  }
+
+  static void seedForTesting(List<FormSubmissionModel> submissions) {
+    _staticSubmissions.clear();
+    _staticSubmissions.addAll(submissions);
+  }
+
   Future<Result<List<FormSubmissionModel>>> getSubmissions() async {
-    return Result.success([
-      FormSubmissionModel(
-        submissionId: 'sub-1405-01',
-        templateId: 'tpl-registration-1405',
-        templateTitle: 'فرم ثبت‌نام سال ۱۴۰۵ آموزشگاه هنرهای تجسمی سیب',
-        submitterName: 'علیرضا کاظمی (ولی آوا کاظمی)',
-        submittedAtJalali: '۱۴۰۵/۰۱/۱۵',
-        status: 'approved',
-        fieldValues: {
-          'student_name': 'آوا کاظمی',
-          'father_name': 'علیرضا',
-          'national_code': '۰۰۱۲۳۴۵۶۷۸',
-          'course_title': 'کارگاه انیمیشن دو بعدی و طراحی حرکت',
-          'teacher_name': 'استاد مهدی نادری',
-          'living_situation': 'پدر و مادر',
-          'motivation':
-              'علاقه شدید به هنر کاراکترسازی و تصویرسازی انیمیشن دو بعدی',
-          'health_notes': 'عدم حساسیت به رنگ‌های پایه آب و آکریلیک، سلامت کامل',
-          'mobile_phone': '۰۹۱۲۱۱۱۰۰۰۱',
-          'payment_method': 'کارت‌خوان POS',
-          'final_tuition': '۳،۰۰۰،۰۰۰ تومان',
-          'rules_accepted': true,
-        },
-        signatureHash:
-            'c4ca4238a0b923820dcc509a6f75849b29e083ee3026e10757a3e7a9b0c1d2e3',
-      ),
-      FormSubmissionModel(
-        submissionId: 'sub-101',
-        templateId: 'tpl-consent-photo',
-        templateTitle: 'رضایت‌نامه انتشار عکس و ویدیوی هنرجو',
-        submitterName: 'علیرضا کاظمی (ولی آوا کاظمی)',
-        submittedAtJalali: '۱۴۰۵/۰۱/۱۶',
-        status: 'approved',
-        fieldValues: {
-          'student_name': 'آوا کاظمی',
-          'scope': 'فقط کانال‌های رسمی آموزشگاه',
-          'consent_agreement': true,
-        },
-        signatureHash:
-            'a7c8e9f2b1d4c5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0',
-      ),
-      FormSubmissionModel(
-        submissionId: 'sub-102',
-        templateId: 'tpl-absence-makeup',
-        templateTitle: 'درخواست غیبت موجه و رزرو جلسه جبرانی',
-        submitterName: 'علیرضا کاظمی (ولی امیرعلی کاظمی)',
-        submittedAtJalali: '۱۴۰۵/۰۱/۱۸',
-        status: 'pending',
-        fieldValues: {
-          'session_date': '۱۴۰۵/۰۱/۲۵',
-          'absence_reason': 'تداخل با اردوی مدرسه',
-        },
-        signatureHash:
-            'e4f5a6b7c8d9e0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5',
-      ),
-    ]);
+    return Result.success(List.unmodifiable(_submissions));
   }
 
   Future<Result<String>> submitForm({
@@ -394,6 +352,31 @@ class FormsRepository {
     final rawHex = hashVal.toRadixString(16).padLeft(8, '0');
     final signatureHash = (rawHex * 8).substring(0, 64);
 
+    final templates = getTemplates();
+    final template = templates.firstWhere(
+      (t) => t.templateId == templateId,
+      orElse: () => FormTemplateModel(
+        templateId: templateId,
+        title: 'فرم ثبت‌شده',
+        description: '',
+        category: 'عمومی',
+        fields: [],
+      ),
+    );
+
+    final now = DateTime.now();
+    final submission = FormSubmissionModel(
+      submissionId: 'sub-${now.millisecondsSinceEpoch}',
+      templateId: templateId,
+      templateTitle: template.title,
+      submitterName: submitterName,
+      submittedAtJalali: '${now.year}/${now.month.toString().padLeft(2, '0')}/${now.day.toString().padLeft(2, '0')}',
+      status: 'pending',
+      fieldValues: fieldValues,
+      signatureHash: signatureHash,
+    );
+    _submissions.insert(0, submission);
+
     return Result.success(signatureHash);
   }
 
@@ -401,6 +384,10 @@ class FormsRepository {
     required String submissionId,
     required String newStatus, // 'approved', 'rejected'
   }) async {
+    final index = _submissions.indexWhere((s) => s.submissionId == submissionId);
+    if (index != -1) {
+      _submissions[index] = _submissions[index].copyWith(status: newStatus);
+    }
     return Result.success(true);
   }
 

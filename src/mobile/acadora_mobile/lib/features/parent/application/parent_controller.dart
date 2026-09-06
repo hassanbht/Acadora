@@ -49,11 +49,7 @@ final parentControllerProvider = StateNotifierProvider<ParentController, ParentS
 class ParentController extends StateNotifier<ParentState> {
   final ParentRepository _repository;
 
-  ParentController(this._repository)
-      : super(ParentState(
-          children: ParentRepository.defaultChildren,
-          activeChildSchedule: ParentRepository.defaultSchedule,
-        )) {
+  ParentController(this._repository) : super(const ParentState()) {
     loadChildren();
   }
 
@@ -66,6 +62,7 @@ class ParentController extends StateNotifier<ParentState> {
         isLoading: false,
         children: children,
         selectedChildIndex: 0,
+        activeChildSchedule: children.isEmpty ? const [] : state.activeChildSchedule,
       );
       if (children.isNotEmpty) {
         await _loadScheduleForChild(children[0].studentId);

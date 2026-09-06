@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
 import '../core/jalali_utils.dart';
+import '../features/auth/application/auth_controller.dart';
 import '../features/auth/presentation/widgets/profile_switcher_widget.dart';
 import '../features/parent/application/parent_controller.dart';
 import '../features/parent/presentation/widgets/multi_child_selector_widget.dart';
@@ -23,6 +24,17 @@ class _ParentShellState extends ConsumerState<ParentShell> {
   int _selectedNavIndex = 0;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final user = ref.read(authControllerProvider).session?.user;
+      if (user != null) {
+        ref.read(parentControllerProvider.notifier).loadChildren(guardianId: user.userId);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: _selectedNavIndex == 2
@@ -40,7 +52,6 @@ class _ParentShellState extends ConsumerState<ParentShell> {
                     );
                   },
                 ),
-                const ProfileSwitcherWidget(),
                 const SizedBox(width: 8),
               ],
             ),
@@ -83,6 +94,31 @@ class _ParentShellState extends ConsumerState<ParentShell> {
     final parentState = ref.watch(parentControllerProvider);
     final theme = Theme.of(context);
     final activeChild = parentState.activeChild;
+
+    if (parentState.children.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.family_restroom_outlined, size: 64, color: Colors.grey.shade400),
+              const SizedBox(height: 16),
+              const Text(
+                'هنوز هنرجویی برای این حساب اولیا ثبت نشده است',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'پس از ثبت‌نام هنرجو و اتصال شماره موبایل اولیا توسط پذیرش، اطلاعات تحصیلی و کلاسی در این بخش نمایش داده می‌شود.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),

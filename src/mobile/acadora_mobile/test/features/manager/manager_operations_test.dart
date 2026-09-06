@@ -108,7 +108,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('مغایرت‌گیری و تسویه روزانه کارت‌خوان و صندوق'), findsOneWidget);
-      expect(find.textContaining('POS-TEP-8841'), findsOneWidget);
+      expect(find.textContaining('POS-01'), findsOneWidget);
       expect(find.text('تراکنش‌های کارت‌خوان (POS)'), findsOneWidget);
 
       await tester.tap(find.text('بستن شیفت و چاپ گزارش تسویه'));

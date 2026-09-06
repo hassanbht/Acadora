@@ -4,9 +4,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:acadora_mobile/features/staff/presentation/screens/comprehensive_enrollment_screen.dart';
 import 'package:acadora_mobile/features/finance/application/academy_payment_settings_controller.dart';
 import 'package:acadora_mobile/features/finance/presentation/academy_payment_settings_screen.dart';
+import 'package:acadora_mobile/features/finance/data/discounts_repository.dart';
 
 void main() {
   group('Comprehensive Enrollment — Dynamic Discount & Academy Bank Card Settings Tests', () {
+    setUp(() {
+      DiscountsRepository.seedForTesting([
+        const DiscountCouponModel(
+          id: 'cpn-01',
+          code: 'SIBAVA',
+          title: 'تخفیف جشنواره سیب',
+          discountType: 'percentage',
+          value: 15,
+          maxDiscountTomans: 500000,
+          isActive: true,
+        ),
+      ]);
+    });
+
+    tearDown(() {
+      DiscountsRepository.resetForTesting();
+    });
+
     testWidgets('AcademyPaymentSettingsController updates settings reactively', (tester) async {
       final container = ProviderContainer();
 

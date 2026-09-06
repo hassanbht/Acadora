@@ -7,6 +7,8 @@ import 'package:acadora_mobile/features/kiosk/application/kiosk_controller.dart'
 import 'package:acadora_mobile/features/kiosk/data/kiosk_repository.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 
+import 'package:acadora_mobile/features/staff/data/staff_repository.dart';
+
 void main() {
   group('App Phase 5 — Kiosk Shell & Child Pickup Tests', () {
     testWidgets('KioskScannerScreen renders kiosk layout and scan buttons', (tester) async {
@@ -60,6 +62,25 @@ void main() {
     });
 
     test('KioskController handles QR scan and confirms child pickup', () async {
+      StaffRepository.seedForTesting(
+        profiles: {
+          'std-101': Student360ProfileModel(
+            studentId: 'TOTP_SAMPLE_PAYLOAD',
+            fullName: 'آوا کاظمی',
+            nationalCode: '0012345678',
+            phoneNumber: '09121110001',
+            guardianName: 'علیرضا کاظمی',
+            guardianPhone: '09121110001',
+            activeCoursesCount: 1,
+            attendanceRatePercent: 95,
+            financialBalanceTomans: 0,
+            enrolledCourses: ['دوره نقاشی دیجیتال'],
+            recentInvoices: [],
+          ),
+        },
+      );
+      addTearDown(() => StaffRepository.resetForTesting());
+
       final client = ApiClient();
       final repository = KioskRepository(client);
       final controller = KioskController(repository);

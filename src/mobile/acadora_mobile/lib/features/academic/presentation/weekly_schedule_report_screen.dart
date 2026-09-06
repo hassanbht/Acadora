@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../core/jalali_utils.dart';
 import '../data/academic_repository.dart';
+import 'widgets/teacher_management_dialog.dart';
+import 'course_management_screen.dart';
 
 class WeeklyScheduleReportScreen extends StatefulWidget {
   const WeeklyScheduleReportScreen({super.key});
@@ -56,7 +58,17 @@ class _WeeklyScheduleReportScreenState extends State<WeeklyScheduleReportScreen>
 
     if (courses.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ابتدا باید حداقل یک دوره در سیستم تعریف نمایید')),
+        SnackBar(
+          content: const Text('ابتدا باید حداقل یک دوره آموزشی در سیستم تعریف نمایید'),
+          action: SnackBarAction(
+            label: 'تعریف دوره جدید',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const CourseManagementScreen()),
+              );
+            },
+          ),
+        ),
       );
       return;
     }
@@ -230,27 +242,51 @@ class _WeeklyScheduleReportScreenState extends State<WeeklyScheduleReportScreen>
                           children: [
                             Expanded(
                               flex: 3,
-                              child: DropdownButtonFormField<String>(
-                                value: currentTeachersList.any((t) => t.id == selectedTeacherId)
-                                    ? selectedTeacherId
-                                    : (currentTeachersList.isNotEmpty ? currentTeachersList.first.id : null),
-                                decoration: InputDecoration(
-                                  labelText: 'مدرس / استاد کلاس *',
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                ),
-                                items: currentTeachersList.map((t) {
-                                  return DropdownMenuItem<String>(
-                                    value: t.id,
-                                    child: Text('${t.fullName} (${t.skills ?? "مدرس"})', style: const TextStyle(fontSize: 12)),
-                                  );
-                                }).toList(),
-                                validator: (v) => (v == null || v.isEmpty) ? 'انتخاب استاد الزامی است' : null,
-                                onChanged: (val) {
-                                  if (val != null) {
-                                    setDialogState(() => selectedTeacherId = val);
-                                  }
-                                },
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: DropdownButtonFormField<String>(
+                                      value: currentTeachersList.any((t) => t.id == selectedTeacherId)
+                                          ? selectedTeacherId
+                                          : (currentTeachersList.isNotEmpty ? currentTeachersList.first.id : null),
+                                      decoration: InputDecoration(
+                                        labelText: 'مدرس / استاد کلاس *',
+                                        hintText: currentTeachersList.isEmpty ? 'ابتدا استاد را تعریف کنید' : null,
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                      ),
+                                      items: currentTeachersList.map((t) {
+                                        return DropdownMenuItem<String>(
+                                          value: t.id,
+                                          child: Text('${t.fullName} (${t.skills ?? "مدرس"})', style: const TextStyle(fontSize: 12)),
+                                        );
+                                      }).toList(),
+                                      validator: (v) => (v == null || v.isEmpty) ? 'انتخاب استاد الزامی است' : null,
+                                      onChanged: (val) {
+                                        if (val != null) {
+                                          setDialogState(() => selectedTeacherId = val);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  IconButton(
+                                    icon: const Icon(Icons.person_add_alt_1, color: Color(0xFF0D9488)),
+                                    tooltip: 'تعریف استاد جدید',
+                                    onPressed: () {
+                                      showDialog(
+                                        context: context,
+                                        builder: (ctx) => TeacherManagementDialog(
+                                          onTeacherCreated: (newTeacher) {
+                                            setDialogState(() {
+                                              selectedTeacherId = newTeacher.id;
+                                            });
+                                          },
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
                               ),
                             ),
                             const SizedBox(width: 12),

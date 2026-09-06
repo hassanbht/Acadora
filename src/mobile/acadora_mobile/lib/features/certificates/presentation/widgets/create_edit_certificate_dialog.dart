@@ -114,6 +114,9 @@ class _CreateEditCertificateDialogState
       _selectedCourseTitle = coursesMap.values.first;
     } else if (_selectedCourseTitle.isEmpty && coursesMap.containsKey(_selectedCourseId)) {
       _selectedCourseTitle = coursesMap[_selectedCourseId]!;
+    } else if (_selectedCourseId.isEmpty) {
+      _selectedCourseId = 'crs-general';
+      _selectedCourseTitle = 'دوره آموزشی آزاد آکادورا';
     }
 
     return Dialog(

@@ -547,7 +547,34 @@ class _ComprehensiveEnrollmentScreenState
         ),
         const SizedBox(height: 16),
         if (state.availableClasses.isEmpty)
-          const Center(child: CircularProgressIndicator())
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.amber.shade50,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.amber.shade200),
+            ),
+            child: Column(
+              children: [
+                Icon(Icons.info_outline, color: Colors.amber.shade800, size: 36),
+                const SizedBox(height: 12),
+                Text(
+                  'هنوز کلاسی در سامانه تعریف نشده است',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.amber.shade900,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'لطفاً ابتدا از بخش مدیریت آموزش، دوره و کلاس‌های آموزشگاه را تعریف کنید تا در این فرم قابل انتخاب باشند.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.amber.shade900, fontSize: 12),
+                ),
+              ],
+            ),
+          )
         else
           ...state.availableClasses.map((c) {
             final isSelected = _selectedClass?.classId == c.classId;

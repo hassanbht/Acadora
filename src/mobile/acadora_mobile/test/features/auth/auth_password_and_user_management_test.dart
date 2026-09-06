@@ -51,8 +51,10 @@ void main() {
       expect(authController.state.isInitialPassword, true);
       expect(authController.state.isAdmin, true);
       expect(authController.state.allowedExperiences, contains('staff'));
-      expect(authController.state.allowedExperiences, contains('teacher'));
       expect(authController.state.allowedExperiences, contains('manager'));
+      expect(authController.state.allowedExperiences, contains('kiosk'));
+      expect(authController.state.allowedExperiences, isNot(contains('teacher')));
+      expect(authController.state.allowedExperiences, isNot(contains('student')));
     });
 
     test('Login fails with incorrect password', () async {

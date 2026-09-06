@@ -97,6 +97,50 @@ void main() {
     });
 
     testWidgets('FormsInboxScreen filters submissions and allows staff approval', (tester) async {
+      FormsRepository.seedForTesting([
+        FormSubmissionModel(
+          submissionId: 'sub-1405-01',
+          templateId: 'tpl-comprehensive-reg',
+          templateTitle: 'فرم ثبت‌نام سال ۱۴۰۵ آموزشگاه هنرهای تجسمی سیب',
+          submitterName: 'علیرضا کاظمی (ولی آوا کاظمی)',
+          submittedAtJalali: '۱۴۰۵/۰۲/۱۵',
+          status: 'pending',
+          fieldValues: {
+            'student_name': 'آوا کاظمی',
+            'national_id': '0012345678',
+            'course_selection': 'دوره جامع تصویرسازی دیجیتال',
+          },
+          signatureHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+        ),
+        FormSubmissionModel(
+          submissionId: 'sub-101',
+          templateId: 'tpl-media-consent',
+          templateTitle: 'رضایت‌نامه انتشار عکس و ویدیوی هنرجو',
+          submitterName: 'مهدی رضایی',
+          submittedAtJalali: '۱۴۰۵/۰۲/۱۰',
+          status: 'approved',
+          fieldValues: {
+            'student_name': 'پرهام رضایی',
+            'photo_consent': true,
+          },
+          signatureHash: 'd41d8cd98f00b204e9800998ecf8427e00000000000000000000000000000000',
+        ),
+        FormSubmissionModel(
+          submissionId: 'sub-102',
+          templateId: 'tpl-absence-makeup',
+          templateTitle: 'درخواست غیبت موجه و رزرو جلسه جبرانی',
+          submitterName: 'سارا امینی',
+          submittedAtJalali: '۱۴۰۵/۰۲/۱۱',
+          status: 'rejected',
+          fieldValues: {
+            'absence_reason': 'امتحانات ترم اول مدرسه',
+            'session_date': '۱۴۰۵/۰۲/۲۰',
+          },
+          signatureHash: 'a1b2c3d4e5f60718293a4b5c6d7e8f9000000000000000000000000000000000',
+        ),
+      ]);
+      addTearDown(() => FormsRepository.resetForTesting());
+
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);

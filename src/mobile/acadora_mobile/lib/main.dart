@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/flavor_config.dart';
+import 'core/logging/app_logger.dart';
 import 'core/notifications/push_notification_service.dart';
 import 'core/theme.dart';
 import 'experiences/shell_router.dart';
@@ -10,6 +11,29 @@ import 'l10n/app_localizations.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // ثبت خطاهای فریم‌ورک فلاتر در AppLogger
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    AppLogger.error(
+      'FLUTTER_ERROR',
+      details.exceptionAsString(),
+      details.exception,
+      details.stack,
+    );
+  };
+
+  // ثبت خطاهای ناهمگام و پردازش نشده در سطح پلتفرم
+  WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
+    AppLogger.error(
+      'PLATFORM_ERROR',
+      error.toString(),
+      error,
+      stack,
+    );
+    return true;
+  };
+
   FlavorConfig.initializeFromEnvironment();
   runApp(const ProviderScope(child: AcadoraApp()));
 }

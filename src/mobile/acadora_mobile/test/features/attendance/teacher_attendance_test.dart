@@ -11,6 +11,7 @@ import 'package:acadora_mobile/core/network/api_client.dart';
 import 'package:acadora_mobile/core/database/local_database.dart';
 import 'package:acadora_mobile/core/database/app_database.dart';
 import 'package:acadora_mobile/features/attendance/data/safety_alert_repository.dart';
+import 'package:acadora_mobile/features/academic/data/academic_repository.dart';
 import 'package:drift/native.dart';
 
 /// جلوگیری از فراخوانی شبکه واقعی هشدارهای ایمنی در تست‌های ویجت
@@ -45,12 +46,96 @@ class _MockTeacherMaryamAuthController extends AuthController {
   }
 }
 
+class _MockTeacherAlirezaAuthController extends AuthController {
+  _MockTeacherAlirezaAuthController()
+      : super(AuthRepository(ApiClient(), LocalAppDatabase())) {
+    state = AuthState(
+      activeExperience: 'teacher',
+      session: AuthSessionResult(
+        accessToken: 'tok-123',
+        refreshToken: 'ref-123',
+        tenant: TenantContextModel(
+          tenantId: 'ten-default',
+          brandName: 'آموزشگاه هنرهای تجسمی سیب',
+        ),
+        user: SessionUserModel(
+          userId: 'tch-01',
+          fullName: 'استاد علیرضا کاظمی',
+          phoneNumber: '09121110001',
+          role: 'teacher',
+          capabilities: ['attendance.mark', 'attendance.finalize'],
+        ),
+      ),
+    );
+  }
+}
+
 void main() {
   group('App Phase 3 — Teacher Shell & Attendance Tests', () {
+    final academicRepo = AcademicRepository.instance;
+
+    setUp(() {
+      academicRepo.resetForTesting();
+      final course1 = academicRepo.addCourse(
+        title: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
+        code: 'CRS-01',
+        description: '',
+        syllabus: '',
+      );
+      final teacher1 = academicRepo.addTeacher(
+        fullName: 'استاد علیرضا کاظمی',
+        mobile: '09121110001',
+      );
+      academicRepo.addClassGroup(
+        courseId: course1.id,
+        teacherId: teacher1.id,
+        teacherName: teacher1.fullName,
+        title: 'کلاس تصویرسازی دیجیتال گروه ۱',
+        code: 'CLS-101',
+        capacity: 15,
+        startDateJalali: '۱۴۰۵/۰۱/۱۵',
+        durationHours: 36,
+        roomName: 'آتلیه ۱ (دیجیتال)',
+        syllabus: '',
+        schedulePatterns: [],
+      );
+
+      final teacherMaryam = academicRepo.addTeacher(
+        fullName: 'استاد مریم شریفی',
+        mobile: '09122223344',
+      );
+      final maryamCourse = academicRepo.addCourse(
+        title: 'کارگاه ساخت انیمیشن دوبعدی کودکان',
+        code: 'CRS-02',
+        description: '',
+        syllabus: '',
+      );
+      academicRepo.addClassGroup(
+        courseId: maryamCourse.id,
+        teacherId: teacherMaryam.id,
+        teacherName: teacherMaryam.fullName,
+        title: 'کلاس انیمیشن مریم شریفی',
+        code: 'CLS-102',
+        capacity: 15,
+        startDateJalali: '۱۴۰۵/۰۱/۱۵',
+        durationHours: 36,
+        roomName: 'آتلیه انیمیشن',
+        syllabus: '',
+        schedulePatterns: [],
+      );
+    });
+
     testWidgets('TeacherAttendanceScreen renders class and mark-all-present button', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1400));
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            authControllerProvider.overrideWith(
+              (ref) => _MockTeacherAlirezaAuthController(),
+            ),
+            attendanceControllerProvider.overrideWith(
+              (ref) => AttendanceController(AttendanceRepository(ApiClient(), LocalAppDatabase(AppDatabase(NativeDatabase.memory())))),
+            ),
             safetyAlertControllerProvider.overrideWith(
               (ref) => _NoopSafetyAlertController(),
             ),
@@ -69,9 +154,13 @@ void main() {
     });
 
     testWidgets('TeacherAttendanceScreen dynamically loads active class and students for logged-in teacher Maryam Sharifi', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1400));
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            attendanceControllerProvider.overrideWith(
+              (ref) => AttendanceController(AttendanceRepository(ApiClient(), LocalAppDatabase(AppDatabase(NativeDatabase.memory())))),
+            ),
             authControllerProvider.overrideWith(
               (ref) => _MockTeacherMaryamAuthController(),
             ),
@@ -96,9 +185,16 @@ void main() {
     });
 
     testWidgets('TeacherAttendanceScreen filters students list using search bar', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1400));
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            authControllerProvider.overrideWith(
+              (ref) => _MockTeacherAlirezaAuthController(),
+            ),
+            attendanceControllerProvider.overrideWith(
+              (ref) => AttendanceController(AttendanceRepository(ApiClient(), LocalAppDatabase(AppDatabase(NativeDatabase.memory())))),
+            ),
             safetyAlertControllerProvider.overrideWith(
               (ref) => _NoopSafetyAlertController(),
             ),
@@ -109,6 +205,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+
 
       expect(find.text('سارا محمدی'), findsOneWidget);
       expect(find.text('کیان علیزاده'), findsOneWidget);

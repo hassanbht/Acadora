@@ -50,12 +50,7 @@ final branchesControllerProvider = StateNotifierProvider<BranchesController, Bra
 class BranchesController extends StateNotifier<BranchesState> {
   final BranchesRepository _repository;
 
-  BranchesController(this._repository)
-      : super(BranchesState(
-          branches: BranchesRepository.sampleBranches,
-          currentBranch: BranchesRepository.sampleBranches.firstWhere((b) => b.isCurrent, orElse: () => BranchesRepository.sampleBranches.first),
-          roomSchedules: BranchesRepository.sampleRoomSchedules,
-        )) {
+  BranchesController(this._repository) : super(const BranchesState()) {
     loadInitialData();
   }
 
@@ -67,17 +62,21 @@ class BranchesController extends StateNotifier<BranchesState> {
 
     if (branchesRes.isSuccess) {
       final list = branchesRes.value;
-      final current = list.firstWhere((b) => b.isCurrent, orElse: () => list.first);
+      final current = list.where((b) => b.isCurrent).firstOrNull ?? list.firstOrNull;
 
-      final roomsRes = await _repository.getRoomSchedules(current.branchId);
+      final roomsRes = current != null
+          ? await _repository.getRoomSchedules(current.branchId)
+          : null;
 
       state = state.copyWith(
         isLoading: false,
         branches: list,
         currentBranch: current,
-        roomSchedules: roomsRes.isSuccess ? roomsRes.value : [],
+        roomSchedules: (roomsRes != null && roomsRes.isSuccess) ? roomsRes.value : [],
         teacherDispatches: dispatchesRes.isSuccess ? dispatchesRes.value : [],
       );
+    } else {
+      state = state.copyWith(isLoading: false, errorMessage: branchesRes.error.message);
     }
   }
 
@@ -88,7 +87,7 @@ class BranchesController extends StateNotifier<BranchesState> {
       return b.copyWith(isCurrent: b.branchId == branchId);
     }).toList();
 
-    final newCurrent = updatedBranches.firstWhere((b) => b.branchId == branchId);
+    final newCurrent = updatedBranches.where((b) => b.branchId == branchId).firstOrNull;
     final roomsRes = await _repository.getRoomSchedules(branchId);
 
     state = state.copyWith(

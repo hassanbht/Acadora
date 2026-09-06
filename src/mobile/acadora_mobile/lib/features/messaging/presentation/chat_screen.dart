@@ -90,14 +90,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
           // Messages List
           Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: state.messages.length,
-              itemBuilder: (context, index) {
-                final msg = state.messages[index];
-                return _buildMessageBubble(msg, theme);
-              },
-            ),
+            child: state.messages.isEmpty
+                ? const Center(
+                    child: Text(
+                      'هنوز پیامی رد و بدل نشده است.',
+                      style: TextStyle(color: Colors.grey, fontSize: 13),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: state.messages.length,
+                    itemBuilder: (context, index) {
+                      final msg = state.messages[index];
+                      return _buildMessageBubble(msg, theme);
+                    },
+                  ),
           ),
 
           // Chat Input Bar

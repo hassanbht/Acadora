@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../auth/application/auth_controller.dart';
 import '../application/kiosk_controller.dart';
 import '../data/kiosk_repository.dart';
 import 'widgets/pickup_guard_dialog.dart';
@@ -55,6 +56,21 @@ class KioskScannerScreen extends ConsumerWidget {
                             ),
                           ],
                         ),
+                      ),
+                      // دکمه بازگشت به پنل اداری (مخصوص منشی و مدیر)
+                      IconButton(
+                        tooltip: 'بازگشت به پنل اداری',
+                        icon: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.close, color: Colors.white70, size: 20),
+                        ),
+                        onPressed: () {
+                          ref.read(authControllerProvider.notifier).switchExperience('staff');
+                        },
                       ),
                     ],
                   ),

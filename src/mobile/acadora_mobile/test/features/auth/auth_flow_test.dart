@@ -30,19 +30,55 @@ void main() {
       expect(find.text('کد تایید پیامکی'), findsOneWidget);
     });
 
-    test('AuthController updates active experience upon role switch', () {
+    test('AuthController enforces strict role isolation and allows kiosk only for staff/admin', () {
       final client = ApiClient();
       final database = LocalAppDatabase(AppDatabase(NativeDatabase.memory()));
       final repository = AuthRepository(client, database);
       final controller = AuthController(repository);
 
+      // Unauthenticated default is parent with only ['parent'] allowed
+      expect(controller.state.activeExperience, 'parent');
+      expect(controller.state.allowedExperiences, ['parent']);
+
+      // Trying to switch to teacher/student without authorization fails
+      final switchedToTeacher = controller.switchExperience('teacher');
+      expect(switchedToTeacher, false);
       expect(controller.state.activeExperience, 'parent');
 
-      controller.switchExperience('teacher');
-      expect(controller.state.activeExperience, 'teacher');
+      // Admin / Staff can switch between staff and kiosk
+      final adminSession = AuthSessionResult(
+        accessToken: 'token',
+        refreshToken: 'refresh',
+        user: SessionUserModel(
+          userId: 'admin-1',
+          fullName: 'مدیر ارشد',
+          phoneNumber: '09120000000',
+          role: 'admin',
+          capabilities: ['*'],
+        ),
+        tenant: TenantContextModel(
+          tenantId: 'tenant-1',
+          brandName: 'آکادورا',
+        ),
+      );
 
-      controller.switchExperience('student');
-      expect(controller.state.activeExperience, 'student');
+      controller.state = controller.state.copyWith(
+        session: adminSession,
+        activeExperience: 'staff',
+      );
+
+      expect(controller.state.allowedExperiences, contains('kiosk'));
+      expect(controller.state.allowedExperiences, contains('staff'));
+      expect(controller.state.allowedExperiences, isNot(contains('student')));
+      expect(controller.state.allowedExperiences, isNot(contains('teacher')));
+
+      final switchedToKiosk = controller.switchExperience('kiosk');
+      expect(switchedToKiosk, true);
+      expect(controller.state.activeExperience, 'kiosk');
+
+      final switchedBack = controller.switchExperience('staff');
+      expect(switchedBack, true);
+      expect(controller.state.activeExperience, 'staff');
 
       controller.logout();
       expect(controller.state.isAuthenticated, false);

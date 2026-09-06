@@ -102,53 +102,33 @@ class ParentRepository {
 
   ParentRepository(this._apiClient);
 
-  static final List<ChildProfileModel> defaultChildren = [
-    ChildProfileModel(
-      studentId: 'child-1',
-      fullName: 'آوا کاظمی',
-      avatarUrl: '',
-      levelTitle: 'طراحی کاراکتر پیشرفته',
-      makeupCreditsCount: 2,
-      attendanceRatePercent: 95,
-      todayAttendanceStatus: 'حاضر در آکادمی',
-      todayAttendanceDetail: 'ورود با کارت هوشمند: ساعت ۱۵:۴۵ (آتلیه هنر ۲)',
-    ),
-    ChildProfileModel(
-      studentId: 'child-2',
-      fullName: 'امیرعلی کاظمی',
-      avatarUrl: '',
-      levelTitle: 'مبانی نقاشی دیجیتال',
-      makeupCreditsCount: 0,
-      attendanceRatePercent: 100,
-      todayAttendanceStatus: 'بدون کلاس برای امروز',
-      todayAttendanceDetail: 'جلسه بعدی: سه‌شنبه ساعت ۱۷:۰۰',
-    ),
-  ];
+  static final List<ChildProfileModel> defaultChildren = const [];
 
-  static final List<ChildCourseScheduleModel> defaultSchedule = [
-    ChildCourseScheduleModel(
-      courseId: 'c1',
-      title: 'طراحی کاراکتر و تصویرسازی دیجیتال',
-      teacherName: 'استاد علیرضا کاظمی',
-      weeklyTime: 'روزهای زوج • ۱۶:۰۰ الی ۱۸:۰۰',
-      roomName: 'آتلیه هنر ۲',
-      nextSessionNumber: 5,
-      nextSessionDate: 'دوشنبه ۲۷ مرداد',
-    ),
-    ChildCourseScheduleModel(
-      courseId: 'c3',
-      title: 'کارگاه انیمیشن دو بعدی',
-      teacherName: 'استاد مهدی نادری',
-      weeklyTime: 'پنج‌شنبه‌ها • ۱۰:۰۰ الی ۱۲:۰۰',
-      roomName: 'سایت انیمیشن ۱',
-      nextSessionNumber: 8,
-      nextSessionDate: 'پنج‌شنبه ۳۰ مرداد',
-    ),
-  ];
+  static final List<ChildCourseScheduleModel> defaultSchedule = const [];
+
+  static final List<ChildProfileModel> _mockChildren = [];
+  static final Map<String, List<ChildCourseScheduleModel>> _mockSchedules = {};
+
+  static void resetForTesting() {
+    _mockChildren.clear();
+    _mockSchedules.clear();
+  }
+
+  static void seedForTesting({
+    List<ChildProfileModel>? children,
+    Map<String, List<ChildCourseScheduleModel>>? schedules,
+  }) {
+    resetForTesting();
+    if (children != null) _mockChildren.addAll(children);
+    if (schedules != null) _mockSchedules.addAll(schedules);
+  }
 
   Future<Result<List<ChildProfileModel>>> getFamilyChildren({
     String? guardianId,
   }) async {
+    if (_mockChildren.isNotEmpty) {
+      return Result.success(List.from(_mockChildren));
+    }
     try {
       final gid = guardianId ?? '00000000-0000-0000-0000-000000000001';
       final result = await _apiClient.get<List<ChildProfileModel>>(
@@ -164,7 +144,7 @@ class ParentRepository {
         },
       );
 
-      if (result.isSuccess && result.value.isNotEmpty) {
+      if (result.isSuccess) {
         return result;
       }
 
@@ -182,18 +162,21 @@ class ParentRepository {
         },
       );
 
-      if (studentsResult.isSuccess && studentsResult.value.isNotEmpty) {
+      if (studentsResult.isSuccess) {
         return studentsResult;
       }
     } catch (_) {
-      // حالت آفلاین / تست
+      // حالت آفلاین / بدون اتصال
     }
 
-    return Result.success(defaultChildren);
+    return Result.success(const <ChildProfileModel>[]);
   }
 
   Future<Result<List<ChildCourseScheduleModel>>> getChildSchedule(
       String studentId) async {
+    if (_mockSchedules.containsKey(studentId)) {
+      return Result.success(List.from(_mockSchedules[studentId]!));
+    }
     try {
       final result = await _apiClient.get<List<ChildCourseScheduleModel>>(
         ApiEndpoints.classes,
@@ -208,27 +191,13 @@ class ParentRepository {
         },
       );
 
-      if (result.isSuccess && result.value.isNotEmpty) {
+      if (result.isSuccess) {
         return result;
       }
     } catch (_) {
-      // حالت آفلاین / تست
+      // حالت آفلاین / بدون اتصال
     }
 
-    if (studentId == 'child-2') {
-      return Result.success([
-        ChildCourseScheduleModel(
-          courseId: 'c2',
-          title: 'مبانی نقاشی دیجیتال کودکان',
-          teacherName: 'استاد نیلوفر حسینی',
-          weeklyTime: 'یکشنبه‌ها و سه‌شنبه‌ها • ۱۷:۰۰ الی ۱۸:۳۰',
-          roomName: 'آتلیه رنگ و خلاقیت',
-          nextSessionNumber: 2,
-          nextSessionDate: 'سه‌شنبه ۲۸ مرداد',
-        ),
-      ]);
-    }
-
-    return Result.success(defaultSchedule);
+    return Result.success(const <ChildCourseScheduleModel>[]);
   }
 }

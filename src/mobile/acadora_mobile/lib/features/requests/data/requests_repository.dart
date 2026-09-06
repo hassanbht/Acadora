@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/result.dart';
 import '../../../core/jalali_utils.dart';
+import '../../academic/data/academic_repository.dart';
 
 enum RequestStatus {
   pending,
@@ -266,40 +267,42 @@ class RequestsRepository extends ChangeNotifier {
   List<LeaveRequestModel> get leaveRequests => List.unmodifiable(_leaveRequests);
   List<MakeupBookingModel> get makeupBookings => List.unmodifiable(_makeupBookings);
 
+  void resetForTesting() {
+    _leaveRequests.clear();
+    _makeupBookings.clear();
+    notifyListeners();
+  }
+
+  void seedForTesting({
+    List<LeaveRequestModel>? leaveRequests,
+    List<MakeupBookingModel>? makeupBookings,
+  }) {
+    resetForTesting();
+    if (leaveRequests != null) _leaveRequests.addAll(leaveRequests);
+    if (makeupBookings != null) _makeupBookings.addAll(makeupBookings);
+    notifyListeners();
+  }
+
   // سانس‌های موازی و فعال برای جلسات جبرانی
   List<AvailableMakeupSlotModel> getAvailableMakeupSlots(String courseIdOrTitle) {
-    return [
-      AvailableMakeupSlotModel(
-        classId: 'cls-101-B',
-        courseTitle: 'کلاس تصویرسازی دیجیتال (گروه موازی B)',
-        teacherName: 'استاد علیرضا کاظمی',
-        roomName: 'آتلیه دیجیتال ۲',
-        dayName: 'پنج‌شنبه',
-        dateJalali: '۱۴۰۵/۰۶/۲۹',
-        timeRange: '۱۶:۰۰ الی ۱۸:۰۰',
-        remainingCapacity: 4,
-      ),
-      AvailableMakeupSlotModel(
-        classId: 'cls-101-C',
-        courseTitle: 'کارگاه تصویرسازی و مت‌پینتینگ (گروه C)',
-        teacherName: 'استاد نیلوفر حسینی',
-        roomName: 'کارگاه هنر و لعاب',
-        dayName: 'جمعه',
-        dateJalali: '۱۴۰۵/۰۶/۳۰',
-        timeRange: '۱۰:۰۰ الی ۱۲:۰۰',
-        remainingCapacity: 2,
-      ),
-      AvailableMakeupSlotModel(
-        classId: 'cls-102-B',
-        courseTitle: 'کارگاه ساخت انیمیشن ۲D (گروه موازی)',
-        teacherName: 'استاد مریم شریفی',
-        roomName: 'آتلیه انیمیشن ۲',
-        dayName: 'دوشنبه',
-        dateJalali: '۱۴۰۵/۰۷/۰۱',
-        timeRange: '۱۷:۰۰ الی ۱۹:۰۰',
-        remainingCapacity: 3,
-      ),
-    ];
+    final classes = AcademicRepository.instance.classGroups;
+    return classes.map((cg) {
+      final rem = cg.capacity - cg.enrolledCount;
+      final scheduleText = '${cg.scheduleDaysFormatted} (${cg.scheduleTimeFormatted})';
+      return AvailableMakeupSlotModel(
+        classId: cg.id,
+        courseTitle: cg.courseTitle,
+        teacherName: cg.teacherName,
+        roomName: cg.roomName,
+        dayName: cg.schedulePatterns.isNotEmpty ? cg.schedulePatterns.first.dayName : 'برنامه هفتگی',
+        dateJalali: 'جلسه بعدی',
+        timeRange: scheduleText,
+        remainingCapacity: rem > 0 ? rem : 0,
+      );
+    }).where((slot) {
+      if (courseIdOrTitle.isEmpty) return true;
+      return slot.courseTitle.contains(courseIdOrTitle) || slot.classId == courseIdOrTitle;
+    }).toList();
   }
 
   // ─── عملیات درخواست‌های مرخصی ─────────────────────────────────────────────

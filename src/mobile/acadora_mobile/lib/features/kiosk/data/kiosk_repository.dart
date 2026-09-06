@@ -2,6 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/result.dart';
 
+import '../../../core/jalali_utils.dart';
+import '../../staff/data/staff_repository.dart';
+
 final kioskRepositoryProvider = Provider<KioskRepository>((ref) {
   final apiClient = ref.watch(apiClientProvider);
   return KioskRepository(apiClient);
@@ -56,37 +59,83 @@ class KioskRepository {
   KioskRepository(this._apiClient);
 
   Future<Result<KioskScanResultModel>> processQrScan(String qrPayload) async {
-    // Simulated verification of dynamic 30s TOTP QR payload
-    final samplePickupPersons = [
-      AuthorizedPickupPersonModel(
-        personId: 'p-1',
-        fullName: 'مهندس علیرضا کاظمی',
-        relation: 'پدر',
-        phoneNumber: '۰۹۱۲۱۱۱۰۰۰۱',
-      ),
-      AuthorizedPickupPersonModel(
-        personId: 'p-2',
-        fullName: 'خانم مریم ناصری',
-        relation: 'مادر',
-        phoneNumber: '۰۹۱۲۱۱۱۰۰۰۲',
-      ),
-      AuthorizedPickupPersonModel(
-        personId: 'p-3',
-        fullName: 'آقای اصغر مرادی (راننده سرویس ۴)',
-        relation: 'راننده سرویس مجاز',
-        phoneNumber: '۰۹۳۵۲۲۲۰۰۰۳',
-      ),
-    ];
+    final cleanPayload = qrPayload.trim();
+    if (cleanPayload.isEmpty) {
+      return Result.failure(
+        AppError(code: 'invalid_qr', message: 'بارکد اسکن‌شده خالی یا نامعتبر است.'),
+      );
+    }
 
-    return Result.success(
-      KioskScanResultModel(
-        studentId: 'std-101',
-        studentName: 'آوا کاظمی',
-        courseTitle: 'کارگاه تصویرسازی دیجیتال ۲',
-        roomName: 'آتلیه هنر ۲',
-        eventType: AccessEventType.entry,
-        timestampJalali: '۱۵:۴۸:۲۲',
-        authorizedPickupPersons: samplePickupPersons,
+    // Check against registered students in StaffRepository
+    final staffRepo = StaffRepository.instance;
+    final forms = staffRepo.registeredForms;
+    final formMatch = forms.where((f) {
+      return f.id == cleanPayload ||
+          f.trackingCode == cleanPayload ||
+          f.studentNationalCode == cleanPayload ||
+          f.studentFullName == cleanPayload;
+    }).firstOrNull;
+
+    final now = DateTime.now();
+    final timeStr = JalaliUtils.toPersianDigits(
+      '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}',
+    );
+
+    if (formMatch != null) {
+      return Result.success(
+        KioskScanResultModel(
+          studentId: formMatch.id,
+          studentName: formMatch.studentFullName,
+          courseTitle: formMatch.courseTitle,
+          roomName: 'آتلیه آموزشی',
+          eventType: AccessEventType.entry,
+          timestampJalali: timeStr,
+          authorizedPickupPersons: [
+            AuthorizedPickupPersonModel(
+              personId: 'guard-1',
+              fullName: formMatch.parentName,
+              relation: 'ولی قانونی',
+              phoneNumber: formMatch.mobilePhone,
+            ),
+          ],
+        ),
+      );
+    }
+
+    final profiles = staffRepo.studentProfiles;
+    final profileMatch = profiles.values.where((p) {
+      return p.studentId == cleanPayload ||
+          p.nationalCode == cleanPayload ||
+          p.fullName == cleanPayload;
+    }).firstOrNull;
+
+    if (profileMatch != null) {
+      return Result.success(
+        KioskScanResultModel(
+          studentId: profileMatch.studentId,
+          studentName: profileMatch.fullName,
+          courseTitle: profileMatch.enrolledCourses.isNotEmpty
+              ? profileMatch.enrolledCourses.first
+              : 'کلاس آموزشی',
+          roomName: 'آتلیه',
+          eventType: AccessEventType.entry,
+          timestampJalali: timeStr,
+          authorizedPickupPersons: [
+            AuthorizedPickupPersonModel(
+              personId: 'guard-1',
+              fullName: profileMatch.guardianName,
+              relation: 'ولی قانونی',
+              phoneNumber: profileMatch.guardianPhone,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Result.failure(
+      AppError(
+        code: 'not_found',
+        message: 'هنرجویی با این بارکد در آموزشگاه ثبت‌نام نشده است.',
       ),
     );
   }

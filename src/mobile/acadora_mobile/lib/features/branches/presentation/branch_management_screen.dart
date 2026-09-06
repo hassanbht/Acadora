@@ -69,7 +69,40 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
         backgroundColor: const Color(0xFF0D9488),
       ),
       body: current == null
-          ? const Center(child: CircularProgressIndicator())
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.apartment_outlined, size: 64, color: Colors.grey.shade400),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'هیچ شعبه‌ای در سامانه تعریف نشده است',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'جهت تخصیص آتلیه‌ها، کارگاه‌ها و استقرار اساتید، ابتدا اولین شعبه آموزشگاه را تعریف کنید.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                    ),
+                    const SizedBox(height: 20),
+                    ElevatedButton.icon(
+                      onPressed: () => _showAddBranchDialog(context),
+                      icon: const Icon(Icons.add_business),
+                      label: const Text('تعریف اولین شعبه'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0D9488),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
           : Column(
               children: [
                 // Branch Info Header Banner

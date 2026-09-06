@@ -109,17 +109,40 @@ void main() {
       expect(managerUser.capabilities.contains('users.manage'), isTrue);
     });
 
-    test('Dynamic data loading in AcademicRepository provides real class groups without hardcoding', () {
+    test('Dynamic data loading in AcademicRepository starts clean and supports dynamic registration', () {
       final repo = AcademicRepository.instance;
-      final classGroups = repo.classGroups;
-      expect(classGroups.isNotEmpty, isTrue);
+      repo.resetForTesting();
+      expect(repo.classGroups.isEmpty, isTrue);
 
-      for (final cls in classGroups) {
-        expect(cls.title.isNotEmpty, isTrue);
-        expect(cls.teacherName.isNotEmpty, isTrue);
-        expect(cls.capacity, greaterThan(0));
-        expect(cls.startDateJalali.isNotEmpty, isTrue);
-      }
+      final newClass = repo.addClassGroup(
+        courseId: 'crs-test-1',
+        title: 'کلاس آزمایشی برنامه‌نویسی',
+        code: 'CLS-PRG-01',
+        teacherId: 'tch-test-1',
+        teacherName: 'استاد تست',
+        capacity: 12,
+        startDateJalali: '1403/07/01',
+        durationHours: 36,
+        roomName: 'سایت کامپیوتر',
+        syllabus: 'سرفصل مبانی',
+        schedulePatterns: [
+          ClassSchedulePatternModel(
+            id: 'csp-test-1',
+            dayOfWeek: 0,
+            dayName: 'شنبه',
+            startTime: '16:00',
+            endTime: '18:00',
+            roomName: 'سایت کامپیوتر',
+          ),
+        ],
+      );
+
+      final classGroups = repo.classGroups;
+      expect(classGroups.length, 1);
+      expect(classGroups.first.title, 'کلاس آزمایشی برنامه‌نویسی');
+      expect(classGroups.first.teacherName, 'استاد تست');
+      expect(classGroups.first.capacity, 12);
+      expect(classGroups.first.startDateJalali, '1403/07/01');
     });
   });
 }

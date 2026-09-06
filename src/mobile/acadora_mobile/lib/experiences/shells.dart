@@ -34,6 +34,7 @@ import '../features/certificates/presentation/course_certificates_management_scr
 import '../features/attendance/data/safety_alert_repository.dart';
 import '../features/finance/presentation/academy_payment_settings_screen.dart';
 import '../features/finance/presentation/discount_management_screen.dart';
+import '../features/debug/presentation/debug_log_viewer_screen.dart';
 
 // =========================================================================
 // 1. STUDENT SHELL (پرتال هنرجو)
@@ -104,10 +105,6 @@ class _StudentShellState extends ConsumerState<StudentShell> {
                   child: Icon(Icons.palette, color: Colors.white, size: 20),
                 ),
               ),
-              trailing: const Padding(
-                padding: EdgeInsets.only(bottom: 16),
-                child: ProfileSwitcherWidget(),
-              ),
               destinations: const [
                 NavigationRailDestination(
                     icon: Icon(Icons.home_outlined),
@@ -175,7 +172,6 @@ class _StudentShellState extends ConsumerState<StudentShell> {
               );
             },
           ),
-          const ProfileSwitcherWidget(),
           const SizedBox(width: 8),
         ],
       ),
@@ -607,33 +603,33 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                       border:
                           Border(top: BorderSide(color: Colors.grey.shade200)),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Row(
                           children: [
-                            CircleAvatar(
+                            const CircleAvatar(
                               radius: 16,
                               backgroundColor: Color(0xFF0D9488),
                               child: Icon(Icons.person,
                                   color: Colors.white, size: 18),
                             ),
-                            SizedBox(width: 8),
+                            const SizedBox(width: 8),
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('کاربر فعال',
-                                    style: TextStyle(
+                                Text(user?.fullName ?? 'کاربر فعال',
+                                    style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 12)),
-                                Text('پرتال سازمانی',
-                                    style: TextStyle(
+                                Text(user?.role ?? 'پرتال سازمانی',
+                                    style: const TextStyle(
                                         fontSize: 10, color: Colors.grey)),
                               ],
                             ),
                           ],
                         ),
-                        ProfileSwitcherWidget(),
+                        const ProfileSwitcherWidget(),
                       ],
                     ),
                   ),
@@ -658,6 +654,14 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                       icon: const Icon(Icons.grid_view_rounded),
                       tooltip: 'منوی ماژول‌ها و ابزارها',
                       onPressed: () => setState(() => _selectedIndex = 3),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.bug_report_outlined),
+                      tooltip: 'کنسول لاگ و دیباگ',
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const DebugLogViewerScreen()),
+                      ),
                     ),
                     const SizedBox(width: 8),
                   ],
@@ -707,7 +711,17 @@ class _StaffShellState extends ConsumerState<StaffShell> {
             ),
           ),
 
-          // 3. Profile Switcher
+          // 3. Debug Log Console Trigger
+          IconButton(
+            icon: const Icon(Icons.bug_report_outlined),
+            tooltip: 'کنسول لاگ و دیباگ',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const DebugLogViewerScreen()),
+            ),
+          ),
+
+          // 4. Profile Switcher (Kiosk mode toggle for staff/manager)
           const ProfileSwitcherWidget(),
           const SizedBox(width: 8),
         ],
@@ -1215,6 +1229,16 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                 context,
                 MaterialPageRoute(
                     builder: (_) => const AcademyPaymentSettingsScreen())),
+          ),
+          _ModuleItem(
+            title: 'کنسول لاگ و دیباگ سیستم',
+            subtitle: 'بررسی لاگ‌های سیستمی و خطاهای API',
+            icon: Icons.bug_report_outlined,
+            color: Colors.deepOrange.shade700,
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const DebugLogViewerScreen())),
           ),
         ]),
       ],

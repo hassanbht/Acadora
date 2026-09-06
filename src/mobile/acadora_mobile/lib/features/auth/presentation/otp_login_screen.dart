@@ -95,16 +95,16 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
     if (!JalaliUtils.isValidIranianMobile(phone)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('شماره همراه وارد شده نامعتبر است (مثال: ۰۹۱۲۳۴۵۶۷۸۹)'),
+          content: const Text(
+              'شماره همراه وارد شده نامعتبر است (مثال: ۰۹۱۲۳۴۵۶۷۸۹)'),
           backgroundColor: Colors.red.shade700,
         ),
       );
       return;
     }
 
-    final result = await ref
-        .read(authControllerProvider.notifier)
-        .sendOtp(phone);
+    final result =
+        await ref.read(authControllerProvider.notifier).sendOtp(phone);
     if (result.isSuccess) {
       _startTimer();
     }
@@ -250,7 +250,6 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
                             : _buildOtpLoginForm(authState, theme);
                       },
                     ),
-
                   ],
                 ),
               ),
@@ -300,7 +299,6 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
           decoration: InputDecoration(
             labelText: 'Password (کلمه عبور)',
             hintText: '••••••••',
-            helperText: 'ورود سریع: نام کاربری admin | رمز عبور Admin@123456 یا admin',
             helperStyle: TextStyle(fontSize: 11, color: Colors.grey.shade600),
             prefixIcon: const Icon(Icons.lock_outline),
             suffixIcon: IconButton(
@@ -440,4 +438,3 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
     }
   }
 }
-

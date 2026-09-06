@@ -124,7 +124,6 @@ class DiscountsRepository extends ChangeNotifier {
   final ApiClient? _apiClient;
 
   DiscountsRepository._internal([this._apiClient]) {
-    _initDefaultDiscounts();
     fetchDiscounts();
   }
 
@@ -135,66 +134,21 @@ class DiscountsRepository extends ChangeNotifier {
     return instance;
   }
 
-  final List<DiscountCouponModel> _discounts = [];
+  static final List<DiscountCouponModel> _discounts = [];
 
   List<DiscountCouponModel> get discounts => List.unmodifiable(_discounts);
 
-  void _initDefaultDiscounts() {
-    _discounts.addAll([
-      const DiscountCouponModel(
-        id: 'dsc-sibava',
-        code: 'SIBAVA',
-        title: 'تخفیف جشنواره سیب',
-        discountType: 'fixed',
-        value: 300000,
-        description: 'تخفیف ۳۰۰,۰۰۰ تومانی جشنواره هنر سیب',
-        expiresAtJalali: '۱۴۰۵/۱۲/۲۹',
-      ),
-      const DiscountCouponModel(
-        id: 'dsc-01',
-        code: 'WELCOME300',
-        title: 'تخفیف خوش‌آمدگویی ثبت‌نام اولیه',
-        discountType: 'fixed',
-        value: 300000,
-        description: 'تخفیف ویژه اولین ثبت‌نام هنرجویان جدید',
-        expiresAtJalali: '۱۴۰۵/۱۲/۲۹',
-      ),
-      const DiscountCouponModel(
-        id: 'dsc-02',
-        code: 'NOROOZ',
-        title: 'جشنواره عیدانه نوروز',
-        discountType: 'percentage',
-        value: 20,
-        maxDiscountTomans: 1000000,
-        description: '۲۰٪ تخفیف کلیه دوره‌ها به مناسبت سال نو',
-        expiresAtJalali: '۱۴۰۵/۰۱/۳۱',
-      ),
-      const DiscountCouponModel(
-        id: 'dsc-03',
-        code: 'FAMILY10',
-        title: 'تخفیف ثبت‌نام همزمان خانوادگی',
-        discountType: 'percentage',
-        value: 10,
-        description: '۱۰٪ تخفیف ثبت‌نام چند عضو از یک خانواده',
-      ),
-      const DiscountCouponModel(
-        id: 'dsc-04',
-        code: 'SIBLING15',
-        title: 'تخفیف خواهر و برادری',
-        discountType: 'percentage',
-        value: 15,
-        description: '۱۵٪ تخفیف ثبت‌نام فرزند دوم به بعد',
-      ),
-      const DiscountCouponModel(
-        id: 'dsc-05',
-        code: 'STAFF10',
-        title: 'تخفیف پرسنلی و همکاران',
-        discountType: 'percentage',
-        value: 10,
-        description: '۱۰٪ تخفیف ویژه پرسنل و اساتید آموزشگاه',
-      ),
-    ]);
+  static void resetForTesting() {
+    _discounts.clear();
   }
+
+  static void seedForTesting(List<DiscountCouponModel> coupons) {
+    _discounts.clear();
+    _discounts.addAll(coupons);
+  }
+
+  void reset() => resetForTesting();
+  void seed(List<DiscountCouponModel> coupons) => seedForTesting(coupons);
 
   Future<void> fetchDiscounts() async {
     if (_apiClient == null) return;

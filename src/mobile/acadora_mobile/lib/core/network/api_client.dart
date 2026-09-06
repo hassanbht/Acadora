@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../error_mapper.dart';
 import '../result.dart';
+import '../logging/app_logger.dart';
 import 'api_endpoints.dart';
 import '../flavor_config.dart';
 
@@ -93,13 +94,25 @@ class ApiClient {
           if (_cachedTenantId != null) {
             options.headers['X-Tenant-ID'] = _cachedTenantId;
           }
+
+          AppLogger.debug('HTTP', '--> ${options.method} ${options.uri}');
           return handler.next(options);
         },
+        onResponse: (response, handler) {
+          AppLogger.debug('HTTP', '<-- ${response.statusCode} ${response.requestOptions.method} ${response.requestOptions.uri}');
+          return handler.next(response);
+        },
         onError: (DioException error, handler) async {
+          final statusCode = error.response?.statusCode;
+          final uri = error.requestOptions.uri;
+          final method = error.requestOptions.method;
+          AppLogger.error('HTTP', '<-- ERROR $statusCode $method $uri: ${error.message}', error);
+
           if (_shouldRetry(error)) {
             final retryCount = error.requestOptions.extra['retryCount'] as int? ?? 0;
             if (retryCount < 3) {
               final delayMs = 300 * (1 << retryCount); // 300ms, 600ms, 1200ms exponential backoff
+              AppLogger.warning('HTTP', 'Retrying request ($retryCount/3) in ${delayMs}ms: $uri');
               await Future.delayed(Duration(milliseconds: delayMs));
 
               final options = error.requestOptions;
@@ -238,30 +251,46 @@ class ApiClient {
     if (error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.receiveTimeout ||
         error.type == DioExceptionType.connectionError) {
-      return Result.failure(
-        AppError(
-          code: 'network.timeout',
-          message: ErrorMapper.mapToMessage('network.timeout'),
-        ),
+      final appErr = AppError(
+        code: 'network.timeout',
+        message: ErrorMapper.mapToMessage('network.timeout'),
       );
+      AppLogger.error('API_CLIENT', 'Network timeout: ${error.requestOptions.uri}', appErr.message);
+      return Result.failure(appErr);
     }
 
     final data = error.response?.data;
-    if (data is Map<String, dynamic> && data.containsKey('error')) {
-      final errorCode = data['error'].toString();
-      return Result.failure(
-        AppError(
+    if (data is Map<String, dynamic>) {
+      // 1. Standard custom error format: {"error": "code"} or {"code": "...", "message": "..."}
+      if (data.containsKey('error')) {
+        final errorCode = data['error'].toString();
+        final customMsg = data['message']?.toString();
+        final appErr = AppError(
           code: errorCode,
-          message: ErrorMapper.mapToMessage(errorCode),
-        ),
-      );
+          message: ErrorMapper.mapToMessage(errorCode, customMsg),
+        );
+        AppLogger.error('API_CLIENT', 'API Error response [$errorCode]: ${appErr.message}', data);
+        return Result.failure(appErr);
+      }
+
+      // 2. ASP.NET RFC7807 ProblemDetails: {"title": "...", "detail": "...", "status": 500}
+      if (data.containsKey('detail') || data.containsKey('title')) {
+        final detail = data['detail']?.toString() ?? data['title']?.toString() ?? 'خطای سمت سرور';
+        final status = data['status']?.toString() ?? '${error.response?.statusCode ?? 500}';
+        final appErr = AppError(
+          code: 'server.problem_details',
+          message: '$detail ($status)',
+        );
+        AppLogger.error('API_CLIENT', 'ProblemDetails from server: ${appErr.message}', data);
+        return Result.failure(appErr);
+      }
     }
 
-    return Result.failure(
-      AppError(
-        code: 'server_error',
-        message: 'خطا در ارتباط با سرور (${error.response?.statusCode ?? 500})',
-      ),
+    final fallbackErr = AppError(
+      code: 'server_error',
+      message: 'خطا در ارتباط با سرور (${error.response?.statusCode ?? 500})',
     );
+    AppLogger.error('API_CLIENT', 'Unhandled API server error: ${error.message}', fallbackErr.message);
+    return Result.failure(fallbackErr);
   }
 }

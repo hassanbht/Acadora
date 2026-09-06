@@ -308,114 +308,14 @@ class EventsRepository {
   ]) {
     if (initialEvents != null) {
       _events.addAll(initialEvents);
-    } else {
-      _events.addAll(defaultSampleEvents);
     }
     if (initialTickets != null) {
       _allTickets.addAll(initialTickets);
-    } else {
-      _allTickets.addAll(defaultSampleTickets);
     }
   }
 
-  static List<EventModel> get defaultSampleEvents {
-    final now = DateTime.now();
-    return [
-      EventModel(
-        id: 'evt-01',
-        title: 'مسترکلاس بین‌المللی کانسپت آرت و طراحی فضا',
-        description: 'بررسی تکنیک‌های نورپردازی دیجیتال، مت پینتینگ و فوتوبشینگ در فتوشاپ و بلندر.',
-        type: 'Workshop',
-        startDateTimeUtc: now.add(const Duration(days: 5)),
-        endDateTimeUtc: now.add(const Duration(days: 5, hours: 4)),
-        durationHours: 4.0,
-        capacity: 40,
-        registeredCount: 32,
-        remainingCapacity: 8,
-        ticketPriceTomans: 650000,
-        instructorNames: 'استاد علیرضا کاظمی (آرت‌دایرکتور انیمیشن)',
-        locationDetails: 'سالن همایش‌های آکادمی آکادورا (شعبه مرکزی)',
-        status: 'Published',
-      ),
-      EventModel(
-        id: 'evt-02',
-        title: 'ورکشاپ عملی ساخت استاپ‌موشن خمیری برای کودکان',
-        description: 'کارگاه تعاملی والد و کودک جهت ساخت کاراکتر خمیری و تصویربرداری فریم‌به‌فریم.',
-        type: 'Workshop',
-        startDateTimeUtc: now.add(const Duration(days: 10)),
-        endDateTimeUtc: now.add(const Duration(days: 10, hours: 3)),
-        durationHours: 3.0,
-        capacity: 15,
-        registeredCount: 12,
-        remainingCapacity: 3,
-        ticketPriceTomans: 400000,
-        instructorNames: 'استاد نیلوفر حسینی',
-        locationDetails: 'کارگاه خلاقیت و تجسمی (آتلیه ۳)',
-        status: 'Published',
-      ),
-      EventModel(
-        id: 'evt-03',
-        title: 'کارگاه تخصصی آبرنگ و تکنیک‌های خیس در خیس',
-        description: 'آموزش اجرای منظره و پرتره سرعتی با آبرنگ سنتی و مقوای کتان.',
-        type: 'Workshop',
-        startDateTimeUtc: now.add(const Duration(days: 14)),
-        endDateTimeUtc: now.add(const Duration(days: 14, hours: 6)),
-        durationHours: 6.0,
-        capacity: 20,
-        registeredCount: 8,
-        remainingCapacity: 12,
-        ticketPriceTomans: 550000,
-        instructorNames: 'استاد رضا فرهمند',
-        locationDetails: 'آتلیه نقاشی و طراحی (شعبه ونک)',
-        status: 'Published',
-      ),
-    ];
-  }
-
-  static List<EventTicketModel> get defaultSampleTickets => [
-    EventTicketModel(
-      ticketId: 'tkt-901',
-      eventId: 'evt-01',
-      eventTitle: 'مسترکلاس بین‌المللی کانسپت آرت و طراحی فضا',
-      attendeeName: 'آوا کاظمی',
-      phoneNumber: '۰۹۱۲۱۱۱۰۰۰۱',
-      seatsCount: 1,
-      paidAmountTomans: 650000,
-      ticketQrCode: 'ACAD-EVT-01-AVA-KAZEMI-901',
-      status: 'valid',
-      jalaliDate: 'جمعه ۲۳ شهریور • ساعت ۱۵:۰۰',
-      venue: 'سالن همایش‌های مرکزی — صندلی B-12',
-      bookedAtJalali: '۱۴۰۵/۰۲/۰۱',
-    ),
-    EventTicketModel(
-      ticketId: 'tkt-902',
-      eventId: 'evt-01',
-      eventTitle: 'مسترکلاس بین‌المللی کانسپت آرت و طراحی فضا',
-      attendeeName: 'سهراب مرادی',
-      phoneNumber: '۰۹۱۹۴۴۴۵۵۶۶',
-      seatsCount: 2,
-      paidAmountTomans: 1300000,
-      ticketQrCode: 'ACAD-EVT-01-SOHRAB-902',
-      status: 'valid',
-      jalaliDate: 'جمعه ۲۳ شهریور • ساعت ۱۵:۰۰',
-      venue: 'سالن همایش‌های مرکزی — صندلی A-04, A-05',
-      bookedAtJalali: '۱۴۰۵/۰۲/۰۲',
-    ),
-    EventTicketModel(
-      ticketId: 'tkt-903',
-      eventId: 'evt-01',
-      eventTitle: 'مسترکلاس بین‌المللی کانسپت آرت و طراحی فضا',
-      attendeeName: 'فاطمه احمدی',
-      phoneNumber: '۰۹۳۵۱۲۳۴۵۶۷',
-      seatsCount: 1,
-      paidAmountTomans: 650000,
-      ticketQrCode: 'ACAD-EVT-01-FATEME-903',
-      status: 'checked_in',
-      jalaliDate: 'جمعه ۲۳ شهریور • ساعت ۱۵:۰۰',
-      venue: 'سالن همایش‌های مرکزی — صندلی C-10',
-      bookedAtJalali: '۱۴۰۵/۰۲/۰۳',
-    ),
-  ];
+  static List<EventModel> get defaultSampleEvents => const [];
+  static List<EventTicketModel> get defaultSampleTickets => const [];
 
   List<EventModel> getEventsSync() => List.unmodifiable(_events);
   List<EventTicketModel> getTicketsSync() => List.unmodifiable(_allTickets);

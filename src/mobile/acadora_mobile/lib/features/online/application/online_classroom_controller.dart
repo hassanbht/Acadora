@@ -71,10 +71,7 @@ class OnlineClassroomController extends StateNotifier<OnlineClassroomState> {
       liveSession: liveResult.isSuccess ? liveResult.value : null,
       recordings: recordingsResult.isSuccess ? recordingsResult.value : [],
       assignments: assignmentsResult.isSuccess ? assignmentsResult.value : [],
-      chatMessages: [
-        'استاد: سلام به همگی، به کارگاه خوش آمدید.',
-        'آوا: سلام استاد، قلم نوری من متصل شد.',
-      ],
+      chatMessages: const [],
     );
   }
 

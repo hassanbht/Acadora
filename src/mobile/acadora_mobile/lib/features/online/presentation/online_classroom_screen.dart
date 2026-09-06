@@ -243,6 +243,14 @@ class _OnlineClassroomScreenState extends ConsumerState<OnlineClassroomScreen>
   }
 
   Widget _buildRecordingsArchiveTab(OnlineClassroomState state, ThemeData theme) {
+    if (state.recordings.isEmpty) {
+      return const Center(
+        child: Text(
+          'هنوز هیچ جلسه ضبط‌شده‌ای در آرشیو ثبت نشده است.',
+          style: TextStyle(color: Colors.grey, fontSize: 13),
+        ),
+      );
+    }
     return ListView.builder(
       padding: const EdgeInsets.all(16),
       itemCount: state.recordings.length,

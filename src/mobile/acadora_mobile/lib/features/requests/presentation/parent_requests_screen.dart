@@ -655,6 +655,9 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
 
     String selectedCategory =
         isEditing ? existingRequest.reasonCategory : categories.first;
+    if (!categories.contains(selectedCategory)) {
+      categories.add(selectedCategory);
+    }
 
     String selectedCourse = isEditing
         ? existingRequest.courseTitle
@@ -937,7 +940,22 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
     final parentState = ref.read(parentControllerProvider);
     final child = activeChild ?? parentState.activeChild;
 
-    final availableSlots = _requestsRepo.getAvailableMakeupSlots('cls-101');
+    final availableSlots = List<AvailableMakeupSlotModel>.from(_requestsRepo.getAvailableMakeupSlots(''));
+    if (availableSlots.isEmpty) {
+      availableSlots.add(
+        AvailableMakeupSlotModel(
+          classId: existingBooking?.targetClassId ?? 'cls-general',
+          courseTitle: existingBooking?.targetCourseTitle ?? 'سانس جبرانی هماهنگ‌شده با آموزشگاه',
+          teacherName: existingBooking?.targetTeacherName ?? 'استاد منتخب',
+          roomName: existingBooking?.targetRoomName ?? 'آتلیه و سایت',
+          dayName: 'برنامه هماهنگ‌شده',
+          dateJalali: 'جلسه بعدی',
+          timeRange: '۱۶:۰۰ الی ۱۸:۰۰',
+          remainingCapacity: 5,
+        ),
+      );
+    }
+
     AvailableMakeupSlotModel selectedSlot = isEditing
         ? availableSlots.firstWhere(
             (s) => s.classId == existingBooking.targetClassId,

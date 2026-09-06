@@ -9,6 +9,60 @@ import 'package:acadora_mobile/core/network/api_client.dart';
 
 void main() {
   group('App Phase 6 — Online Classroom & Assignment Tests', () {
+    setUp(() {
+      OnlineClassroomRepository.seedForTesting(
+        activeSession: OnlineLiveSessionModel(
+          sessionId: 'ses-live-01',
+          courseTitle: 'کارگاه آنلاین تصویرسازی دیجیتال کاراکتر',
+          teacherName: 'استاد علیرضا کاظمی',
+          joinUrl: 'https://live.acadora.ir/room/char-art',
+          isLive: true,
+          participantsCount: 14,
+        ),
+        recordings: [
+          WhiteboardRecordingItem(
+            recordingId: 'rec-01',
+            title: 'جلسه اول: مبانی فرم و حجم در فوتوشاپ',
+            sessionDate: '۱۴۰۳/۰۴/۱۵',
+            durationMinutes: 75,
+            videoUrl: 'https://cdn.acadora.ir/rec1.mp4',
+          ),
+          WhiteboardRecordingItem(
+            recordingId: 'rec-02',
+            title: 'جلسه دوم: رنگ‌آمیزی و سایه‌زنی تخت',
+            sessionDate: '۱۴۰۳/۰۴/۲۲',
+            durationMinutes: 80,
+            videoUrl: 'https://cdn.acadora.ir/rec2.mp4',
+          ),
+        ],
+        assignments: [
+          StudentAssignmentItem(
+            assignmentId: 'asg-1',
+            title: 'طراحی خطی کاراکتر کارتونی (Line Art)',
+            description: 'طراحی ۲ نمای روبرو و سه‌رخ با خطوط تمیز',
+            dueDate: '۱۴۰۳/۰۵/۰۱',
+            attachmentFileName: 'ref_character.pdf',
+            score: 95,
+            teacherFeedback: 'خطوط بسیار روان و تمیز هستند، عالی!',
+            isSubmitted: true,
+          ),
+          StudentAssignmentItem(
+            assignmentId: 'asg-2',
+            title: 'پالت رنگی و سایه‌زنی تخت (Flat Shading)',
+            description: 'انتخاب ۵ رنگ اصلی و سایه‌زنی جهت‌دار',
+            dueDate: '۱۴۰۳/۰۵/۰۸',
+            attachmentFileName: null,
+            score: null,
+            isSubmitted: false,
+          ),
+        ],
+      );
+    });
+
+    tearDown(() {
+      OnlineClassroomRepository.resetForTesting();
+    });
+
     testWidgets('OnlineClassroomScreen renders live room tab and whiteboard tab', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(

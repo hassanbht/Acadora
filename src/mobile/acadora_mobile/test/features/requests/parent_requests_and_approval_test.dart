@@ -9,6 +9,7 @@ import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
 import 'package:acadora_mobile/data/models/api_response.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 import 'package:acadora_mobile/core/database/local_database.dart';
+import 'package:acadora_mobile/features/parent/data/parent_repository.dart';
 
 class _MockManagerAuthController extends AuthController {
   _MockManagerAuthController()
@@ -60,6 +61,47 @@ class _MockTeacherAuthController extends AuthController {
 
 void main() {
   group('ParentRequestsScreen Widget Tests', () {
+    setUp(() async {
+      ParentRepository.seedForTesting(
+        children: [
+          ChildProfileModel(
+            studentId: 'child-1',
+            fullName: 'آراد کاظمی',
+            avatarUrl: '',
+            levelTitle: 'تصویرسازی دیجیتال',
+            makeupCreditsCount: 2,
+            attendanceRatePercent: 95,
+          ),
+        ],
+      );
+
+      await RequestsRepository.instance.createLeaveRequest(
+        LeaveRequestModel(
+          id: 'req-test-01',
+          studentId: 'child-1',
+          studentName: 'آراد کاظمی',
+          parentId: 'p-01',
+          parentName: 'محسن کاظمی',
+          classId: 'cls-101',
+          courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
+          teacherName: 'استاد علیرضا کاظمی',
+          sessionDateJalali: '۱۴۰۵/۰۶/۲۵',
+          sessionTime: '۱۶:۰۰ الی ۱۸:۰۰',
+          sessionNumber: 4,
+          reasonCategory: 'سفر خانوادگی و مسافرت',
+          description: 'مسافرت کاری به همراه خانواده',
+          status: RequestStatus.pending,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        ),
+      );
+    });
+
+    tearDown(() {
+      ParentRepository.resetForTesting();
+      RequestsRepository.instance.resetForTesting();
+    });
+
     testWidgets('Renders parent requests tabs, active child header and leave list',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1200);
@@ -224,6 +266,30 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
+      await RequestsRepository.instance.createMakeupBooking(
+        MakeupBookingModel(
+          id: 'mb-test-01',
+          studentId: 'child-1',
+          studentName: 'آراد کاظمی',
+          parentId: 'p-01',
+          parentName: 'محسن کاظمی',
+          parentPhone: '09121112233',
+          sourceLeaveId: 'req-test-01',
+          sourceCourseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
+          sourceMissedDateJalali: '۱۴۰۵/۰۶/۲۵',
+          targetClassId: 'cls-102',
+          targetCourseTitle: 'تصویرسازی دیجیتال (سانس دوشنبه)',
+          targetTeacherName: 'استاد علیرضا کاظمی',
+          targetRoomName: 'سایت کامپیوتر',
+          targetDateJalali: '۱۴۰۵/۰۶/۲۸',
+          targetTime: '۱۶:۰۰ الی ۱۸:۰۰',
+          notes: 'هماهنگی با مدرس برای جبرانی',
+          status: RequestStatus.pending,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        ),
+      );
+
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -260,6 +326,57 @@ void main() {
   });
 
   group('RequestsApprovalCenterScreen Tests (Manager, Staff & Teacher)', () {
+    setUp(() async {
+      await RequestsRepository.instance.createLeaveRequest(
+        LeaveRequestModel(
+          id: 'req-test-01',
+          studentId: 'child-1',
+          studentName: 'آراد کاظمی',
+          parentId: 'p-01',
+          parentName: 'محسن کاظمی',
+          classId: 'cls-101',
+          courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
+          teacherName: 'استاد علیرضا کاظمی',
+          sessionDateJalali: '۱۴۰۵/۰۶/۲۵',
+          sessionTime: '۱۶:۰۰ الی ۱۸:۰۰',
+          sessionNumber: 4,
+          reasonCategory: 'سفر خانوادگی و مسافرت',
+          description: 'مسافرت کاری به همراه خانواده',
+          status: RequestStatus.pending,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        ),
+      );
+
+      await RequestsRepository.instance.createMakeupBooking(
+        MakeupBookingModel(
+          id: 'mb-test-01',
+          studentId: 'child-1',
+          studentName: 'آراد کاظمی',
+          parentId: 'p-01',
+          parentName: 'محسن کاظمی',
+          parentPhone: '09121112233',
+          sourceLeaveId: 'req-test-01',
+          sourceCourseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
+          sourceMissedDateJalali: '۱۴۰۵/۰۶/۲۵',
+          targetClassId: 'cls-102',
+          targetCourseTitle: 'تصویرسازی دیجیتال (سانس دوشنبه)',
+          targetTeacherName: 'استاد علیرضا کاظمی',
+          targetRoomName: 'سایت کامپیوتر',
+          targetDateJalali: '۱۴۰۵/۰۶/۲۸',
+          targetTime: '۱۶:۰۰ الی ۱۸:۰۰',
+          notes: 'هماهنگی با مدرس برای جبرانی',
+          status: RequestStatus.pending,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        ),
+      );
+    });
+
+    tearDown(() {
+      RequestsRepository.instance.resetForTesting();
+    });
+
     testWidgets('Renders approval center for manager and allows approving a pending leave',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(900, 1400);

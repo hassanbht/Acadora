@@ -121,9 +121,9 @@ class AttendanceController extends StateNotifier<AttendanceState> {
     ];
   }
 
-  static List<StudentAttendanceItem> getStudentsForClass(String classId) {
+  static List<StudentAttendanceItem> getStudentsForClass(String classIdOrCode) {
     if (!_isTesting) return const [];
-    if (classId.contains('102') || classId.contains('anim')) {
+    if (classIdOrCode.contains('102') || classIdOrCode.contains('anim') || classIdOrCode.contains('انیمیشن')) {
       return _getTestMaryamStudents();
     }
     return _getTestStudents();
@@ -134,7 +134,7 @@ class AttendanceController extends StateNotifier<AttendanceState> {
   }
 
   void loadSessionForClass(ClassGroupItem classGroup, [ClassSchedulePatternModel? pattern]) {
-    final students = getStudentsForClass(classGroup.id);
+    final students = getStudentsForClass('${classGroup.id}-${classGroup.code}-${classGroup.title}');
     final timeStr = pattern != null
         ? '${pattern.startTime} - ${pattern.endTime}'
         : classGroup.scheduleTimeFormatted;

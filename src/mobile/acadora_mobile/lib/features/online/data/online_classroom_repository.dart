@@ -105,72 +105,39 @@ class StudentAssignmentItem {
 
 class OnlineClassroomRepository {
   final ApiClient _apiClient;
+  static OnlineLiveSessionModel? _activeSession;
+  static final List<WhiteboardRecordingItem> _recordings = [];
+  static final List<StudentAssignmentItem> _studentAssignments = [];
 
   OnlineClassroomRepository(this._apiClient);
 
-  Future<Result<OnlineLiveSessionModel>> getActiveLiveSession() async {
-    return Result.success(
-      OnlineLiveSessionModel(
-        sessionId: 'online-301',
-        courseTitle: 'کارگاه آنلاین تصویرسازی دیجیتال کاراکتر',
-        teacherName: 'استاد علیرضا کاظمی',
-        joinUrl: 'https://live.acadora.ir/room/session-301',
-        isLive: true,
-        participantsCount: 14,
-      ),
-    );
+  static void resetForTesting() {
+    _activeSession = null;
+    _recordings.clear();
+    _studentAssignments.clear();
+  }
+
+  static void seedForTesting({
+    OnlineLiveSessionModel? activeSession,
+    List<WhiteboardRecordingItem>? recordings,
+    List<StudentAssignmentItem>? assignments,
+  }) {
+    resetForTesting();
+    _activeSession = activeSession;
+    if (recordings != null) _recordings.addAll(recordings);
+    if (assignments != null) _studentAssignments.addAll(assignments);
+  }
+
+  Future<Result<OnlineLiveSessionModel?>> getActiveLiveSession() async {
+    return Result.success(_activeSession);
   }
 
   Future<Result<List<WhiteboardRecordingItem>>> getRecordingsArchive() async {
-    return Result.success([
-      WhiteboardRecordingItem(
-        recordingId: 'rec-1',
-        title: 'جلسه ۳: اصول سایه‌زنی و رنگ‌آمیزی برداری در فتوشاپ',
-        sessionDate: '۱۴۰۵/۰۵/۲۴',
-        durationMinutes: 85,
-        videoUrl: 'https://storage.acadora.ir/recordings/rec-1.mp4',
-      ),
-      WhiteboardRecordingItem(
-        recordingId: 'rec-2',
-        title: 'جلسه ۲: مبانی پرسپکتیو دو نقطه‌ای و ساختار کاراکتر',
-        sessionDate: '۱۴۰۵/۰۵/۲۱',
-        durationMinutes: 90,
-        videoUrl: 'https://storage.acadora.ir/recordings/rec-2.mp4',
-      ),
-    ]);
+    return Result.success(List.unmodifiable(_recordings));
   }
 
-  final List<StudentAssignmentItem> _studentAssignments = [
-    StudentAssignmentItem(
-      assignmentId: 'asg-1',
-      title: 'طراحی خطی کاراکتر کارتونی (Line Art)',
-      description: 'طراحی خطوط اصلی و تفکیک لایه‌های بدن، چشم‌ها و لباس کاراکتر با ضخامت خطوط پویا.',
-      dueDate: '۱۴۰۵/۰۵/۳۰',
-      attachmentFileName: 'line_art_guide_and_brush_pack.pdf',
-      attachmentUrl: 'https://storage.acadora.ir/assignments/line_art_guide_and_brush_pack.pdf',
-      attachmentSizeBytes: 4194304, // 4 MB
-      isSubmitted: false,
-    ),
-    StudentAssignmentItem(
-      assignmentId: 'asg-2',
-      title: 'پالت رنگی و سایه‌زنی تخت (Flat Shading)',
-      description: 'انتخاب سه پالت رنگی گرم، سرد و خنثی و پیاده‌سازی روی مدل تمرین کلاسی.',
-      dueDate: '۱۴۰۵/۰۵/۲۲',
-      attachmentFileName: 'color_palette_reference_grid.png',
-      attachmentUrl: 'https://storage.acadora.ir/assignments/color_palette_reference_grid.png',
-      attachmentSizeBytes: 2097152, // 2 MB
-      submittedFileName: 'character_flat_v1.png',
-      submittedFileUrl: 'https://storage.acadora.ir/submissions/character_flat_v1.png',
-      submittedFileSizeBytes: 3145728, // 3 MB
-      submittedNotes: 'استاد گرامی، سایه‌زنی پوست بر اساس پالت گرم کار شده است.',
-      score: 95,
-      teacherFeedback: 'ترکیب‌بندی عالی و انتخاب پالت رنگی بسیار هوشمندانه. آفرین!',
-      isSubmitted: true,
-    ),
-  ];
-
   Future<Result<List<StudentAssignmentItem>>> getAssignments() async {
-    return Result.success(List.from(_studentAssignments));
+    return Result.success(List.unmodifiable(_studentAssignments));
   }
 
   Future<Result<String>> downloadAssignmentAttachment(String assignmentId) async {

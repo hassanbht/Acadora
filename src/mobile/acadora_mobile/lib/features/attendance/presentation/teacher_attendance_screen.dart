@@ -188,6 +188,36 @@ class _TeacherAttendanceScreenState
     final teacherClasses =
         _resolveTeacherClasses(teacher, academicRepo.classGroups);
 
+    if (teacherClasses.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('حضور و غیاب کلاسی'),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.class_outlined, size: 64, color: Colors.grey.shade400),
+                const SizedBox(height: 16),
+                const Text(
+                  'هنوز کلاسی در سامانه تعریف نشده است',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'مدیر یا منشی آموزشگاه ابتدا باید دوره‌ها، اساتید و کلاس‌های آموزشی را ثبت نمایند.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     // تعیین خودکار کلاس فعال جاری بر اساس تاریخ و ساعت
     ClassGroupItem? ongoingClass;
     ClassGroupItem? todayUpcomingClass;
@@ -234,7 +264,7 @@ class _TeacherAttendanceScreenState
           timeString: selectedClass.scheduleTimeFormatted,
           sessionNumber: 4,
           totalSessions: (selectedClass.durationHours / 3).round().clamp(8, 24),
-          students: AttendanceController.getStudentsForClass(selectedClass.id),
+          students: AttendanceController.getStudentsForClass('${selectedClass.id}-${selectedClass.code}-${selectedClass.title}'),
         );
 
     final timing = _evaluateClassTiming(selectedClass);

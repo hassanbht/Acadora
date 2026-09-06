@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
+import '../../academic/data/academic_repository.dart';
 
 final staffRepositoryProvider = Provider<StaffRepository>((ref) {
   final apiClient = ref.watch(apiClientProvider);
@@ -156,122 +157,32 @@ class ComprehensiveRegistrationModel {
 }
 
 class StaffRepository {
+  static StaffRepository? _instance;
+  static StaffRepository get instance => _instance ??= StaffRepository(ApiClient());
+
   final ApiClient _apiClient;
-  final List<ComprehensiveRegistrationModel> _registeredForms = [];
-  final Map<String, Student360ProfileModel> _studentProfiles = {};
+  static final List<ComprehensiveRegistrationModel> _registeredForms = [];
+  static final Map<String, Student360ProfileModel> _studentProfiles = {};
+
+  List<ComprehensiveRegistrationModel> get registeredForms => List.unmodifiable(_registeredForms);
+  Map<String, Student360ProfileModel> get studentProfiles => Map.unmodifiable(_studentProfiles);
+
+  static void resetForTesting() {
+    _registeredForms.clear();
+    _studentProfiles.clear();
+  }
+
+  static void seedForTesting({
+    List<ComprehensiveRegistrationModel>? forms,
+    Map<String, Student360ProfileModel>? profiles,
+  }) {
+    resetForTesting();
+    if (forms != null) _registeredForms.addAll(forms);
+    if (profiles != null) _studentProfiles.addAll(profiles);
+  }
 
   StaffRepository(this._apiClient) {
-    // Seed distinct dynamic student profiles
-    _studentProfiles['std-101'] = Student360ProfileModel(
-      studentId: 'std-101',
-      fullName: 'آوا کاظمی',
-      nationalCode: '۰۰۱۲۳۴۵۶۷۸',
-      phoneNumber: '۰۹۱۲۱۱۱۰۰۰۱',
-      guardianName: 'علیرضا کاظمی (پدر)',
-      guardianPhone: '۰۹۱۲۱۱۱۰۰۰۱',
-      activeCoursesCount: 2,
-      attendanceRatePercent: 96,
-      financialBalanceTomans: -1200000,
-      enrolledCourses: [
-        'طراحی کاراکتر و تصویرسازی دیجیتال پیشرفته',
-        'کارگاه انیمیشن دو بعدی',
-      ],
-      recentInvoices: [
-        'فاکتور #۱۰۲ — قسط دوم شهریه تابستان (۱,۲۰۰,۰۰۰ تومان - در انتظار)',
-        'فاکتور #۱۰۱ — ثبت‌نام دوره جامع (۲,۵۰۰,۰۰۰ تومان - پرداخت شده)',
-      ],
-    );
-
-    _studentProfiles['std-102'] = Student360ProfileModel(
-      studentId: 'std-102',
-      fullName: 'امیرعلی کاظمی',
-      nationalCode: '۰۰۲۳۳۴۴۵۵۶',
-      phoneNumber: '۰۹۱۲۱۱۱۰۰۰۱',
-      guardianName: 'علیرضا کاظمی (پدر)',
-      guardianPhone: '۰۹۱۲۱۱۱۰۰۰۱',
-      activeCoursesCount: 1,
-      attendanceRatePercent: 100,
-      financialBalanceTomans: 0,
-      enrolledCourses: [
-        'مبانی نقاشی و رنگ‌آمیزی کودکان',
-      ],
-      recentInvoices: [
-        'فاکتور #۱۰۳ — ثبت‌نام ترم پاییز (۱,۸۰۰,۰۰۰ تومان - تسویه شده)',
-      ],
-    );
-
-    _studentProfiles['std-103'] = Student360ProfileModel(
-      studentId: 'std-103',
-      fullName: 'سارا محمدی',
-      nationalCode: '۰۰۳۴۴۵۵۶۶۷',
-      phoneNumber: '۰۹۱۲۵۵۵۶۶۷۷',
-      guardianName: 'مریم ابراهیمی (مادر)',
-      guardianPhone: '۰۹۱۲۵۵۵۶۶۷۷',
-      activeCoursesCount: 1,
-      attendanceRatePercent: 90,
-      financialBalanceTomans: -2600000,
-      enrolledCourses: [
-        'کارگاه رنگ، لعاب و مجسمه‌سازی کودکان',
-      ],
-      recentInvoices: [
-        'فاکتور #۱۰۴ — شهریه کارگاه مجسمه‌سازی (۲,۶۰۰,۰۰۰ تومان - بدهکار)',
-      ],
-    );
-
-    _studentProfiles['std-104'] = Student360ProfileModel(
-      studentId: 'std-104',
-      fullName: 'کیان پارسا',
-      nationalCode: '۰۰۴۵۵۶۶۷۷۸',
-      phoneNumber: '۰۹۱۲۷۷۷۸۸۹۹',
-      guardianName: 'رضا پارسا (پدر)',
-      guardianPhone: '۰۹۱۲۷۷۷۸۸۹۹',
-      activeCoursesCount: 1,
-      attendanceRatePercent: 94,
-      financialBalanceTomans: 0,
-      enrolledCourses: [
-        'دوره برنامه‌نویسی پایتون و توسعه بازی برای نوجوانان',
-      ],
-      recentInvoices: [
-        'فاکتور #۱۰۵ — پرداخت کامل دوره پایتون (۳,۵۰۰,۰۰۰ تومان - تسویه)',
-      ],
-    );
-
-    // Seed initial registration form matching آوا کاظمی
-    _registeredForms.add(
-      ComprehensiveRegistrationModel(
-        id: 'reg-1405-01',
-        trackingCode: 'REG-1405-8A9C12',
-        studentFullName: 'آوا کاظمی',
-        fatherName: 'علیرضا',
-        studentNationalCode: '۰۰۱۲۳۴۵۶۷۸',
-        studentBirthDateJalali: '۱۳۹۲/۰۴/۱۵',
-        homeAddress: 'تهران، خیابان ولیعصر، بالاتر از میدان ونک، کوچه شادمان، پلاک ۱۲',
-        landlinePhone: '۰۲۱۸۸۷۷۶۶۵۵',
-        mobilePhone: '۰۹۱۲۱۱۱۰۰۰۱',
-        referralSources: ['اینستاگرام', 'نزدیکی به منزل'],
-        motivation: 'علاقه شدید به هنر کاراکترسازی و تصویرسازی انیمیشن دو بعدی',
-        healthAndAllergies: 'عدم حساسیت به رنگ‌های پایه آب و آکریلیک، سلامت کامل',
-        livingSituation: 'پدر و مادر',
-        classId: 'cls-1',
-        courseTitle: 'کارگاه انیمیشن دو بعدی و طراحی حرکت',
-        teacherName: 'استاد مهدی نادری',
-        scheduleDays: 'پنج‌شنبه‌ها',
-        scheduleHours: '۱۰:۰۰ الی ۱۲:۰۰',
-        tuitionFeeTomans: 3200000,
-        discountTomans: 200000,
-        finalPayableTomans: 3000000,
-        paymentMethod: 'pos',
-        paymentRefNumber: 'POS-778899',
-        parentName: 'علیرضا کاظمی',
-        parentNationalCode: '۰۰۱۴۴۵۵۶۶۷',
-        parentSignatureBase64: 'data:image/png;base64,mockSignatureAva',
-        rulesAccepted: true,
-        conductAccepted: true,
-        sha256IntegrityHash: 'c4ca4238a0b923820dcc509a6f75849b29e083ee3026e10757a3e7a9b0c1d2e3',
-        isSigned: true,
-        signedAtJalali: '۱۴۰۵/۰۱/۱۵',
-      ),
-    );
+    _instance = this;
   }
 
   Future<Result<List<SearchResultItem>>> searchOmni(String query) async {
@@ -282,58 +193,67 @@ class StaffRepository {
     // Add all registered profiles dynamically
     for (var entry in _studentProfiles.entries) {
       final p = entry.value;
-      allItems.add(
-        SearchResultItem(
-          id: p.studentId,
-          title: p.fullName,
-          subtitle: 'هنرجو • کد ملی: ${p.nationalCode} • ${p.phoneNumber}',
-          type: SearchResultType.student,
-        ),
-      );
-    }
-
-    // Add items from registered forms if not present
-    for (var form in _registeredForms) {
-      if (!allItems.any((item) => item.id == form.id || item.title == form.studentFullName)) {
+      if (p.fullName.isNotEmpty && !allItems.any((i) => i.id == p.studentId)) {
         allItems.add(
           SearchResultItem(
-            id: form.id,
-            title: form.studentFullName,
-            subtitle: 'هنرجوی ثبت‌نامی • کد پیگیری: ${form.trackingCode} • ${form.mobilePhone}',
+            id: p.studentId,
+            title: p.fullName,
+            subtitle: 'هنرجو • کد ملی: ${p.nationalCode} • ${p.phoneNumber}',
             type: SearchResultType.student,
           ),
         );
       }
     }
 
-    // Add guardians, teachers, classes
-    allItems.addAll([
-      SearchResultItem(
-        id: 'grd-101',
-        title: 'مهندس علیرضا کاظمی',
-        subtitle: 'ولی دانش‌آموز (پدر آوا و امیرعلی) • ۰۹۱۲۱۱۱۰۰۰۱',
-        type: SearchResultType.guardian,
-      ),
-      SearchResultItem(
-        id: 'tch-101',
-        title: 'استاد نیلوفر حسینی',
-        subtitle: 'مدرس • کارگاه رنگ و خلاقیت کودکان • ۰۹۱۲۳۳۳۴۴۴۴',
-        type: SearchResultType.teacher,
-      ),
-      SearchResultItem(
-        id: 'cls-101',
-        title: 'کارگاه تصویرسازی دیجیتال پیشرفته (آتلیه ۲)',
-        subtitle: 'کلاس • روزهای زوج ۱۶:۰۰ الی ۱۸:۰۰ • ظرفیت: ۲ نفر خالی',
-        type: SearchResultType.courseClass,
-      ),
-    ]);
+    // Add items from registered forms if not present
+    for (var form in _registeredForms) {
+      if (form.studentFullName.isNotEmpty &&
+          !allItems.any(
+              (item) => item.id == form.id || item.title == form.studentFullName)) {
+        allItems.add(
+          SearchResultItem(
+            id: form.id,
+            title: form.studentFullName,
+            subtitle:
+                'هنرجوی ثبت‌نامی • کد پیگیری: ${form.trackingCode} • ${form.mobilePhone}',
+            type: SearchResultType.student,
+          ),
+        );
+      }
+    }
+
+    // Add teachers and classes defined in system
+    final academicRepo = AcademicRepository.instance;
+    for (var t in academicRepo.teachers) {
+      allItems.add(
+        SearchResultItem(
+          id: t.id,
+          title: t.fullName,
+          subtitle: 'مدرس • ${t.skills ?? "مدرس آموزشگاه"} • ${t.mobile}',
+          type: SearchResultType.teacher,
+        ),
+      );
+    }
+
+    for (var c in academicRepo.classGroups) {
+      allItems.add(
+        SearchResultItem(
+          id: c.id,
+          title: '${c.title} (${c.roomName})',
+          subtitle: 'کلاس • ${c.scheduleDaysFormatted} • ساعت: ${c.scheduleTimeFormatted}',
+          type: SearchResultType.courseClass,
+        ),
+      );
+    }
 
     if (clean.isEmpty) {
       return Result.success(allItems);
     }
 
     final filtered = allItems
-        .where((i) => i.title.toLowerCase().contains(clean) || i.subtitle.toLowerCase().contains(clean))
+        .where((i) =>
+            i.title.toLowerCase().contains(clean) ||
+            i.subtitle.toLowerCase().contains(clean))
         .toList();
 
     return Result.success(filtered);
@@ -366,7 +286,8 @@ class StaffRepository {
         fullName: matchedForm.studentFullName,
         nationalCode: matchedForm.studentNationalCode,
         phoneNumber: matchedForm.mobilePhone,
-        guardianName: '${matchedForm.parentName} (${matchedForm.fatherName.isNotEmpty ? "پدر" : "ولی"})',
+        guardianName:
+            '${matchedForm.parentName} (${matchedForm.fatherName.isNotEmpty ? "پدر" : "ولی"})',
         guardianPhone: matchedForm.mobilePhone,
         activeCoursesCount: 1,
         attendanceRatePercent: 100,
@@ -381,71 +302,34 @@ class StaffRepository {
       return Result.success(profile);
     }
 
-    // 3. Fallback dynamically for searched studentId rather than hardcoded static object
-    final String studentName = studentId.startsWith('std-') ? 'هنرجوی کد $studentId' : studentId;
-    final fallbackProfile = Student360ProfileModel(
-      studentId: studentId,
-      fullName: studentName,
-      nationalCode: '۰۰۱${studentId.hashCode.abs().toString().padLeft(7, "0").substring(0, 7)}',
-      phoneNumber: '۰۹۱۲۰۰۰۰۰۰۰',
-      guardianName: 'ولی ثبت شده',
-      guardianPhone: '۰۹۱۲۰۰۰۰۰۰۰',
-      activeCoursesCount: 1,
-      attendanceRatePercent: 95,
-      financialBalanceTomans: 0,
-      enrolledCourses: ['دوره آموزشی فعال'],
-      recentInvoices: ['فاکتور #۱۰۱ — ثبت‌نام دوره (تسویه شده)'],
-    );
-
-    return Result.success(fallbackProfile);
+    return Result.failure(const AppError(
+      code: 'not_found',
+      message: 'هنرجویی با این مشخصات یافت نشد',
+    ));
   }
 
   Future<Result<List<AvailableClassModel>>> getAvailableClasses() async {
-    return Result.success([
-      AvailableClassModel(
-        classId: 'cls-1',
-        courseTitle: 'کارگاه انیمیشن دو بعدی و طراحی حرکت',
-        teacherName: 'استاد مهدی نادری',
-        tuitionFeeTomans: 3200000,
-        remainingCapacity: 4,
-        scheduleTime: 'پنج‌شنبه‌ها • ۱۰:۰۰ الی ۱۲:۰۰ (سایت ۱)',
-        scheduleDays: 'پنج‌شنبه‌ها',
-        scheduleHours: '۱۰:۰۰ الی ۱۲:۰۰',
-      ),
-      AvailableClassModel(
-        classId: 'cls-2',
-        courseTitle: 'نقاشی دیجیتال مفهومی (Concept Art)',
-        teacherName: 'استاد علیرضا کاظمی',
-        tuitionFeeTomans: 3800000,
-        remainingCapacity: 2,
-        scheduleTime: 'روزهای زوج • ۱۸:۳۰ الی ۲۰:۳۰ (آتلیه ۲)',
-        scheduleDays: 'روزهای زوج (شنبه، دوشنبه، چهارشنبه)',
-        scheduleHours: '۱۸:۳۰ الی ۲۰:۳۰',
-      ),
-      AvailableClassModel(
-        classId: 'cls-3',
-        courseTitle: 'کارگاه رنگ، لعاب و مجسمه‌سازی کودکان',
-        teacherName: 'استاد نیلوفر حسینی',
-        tuitionFeeTomans: 2600000,
-        remainingCapacity: 5,
-        scheduleTime: 'سه‌شنبه‌ها • ۱۶:۰۰ الی ۱۸:۰۰ (کارگاه هنر)',
-        scheduleDays: 'سه‌شنبه‌ها',
-        scheduleHours: '۱۶:۰۰ الی ۱۸:۰۰',
-      ),
-      AvailableClassModel(
-        classId: 'cls-4',
-        courseTitle: 'مبانی طراحی چهره و فیگوراتیو',
-        teacherName: 'استاد سپیده رضوانی',
-        tuitionFeeTomans: 2900000,
-        remainingCapacity: 3,
-        scheduleTime: 'یکشنبه و سه‌شنبه • ۱۷:۰۰ الی ۱۹:۰۰ (آتلیه ۱)',
-        scheduleDays: 'یکشنبه و سه‌شنبه',
-        scheduleHours: '۱۷:۰۰ الی ۱۹:۰۰',
-      ),
-    ]);
+    final academicClasses = AcademicRepository.instance.classGroups;
+    if (academicClasses.isNotEmpty) {
+      final list = academicClasses.map((c) {
+        return AvailableClassModel(
+          classId: c.id,
+          courseTitle: c.courseTitle,
+          teacherName: c.teacherName,
+          tuitionFeeTomans: 3000000,
+          remainingCapacity: (c.capacity - c.enrolledCount).clamp(0, c.capacity),
+          scheduleTime: '${c.scheduleDaysFormatted} • ${c.scheduleTimeFormatted}',
+          scheduleDays: c.scheduleDaysFormatted,
+          scheduleHours: c.scheduleTimeFormatted,
+        );
+      }).toList();
+      return Result.success(list);
+    }
+    return Result.success([]);
   }
 
-  Future<Result<List<ComprehensiveRegistrationModel>>> getRegisteredForms() async {
+  Future<Result<List<ComprehensiveRegistrationModel>>>
+      getRegisteredForms() async {
     return Result.success(List.unmodifiable(_registeredForms));
   }
 
@@ -463,7 +347,8 @@ class StaffRepository {
       fullName: model.studentFullName,
       nationalCode: model.studentNationalCode,
       phoneNumber: model.mobilePhone,
-      guardianName: '${model.parentName} (${model.fatherName.isNotEmpty ? "پدر" : "ولی"})',
+      guardianName:
+          '${model.parentName} (${model.fatherName.isNotEmpty ? "پدر" : "ولی"})',
       guardianPhone: model.mobilePhone,
       activeCoursesCount: 1,
       attendanceRatePercent: 100,

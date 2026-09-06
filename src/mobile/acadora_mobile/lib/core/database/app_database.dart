@@ -192,43 +192,44 @@ class AppDatabase extends _$AppDatabase {
 
   // ─── User Management & Authentication DAO ──────────────────────────────────
   Future<void> seedInitialUsersIfNeeded() async {
-    final count = await select(localUsers).get();
-    if (count.isNotEmpty) return;
+    final existingAdmin = await (select(localUsers)..where((tbl) => tbl.username.equals('admin'))).getSingleOrNull();
+    if (existingAdmin != null) return;
 
     final now = DateTime.now().toUtc();
 
     // Only the primary administrator is seeded so the academy owner can log in initially.
     // All other users (teachers, staff, students, parents) must be defined by the user.
-    final initialUsers = [
-      LocalUsersCompanion.insert(
-        userId: 'usr-admin-01',
-        username: 'admin',
-        password: 'admin',
-        fullName: 'مدیر کل سامانه (Admin)',
-        phoneNumber: '09120000000',
-        role: const Value('admin'),
-        capabilitiesJson: Value(jsonEncode([
-          'academy.manage',
-          'report.view',
-          'finance.view',
-          'finance.collect',
-          'student.manage',
-          'teacher.manage',
-          'course.manage',
-          'attendance.mark',
-          'attendance.finalize',
-          'kiosk.access',
-          'kiosk.checkin',
-        ])),
-        isInitialPassword: const Value(true),
-        createdAtUtc: now,
-        updatedAtUtc: now,
-      ),
-    ];
+    final adminUser = LocalUsersCompanion.insert(
+      userId: 'usr-admin-01',
+      username: 'admin',
+      password: 'admin',
+      fullName: 'مدیر کل سامانه (Admin)',
+      phoneNumber: '09120000000',
+      role: const Value('admin'),
+      capabilitiesJson: Value(jsonEncode([
+        'academy.manage',
+        'academy.settings',
+        'report.view',
+        'finance.view',
+        'finance.collect',
+        'student.manage',
+        'teacher.manage',
+        'course.manage',
+        'attendance.mark',
+        'attendance.finalize',
+        'kiosk.access',
+        'kiosk.checkin',
+        'users.manage',
+        'roles.manage',
+        'events.manage',
+        '*',
+      ])),
+      isInitialPassword: const Value(true),
+      createdAtUtc: now,
+      updatedAtUtc: now,
+    );
 
-    for (final user in initialUsers) {
-      await into(localUsers).insertOnConflictUpdate(user);
-    }
+    await into(localUsers).insertOnConflictUpdate(adminUser);
   }
 
   Future<LocalUserData?> getUserByUsername(String username) async {

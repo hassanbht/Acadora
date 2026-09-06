@@ -21,7 +21,7 @@ class InvoicesAndWalletScreen extends StatefulWidget {
 
 class _InvoicesAndWalletScreenState extends State<InvoicesAndWalletScreen> {
   int _walletBalanceTomans = 850000;
-  List<InvoiceModel> _invoices = List.of(PaymentRepository.defaultInvoices);
+  List<InvoiceModel> _invoices = List.of(PaymentRepository.mockInvoices);
   bool _isLoading = false;
   String? _errorMessage;
   late final PaymentRepository _repository;

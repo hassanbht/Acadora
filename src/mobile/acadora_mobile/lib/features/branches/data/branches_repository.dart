@@ -121,104 +121,31 @@ class BranchesRepository {
 
   BranchesRepository(this._apiClient);
 
-  static List<BranchModel> get sampleBranches => [
-    BranchModel(
-      branchId: 'br-01',
-      name: 'شعبه مرکزی ونک',
-      address: 'تهران، میدان ونک، خیابان ملاصدرا، پلاک ۴۲',
-      phone: '۰۲۱-۸۸۸۸۱۰۰۰',
-      roomsCount: 6,
-      activeClassesCount: 14,
-      isCurrent: true,
-    ),
-    BranchModel(
-      branchId: 'br-02',
-      name: 'شعبه سعادت‌آباد',
-      address: 'تهران، سعادت‌آباد، میدان کاج، نبش خیابان نهم',
-      phone: '۰۲۱-۲۲۰۰۵۵۰۰',
-      roomsCount: 4,
-      activeClassesCount: 9,
-      isCurrent: false,
-    ),
-    BranchModel(
-      branchId: 'br-03',
-      name: 'شعبه نیاوران',
-      address: 'تهران، نیاوران، خیابان باهنر، مجتمع آموزشی آکادورا',
-      phone: '۰۲۱-۲۶۱۱۸۸۰۰',
-      roomsCount: 5,
-      activeClassesCount: 11,
-      isCurrent: false,
-    ),
-    BranchModel(
-      branchId: 'br-04',
-      name: 'شعبه آموزش آنلاین و مجازی',
-      address: 'پلتفرم آموزش آنلاین اختصاصی آکادورا (WebRTC)',
-      phone: '۰۲۱-۸۸۸۸۱۰۹۹',
-      roomsCount: 10,
-      activeClassesCount: 22,
-      isCurrent: false,
-      isOnline: true,
-    ),
-  ];
+  static List<BranchModel> get sampleBranches => const [];
 
-  static List<RoomScheduleModel> get sampleRoomSchedules => [
-    RoomScheduleModel(
-      roomId: 'rm-01',
-      roomName: 'آتلیه طراحی و نقاشی ۱',
-      capacity: 12,
-      currentClassTitle: 'طراحی پایه و آناتومی نوجوانان',
-      instructorName: 'استاد سحر علیزاده',
-      timeSlotJalali: '۱۵:۰۰ الی ۱۷:۰۰',
-      status: 'in_session',
-    ),
-    RoomScheduleModel(
-      roomId: 'rm-02',
-      roomName: 'سایت انیمیشن و کامپیوتر (Wacom)',
-      capacity: 15,
-      currentClassTitle: 'متحرک‌سازی ۲D و کانسپت آرت دیجیتال',
-      instructorName: 'استاد علیرضا کاظمی',
-      timeSlotJalali: '۱۷:۳۰ الی ۱۹:۳۰',
-      status: 'in_session',
-    ),
-    RoomScheduleModel(
-      roomId: 'rm-03',
-      roomName: 'کارگاه سفال و مجسمه‌سازی',
-      capacity: 10,
-      currentClassTitle: null,
-      instructorName: null,
-      timeSlotJalali: 'سانس آزاد جهت تمرین هنرجویان',
-      status: 'available',
-    ),
-    RoomScheduleModel(
-      roomId: 'rm-04',
-      roomName: 'استودیو صدا و دوبلاژ انیمیشن',
-      capacity: 6,
-      currentClassTitle: null,
-      instructorName: null,
-      timeSlotJalali: 'در حال ضدعفونی و نظافت تجهیزات',
-      status: 'cleaning',
-    ),
-  ];
+  static List<RoomScheduleModel> get sampleRoomSchedules => const [];
 
   // Mutable lists for in-memory operations and invariant checks
-  static final List<BranchModel> _branchesStore = List.from(sampleBranches);
-  static final List<RoomScheduleModel> _roomsStore = List.from(sampleRoomSchedules);
-  static final List<TeacherDispatchModel> _dispatchesStore = [
-    TeacherDispatchModel(
-      teacherId: 'tch-01',
-      teacherName: 'استاد علیرضا کاظمی',
-      specialty: 'انیمیشن و کانسپت آرت',
-      assignedBranches: ['شعبه مرکزی ونک', 'شعبه سعادت‌آباد'],
-      weeklyScheduleSummary: 'شنبه و دوشنبه: ونک • چهارشنبه: سعادت‌آباد',
-    ),
-    TeacherDispatchModel(
-      teacherId: 'tch-02',
-      teacherName: 'استاد سحر علیزاده',
-      specialty: 'طراحی فیگوراتیو و نقاشی',
-      assignedBranches: ['شعبه مرکزی ونک', 'شعبه نیاوران'],
-      weeklyScheduleSummary: 'یکشنبه و سه‌شنبه: نیاوران • پنج‌شنبه: ونک',
-    ),
-  ];
+  static final List<BranchModel> _branchesStore = [];
+  static final List<RoomScheduleModel> _roomsStore = [];
+  static final List<TeacherDispatchModel> _dispatchesStore = [];
+
+  static void resetForTesting() {
+    _branchesStore.clear();
+    _roomsStore.clear();
+    _dispatchesStore.clear();
+  }
+
+  static void seedForTesting({
+    List<BranchModel>? branches,
+    List<RoomScheduleModel>? rooms,
+    List<TeacherDispatchModel>? dispatches,
+  }) {
+    resetForTesting();
+    if (branches != null) _branchesStore.addAll(branches);
+    if (rooms != null) _roomsStore.addAll(rooms);
+    if (dispatches != null) _dispatchesStore.addAll(dispatches);
+  }
 
   Future<Result<List<BranchModel>>> getBranches() async {
     return Result.success(List.from(_branchesStore));

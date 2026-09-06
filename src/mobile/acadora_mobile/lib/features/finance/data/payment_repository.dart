@@ -185,35 +185,24 @@ class PaymentRepository {
 
   PaymentRepository(this._apiClient);
 
-  static final List<InvoiceModel> defaultInvoices = [
-    InvoiceModel(
-      id: 'inv-101',
-      title: 'قسط دوم شهریه ترم تابستان — آوا',
-      invoiceNumber: 'INV-1405-01',
-      totalAmountTomans: 1200000,
-      paidAmountTomans: 0,
-      remainingAmountTomans: 1200000,
-      status: 'Pending',
-      dueDate: '۱۴۰۵/۰۶/۰۱',
-    ),
-    InvoiceModel(
-      id: 'inv-100',
-      title: 'پیش‌پرداخت و ثبت‌نام کارگاه نقاشی — آوا',
-      invoiceNumber: 'INV-1405-00',
-      totalAmountTomans: 2500000,
-      paidAmountTomans: 2500000,
-      remainingAmountTomans: 0,
-      status: 'Paid',
-      dueDate: '۱۴۰۵/۰۴/۱۵',
-      receiptFileName: 'pos_receipt_INV-1405-00.jpg',
-      receiptImageUrl: 'https://storage.acadora.ir/receipts/pos_receipt_INV-1405-00.jpg',
-      receiptTrackingNumber: 'TRK-981245-POS',
-      receiptUploadedAtJalali: '۱۴۰۵/۰۴/۱۵ ساعت ۱۰:۳۰',
-    ),
-  ];
+  static final List<InvoiceModel> defaultInvoices = const [];
+  static final List<InvoiceModel> _mockInvoices = [];
+  static List<InvoiceModel> get mockInvoices => _mockInvoices;
+
+  static void resetForTesting() {
+    _mockInvoices.clear();
+  }
+
+  static void seedForTesting({List<InvoiceModel>? invoices}) {
+    resetForTesting();
+    if (invoices != null) _mockInvoices.addAll(invoices);
+  }
 
   /// دریافت لیست فاکتورهای واقعی از API
   Future<Result<List<InvoiceModel>>> getInvoices({String? studentPersonId}) async {
+    if (_mockInvoices.isNotEmpty) {
+      return Result.success(List.from(_mockInvoices));
+    }
     try {
       final response = await _apiClient.get<List<InvoiceModel>>(
         ApiEndpoints.invoices,
@@ -227,14 +216,14 @@ class PaymentRepository {
         },
       );
 
-      if (response.isSuccess && response.value.isNotEmpty) {
+      if (response.isSuccess) {
         return response;
       }
     } catch (_) {
-      // حالت آفلاین / تست
+      // حالت آفلاین / بدون ارتباط
     }
 
-    return Result.success(defaultInvoices);
+    return Result.success(const <InvoiceModel>[]);
   }
 
   /// دریافت صورتحساب و مانده کیف پول اختصاصی از API
@@ -250,13 +239,13 @@ class PaymentRepository {
         return response;
       }
     } catch (_) {
-      // حالت آفلاین / تست
+      // حالت آفلاین / بدون ارتباط
     }
 
     return Result.success(WalletAccountStatementModel(
       ownerPersonId: ownerPersonId,
-      balanceTomans: 850000,
-      entriesCount: 2,
+      balanceTomans: 0,
+      entriesCount: 0,
     ));
   }
 

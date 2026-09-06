@@ -72,8 +72,25 @@ class _QuickEnrollmentWizardDialogState extends ConsumerState<QuickEnrollmentWiz
             if (_currentStep == 0) ...[
               // Step 1: Select Class
               const Text('انتخاب کلاس و دوره آموزشی:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              const SizedBox(height: 12),
-              ...state.availableClasses.map((c) {
+              if (state.availableClasses.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.amber.shade200),
+                  ),
+                  child: const Center(
+                    child: Text(
+                      'هنوز کلاسی در سیستم تعریف نشده است. لطفاً ابتدا از بخش برنامه آموزشی، کلاس جدید ثبت نمایید.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: Colors.brown),
+                    ),
+                  ),
+                )
+              else
+                ...state.availableClasses.map((c) {
                 final isSelected = _selectedClass?.classId == c.classId;
 
                 return InkWell(
