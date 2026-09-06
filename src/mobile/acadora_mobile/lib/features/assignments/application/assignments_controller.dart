@@ -43,7 +43,8 @@ final assignmentsControllerProvider =
 class AssignmentsController extends StateNotifier<AssignmentsState> {
   final AssignmentsRepository _repository;
 
-  AssignmentsController(this._repository) : super(const AssignmentsState()) {
+  AssignmentsController(this._repository)
+      : super(AssignmentsState(assignments: _repository.getAssignments())) {
     _repository.addListener(_onRepositoryChanged);
     loadAssignments();
   }
@@ -55,11 +56,14 @@ class AssignmentsController extends StateNotifier<AssignmentsState> {
   }
 
   void _onRepositoryChanged() {
-    loadAssignments(classId: state.selectedClassId);
+    state = state.copyWith(
+      assignments: _repository.getAssignments(classId: state.selectedClassId),
+    );
   }
 
-  void loadAssignments({String? classId, String? teacherName}) {
+  Future<void> loadAssignments({String? classId, String? teacherName}) async {
     state = state.copyWith(isLoading: true, selectedClassId: classId);
+    await _repository.fetchAssignments(classId: classId, teacherName: teacherName);
     final list = _repository.getAssignments(classId: classId, teacherName: teacherName);
     state = state.copyWith(
       isLoading: false,

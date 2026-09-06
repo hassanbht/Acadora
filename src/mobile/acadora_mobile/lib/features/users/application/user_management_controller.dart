@@ -71,6 +71,7 @@ class UserManagementController extends StateNotifier<UserManagementState> {
     state = state.copyWith(isLoading: true, errorMessage: null);
     final result = await _repository.getUsers(role: state.selectedRoleFilter);
 
+    if (!mounted) return;
     if (result.isSuccess) {
       state = state.copyWith(isLoading: false, users: result.value);
     } else {

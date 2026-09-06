@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
 
 final portfolioRepositoryProvider = Provider<PortfolioRepository>((ref) {
@@ -61,47 +62,83 @@ class BilingualCertificateModel {
 
 class PortfolioRepository {
   final ApiClient _apiClient;
+  final List<ArtPieceModel> _artworks = [];
+  final List<BilingualCertificateModel> _certificates = [];
 
-  PortfolioRepository(this._apiClient);
+  PortfolioRepository(
+    this._apiClient, [
+    List<ArtPieceModel>? initialArtworks,
+    List<BilingualCertificateModel>? initialCertificates,
+  ]) {
+    if (initialArtworks != null) _artworks.addAll(initialArtworks);
+    if (initialCertificates != null) _certificates.addAll(initialCertificates);
+  }
 
   Future<Result<List<ArtPieceModel>>> getStudentArtworks(String studentId) async {
-    return Result.success([
-      ArtPieceModel(
-        artId: 'art-1',
-        title: 'نگهبان جنگل جادویی',
-        medium: 'نقاشی دیجیتال و تصویرسازی فتوشاپ',
-        createdAtJalali: '۱۴۰۵/۰۵/۱۰',
-        likesCount: 28,
-        isPublic: true,
-      ),
-      ArtPieceModel(
-        artId: 'art-2',
-        title: 'طراحی پرتره فانتزی کاراکتر گربه',
-        medium: 'اسکچینگ دیجیتال و سایه‌زنی برداری',
-        createdAtJalali: '۱۴۰۵/۰۴/۱۸',
-        likesCount: 35,
-        isPublic: true,
-      ),
-    ]);
+    try {
+      final res = await _apiClient.get<List<ArtPieceModel>>(
+        ApiEndpoints.studentArtworks(studentId),
+        fromJson: (json) {
+          if (json is List) {
+            return json.map((e) {
+              final map = e as Map<String, dynamic>;
+              return ArtPieceModel(
+                artId: map['artId']?.toString() ?? map['id']?.toString() ?? '',
+                title: map['title']?.toString() ?? '',
+                medium: map['medium']?.toString() ?? 'تصویرسازی و نقاشی',
+                imageUrl: map['imageUrl']?.toString(),
+                createdAtJalali: map['createdAtJalali']?.toString() ?? '',
+                likesCount: (map['likesCount'] is num) ? (map['likesCount'] as num).toInt() : 0,
+                isPublic: map['isPublic'] == null ? true : map['isPublic'] == true,
+              );
+            }).toList();
+          }
+          return [];
+        },
+      );
+      if (res.isSuccess) {
+        return res;
+      }
+    } catch (_) {}
+
+    return Result.success(List.unmodifiable(_artworks));
   }
 
   Future<Result<List<BilingualCertificateModel>>> getCertificates(String studentId) async {
-    return Result.success([
-      BilingualCertificateModel(
-        certificateId: 'cert-101',
-        certificateNumber: 'ACD-2026-9812',
-        titleFa: 'گواهی‌نامه رسمی پایان دوره آموزشی',
-        titleEn: 'Official Certificate of Course Completion',
-        studentNameFa: 'آوا کاظمی',
-        studentNameEn: 'Ava Kazemi',
-        courseFa: 'طراحی کاراکتر و تصویرسازی دیجیتال پیشرفته',
-        courseEn: 'Advanced Digital Character Design & Illustration',
-        gradeFa: 'عالی (نمره: ۹۶ از ۱۰۰)',
-        gradeEn: 'Excellence (Score: 96/100)',
-        issueDateJalali: '۱۴۰۵/۰۵/۲۵',
-        issueDateGregorian: 'August 16, 2026',
-        qrValidationUrl: 'https://verify.acadora.ir/cert/ACD-2026-9812',
-      ),
-    ]);
+    try {
+      final res = await _apiClient.get<List<BilingualCertificateModel>>(
+        ApiEndpoints.certificates,
+        queryParameters: {'studentId': studentId},
+        fromJson: (json) {
+          if (json is List) {
+            return json.map((e) {
+              final map = e as Map<String, dynamic>;
+              return BilingualCertificateModel(
+                certificateId: map['certificateId']?.toString() ?? map['id']?.toString() ?? '',
+                certificateNumber: map['certificateNumber']?.toString() ?? '',
+                titleFa: map['titleFa']?.toString() ?? 'گواهی‌نامه پایان دوره',
+                titleEn: map['titleEn']?.toString() ?? 'Certificate of Completion',
+                studentNameFa: map['studentNameFa']?.toString() ?? map['studentName']?.toString() ?? '',
+                studentNameEn: map['studentNameEn']?.toString() ?? '',
+                courseFa: map['courseFa']?.toString() ?? map['courseTitle']?.toString() ?? '',
+                courseEn: map['courseEn']?.toString() ?? '',
+                gradeFa: map['gradeFa']?.toString() ?? map['grade']?.toString() ?? '',
+                gradeEn: map['gradeEn']?.toString() ?? '',
+                issueDateJalali: map['issueDateJalali']?.toString() ?? '',
+                issueDateGregorian: map['issueDateGregorian']?.toString() ?? '',
+                qrValidationUrl: map['qrValidationUrl']?.toString() ?? '',
+              );
+            }).toList();
+          }
+          return [];
+        },
+      );
+      if (res.isSuccess) {
+        return res;
+      }
+    } catch (_) {}
+
+    return Result.success(List.unmodifiable(_certificates));
   }
 }
+

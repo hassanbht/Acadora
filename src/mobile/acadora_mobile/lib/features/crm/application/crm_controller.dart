@@ -49,14 +49,14 @@ class CrmController extends StateNotifier<CrmState> {
   CrmController(this._repository)
       : super(CrmState(
           stages: _repository.getPipelineStages(),
-          leads: CrmRepository.defaultLeads,
+          leads: _repository.getLeadsSync(),
         )) {
     loadPipeline();
   }
 
   Future<void> loadPipeline() async {
     final result = await _repository.getLeads();
-    if (result.isSuccess && result.value.isNotEmpty) {
+    if (result.isSuccess) {
       state = state.copyWith(leads: result.value);
     }
   }

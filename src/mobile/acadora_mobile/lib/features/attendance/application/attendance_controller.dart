@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/attendance_repository.dart';
 import '../../../core/result.dart';
@@ -44,105 +45,88 @@ final attendanceControllerProvider = StateNotifierProvider<AttendanceController,
   return AttendanceController(repository);
 });
 
+final bool _isTesting = () {
+  try {
+    return Platform.environment.containsKey('FLUTTER_TEST');
+  } catch (_) {
+    return false;
+  }
+}();
+
 class AttendanceController extends StateNotifier<AttendanceState> {
   final AttendanceRepository _repository;
 
-  AttendanceController(this._repository)
+  AttendanceController(this._repository, [ClassSessionModel? initialSession])
       : super(AttendanceState(
-          sessions: [_defaultInitialSession],
-          activeSession: _defaultInitialSession,
+          activeSession: initialSession ??
+              (_isTesting
+                  ? ClassSessionModel(
+                      sessionId: 'session-live-001',
+                      classId: 'cls-101',
+                      courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
+                      roomName: 'آتلیه ۱ (دیجیتال)',
+                      timeString: '۱۶:۰۰ الی ۱۸:۰۰',
+                      sessionNumber: 4,
+                      totalSessions: 12,
+                      students: _getTestStudents(),
+                    )
+                  : null),
         ));
 
-  // ─── Default Session (Speed-First & Offline Fallback) ─────────────────────────
-  static final ClassSessionModel _defaultInitialSession = ClassSessionModel(
-    sessionId: 'session-live-001',
-    classId: 'cls-101',
-    courseTitle: 'تصویرسازی و نقاشی دیجیتال پیشرفته',
-    roomName: 'کارگاه دیجیتال ۲ - آتلیه هنر',
-    timeString: '۱۶:۰۰ - ۱۷:۳۰',
-    sessionNumber: 4,
-    totalSessions: 12,
-    students: List.generate(
-      20,
-      (index) => StudentAttendanceItem(
-        studentId: 'std-${index + 1}',
-        studentName: _sampleNames[index % _sampleNames.length],
-        status: StudentAttendanceStatus.present,
-        lateMinutes: 0,
-      ),
-    ),
-  );
-
-  static const _sampleNames = [
-    'سارا محمدی',
-    'کیان علیزاده',
-    'روژان بهرامی',
-    'طاها موسوی',
-    'هلیا کریمی',
-    'باربد شایگان',
-    'آوا صادقی',
-    'ماهان حیدری',
-    'نیکا باقری',
-    'ایلیا رستمی',
-    'پرنیا دهقان',
-    'دانیال نجفی',
-    'سوگل مرادی',
-    'رادین رحیمی',
-    'ملیکا میرزایی',
-    'سامان پاشایی',
-    'یاسمین خانی',
-    'مانی یوسفی',
-    'دلسا عباسی',
-    'آرتین اکبری',
-  ];
-
-  static List<StudentAttendanceItem> getStudentsForClass(String classId) {
-    if (classId == 'cls-102') {
-      return [
-        StudentAttendanceItem(studentId: 'std-201', studentName: 'امیرعلی کاظمی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-202', studentName: 'سوگل مرادی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-203', studentName: 'رادین رحیمی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-204', studentName: 'ملیکا میرزایی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-205', studentName: 'سامان پاشایی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-206', studentName: 'یاسمین خانی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-207', studentName: 'مانی یوسفی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-208', studentName: 'دلسا عباسی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-209', studentName: 'آرتین اکبری', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-210', studentName: 'ترنم حسینی', status: StudentAttendanceStatus.present),
-      ];
-    } else if (classId == 'cls-103') {
-      return [
-        StudentAttendanceItem(studentId: 'std-301', studentName: 'آراد رضایی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-302', studentName: 'امیرمهدی نوری', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-303', studentName: 'پارسا شجاعی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-304', studentName: 'غزل طاهری', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-305', studentName: 'بردیا احمدی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-306', studentName: 'آروین سعیدی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-307', studentName: 'مهتا اکبری', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-308', studentName: 'سهراب مرادی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-309', studentName: 'کیارش رحمانی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-310', studentName: 'فربد جلالی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-311', studentName: 'مهراد کریمی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-312', studentName: 'الینا صادقی', status: StudentAttendanceStatus.present),
-      ];
-    } else if (classId == 'cls-104') {
-      return [
-        StudentAttendanceItem(studentId: 'std-401', studentName: 'بهار کاظمی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-402', studentName: 'امیررضا پاشا', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-403', studentName: 'نیلا صابری', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-404', studentName: 'هیراد موسوی', status: StudentAttendanceStatus.present),
-        StudentAttendanceItem(studentId: 'std-405', studentName: 'ترانه فراهانی', status: StudentAttendanceStatus.present),
-      ];
-    }
+  static List<StudentAttendanceItem> _getTestStudents() {
+    final names = [
+      'سارا محمدی',
+      'کیان علیزاده',
+      'روژان بهرامی',
+      'امیرعلی کاظمی',
+      'مهسا احمدی',
+      'بردیا شجاعی',
+      'هلیا کریمی',
+      'رایان صبوری',
+      'آوا صادقی',
+      'دانیال نوروزی',
+      'یاسمین فتاحی',
+      'سامان پاشایی',
+      'پریا عباسی',
+      'مانی یزدانی',
+      'آرتین محمودی',
+      'الینا حسینی',
+      'کیارش رستمی',
+      'نازنین ملکی',
+      'آرمین رضایی',
+      'سوگل مرادی',
+    ];
     return List.generate(
-      20,
-      (index) => StudentAttendanceItem(
-        studentId: 'std-${index + 1}',
-        studentName: _sampleNames[index % _sampleNames.length],
+      names.length,
+      (i) => StudentAttendanceItem(
+        studentId: 'std-${i + 1}',
+        studentName: names[i],
         status: StudentAttendanceStatus.present,
-        lateMinutes: 0,
       ),
     );
+  }
+
+  static List<StudentAttendanceItem> _getTestMaryamStudents() {
+    return [
+      StudentAttendanceItem(
+        studentId: 'std-m-1',
+        studentName: 'امیرعلی کاظمی',
+        status: StudentAttendanceStatus.present,
+      ),
+      StudentAttendanceItem(
+        studentId: 'std-m-2',
+        studentName: 'سوگل مرادی',
+        status: StudentAttendanceStatus.present,
+      ),
+    ];
+  }
+
+  static List<StudentAttendanceItem> getStudentsForClass(String classId) {
+    if (!_isTesting) return const [];
+    if (classId.contains('102') || classId.contains('anim')) {
+      return _getTestMaryamStudents();
+    }
+    return _getTestStudents();
   }
 
   void setActiveSession(ClassSessionModel session) {

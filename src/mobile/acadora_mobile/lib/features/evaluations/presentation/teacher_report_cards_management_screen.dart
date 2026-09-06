@@ -22,25 +22,6 @@ class _TeacherReportCardsManagementScreenState
   String _selectedClassId = '';
   String _searchQuery = '';
 
-  static final Map<String, List<Map<String, String>>> _defaultClassStudents = {
-    'cls-101': [
-      {'id': 'child-1', 'name': 'آوا کاظمی', 'phone': '۰۹۱۲۱۱۱۰۰۰۱'},
-      {'id': 'std-102', 'name': 'پرهام رضایی', 'phone': '۰۹۱۲۲۲۲۰۰۰۲'},
-      {'id': 'std-103', 'name': 'سارا حسینی', 'phone': '۰۹۱۲۳۳۳۰۰۰۳'},
-      {'id': 'std-104', 'name': 'مانی کیانی', 'phone': '۰۹۱۲۴۴۴۰۰۰۴'},
-      {'id': 'std-105', 'name': 'دینا باقری', 'phone': '۰۹۱۲۵۵۵۰۰۰۵'},
-    ],
-    'cls-102': [
-      {'id': 'child-2', 'name': 'امیرعلی کاظمی', 'phone': '۰۹۱۲۱۱۱۰۰۰۱'},
-      {'id': 'std-202', 'name': 'بردیا شریفی', 'phone': '۰۹۱۲۶۶۶۰۰۰۶'},
-      {'id': 'std-203', 'name': 'روژان نادری', 'phone': '۰۹۱۲۷۷۷۰۰۰۷'},
-    ],
-    'cls-103': [
-      {'id': 'std-301', 'name': 'کیان افشار', 'phone': '۰۹۱۲۸۸۸۰۰۰۸'},
-      {'id': 'std-302', 'name': 'نیکا صبوری', 'phone': '۰۹۱۲۹۹۹۰۰۰۹'},
-    ],
-  };
-
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
@@ -58,8 +39,7 @@ class _TeacherReportCardsManagementScreenState
     final evalState = ref.watch(evaluationsControllerProvider);
     final reportCards = evalState.reportCards;
 
-    final roster = _defaultClassStudents[_selectedClassId] ?? [];
-    final currentStudents = List<Map<String, String>>.from(roster);
+    final currentStudents = <Map<String, String>>[];
     for (final rc in reportCards.where((r) => r.classId == _selectedClassId)) {
       if (!currentStudents.any((s) => s['name'] == rc.studentName)) {
         currentStudents.add({'id': rc.studentId, 'name': rc.studentName, 'phone': ''});
@@ -116,10 +96,30 @@ class _TeacherReportCardsManagementScreenState
 
           // ۳. لیست کارنامه‌های شاگردان کلاس
           Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
-              itemCount: filteredStudents.length,
-              itemBuilder: (context, index) {
+            child: filteredStudents.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.assignment_outlined, size: 64, color: Colors.grey.shade400),
+                          const SizedBox(height: 16),
+                          Text(
+                            _searchQuery.isNotEmpty
+                                ? 'هنرجویی با این نام در این کلاس یافت نشد'
+                                : 'هنوز کارنامه‌ای برای این کلاس صادر نشده است.\nبا کلیک بر روی دکمه «صدور کارنامه جدید» اولین کارنامه را ثبت نمایید.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.grey.shade600, fontSize: 13, height: 1.6),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
+                    itemCount: filteredStudents.length,
+                    itemBuilder: (context, index) {
                 final student = filteredStudents[index];
                 final studentId = student['id']!;
                 final studentName = student['name']!;

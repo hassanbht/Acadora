@@ -66,6 +66,27 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
+      await RequestsRepository.instance.createLeaveRequest(
+        LeaveRequestModel(
+          id: 'req-test-01',
+          studentId: 'child-1',
+          studentName: 'آراد کاظمی',
+          parentId: 'p-01',
+          parentName: 'محسن کاظمی',
+          classId: 'cls-101',
+          courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
+          teacherName: 'استاد علیرضا کاظمی',
+          sessionDateJalali: '۱۴۰۵/۰۶/۲۵',
+          sessionTime: '۱۶:۰۰ الی ۱۸:۰۰',
+          sessionNumber: 4,
+          reasonCategory: 'سفر خانوادگی و مسافرت',
+          description: 'مسافرت کاری به همراه خانواده',
+          status: RequestStatus.pending,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        ),
+      );
+
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(

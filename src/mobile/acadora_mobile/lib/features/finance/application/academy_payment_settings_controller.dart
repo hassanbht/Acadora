@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_endpoints.dart';
 
 /// مدل اطلاعات کارت بانکی و حساب آموزشگاه جهت واریز شهریه
 class AcademyBankCardConfig {
@@ -24,6 +26,32 @@ class AcademyBankCardConfig {
     this.depositNote = 'لطفاً پس از واریز کارت به کارت یا ساتنا/پایا، شماره پیگیری یا عکس فیش را ثبت فرمایید.',
     this.isEnabled = true,
   });
+
+  factory AcademyBankCardConfig.fromJson(Map<String, dynamic> json) {
+    return AcademyBankCardConfig(
+      institutionTitle: json['institutionTitle']?.toString() ?? 'آموزشگاه هنر',
+      bankName: json['bankName']?.toString() ?? 'بانک ملت',
+      cardNumber: json['cardNumber']?.toString() ?? '',
+      accountHolderName: json['accountHolderName']?.toString() ?? '',
+      shabaNumber: json['shabaNumber']?.toString() ?? '',
+      accountNumber: json['accountNumber']?.toString() ?? '',
+      academicYear: json['academicYear']?.toString() ?? 'سال تحصیلی ۱۴۰۴ - ۱۴۰۵',
+      depositNote: json['depositNote']?.toString() ?? '',
+      isEnabled: json['isEnabled'] == null ? true : json['isEnabled'] == true,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'institutionTitle': institutionTitle,
+        'bankName': bankName,
+        'cardNumber': cardNumber,
+        'accountHolderName': accountHolderName,
+        'shabaNumber': shabaNumber,
+        'accountNumber': accountNumber,
+        'academicYear': academicYear,
+        'depositNote': depositNote,
+        'isEnabled': isEnabled,
+      };
 
   /// شماره کارت فرمت‌بندی شده ۴ رقمی
   String get formattedCardNumber {
@@ -66,9 +94,26 @@ class AcademyBankCardConfig {
 
 /// مدیریت وضعیت تنظیمات حساب و کارت آموزشگاه
 class AcademyPaymentSettingsNotifier extends StateNotifier<AcademyBankCardConfig> {
-  AcademyPaymentSettingsNotifier() : super(const AcademyBankCardConfig());
+  final ApiClient? _apiClient;
 
-  void updateSettings({
+  AcademyPaymentSettingsNotifier([this._apiClient]) : super(const AcademyBankCardConfig()) {
+    loadFromApi();
+  }
+
+  Future<void> loadFromApi() async {
+    if (_apiClient == null) return;
+    try {
+      final res = await _apiClient.get<AcademyBankCardConfig>(
+        ApiEndpoints.bankCardSettings,
+        fromJson: (json) => AcademyBankCardConfig.fromJson(json as Map<String, dynamic>),
+      );
+      if (res.isSuccess && res.value.cardNumber.isNotEmpty) {
+        state = res.value;
+      }
+    } catch (_) {}
+  }
+
+  Future<void> updateSettings({
     required String institutionTitle,
     required String bankName,
     required String cardNumber,
@@ -78,8 +123,8 @@ class AcademyPaymentSettingsNotifier extends StateNotifier<AcademyBankCardConfig
     String academicYear = 'سال تحصیلی ۱۴۰۴ - ۱۴۰۵',
     String depositNote = '',
     bool isEnabled = true,
-  }) {
-    state = AcademyBankCardConfig(
+  }) async {
+    final updated = AcademyBankCardConfig(
       institutionTitle: institutionTitle.trim(),
       bankName: bankName.trim(),
       cardNumber: cardNumber.trim(),
@@ -90,6 +135,18 @@ class AcademyPaymentSettingsNotifier extends StateNotifier<AcademyBankCardConfig
       depositNote: depositNote.trim(),
       isEnabled: isEnabled,
     );
+
+    state = updated;
+
+    if (_apiClient != null) {
+      try {
+        await _apiClient.put<Map<String, dynamic>>(
+          ApiEndpoints.bankCardSettings,
+          data: updated.toJson(),
+          fromJson: (json) => json is Map<String, dynamic> ? json : {},
+        );
+      } catch (_) {}
+    }
   }
 
   void resetToDefaults() {
@@ -99,5 +156,8 @@ class AcademyPaymentSettingsNotifier extends StateNotifier<AcademyBankCardConfig
 
 final academyPaymentSettingsProvider =
     StateNotifierProvider<AcademyPaymentSettingsNotifier, AcademyBankCardConfig>(
-  (ref) => AcademyPaymentSettingsNotifier(),
+  (ref) {
+    final apiClient = ref.watch(apiClientProvider);
+    return AcademyPaymentSettingsNotifier(apiClient);
+  },
 );

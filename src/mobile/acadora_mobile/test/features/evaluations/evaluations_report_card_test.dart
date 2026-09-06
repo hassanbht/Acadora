@@ -36,12 +36,49 @@ class _MockTeacherAlirezaAuthController extends AuthController {
   }
 }
 
+EvaluationsRepository _createSeededEvalRepo() {
+  final repo = EvaluationsRepository(ApiClient());
+  repo.submitReportCard(
+    studentId: 'std-101',
+    studentName: 'آوا کاظمی',
+    classId: 'cls-101',
+    courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
+    instructorName: 'استاد علیرضا کاظمی',
+    termJalali: 'ترم پاییز ۱۴۰۵',
+    overallGrade: 'خیلی خوب (A)',
+    skills: [
+      SkillMetricModel(skillId: 's1', skillName: 'تکنیک و تسلط بر قلم‌نوری', scoreOutOf10: 9),
+      SkillMetricModel(skillId: 's2', skillName: 'ترکیب‌بندی و پرسپکتیو', scoreOutOf10: 8),
+    ],
+    overallFeedback: 'هنرجوی بسیار مستعد و منظم با درک عالی از رنگ و نور.',
+    publishDirectly: true,
+  );
+  repo.submitReportCard(
+    studentId: 'std-102',
+    studentName: 'پرهام رضایی',
+    classId: 'cls-101',
+    courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
+    instructorName: 'استاد علیرضا کاظمی',
+    termJalali: 'ترم پاییز ۱۴۰۵',
+    overallGrade: 'خوب (B)',
+    skills: [
+      SkillMetricModel(skillId: 's1', skillName: 'تکنیک و تسلط بر قلم‌نوری', scoreOutOf10: 8),
+    ],
+    overallFeedback: 'پیشرفت محسوس نسبت به ابتدای ترم.',
+    publishDirectly: true,
+  );
+  return repo;
+}
+
 void main() {
   group('Teacher Report Cards Management & Grading Tests', () {
     testWidgets('StudentReportCardScreen renders skills breakdown and official certificate', (tester) async {
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            evaluationsRepositoryProvider.overrideWithValue(_createSeededEvalRepo()),
+          ],
+          child: const MaterialApp(
             home: StudentReportCardScreen(),
           ),
         ),
@@ -64,6 +101,7 @@ void main() {
         ProviderScope(
           overrides: [
             authControllerProvider.overrideWith((ref) => _MockTeacherAlirezaAuthController()),
+            evaluationsRepositoryProvider.overrideWithValue(_createSeededEvalRepo()),
           ],
           child: const MaterialApp(
             home: TeacherReportCardsManagementScreen(),
@@ -89,6 +127,7 @@ void main() {
         ProviderScope(
           overrides: [
             authControllerProvider.overrideWith((ref) => _MockTeacherAlirezaAuthController()),
+            evaluationsRepositoryProvider.overrideWithValue(_createSeededEvalRepo()),
           ],
           child: const MaterialApp(
             home: TeacherReportCardsManagementScreen(),
@@ -98,12 +137,11 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Find "صدور و نمره‌دهی کارنامه" button
-      final issueBtn = find.text('صدور و نمره‌دهی کارنامه').first;
-      expect(issueBtn, findsOneWidget);
+      // Tap "صدور کارنامه جدید" FAB
+      final newFab = find.text('صدور کارنامه جدید');
+      expect(newFab, findsOneWidget);
 
-      await tester.ensureVisible(issueBtn);
-      await tester.tap(issueBtn);
+      await tester.tap(newFab);
       await tester.pumpAndSettle();
 
       // Dialog opens
@@ -126,6 +164,7 @@ void main() {
         ProviderScope(
           overrides: [
             authControllerProvider.overrideWith((ref) => _MockTeacherAlirezaAuthController()),
+            evaluationsRepositoryProvider.overrideWithValue(_createSeededEvalRepo()),
           ],
           child: const MaterialApp(
             home: TeacherReportCardsManagementScreen(),
@@ -163,6 +202,7 @@ void main() {
         ProviderScope(
           overrides: [
             authControllerProvider.overrideWith((ref) => _MockTeacherAlirezaAuthController()),
+            evaluationsRepositoryProvider.overrideWithValue(_createSeededEvalRepo()),
           ],
           child: const MaterialApp(
             home: TeacherReportCardsManagementScreen(),

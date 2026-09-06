@@ -50,7 +50,7 @@ class _MockEventsRepository extends EventsRepository {
 
   @override
   Future<Result<List<EventModel>>> getUpcomingEvents() async {
-    return Result.success(EventsRepository.defaultSampleEvents);
+    return Result.success(const []);
   }
 
   @override

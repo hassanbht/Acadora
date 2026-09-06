@@ -8,12 +8,79 @@ import 'package:acadora_mobile/features/portfolio/presentation/art_portfolio_scr
 import 'package:acadora_mobile/features/portfolio/data/portfolio_repository.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 
+StudentGamificationProfileModel _createTestGamificationProfile() {
+  return StudentGamificationProfileModel(
+    studentId: 'std-101',
+    studentName: 'سارا محمدی',
+    currentLevel: 5,
+    levelTitle: 'هنرمند خلاق و طراح دیجیتال',
+    totalSkillCoins: 450,
+    currentXp: 1250,
+    nextLevelXp: 2000,
+    badges: [
+      SkillBadgeModel(
+        badgeId: 'b-1',
+        title: 'نخستین شاهکار دیجیتال',
+        description: 'تکمیل اولین اثر با نرم‌افزار فتوشاپ',
+        iconName: 'brush',
+        isUnlocked: true,
+        unlockedDateJalali: '۱۴۰۵/۰۲/۱۵',
+      ),
+    ],
+    storeItems: [
+      RewardStoreItemModel(
+        itemId: 'rw-1',
+        title: 'دفترچه اسکچینگ حرفه‌ای آکادمی',
+        description: 'دفترچه A4 جلد سخت ۱۰۰ برگ کاغذ مخصوص طراحی',
+        requiredCoins: 150,
+        category: 'physical_gift',
+      ),
+    ],
+  );
+}
+
+PortfolioRepository _createTestPortfolioRepo() {
+  final artworks = [
+    ArtPieceModel(
+      artId: 'art-01',
+      title: 'نگهبان جنگل جادویی',
+      medium: 'دیجیتال پینتینگ',
+      createdAtJalali: '۱۴۰۵/۰۵/۱۰',
+      likesCount: 24,
+      isPublic: true,
+    ),
+  ];
+  final certificates = [
+    BilingualCertificateModel(
+      certificateId: 'cert-01',
+      certificateNumber: 'ACAD-2026-8891',
+      titleFa: 'گواهی‌نامه رسمی پایان دوره آموزشی',
+      titleEn: 'Official Certificate of Course Completion',
+      studentNameFa: 'سارا محمدی',
+      studentNameEn: 'Sara Mohammadi',
+      courseFa: 'دوره جامع تصویرسازی دیجیتال',
+      courseEn: 'Digital Illustration Comprehensive Course',
+      gradeFa: 'خیلی خوب (ممتاز)',
+      gradeEn: 'Distinction (A+)',
+      issueDateJalali: '۱۴۰۵/۰۶/۲۰',
+      issueDateGregorian: '2026-09-10',
+      qrValidationUrl: 'https://acadora.ir/verify/ACAD-2026-8891',
+    ),
+  ];
+  return PortfolioRepository(ApiClient(), artworks, certificates);
+}
+
 void main() {
   group('App Phase 8 — Gamification, Badges, Portfolio & Certificates Tests', () {
     testWidgets('GamificationBadgesScreen renders skill level, coins, badges and reward store', (tester) async {
+      final repo = GamificationRepository(ApiClient(), _createTestGamificationProfile());
+
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            gamificationRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: const MaterialApp(
             home: GamificationBadgesScreen(),
           ),
         ),
@@ -33,8 +100,7 @@ void main() {
     });
 
     test('GamificationController purchases reward item and deducts coins correctly', () async {
-      final client = ApiClient();
-      final repository = GamificationRepository(client);
+      final repository = GamificationRepository(ApiClient(), _createTestGamificationProfile());
       final controller = GamificationController(repository);
 
       await controller.loadProfile();
@@ -51,9 +117,14 @@ void main() {
     });
 
     testWidgets('ArtPortfolioScreen renders gallery and bilingual certificate with QR verification', (tester) async {
+      final repo = _createTestPortfolioRepo();
+
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            portfolioRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: const MaterialApp(
             home: ArtPortfolioScreen(),
           ),
         ),

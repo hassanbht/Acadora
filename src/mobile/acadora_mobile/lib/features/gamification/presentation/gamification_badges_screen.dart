@@ -49,19 +49,21 @@ class GamificationBadgesScreen extends ConsumerWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'سطح ${JalaliUtils.toPersianDigits(profile.currentLevel.toString())}: ${profile.levelTitle}',
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${JalaliUtils.toPersianDigits(profile.currentXp.toString())} از ${JalaliUtils.toPersianDigits(profile.nextLevelXp.toString())} امتیاز تجربه (XP)',
-                          style: const TextStyle(color: Colors.white70, fontSize: 12),
-                        ),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'سطح ${JalaliUtils.toPersianDigits(profile.currentLevel.toString())}: ${profile.levelTitle}',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${JalaliUtils.toPersianDigits(profile.currentXp.toString())} از ${JalaliUtils.toPersianDigits(profile.nextLevelXp.toString())} امتیاز تجربه (XP)',
+                            style: const TextStyle(color: Colors.white70, fontSize: 12),
+                          ),
+                        ],
+                      ),
                     ),
                     // Coins Pill
                     Container(

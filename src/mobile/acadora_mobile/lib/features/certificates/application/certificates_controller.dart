@@ -47,7 +47,8 @@ final certificatesControllerProvider =
 class CertificatesController extends StateNotifier<CertificatesState> {
   final CertificatesRepository _repository;
 
-  CertificatesController(this._repository) : super(const CertificatesState()) {
+  CertificatesController(this._repository)
+      : super(CertificatesState(certificates: _repository.getCertificates())) {
     _repository.addListener(_onRepositoryChanged);
     loadCertificates();
   }
@@ -59,11 +60,20 @@ class CertificatesController extends StateNotifier<CertificatesState> {
   }
 
   void _onRepositoryChanged() {
-    loadCertificates(courseId: state.selectedCourseId);
+    final list = _repository.getCertificates(courseId: state.selectedCourseId);
+    state = state.copyWith(
+      certificates: list,
+      selectedCertificate: list.isNotEmpty ? list.first : null,
+    );
   }
 
-  void loadCertificates({String? courseId, String? studentId, String? teacherName}) {
+  Future<void> loadCertificates({String? courseId, String? studentId, String? teacherName}) async {
     state = state.copyWith(isLoading: true, selectedCourseId: courseId);
+    await _repository.fetchCertificates(
+      courseId: courseId,
+      studentId: studentId,
+      teacherName: teacherName,
+    );
     final list = _repository.getCertificates(
       courseId: courseId,
       studentId: studentId,

@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/jalali_utils.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_endpoints.dart';
+import '../../../core/result.dart';
 
 class DiscountCouponModel {
   final String id;
@@ -28,6 +31,39 @@ class DiscountCouponModel {
     this.applicableCourseId,
     this.description,
   });
+
+  factory DiscountCouponModel.fromJson(Map<String, dynamic> json) {
+    final typeStr = json['discountType']?.toString().toLowerCase() ?? 'fixed';
+    final isPercent = typeStr == 'percentage' || typeStr == '1';
+
+    double parsedValue = 0;
+    if (json['value'] is num) {
+      parsedValue = (json['value'] as num).toDouble();
+    }
+
+    return DiscountCouponModel(
+      id: json['id']?.toString() ?? '',
+      code: json['code']?.toString() ?? '',
+      title: json['title']?.toString() ?? '',
+      discountType: isPercent ? 'percentage' : 'fixed',
+      value: parsedValue,
+      maxDiscountTomans: (json['maxDiscountTomans'] as num?)?.toInt(),
+      minTuitionTomans: (json['minInvoiceAmountTomans'] as num?)?.toInt() ??
+          (json['minTuitionTomans'] as num?)?.toInt(),
+      isActive: json['isActive'] == null ? true : json['isActive'] == true,
+      description: json['description']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'code': code,
+        'title': title,
+        'discountType': discountType == 'percentage' ? 'Percentage' : 'Fixed',
+        'value': value,
+        'maxDiscountTomans': maxDiscountTomans,
+        'minTuitionTomans': minTuitionTomans,
+        'description': description,
+      };
 
   int calculateDiscount(int tuitionFee) {
     if (!isActive) return 0;
@@ -85,9 +121,18 @@ class DiscountCouponModel {
 
 class DiscountsRepository extends ChangeNotifier {
   static final DiscountsRepository instance = DiscountsRepository._internal();
+  final ApiClient? _apiClient;
 
-  DiscountsRepository._internal() {
+  DiscountsRepository._internal([this._apiClient]) {
     _initDefaultDiscounts();
+    fetchDiscounts();
+  }
+
+  factory DiscountsRepository([ApiClient? apiClient]) {
+    if (apiClient != null) {
+      return DiscountsRepository._internal(apiClient);
+    }
+    return instance;
   }
 
   final List<DiscountCouponModel> _discounts = [];
@@ -151,6 +196,28 @@ class DiscountsRepository extends ChangeNotifier {
     ]);
   }
 
+  Future<void> fetchDiscounts() async {
+    if (_apiClient == null) return;
+    try {
+      final res = await _apiClient.get<List<DiscountCouponModel>>(
+        ApiEndpoints.coupons,
+        fromJson: (json) {
+          if (json is List) {
+            return json
+                .map((e) => DiscountCouponModel.fromJson(e as Map<String, dynamic>))
+                .toList();
+          }
+          return [];
+        },
+      );
+      if (res.isSuccess && res.value.isNotEmpty) {
+        _discounts.clear();
+        _discounts.addAll(res.value);
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
   DiscountCouponModel? findByCode(String code) {
     final normalized = code.trim().toUpperCase();
     try {
@@ -170,9 +237,56 @@ class DiscountsRepository extends ChangeNotifier {
     return null;
   }
 
-  void addDiscount(DiscountCouponModel discount) {
+  Future<Result<Map<String, dynamic>>> validateCouponOnline(
+      String code, int tuitionAmountTomans) async {
+    if (_apiClient != null) {
+      try {
+        final res = await _apiClient.post<Map<String, dynamic>>(
+          ApiEndpoints.validateCoupon,
+          data: {
+            'code': code.trim().toUpperCase(),
+            'tuitionAmountTomans': tuitionAmountTomans,
+          },
+          fromJson: (json) => json is Map<String, dynamic> ? json : {},
+        );
+        if (res.isSuccess) {
+          return res;
+        }
+      } catch (_) {}
+    }
+
+    // Fallback locally
+    final coupon = findActiveCoupon(code);
+    if (coupon == null) {
+      return Result.failure(const AppError(
+          code: 'coupon.invalid', message: 'کد تخفیف معتبر نمی‌باشد'));
+    }
+
+    final discountAmount = coupon.calculateDiscount(tuitionAmountTomans);
+    return Result.success({
+      'isValid': true,
+      'couponId': coupon.id,
+      'code': coupon.code,
+      'title': coupon.title,
+      'discountTomans': discountAmount,
+      'payableTomans': tuitionAmountTomans - discountAmount,
+      'message': 'کد تخفیف با موفقیت اعمال شد',
+    });
+  }
+
+  Future<void> addDiscount(DiscountCouponModel discount) async {
     _discounts.insert(0, discount);
     notifyListeners();
+
+    if (_apiClient != null) {
+      try {
+        await _apiClient.post<Map<String, dynamic>>(
+          ApiEndpoints.coupons,
+          data: discount.toJson(),
+          fromJson: (json) => json is Map<String, dynamic> ? json : {},
+        );
+      } catch (_) {}
+    }
   }
 
   void updateDiscount(DiscountCouponModel updated) {
@@ -183,21 +297,41 @@ class DiscountsRepository extends ChangeNotifier {
     }
   }
 
-  void deleteDiscount(String id) {
+  Future<void> deleteDiscount(String id) async {
     _discounts.removeWhere((d) => d.id == id);
     notifyListeners();
+
+    if (_apiClient != null) {
+      try {
+        await _apiClient.delete<bool>(
+          ApiEndpoints.couponDetail(id),
+          fromJson: (_) => true,
+        );
+      } catch (_) {}
+    }
   }
 
-  void toggleStatus(String id) {
+  Future<void> toggleStatus(String id) async {
     final index = _discounts.indexWhere((d) => d.id == id);
     if (index != -1) {
       final current = _discounts[index];
       _discounts[index] = current.copyWith(isActive: !current.isActive);
       notifyListeners();
+
+      if (_apiClient != null) {
+        try {
+          await _apiClient.put<bool>(
+            ApiEndpoints.toggleCouponActive(id),
+            fromJson: (_) => true,
+          );
+        } catch (_) {}
+      }
     }
   }
 }
 
-final discountsRepositoryProvider = ChangeNotifierProvider<DiscountsRepository>((ref) {
-  return DiscountsRepository.instance;
+final discountsRepositoryProvider =
+    ChangeNotifierProvider<DiscountsRepository>((ref) {
+  final apiClient = ref.watch(apiClientProvider);
+  return DiscountsRepository(apiClient);
 });

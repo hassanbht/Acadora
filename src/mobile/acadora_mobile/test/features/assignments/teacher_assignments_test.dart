@@ -36,6 +36,21 @@ class _MockTeacherAuthController extends AuthController {
   }
 }
 
+AssignmentsRepository _createSeededRepo() {
+  final repo = AssignmentsRepository(ApiClient());
+  repo.createAssignment(
+    classId: 'cls-101',
+    courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
+    instructorName: 'استاد علیرضا کاظمی',
+    sessionNumber: 5,
+    title: 'طراحی کاراکتر فانتزی با سایه‌زنی ملایم',
+    description: 'یک کاراکتر فانتزی طراحی نمایید',
+    dueDateJalali: '۱۴۰۵/۰۶/۲۵',
+    totalStudentsCount: 12,
+  );
+  return repo;
+}
+
 void main() {
   group('Teacher Assignments Management & Grading Tests', () {
     testWidgets('TeacherAssignmentsScreen renders assignments list, class selector, and progress', (tester) async {
@@ -47,6 +62,7 @@ void main() {
         ProviderScope(
           overrides: [
             authControllerProvider.overrideWith((ref) => _MockTeacherAuthController()),
+            assignmentsRepositoryProvider.overrideWithValue(_createSeededRepo()),
           ],
           child: const MaterialApp(
             home: TeacherAssignmentsScreen(),
@@ -114,6 +130,7 @@ void main() {
         ProviderScope(
           overrides: [
             authControllerProvider.overrideWith((ref) => _MockTeacherAuthController()),
+            assignmentsRepositoryProvider.overrideWithValue(_createSeededRepo()),
           ],
           child: const MaterialApp(
             home: TeacherAssignmentsScreen(),
@@ -150,6 +167,7 @@ void main() {
         ProviderScope(
           overrides: [
             authControllerProvider.overrideWith((ref) => _MockTeacherAuthController()),
+            assignmentsRepositoryProvider.overrideWithValue(_createSeededRepo()),
           ],
           child: const MaterialApp(
             home: TeacherAssignmentsScreen(),
@@ -181,10 +199,26 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
+      final submissionsRepo = _createSeededRepo();
+      final asgId = submissionsRepo.getAssignments().first.id;
+      submissionsRepo.submitStudentHomework(
+        assignmentId: asgId,
+        studentId: 'std-101',
+        studentName: 'آوا کاظمی',
+        submittedFileName: 'character_fantasy.png',
+      );
+      submissionsRepo.submitStudentHomework(
+        assignmentId: asgId,
+        studentId: 'std-102',
+        studentName: 'پرهام رضایی',
+        submittedFileName: 'character_sketch.jpg',
+      );
+
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             authControllerProvider.overrideWith((ref) => _MockTeacherAuthController()),
+            assignmentsRepositoryProvider.overrideWithValue(submissionsRepo),
           ],
           child: const MaterialApp(
             home: TeacherAssignmentsScreen(),

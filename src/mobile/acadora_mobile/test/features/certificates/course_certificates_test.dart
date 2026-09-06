@@ -36,6 +36,33 @@ class _MockAdminAuthController extends AuthController {
   }
 }
 
+CertificatesRepository _createSeededCertRepo() {
+  final repo = CertificatesRepository(ApiClient());
+  repo.createCertificate(
+    studentId: 'std-101',
+    studentName: 'آوا کاظمی',
+    courseId: 'crs-101',
+    courseTitle: 'دوره جامع تصویرسازی دیجیتال و طراحی کاراکتر',
+    courseHours: 48,
+    instructorName: 'استاد علیرضا کاظمی',
+    grade: 'ممتاز (A+)',
+    scorePercent: 98.5,
+    issueDateJalali: '۱۴۰۵/۰۶/۱۵',
+  );
+  repo.createCertificate(
+    studentId: 'std-102',
+    studentName: 'پرهام رضایی',
+    courseId: 'crs-101',
+    courseTitle: 'دوره جامع تصویرسازی دیجیتال و طراحی کاراکتر',
+    courseHours: 48,
+    instructorName: 'استاد علیرضا کاظمی',
+    grade: 'خیلی خوب (A)',
+    scorePercent: 92.0,
+    issueDateJalali: '۱۴۰۵/۰۶/۱۶',
+  );
+  return repo;
+}
+
 void main() {
   group('Course Certificates Issuance & Management Tests', () {
     testWidgets('CourseCertificatesManagementScreen renders stats banner, course filters and certificates', (tester) async {
@@ -47,6 +74,7 @@ void main() {
         ProviderScope(
           overrides: [
             authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
+            certificatesRepositoryProvider.overrideWithValue(_createSeededCertRepo()),
           ],
           child: const MaterialApp(
             home: CourseCertificatesManagementScreen(),
@@ -114,6 +142,7 @@ void main() {
         ProviderScope(
           overrides: [
             authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
+            certificatesRepositoryProvider.overrideWithValue(_createSeededCertRepo()),
           ],
           child: const MaterialApp(
             home: CourseCertificatesManagementScreen(),
@@ -150,6 +179,7 @@ void main() {
         ProviderScope(
           overrides: [
             authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
+            certificatesRepositoryProvider.overrideWithValue(_createSeededCertRepo()),
           ],
           child: const MaterialApp(
             home: CourseCertificatesManagementScreen(),
@@ -185,6 +215,7 @@ void main() {
         ProviderScope(
           overrides: [
             authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
+            certificatesRepositoryProvider.overrideWithValue(_createSeededCertRepo()),
           ],
           child: const MaterialApp(
             home: CourseCertificatesManagementScreen(),

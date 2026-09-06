@@ -503,6 +503,12 @@ public sealed class Coupon : AggregateRoot<Guid>
         CurrentUsageCount++;
         UpdatedAtUtc = DateTime.UtcNow;
     }
+
+    public void SetActive(bool isActive)
+    {
+        IsActive = isActive;
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
 }
 
 public sealed class PaymentTransaction : AggregateRoot<Guid>

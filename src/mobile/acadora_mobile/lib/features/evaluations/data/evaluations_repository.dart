@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
 import '../../../core/jalali_utils.dart';
 
@@ -24,18 +25,38 @@ class SkillMetricModel {
     this.description,
   });
 
+  factory SkillMetricModel.fromJson(Map<String, dynamic> json) {
+    return SkillMetricModel(
+      skillId: json['skillId']?.toString() ?? '',
+      skillName: json['skillName']?.toString() ?? '',
+      scoreOutOf10: (json['scoreOutOf10'] is num) ? (json['scoreOutOf10'] as num).toInt() : 0,
+      maxScore: (json['maxScore'] is num) ? (json['maxScore'] as num).toInt() : 10,
+      description: json['description']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'skillId': skillId,
+        'skillName': skillName,
+        'scoreOutOf10': scoreOutOf10,
+        'maxScore': maxScore,
+        'description': description,
+      };
+
   String get descriptiveLabel {
     if (scoreOutOf10 >= 9) return 'عالی';
     if (scoreOutOf10 >= 7) return 'خیلی خوب';
     if (scoreOutOf10 >= 5) return 'خوب';
-    return 'نیازمند تمرین بیشتر';
+    if (scoreOutOf10 > 0) return 'نیازمند تمرین بیشتر';
+    return 'در انتظار ارزیابی';
   }
 
   Color get scoreColor {
     if (scoreOutOf10 >= 9) return const Color(0xFF10B981);
     if (scoreOutOf10 >= 7) return const Color(0xFF0D9488);
     if (scoreOutOf10 >= 5) return const Color(0xFFF59E0B);
-    return const Color(0xFFEF4444);
+    if (scoreOutOf10 > 0) return const Color(0xFFEF4444);
+    return Colors.grey;
   }
 
   SkillMetricModel copyWith({
@@ -61,7 +82,7 @@ class ReportCardModel {
   final String courseTitle;
   final String instructorName;
   final String termJalali;
-  final String overallGrade; // 'عالی (رتبه ممتاز)', 'خیلی خوب (ارتقا به سطح بعد)', 'خوب و قابل قبول', 'نیازمند تلاش و تمرین'
+  final String overallGrade;
   final double gpaOutOf100;
   final String evalDateJalali;
   final List<SkillMetricModel> skills;
@@ -77,12 +98,12 @@ class ReportCardModel {
     required this.reportCardId,
     required this.studentId,
     required this.studentName,
-    this.classId = 'cls-101',
+    this.classId = '',
     required this.courseTitle,
     required this.instructorName,
     required this.termJalali,
     required this.overallGrade,
-    this.gpaOutOf100 = 92.0,
+    this.gpaOutOf100 = 0.0,
     required this.evalDateJalali,
     required this.skills,
     this.strengths = const [],
@@ -94,6 +115,55 @@ class ReportCardModel {
     DateTime? updatedAt,
   })  : createdAt = createdAt ?? DateTime.now(),
         updatedAt = updatedAt ?? DateTime.now();
+
+  factory ReportCardModel.fromJson(Map<String, dynamic> json) {
+    final rawSkills = json['skills'] as List<dynamic>? ?? [];
+    final skillsList = rawSkills.map((s) => SkillMetricModel.fromJson(s as Map<String, dynamic>)).toList();
+    final rawStrengths = json['strengths'] as List<dynamic>? ?? [];
+    final rawAreas = json['areasToImprove'] as List<dynamic>? ?? [];
+
+    return ReportCardModel(
+      reportCardId: json['reportCardId']?.toString() ?? json['id']?.toString() ?? '',
+      studentId: json['studentId']?.toString() ?? '',
+      studentName: json['studentName']?.toString() ?? '',
+      classId: json['classId']?.toString() ?? '',
+      courseTitle: json['courseTitle']?.toString() ?? '',
+      instructorName: json['instructorName']?.toString() ?? '',
+      termJalali: json['termJalali']?.toString() ?? '',
+      overallGrade: json['overallGrade']?.toString() ?? '',
+      gpaOutOf100: (json['gpaOutOf100'] is num) ? (json['gpaOutOf100'] as num).toDouble() : 0.0,
+      evalDateJalali: json['evalDateJalali']?.toString() ?? '',
+      skills: skillsList,
+      strengths: rawStrengths.map((e) => e.toString()).toList(),
+      areasToImprove: rawAreas.map((e) => e.toString()).toList(),
+      overallFeedback: json['overallFeedback']?.toString() ?? '',
+      teacherSignatureSeal: json['teacherSignatureSeal']?.toString() ?? '',
+      isPublishedToParents: json['isPublishedToParents'] == true,
+      createdAt: json['createdAt'] != null ? DateTime.tryParse(json['createdAt'].toString()) : null,
+      updatedAt: json['updatedAt'] != null ? DateTime.tryParse(json['updatedAt'].toString()) : null,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'reportCardId': reportCardId,
+        'studentId': studentId,
+        'studentName': studentName,
+        'classId': classId,
+        'courseTitle': courseTitle,
+        'instructorName': instructorName,
+        'termJalali': termJalali,
+        'overallGrade': overallGrade,
+        'gpaOutOf100': gpaOutOf100,
+        'evalDateJalali': evalDateJalali,
+        'skills': skills.map((s) => s.toJson()).toList(),
+        'strengths': strengths,
+        'areasToImprove': areasToImprove,
+        'overallFeedback': overallFeedback,
+        'teacherSignatureSeal': teacherSignatureSeal,
+        'isPublishedToParents': isPublishedToParents,
+        'createdAt': createdAt.toIso8601String(),
+        'updatedAt': updatedAt.toIso8601String(),
+      };
 
   ReportCardModel copyWith({
     String? studentId,
@@ -140,64 +210,7 @@ class EvaluationsRepository extends ChangeNotifier {
   final ApiClient _apiClient;
   final List<ReportCardModel> _reportCards = [];
 
-  EvaluationsRepository(this._apiClient) {
-    _initSampleReportCards();
-  }
-
-  void _initSampleReportCards() {
-    _reportCards.addAll([
-      ReportCardModel(
-        reportCardId: 'rc-01',
-        studentId: 'child-1',
-        studentName: 'آوا کاظمی',
-        classId: 'cls-101',
-        courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
-        instructorName: 'استاد علیرضا کاظمی',
-        termJalali: 'ترم تابستان ۱۴۰۵',
-        overallGrade: 'عالی (رتبه ممتاز - ارتقا به سطح پیشرفته)',
-        gpaOutOf100: 95.0,
-        evalDateJalali: '۱۴۰۵/۰۶/۱۵',
-        skills: [
-          SkillMetricModel(skillId: 's1', skillName: 'تکنیک و تسلط بر قلم‌نوری', scoreOutOf10: 10),
-          SkillMetricModel(skillId: 's2', skillName: 'خلاقیت و ایده‌پردازی کاراکتر', scoreOutOf10: 9),
-          SkillMetricModel(skillId: 's3', skillName: 'ترکیب‌بندی، تناسبات و پرسپکتیو', scoreOutOf10: 9),
-          SkillMetricModel(skillId: 's4', skillName: 'رنگ‌شناسی، نور و هارمونی دیجیتال', scoreOutOf10: 10),
-          SkillMetricModel(skillId: 's5', skillName: 'انضباط کلاسی، پشتکار و انجام تکالیف', scoreOutOf10: 9),
-        ],
-        strengths: ['تسلط فوق‌العاده بر لایه‌بندی و براش‌های نوری', 'خلاقیت بالا در فضاسازی فانتزی'],
-        areasToImprove: ['تمرین بیشتر روی آناتومی دست و فیگورهای پویا'],
-        overallFeedback:
-            'آوا در این ترم پیشرفت خیره‌کننده‌ای در فضاسازی دیجیتال و درک عمق میدان داشت. با توجه به استعداد بالا، ورود ایشان به کارگاه مت‌پینتینگ و کانسپت آرت پیشرفته تایید می‌گردد.',
-        teacherSignatureSeal: 'SEAL-ALIREZA-KAZEMI-CERTIFIED-1405',
-        isPublishedToParents: true,
-      ),
-      ReportCardModel(
-        reportCardId: 'rc-02',
-        studentId: 'std-102',
-        studentName: 'پرهام رضایی',
-        classId: 'cls-101',
-        courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
-        instructorName: 'استاد علیرضا کاظمی',
-        termJalali: 'ترم تابستان ۱۴۰۵',
-        overallGrade: 'خیلی خوب (ارتقا به سطح بعد)',
-        gpaOutOf100: 84.0,
-        evalDateJalali: '۱۴۰۵/۰۶/۱۶',
-        skills: [
-          SkillMetricModel(skillId: 's1', skillName: 'تکنیک و تسلط بر قلم‌نوری', scoreOutOf10: 8),
-          SkillMetricModel(skillId: 's2', skillName: 'خلاقیت و ایده‌پردازی کاراکتر', scoreOutOf10: 9),
-          SkillMetricModel(skillId: 's3', skillName: 'ترکیب‌بندی، تناسبات و پرسپکتیو', scoreOutOf10: 8),
-          SkillMetricModel(skillId: 's4', skillName: 'رنگ‌شناسی، نور و هارمونی دیجیتال', scoreOutOf10: 8),
-          SkillMetricModel(skillId: 's5', skillName: 'انضباط کلاسی، پشتکار و انجام تکالیف', scoreOutOf10: 9),
-        ],
-        strengths: ['علاقه‌مندی بسیار بالا به طراحی کاراکترهای کمیک'],
-        areasToImprove: ['کنترل فشار قلم و خطوط محیطی تمیزتر'],
-        overallFeedback:
-            'پرهام هنرجوی پرانرژی و خلاقی است. در صورت استمرار تمرینات خطی در منزل، کیفیت آثارش دوچندان خواهد شد.',
-        teacherSignatureSeal: 'SEAL-ALIREZA-KAZEMI-CERTIFIED-1405',
-        isPublishedToParents: true,
-      ),
-    ]);
-  }
+  EvaluationsRepository(this._apiClient);
 
   List<ReportCardModel> getAllReportCards({String? teacherName, String? classId, String? studentId}) {
     return _reportCards.where((rc) {
@@ -208,15 +221,40 @@ class EvaluationsRepository extends ChangeNotifier {
     }).toList();
   }
 
+  Future<Result<List<ReportCardModel>>> fetchReportCards({String? teacherName, String? classId, String? studentId}) async {
+    try {
+      final res = await _apiClient.get<List<ReportCardModel>>(
+        ApiEndpoints.evaluations,
+        queryParameters: {
+          if (classId != null) 'classId': classId,
+          if (studentId != null) 'studentId': studentId,
+        },
+        fromJson: (json) {
+          if (json is List) {
+            return json.map((e) => ReportCardModel.fromJson(e as Map<String, dynamic>)).toList();
+          }
+          return [];
+        },
+      );
+      if (res.isSuccess) {
+        _reportCards.clear();
+        _reportCards.addAll(res.value);
+        notifyListeners();
+        return res;
+      }
+    } catch (_) {}
+    return Result.success(getAllReportCards(teacherName: teacherName, classId: classId, studentId: studentId));
+  }
+
   Future<Result<List<ReportCardModel>>> getStudentReportCards(String studentId) async {
     final list = _reportCards.where((rc) => rc.studentId == studentId || rc.isPublishedToParents).toList();
-    return Result.success(list.isNotEmpty ? list : _reportCards);
+    return Result.success(list);
   }
 
   Future<Result<ReportCardModel>> submitReportCard({
     required String studentId,
     required String studentName,
-    String classId = 'cls-101',
+    String classId = '',
     required String courseTitle,
     required String instructorName,
     required String termJalali,
@@ -255,13 +293,20 @@ class EvaluationsRepository extends ChangeNotifier {
 
     _reportCards.insert(0, newCard);
     notifyListeners();
+
+    _apiClient.post<ReportCardModel>(
+      ApiEndpoints.evaluations,
+      data: newCard.toJson(),
+      fromJson: (json) => ReportCardModel.fromJson(json as Map<String, dynamic>),
+    ).catchError((_) => Result.failure<ReportCardModel>(const AppError(code: 'network', message: 'offline')));
+
     return Result.success(newCard);
   }
 
   Future<Result<ReportCardModel>> updateReportCard(ReportCardModel updatedCard) async {
     final idx = _reportCards.indexWhere((rc) => rc.reportCardId == updatedCard.reportCardId);
     if (idx == -1) {
-      return Result.failure(AppError(code: 'not_found', message: 'کارنامه مورد نظر یافت نشد'));
+      return Result.failure(const AppError(code: 'not_found', message: 'کارنامه مورد نظر یافت نشد'));
     }
 
     // محاسبه مجدد معدل
@@ -277,6 +322,15 @@ class EvaluationsRepository extends ChangeNotifier {
     );
 
     _reportCards[idx] = modified;
+
+    try {
+      await _apiClient.put(
+        ApiEndpoints.evaluationDetail(updatedCard.reportCardId),
+        data: modified.toJson(),
+        fromJson: (json) => json,
+      );
+    } catch (_) {}
+
     notifyListeners();
     return Result.success(modified);
   }
@@ -284,40 +338,48 @@ class EvaluationsRepository extends ChangeNotifier {
   Future<Result<bool>> deleteReportCard(String reportCardId) async {
     final idx = _reportCards.indexWhere((rc) => rc.reportCardId == reportCardId);
     if (idx == -1) {
-      return Result.failure(AppError(code: 'not_found', message: 'کارنامه مورد نظر یافت نشد'));
+      return Result.failure(const AppError(code: 'not_found', message: 'کارنامه مورد نظر یافت نشد'));
     }
 
     _reportCards.removeAt(idx);
+
+    try {
+      await _apiClient.delete(
+        ApiEndpoints.evaluationDetail(reportCardId),
+        fromJson: (json) => json,
+      );
+    } catch (_) {}
+
     notifyListeners();
     return Result.success(true);
   }
 
-  // نمونه مهارت‌های پیش‌فرض دوره
+  // مهارت‌های پیش‌فرض دوره
   static List<SkillMetricModel> getDefaultSkillsForCourse(String courseTitle) {
     if (courseTitle.contains('انیمیشن')) {
       return [
-        SkillMetricModel(skillId: 's1', skillName: 'طراحی فریم‌های کلیدی و تایمینگ', scoreOutOf10: 9),
-        SkillMetricModel(skillId: 's2', skillName: 'اصول ۱۲گانه انیمیشن (اسکواش و استرچ)', scoreOutOf10: 8),
-        SkillMetricModel(skillId: 's3', skillName: 'طراحی استوری‌بورد و دکوپاژ', scoreOutOf10: 9),
-        SkillMetricModel(skillId: 's4', skillName: 'نرم‌افزار انیمیشن و خروجی ویدیو', scoreOutOf10: 8),
-        SkillMetricModel(skillId: 's5', skillName: 'خلاقیت داستانی و طراحی شخصیت', scoreOutOf10: 10),
+        SkillMetricModel(skillId: 's1', skillName: 'طراحی فریم‌های کلیدی و تایمینگ', scoreOutOf10: 5),
+        SkillMetricModel(skillId: 's2', skillName: 'اصول ۱۲گانه انیمیشن (اسکواش و استرچ)', scoreOutOf10: 5),
+        SkillMetricModel(skillId: 's3', skillName: 'طراحی استوری‌بورد و دکوپاژ', scoreOutOf10: 5),
+        SkillMetricModel(skillId: 's4', skillName: 'نرم‌افزار انیمیشن و خروجی ویدیو', scoreOutOf10: 5),
+        SkillMetricModel(skillId: 's5', skillName: 'خلاقیت داستانی و طراحی شخصیت', scoreOutOf10: 5),
       ];
     } else if (courseTitle.contains('پایتون') || courseTitle.contains('برنامه‌نویسی')) {
       return [
-        SkillMetricModel(skillId: 's1', skillName: 'درک منطق الگوریتم و فلوچارت', scoreOutOf10: 9),
-        SkillMetricModel(skillId: 's2', skillName: 'توابع، ساختارهای داده و لیست‌ها', scoreOutOf10: 8),
-        SkillMetricModel(skillId: 's3', skillName: 'برنامه‌نویسی شی‌گرا و ماژولار', scoreOutOf10: 8),
-        SkillMetricModel(skillId: 's4', skillName: 'دیباگ و حل مسئله کد', scoreOutOf10: 9),
-        SkillMetricModel(skillId: 's5', skillName: 'پیاده‌سازی پروژه نهایی بازی‌سازی', scoreOutOf10: 10),
+        SkillMetricModel(skillId: 's1', skillName: 'درک منطق الگوریتم و فلوچارت', scoreOutOf10: 5),
+        SkillMetricModel(skillId: 's2', skillName: 'توابع، ساختارهای داده و لیست‌ها', scoreOutOf10: 5),
+        SkillMetricModel(skillId: 's3', skillName: 'برنامه‌نویسی شی‌گرا و ماژولار', scoreOutOf10: 5),
+        SkillMetricModel(skillId: 's4', skillName: 'دیباگ و حل مسئله کد', scoreOutOf10: 5),
+        SkillMetricModel(skillId: 's5', skillName: 'پیاده‌سازی پروژه نهایی بازی‌سازی', scoreOutOf10: 5),
       ];
     }
 
     return [
-      SkillMetricModel(skillId: 's1', skillName: 'تکنیک و تسلط بر قلم‌نوری و ابزار', scoreOutOf10: 9),
-      SkillMetricModel(skillId: 's2', skillName: 'خلاقیت، ایده‌پردازی و تفکر بصری', scoreOutOf10: 9),
-      SkillMetricModel(skillId: 's3', skillName: 'ترکیب‌بندی، تناسبات و پرسپکتیو', scoreOutOf10: 8),
-      SkillMetricModel(skillId: 's4', skillName: 'رنگ‌شناسی، نور و هارمونی دیجیتال', scoreOutOf10: 9),
-      SkillMetricModel(skillId: 's5', skillName: 'انضباط کلاسی، پشتکار و انجام تکالیف', scoreOutOf10: 10),
+      SkillMetricModel(skillId: 's1', skillName: 'تکنیک و تسلط بر قلم‌نوری و ابزار', scoreOutOf10: 5),
+      SkillMetricModel(skillId: 's2', skillName: 'خلاقیت، ایده‌پردازی و تفکر بصری', scoreOutOf10: 5),
+      SkillMetricModel(skillId: 's3', skillName: 'ترکیب‌بندی، تناسبات و پرسپکتیو', scoreOutOf10: 5),
+      SkillMetricModel(skillId: 's4', skillName: 'رنگ‌شناسی، نور و هارمونی دیجیتال', scoreOutOf10: 5),
+      SkillMetricModel(skillId: 's5', skillName: 'انضباط کلاسی، پشتکار و انجام تکالیف', scoreOutOf10: 5),
     ];
   }
 }

@@ -420,8 +420,9 @@ class _CreateEditCertificateDialogState
     }
 
     if (mounted) {
+      final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(
           content: Text(widget.existingCertificate != null
               ? 'گواهی‌نامه با موفقیت به‌روزرسانی شد'

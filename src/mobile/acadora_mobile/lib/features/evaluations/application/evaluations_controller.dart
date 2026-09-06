@@ -47,7 +47,13 @@ final evaluationsControllerProvider =
 class EvaluationsController extends StateNotifier<EvaluationsState> {
   final EvaluationsRepository _repository;
 
-  EvaluationsController(this._repository) : super(const EvaluationsState()) {
+  EvaluationsController(this._repository)
+      : super(EvaluationsState(
+          reportCards: _repository.getAllReportCards(),
+          selectedReportCard: _repository.getAllReportCards().isNotEmpty
+              ? _repository.getAllReportCards().first
+              : null,
+        )) {
     _repository.addListener(_onRepositoryChanged);
     loadAllReportCards();
   }
@@ -59,11 +65,16 @@ class EvaluationsController extends StateNotifier<EvaluationsState> {
   }
 
   void _onRepositoryChanged() {
-    loadAllReportCards();
+    final list = _repository.getAllReportCards();
+    state = state.copyWith(
+      reportCards: list,
+      selectedReportCard: list.isNotEmpty ? list.first : null,
+    );
   }
 
   Future<void> loadAllReportCards({String? teacherName, String? classId}) async {
     state = state.copyWith(isLoading: true);
+    await _repository.fetchReportCards(teacherName: teacherName, classId: classId);
     final list = _repository.getAllReportCards(teacherName: teacherName, classId: classId);
     state = state.copyWith(
       isLoading: false,

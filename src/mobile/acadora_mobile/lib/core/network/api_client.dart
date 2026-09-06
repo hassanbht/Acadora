@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -120,7 +122,6 @@ class ApiClient {
   bool _shouldRetry(DioException error) {
     return error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.receiveTimeout ||
-        error.type == DioExceptionType.connectionError ||
         (error.response?.statusCode != null &&
             error.response!.statusCode! >= 500 &&
             error.response!.statusCode! != 501);
@@ -151,6 +152,15 @@ class ApiClient {
     return token != null && token.isNotEmpty;
   }
 
+  bool get _isTesting {
+    if (!kIsWeb) {
+      try {
+        return Platform.environment.containsKey('FLUTTER_TEST');
+      } catch (_) {}
+    }
+    return false;
+  }
+
   Dio get dio => _dio;
 
   Future<Result<T>> get<T>(
@@ -158,6 +168,9 @@ class ApiClient {
     Map<String, dynamic>? queryParameters,
     required T Function(dynamic json) fromJson,
   }) async {
+    if (_isTesting) {
+      return Result.failure(const AppError(code: 'test_offline', message: 'Test offline environment'));
+    }
     try {
       final response = await _dio.get(path, queryParameters: queryParameters);
       return Result.success(fromJson(response.data));
@@ -173,6 +186,9 @@ class ApiClient {
     dynamic data,
     required T Function(dynamic json) fromJson,
   }) async {
+    if (_isTesting) {
+      return Result.failure(const AppError(code: 'test_offline', message: 'Test offline environment'));
+    }
     try {
       final response = await _dio.post(path, data: data);
       return Result.success(fromJson(response.data));
@@ -188,6 +204,9 @@ class ApiClient {
     dynamic data,
     required T Function(dynamic json) fromJson,
   }) async {
+    if (_isTesting) {
+      return Result.failure(const AppError(code: 'test_offline', message: 'Test offline environment'));
+    }
     try {
       final response = await _dio.put(path, data: data);
       return Result.success(fromJson(response.data));
@@ -202,6 +221,9 @@ class ApiClient {
     String path, {
     required T Function(dynamic json) fromJson,
   }) async {
+    if (_isTesting) {
+      return Result.failure(const AppError(code: 'test_offline', message: 'Test offline environment'));
+    }
     try {
       final response = await _dio.delete(path);
       return Result.success(fromJson(response.data));

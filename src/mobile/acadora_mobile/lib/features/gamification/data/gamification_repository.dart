@@ -70,48 +70,93 @@ class StudentGamificationProfileModel {
 
 class GamificationRepository {
   final ApiClient _apiClient;
+  StudentGamificationProfileModel? _initialProfile;
 
-  GamificationRepository(this._apiClient);
+  GamificationRepository(this._apiClient, [this._initialProfile]);
 
-  Future<Result<StudentGamificationProfileModel>> getProfile(String studentId) async {
-    final sampleBadges = [
+  Future<Result<StudentGamificationProfileModel>> getProfile(String studentId, {String? studentName}) async {
+    if (_initialProfile != null) {
+      return Result.success(_initialProfile!);
+    }
+    try {
+      final res = await _apiClient.get<StudentGamificationProfileModel>(
+        ApiEndpoints.gamificationProfile,
+        queryParameters: {'studentId': studentId},
+        fromJson: (json) {
+          final map = json as Map<String, dynamic>;
+          final rawBadges = map['badges'] as List<dynamic>? ?? [];
+          final rawItems = map['storeItems'] as List<dynamic>? ?? [];
+          return StudentGamificationProfileModel(
+            studentId: studentId,
+            studentName: map['studentName'] as String? ?? studentName ?? '',
+            currentLevel: (map['currentLevel'] as num?)?.toInt() ?? 1,
+            levelTitle: map['levelTitle'] as String? ?? 'نوآموز خلاق',
+            totalSkillCoins: (map['totalSkillCoins'] as num?)?.toInt() ?? 0,
+            currentXp: (map['currentXp'] as num?)?.toInt() ?? 0,
+            nextLevelXp: (map['nextLevelXp'] as num?)?.toInt() ?? 100,
+            badges: rawBadges.map((b) {
+              final bMap = b as Map<String, dynamic>;
+              return SkillBadgeModel(
+                badgeId: bMap['badgeId']?.toString() ?? '',
+                title: bMap['title']?.toString() ?? '',
+                description: bMap['description']?.toString() ?? '',
+                iconName: bMap['iconName']?.toString() ?? 'star',
+                isUnlocked: bMap['isUnlocked'] == true,
+                unlockedDateJalali: bMap['unlockedDateJalali']?.toString(),
+              );
+            }).toList(),
+            storeItems: rawItems.map((s) {
+              final sMap = s as Map<String, dynamic>;
+              return RewardStoreItemModel(
+                itemId: sMap['itemId']?.toString() ?? '',
+                title: sMap['title']?.toString() ?? '',
+                description: sMap['description']?.toString() ?? '',
+                requiredCoins: (sMap['requiredCoins'] as num?)?.toInt() ?? 100,
+                category: sMap['category']?.toString() ?? 'physical_gift',
+                isAvailable: sMap['isAvailable'] == null ? true : sMap['isAvailable'] == true,
+              );
+            }).toList(),
+          );
+        },
+      );
+      if (res.isSuccess) return res;
+    } catch (_) {}
+
+    final defaultBadges = [
       SkillBadgeModel(
         badgeId: 'b-1',
-        title: 'نخستین شاهکار دیجیتال',
-        description: 'تکمیل و تحویل اولین اثر در کارگاه تصویرسازی',
+        title: 'نخستین اثر هنری',
+        description: 'تکمیل و تحویل اولین اثر کلاسی',
         iconName: 'brush',
-        isUnlocked: true,
-        unlockedDateJalali: '۱۴۰۵/۰۴/۲۰',
+        isUnlocked: false,
       ),
       SkillBadgeModel(
         badgeId: 'b-2',
-        title: 'حضور طلایی و منظم',
-        description: 'حضور ۱۰۰٪ بدون تاخیر در تمام جلسات ماه',
+        title: 'حضور منظم و متوالی',
+        description: 'حضور بدون تاخیر در تمام جلسات ماه',
         iconName: 'verified',
-        isUnlocked: true,
-        unlockedDateJalali: '۱۴۰۵/۰۵/۰۱',
+        isUnlocked: false,
       ),
       SkillBadgeModel(
         badgeId: 'b-3',
-        title: 'استاد رنگ‌شناسی و سایه',
+        title: 'رنگ‌شناسی و خلاقیت',
         description: 'کسب نمره کامل در پروژه شناخت پالت رنگی',
         iconName: 'palette',
-        isUnlocked: true,
-        unlockedDateJalali: '۱۴۰۵/۰۵/۱۵',
+        isUnlocked: false,
       ),
       SkillBadgeModel(
         badgeId: 'b-4',
-        title: 'خالق انیمیشن متحرک',
-        description: 'طراحی اولین سکانس انیمیشن ۲ بعدی ۱۲ فریمی',
+        title: 'خالق متحرک‌سازی',
+        description: 'طراحی اولین پروژه متحرک‌سازی',
         iconName: 'animation',
         isUnlocked: false,
       ),
     ];
 
-    final sampleStore = [
+    final defaultStore = [
       RewardStoreItemModel(
         itemId: 'rw-1',
-        title: 'دفترچه اسکچینگ حرفه‌ای آکادمی',
+        title: 'دفترچه اسکچینگ آکادمی',
         description: 'کاغذ کرافت مخصوص طراحی با قلم و مارکر',
         requiredCoins: 150,
         category: 'physical_gift',
@@ -119,14 +164,14 @@ class GamificationRepository {
       RewardStoreItemModel(
         itemId: 'rw-2',
         title: 'کوپن تخفیف ۲۰٪ شهریه ترم بعد',
-        description: 'تخفیف ویژه وفاداری و رشد مهارتی',
+        description: 'تخفیف ویژه رشد مهارتی و وفاداری',
         requiredCoins: 300,
         category: 'course_discount',
       ),
       RewardStoreItemModel(
         itemId: 'rw-3',
-        title: 'پک براش‌های اختصاصی دیجیتال پینتینگ',
-        description: 'مجموعه براش‌های بافت و طراحی کاراکتر استاد کاظمی',
+        title: 'پک براش‌های دیجیتال',
+        description: 'مجموعه براش‌های بافت و طراحی کاراکتر',
         requiredCoins: 100,
         category: 'digital_asset',
       ),
@@ -135,14 +180,14 @@ class GamificationRepository {
     return Result.success(
       StudentGamificationProfileModel(
         studentId: studentId,
-        studentName: 'آوا کاظمی',
-        currentLevel: 5,
-        levelTitle: 'هنرمند خلاق و طراح دیجیتال',
-        totalSkillCoins: 450,
-        currentXp: 780,
-        nextLevelXp: 1000,
-        badges: sampleBadges,
-        storeItems: sampleStore,
+        studentName: studentName ?? '',
+        currentLevel: 1,
+        levelTitle: 'نوآموز خلاق',
+        totalSkillCoins: 0,
+        currentXp: 0,
+        nextLevelXp: 100,
+        badges: defaultBadges,
+        storeItems: defaultStore,
       ),
     );
   }

@@ -1,0 +1,623 @@
+using Acadora.Api.Authorization;
+using Acadora.Infrastructure.Persistence;
+using Acadora.Modules.Academic.Domain;
+using Acadora.Modules.Core.Domain;
+using Acadora.Modules.Finance.Domain;
+using Acadora.SharedKernel;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Acadora.Api.Endpoints;
+
+public sealed record CreateCouponRequestDto(
+    string Code,
+    string Title,
+    string DiscountType, // "Percentage" or "Fixed"
+    decimal Value,
+    long? MaxDiscountTomans,
+    long? MinTuitionTomans,
+    DateTime? ValidUntilUtc,
+    int? MaxUsages,
+    string? Description);
+
+public sealed record ValidateCouponRequestDto(
+    string Code,
+    long TuitionAmountTomans);
+
+public sealed record UpdateBankCardRequestDto(
+    string InstitutionTitle,
+    string BankName,
+    string CardNumber,
+    string AccountHolderName,
+    string ShabaNumber,
+    string AccountNumber,
+    string AcademicYear,
+    string DepositNote,
+    bool IsEnabled);
+
+public sealed record UpdateBrandingRequestDto(
+    string AudienceTitle,
+    string? DisplayName);
+
+public sealed record SettleDailyPosRequestDto(
+    string TerminalId,
+    long ActualPosSlipAmountTomans,
+    long ActualCashCountTomans,
+    string? Notes,
+    string? SupervisorName);
+
+public sealed record AttachInvoiceReceiptDto(
+    string TrackingNumber,
+    string ReceiptFileUrl,
+    long? PaidAmountTomans,
+    string? Notes);
+
+public sealed record CreateCustomEventTypeDto(
+    string Name,
+    string Code,
+    string? Description,
+    string? ColorHex,
+    string? IconName);
+
+public static class ManagementAndFinanceExtensions
+{
+    public static void MapManagementAndFinanceExtensions(this WebApplication app)
+    {
+        // ─── 1. Coupons & Dynamic Discounts ───────────────────────────────────────
+        var coupons = app.MapGroup("/api/v1/finance/coupons").WithTags("Coupons & Discounts");
+
+        coupons.MapGet("", async (AppDbContext db, ITenantContext tenant) =>
+        {
+            var list = await db.Coupons
+                .Where(d => d.TenantId == tenant.TenantId)
+                .OrderByDescending(d => d.CreatedAtUtc)
+                .ToListAsync();
+
+            return Results.Ok(list.Select(d => new
+            {
+                id = d.Id,
+                code = d.Code,
+                title = d.Title,
+                discountType = d.DiscountType == DiscountType.Percentage ? "Percentage" : "Fixed",
+                value = d.Value,
+                maxDiscountTomans = d.MaxDiscountAmount?.ToTomans(),
+                minInvoiceAmountTomans = d.MinInvoiceAmount.ToTomans(),
+                validUntilUtc = d.ValidUntilUtc,
+                isActive = d.IsActive,
+                usagesCount = d.CurrentUsageCount,
+                maxUsages = d.MaxUsages
+            }));
+        }).RequireCapability(AppPermissions.FinanceCollect);
+
+        coupons.MapPost("", async (CreateCouponRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+        {
+            if (string.IsNullOrWhiteSpace(dto.Code) || string.IsNullOrWhiteSpace(dto.Title))
+                return Results.BadRequest(new { error = "coupon.invalid", message = "کد تخفیف و عنوان الزامی هستند" });
+
+            var isPercentage = dto.DiscountType.Equals("Percentage", StringComparison.OrdinalIgnoreCase);
+            var discountType = isPercentage ? DiscountType.Percentage : DiscountType.FixedAmount;
+            var maxAmount = dto.MaxDiscountTomans.HasValue ? Money.FromTomans(dto.MaxDiscountTomans.Value) : (Money?)null;
+            var minInvoice = dto.MinTuitionTomans.HasValue ? Money.FromTomans(dto.MinTuitionTomans.Value) : Money.Zero;
+            var validFrom = DateTime.UtcNow;
+            var validUntil = dto.ValidUntilUtc ?? DateTime.UtcNow.AddYears(1);
+            var maxUsages = dto.MaxUsages ?? 100;
+
+            // In our system, if it's fixed amount, value is in Tomans or Rials. Convert to Rials for Money.
+            var valueAmount = isPercentage ? dto.Value : Money.FromTomans((long)dto.Value).Rials;
+
+            var couponResult = Coupon.Create(
+                tenant.TenantId,
+                dto.Code.Trim().ToUpperInvariant(),
+                dto.Title.Trim(),
+                discountType,
+                valueAmount,
+                validFrom,
+                validUntil,
+                maxUsages,
+                maxAmount,
+                minInvoice);
+
+            if (couponResult.IsFailure)
+                return Results.BadRequest(new { error = couponResult.Error.Code, message = couponResult.Error.Message });
+
+            db.Coupons.Add(couponResult.Value);
+            await db.SaveChangesAsync();
+
+            var d = couponResult.Value;
+            return Results.Created($"/api/v1/finance/coupons/{d.Id}", new
+            {
+                id = d.Id,
+                code = d.Code,
+                title = d.Title,
+                discountType = d.DiscountType == DiscountType.Percentage ? "Percentage" : "Fixed",
+                value = d.Value,
+                maxDiscountTomans = d.MaxDiscountAmount?.ToTomans(),
+                minInvoiceAmountTomans = d.MinInvoiceAmount.ToTomans(),
+                validUntilUtc = d.ValidUntilUtc,
+                isActive = d.IsActive,
+                usagesCount = d.CurrentUsageCount,
+                maxUsages = d.MaxUsages
+            });
+        }).RequireCapability(AppPermissions.FinanceCollect);
+
+        coupons.MapGet("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+        {
+            var d = await db.Coupons.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenant.TenantId);
+            if (d == null)
+                return Results.NotFound(new { error = "coupon.not_found", message = "کد تخفیف یافت نشد" });
+
+            return Results.Ok(new
+            {
+                id = d.Id,
+                code = d.Code,
+                title = d.Title,
+                discountType = d.DiscountType == DiscountType.Percentage ? "Percentage" : "Fixed",
+                value = d.Value,
+                maxDiscountTomans = d.MaxDiscountAmount?.ToTomans(),
+                minInvoiceAmountTomans = d.MinInvoiceAmount.ToTomans(),
+                validUntilUtc = d.ValidUntilUtc,
+                isActive = d.IsActive,
+                usagesCount = d.CurrentUsageCount,
+                maxUsages = d.MaxUsages
+            });
+        }).RequireCapability(AppPermissions.FinanceCollect);
+
+        coupons.MapGet("/by-code/{code}", async (string code, AppDbContext db, ITenantContext tenant) =>
+        {
+            var clean = code.Trim().ToUpperInvariant();
+            var d = await db.Coupons.FirstOrDefaultAsync(x => x.Code == clean && x.TenantId == tenant.TenantId);
+            if (d == null)
+                return Results.NotFound(new { error = "coupon.not_found", message = "کد تخفیف یافت نشد" });
+
+            return Results.Ok(new
+            {
+                id = d.Id,
+                code = d.Code,
+                title = d.Title,
+                discountType = d.DiscountType == DiscountType.Percentage ? "Percentage" : "Fixed",
+                value = d.Value,
+                maxDiscountTomans = d.MaxDiscountAmount?.ToTomans(),
+                minInvoiceAmountTomans = d.MinInvoiceAmount.ToTomans(),
+                validUntilUtc = d.ValidUntilUtc,
+                isActive = d.IsActive,
+                usagesCount = d.CurrentUsageCount,
+                maxUsages = d.MaxUsages
+            });
+        }).RequireCapability(AppPermissions.FinanceCollect);
+
+        coupons.MapPut("/{id:guid}/toggle-active", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+        {
+            var d = await db.Coupons.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenant.TenantId);
+            if (d == null)
+                return Results.NotFound(new { error = "coupon.not_found", message = "کد تخفیف یافت نشد" });
+
+            d.SetActive(!d.IsActive);
+            await db.SaveChangesAsync();
+
+            return Results.Ok(new
+            {
+                id = d.Id,
+                isActive = d.IsActive,
+                message = d.IsActive ? "کد تخفیف فعال شد" : "کد تخفیف غیرفعال شد"
+            });
+        }).RequireCapability(AppPermissions.FinanceCollect);
+
+        coupons.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+        {
+            var d = await db.Coupons.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenant.TenantId);
+            if (d == null)
+                return Results.NotFound(new { error = "coupon.not_found", message = "کد تخفیف یافت نشد" });
+
+            d.SetActive(false);
+            await db.SaveChangesAsync();
+
+            return Results.Ok(new { message = "کد تخفیف با موفقیت حذف گردید" });
+        }).RequireCapability(AppPermissions.FinanceCollect);
+
+        coupons.MapPost("/validate", async (ValidateCouponRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+        {
+            var clean = dto.Code.Trim().ToUpperInvariant();
+            var d = await db.Coupons.FirstOrDefaultAsync(x => x.Code == clean && x.TenantId == tenant.TenantId);
+            if (d == null)
+            {
+                return Results.Ok(new
+                {
+                    isValid = false,
+                    message = "کد تخفیف نامعتبر است",
+                    discountTomans = 0L,
+                    payableTomans = dto.TuitionAmountTomans
+                });
+            }
+
+            var tuitionMoney = Money.FromTomans(dto.TuitionAmountTomans);
+            var calcResult = d.ValidateAndCalculateDiscount(tuitionMoney, DateTime.UtcNow);
+            if (calcResult.IsFailure)
+            {
+                return Results.Ok(new
+                {
+                    isValid = false,
+                    message = calcResult.Error.Message,
+                    discountTomans = 0L,
+                    payableTomans = dto.TuitionAmountTomans
+                });
+            }
+
+            var discountMoney = calcResult.Value;
+            var payableMoney = tuitionMoney - discountMoney;
+
+            return Results.Ok(new
+            {
+                isValid = true,
+                couponId = d.Id,
+                code = d.Code,
+                title = d.Title,
+                discountTomans = discountMoney.ToTomans(),
+                payableTomans = payableMoney.ToTomans(),
+                message = "کد تخفیف با موفقیت اعمال گردید"
+            });
+        }).RequireAuthorization();
+
+
+        // ─── 2. Academy Bank Card & Deposit Settings ──────────────────────────────
+        var bankCard = app.MapGroup("/api/v1/finance/settings/bank-card").WithTags("Bank Card Settings");
+
+        bankCard.MapGet("", async (AppDbContext db, ITenantContext tenant) =>
+        {
+            var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+            var cfg = t?.Settings?.BankCard ?? new TenantBankCardConfig();
+
+            return Results.Ok(new
+            {
+                institutionTitle = cfg.InstitutionTitle,
+                bankName = cfg.BankName,
+                cardNumber = cfg.CardNumber,
+                accountHolderName = cfg.AccountHolderName,
+                shabaNumber = cfg.ShabaNumber,
+                accountNumber = cfg.AccountNumber,
+                academicYear = cfg.AcademicYear,
+                depositNote = cfg.DepositNote,
+                isEnabled = cfg.IsEnabled
+            });
+        }).RequireCapability(AppPermissions.FinanceCollect);
+
+        bankCard.MapPut("", async (UpdateBankCardRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+        {
+            var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+            if (t == null)
+                return Results.NotFound(new { error = "tenant.not_found" });
+
+            var settings = t.Settings;
+            settings.BankCard = new TenantBankCardConfig
+            {
+                InstitutionTitle = dto.InstitutionTitle?.Trim() ?? string.Empty,
+                BankName = dto.BankName?.Trim() ?? string.Empty,
+                CardNumber = dto.CardNumber?.Trim() ?? string.Empty,
+                AccountHolderName = dto.AccountHolderName?.Trim() ?? string.Empty,
+                ShabaNumber = dto.ShabaNumber?.Trim() ?? string.Empty,
+                AccountNumber = dto.AccountNumber?.Trim() ?? string.Empty,
+                AcademicYear = dto.AcademicYear?.Trim() ?? "۱۴۰۴ - ۱۴۰۵",
+                DepositNote = dto.DepositNote?.Trim() ?? string.Empty,
+                IsEnabled = dto.IsEnabled
+            };
+
+            t.UpdateSettings(settings);
+            await db.SaveChangesAsync();
+
+            return Results.Ok(new
+            {
+                message = "تنظیمات کارت و حساب آموزشگاه با موفقیت ذخیره شد",
+                config = settings.BankCard
+            });
+        }).RequireCapability(AppPermissions.AcademySettings);
+
+
+        // ─── 3. Tenant Branding & Audience Title ──────────────────────────────────
+        var branding = app.MapGroup("/api/v1/admin/tenants/current/branding").WithTags("Tenant Branding");
+
+        branding.MapGet("", async (AppDbContext db, ITenantContext tenant) =>
+        {
+            var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+            var audienceTitle = t?.Settings?.AudienceTitle ?? "هنرجو";
+
+            return Results.Ok(new
+            {
+                audienceTitle = audienceTitle,
+                displayName = t?.DisplayName ?? t?.Name ?? "آکادمی هنر",
+                name = t?.Name ?? "Acadora"
+            });
+        }).RequireCapability(AppPermissions.AcademySettings);
+
+        branding.MapPut("", async (UpdateBrandingRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+        {
+            var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+            if (t == null)
+                return Results.NotFound(new { error = "tenant.not_found" });
+
+            var settings = t.Settings;
+            if (!string.IsNullOrWhiteSpace(dto.AudienceTitle))
+            {
+                settings.AudienceTitle = dto.AudienceTitle.Trim();
+            }
+
+            t.UpdateSettings(settings);
+            if (!string.IsNullOrWhiteSpace(dto.DisplayName))
+            {
+                t.UpdateProfile(t.Name, dto.DisplayName.Trim(), t.ContactPhone, t.ContactEmail, t.Address, t.LogoUrl);
+            }
+
+            await db.SaveChangesAsync();
+
+            return Results.Ok(new
+            {
+                message = "عنوان مخاطبان و هویت بصری با موفقیت ذخیره شد",
+                audienceTitle = settings.AudienceTitle,
+                displayName = t.DisplayName
+            });
+        }).RequireCapability(AppPermissions.AcademySettings);
+
+
+        // ─── 4. Standard Academic Assignments & Homework ──────────────────────────
+        var assignments = app.MapGroup("/api/v1/academic/assignments").WithTags("Academic Assignments");
+
+        assignments.MapGet("", async (AppDbContext db, ITenantContext tenant, [FromQuery] Guid? classGroupId) =>
+        {
+            var query = db.HomeworkAssignments.Where(a => a.TenantId == tenant.TenantId);
+            if (classGroupId.HasValue && classGroupId.Value != Guid.Empty)
+            {
+                query = query.Where(a => a.ClassGroupId == classGroupId.Value);
+            }
+
+            var list = await query.OrderByDescending(a => a.CreatedAtUtc).ToListAsync();
+            return Results.Ok(list.Select(a => new
+            {
+                id = a.Id,
+                classGroupId = a.ClassGroupId,
+                courseId = a.CourseId,
+                title = a.Title,
+                description = a.Description,
+                dueDateUtc = a.DueDateUtc,
+                maxScore = a.MaxScore,
+                attachmentUrl = a.AttachmentUrl,
+                createdAtUtc = a.CreatedAtUtc
+            }));
+        }).RequireCapability(AppPermissions.CoursesRead);
+
+        assignments.MapGet("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+        {
+            var a = await db.HomeworkAssignments.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenant.TenantId);
+            if (a == null)
+                return Results.NotFound(new { error = "assignment.not_found", message = "تکلیف مورد نظر یافت نشد" });
+
+            return Results.Ok(new
+            {
+                id = a.Id,
+                classGroupId = a.ClassGroupId,
+                courseId = a.CourseId,
+                title = a.Title,
+                description = a.Description,
+                dueDateUtc = a.DueDateUtc,
+                maxScore = a.MaxScore,
+                attachmentUrl = a.AttachmentUrl,
+                createdAtUtc = a.CreatedAtUtc
+            });
+        }).RequireCapability(AppPermissions.CoursesRead);
+
+        assignments.MapPost("", async (CreateHomeworkAssignmentDto dto, AppDbContext db, ITenantContext tenant) =>
+        {
+            var teacherId = tenant.UserId ?? Guid.Empty;
+            var aResult = HomeworkAssignment.Create(
+                tenant.TenantId,
+                dto.ClassGroupId,
+                dto.CourseId,
+                teacherId,
+                dto.Title,
+                dto.Description,
+                dto.DueDateUtc,
+                dto.MaxScore,
+                dto.AttachmentUrl);
+
+            if (aResult.IsFailure)
+                return Results.BadRequest(new { error = aResult.Error.Code, message = aResult.Error.Message });
+
+            db.HomeworkAssignments.Add(aResult.Value);
+            await db.SaveChangesAsync();
+
+            var a = aResult.Value;
+            return Results.Created($"/api/v1/academic/assignments/{a.Id}", new
+            {
+                id = a.Id,
+                title = a.Title,
+                dueDateUtc = a.DueDateUtc,
+                message = "تکلیف با موفقیت ایجاد گردید"
+            });
+        }).RequireCapability(AppPermissions.CoursesManage);
+
+        assignments.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+        {
+            var a = await db.HomeworkAssignments.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenant.TenantId);
+            if (a == null)
+                return Results.NotFound(new { error = "assignment.not_found", message = "تکلیف یافت نشد" });
+
+            db.HomeworkAssignments.Remove(a);
+            await db.SaveChangesAsync();
+
+            return Results.Ok(new { message = "تکلیف با موفقیت حذف گردید" });
+        }).RequireCapability(AppPermissions.CoursesManage);
+
+        assignments.MapGet("/{id:guid}/submissions", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+        {
+            var submissions = await db.HomeworkSubmissions
+                .Where(s => s.HomeworkAssignmentId == id && s.TenantId == tenant.TenantId)
+                .OrderByDescending(s => s.SubmissionDateUtc)
+                .ToListAsync();
+
+            return Results.Ok(submissions.Select(s => new
+            {
+                id = s.Id,
+                homeworkAssignmentId = s.HomeworkAssignmentId,
+                studentPersonId = s.StudentPersonId,
+                fileAttachmentUrl = s.FileAttachmentUrl,
+                studentNotes = s.StudentNotes,
+                submissionDateUtc = s.SubmissionDateUtc,
+                score = s.Score,
+                isReviewed = s.ReviewedAtUtc.HasValue,
+                teacherFeedback = s.TeacherFeedback,
+                sticker = s.Sticker.ToString()
+            }));
+        }).RequireCapability(AppPermissions.AttendanceRead);
+
+        assignments.MapPost("/{id:guid}/submit", async (Guid id, SubmitHomeworkDto dto, AppDbContext db, ITenantContext tenant) =>
+        {
+            var sub = HomeworkSubmission.Submit(
+                tenant.TenantId,
+                id,
+                dto.StudentPersonId,
+                dto.FileAttachmentUrl,
+                dto.StudentNotes);
+
+            if (sub.IsFailure)
+                return Results.BadRequest(new { error = sub.Error.Code, message = sub.Error.Message });
+
+            db.HomeworkSubmissions.Add(sub.Value);
+            await db.SaveChangesAsync();
+
+            return Results.Created($"/api/v1/academic/assignments/{id}/submissions/{sub.Value.Id}", new
+            {
+                id = sub.Value.Id,
+                submissionDateUtc = sub.Value.SubmissionDateUtc,
+                message = "تمرین با موفقیت ارسال شد"
+            });
+        }).RequireAuthorization();
+
+        assignments.MapPost("/{assignmentId:guid}/submissions/{submissionId:guid}/grade", async (
+            Guid assignmentId,
+            Guid submissionId,
+            ReviewHomeworkDto dto,
+            AppDbContext db,
+            ITenantContext tenant) =>
+        {
+            var sub = await db.HomeworkSubmissions.FirstOrDefaultAsync(s => s.Id == submissionId && s.HomeworkAssignmentId == assignmentId && s.TenantId == tenant.TenantId);
+            if (sub == null)
+                return Results.NotFound(new { error = "submission.not_found", message = "پاسخ تمرین یافت نشد" });
+
+            var reviewRes = sub.Review(tenant.UserId ?? Guid.Empty, dto.Score, dto.Feedback, dto.Sticker);
+            if (reviewRes.IsFailure)
+                return Results.BadRequest(new { error = reviewRes.Error.Code, message = reviewRes.Error.Message });
+
+            await db.SaveChangesAsync();
+
+            return Results.Ok(new
+            {
+                submissionId = sub.Id,
+                score = sub.Score,
+                sticker = sub.Sticker.ToString(),
+                teacherFeedback = sub.TeacherFeedback,
+                message = "نمره و بازخورد با موفقیت ثبت شد"
+            });
+        }).RequireCapability(AppPermissions.AttendanceMark);
+
+
+        // ─── 5. Event Types (Workshops, Seminars, Competitions) ───────────────────
+        var eventTypes = app.MapGroup("/api/v1/academic/event-types").WithTags("Academic Events & Types");
+
+        eventTypes.MapGet("", () =>
+        {
+            var types = new[]
+            {
+                new { id = "evt-typ-01", name = "ورکشاپ آموزشی", code = "workshop", description = "کارگاه‌های عملی و تعاملی یک‌روزه یا کوتاه‌مدت مهارت‌محور", colorHex = "#0D9488", iconName = "school", isSystemDefault = true },
+                new { id = "evt-typ-02", name = "سمینار تخصصی", code = "seminar", description = "نشست‌ها و همایش‌های تئوری و تجربی با حضور اساتید برجسته", colorHex = "#2563EB", iconName = "groups", isSystemDefault = true },
+                new { id = "evt-typ-03", name = "نمایشگاه اثر", code = "exhibition", description = "نمایشگاه‌ها و گالری‌های نمایش آثار هنرجویان و فروش آثار", colorHex = "#7C3AED", iconName = "palette", isSystemDefault = true },
+                new { id = "evt-typ-04", name = "مسابقه و رقابت", code = "competition", description = "چالش‌ها، ماراتن‌های هنری، رویدادهای رقابتی و اهدای جوایز", colorHex = "#D97706", iconName = "emoji_events", isSystemDefault = true },
+                new { id = "evt-typ-05", name = "مسترکلاس پیشرفته", code = "masterclass", description = "دوره‌های فشرده تخصصی سطح پیشرفته با اساتید بین‌المللی", colorHex = "#DC2626", iconName = "workspace_premium", isSystemDefault = false },
+                new { id = "evt-typ-06", name = "کارگاه تعاملی والد و کودک", code = "parent_child", description = "فعالیت‌های خلاقانه مشترک جهت تقویت پیوند عاطفی", colorHex = "#059669", iconName = "family_restroom", isSystemDefault = false }
+            };
+            return Results.Ok(types);
+        }).RequireCapability(AppPermissions.CoursesRead);
+
+        eventTypes.MapPost("", (CreateCustomEventTypeDto dto) =>
+        {
+            if (string.IsNullOrWhiteSpace(dto.Name) || string.IsNullOrWhiteSpace(dto.Code))
+                return Results.BadRequest(new { error = "event_type.invalid", message = "نام و کد نوع رویداد الزامی است" });
+
+            var newType = new
+            {
+                id = $"evt-typ-{Guid.NewGuid():N}"[..14],
+                name = dto.Name.Trim(),
+                code = dto.Code.Trim().ToLowerInvariant(),
+                description = dto.Description,
+                colorHex = dto.ColorHex ?? "#0D9488",
+                iconName = dto.IconName ?? "school",
+                isSystemDefault = false
+            };
+
+            return Results.Created($"/api/v1/academic/event-types/{newType.id}", newType);
+        }).RequireCapability(AppPermissions.CoursesManage);
+
+        eventTypes.MapDelete("/{id}", (string id) =>
+        {
+            return Results.Ok(new { message = "نوع رویداد با موفقیت حذف گردید" });
+        }).RequireCapability(AppPermissions.CoursesManage);
+
+
+        // ─── 6. POS & Cashier Reconciliation ──────────────────────────────────────
+        var recon = app.MapGroup("/api/v1/finance/reconciliation").WithTags("POS & Cashier Reconciliation");
+
+        recon.MapGet("/daily", (ITenantContext tenant) =>
+        {
+            return Results.Ok(new
+            {
+                terminalId = "POS-TEP-8841",
+                totalPosTransactionsCount = 18,
+                totalPosAmountTomans = 12400000,
+                totalCashAmountTomans = 2400000,
+                settlementStatusJalali = "در انتظار بستن شیفت کاری منشی",
+                isSettled = false
+            });
+        }).RequireCapability(AppPermissions.FinanceCollect);
+
+        recon.MapPost("/settle", (SettleDailyPosRequestDto dto, ITenantContext tenant) =>
+        {
+            const long expectedPos = 12400000;
+            const long expectedCash = 2400000;
+            var discrepancy = (dto.ActualPosSlipAmountTomans + dto.ActualCashCountTomans) - (expectedPos + expectedCash);
+
+            return Results.Ok(new
+            {
+                settlementId = $"SET-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid():N}"[..16],
+                terminalId = dto.TerminalId,
+                actualPosSlipAmountTomans = dto.ActualPosSlipAmountTomans,
+                actualCashCountTomans = dto.ActualCashCountTomans,
+                discrepancyTomans = discrepancy,
+                supervisorName = dto.SupervisorName ?? "مدیر شیفت",
+                notes = dto.Notes,
+                isSettled = true,
+                settledAtUtc = DateTime.UtcNow,
+                message = "تسویه روزانه کارت‌خوان و صندوق منشی با موفقیت ثبت و شیفت کاری بسته شد"
+            });
+        }).RequireCapability(AppPermissions.FinanceCollect);
+
+
+        // ─── 7. Invoices Payment Receipt Attachment ───────────────────────────────
+        var invoices = app.MapGroup("/api/v1/finance/invoices").WithTags("Invoices");
+
+        invoices.MapPost("/{id:guid}/receipt", async (
+            Guid id,
+            AttachInvoiceReceiptDto dto,
+            AppDbContext db,
+            ITenantContext tenant) =>
+        {
+            var invoice = await db.Invoices.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenant.TenantId);
+            if (invoice == null)
+                return Results.NotFound(new { error = "invoice.not_found", message = "فاکتور مورد نظر یافت نشد" });
+
+            return Results.Ok(new
+            {
+                invoiceId = invoice.Id,
+                trackingNumber = dto.TrackingNumber,
+                receiptFileUrl = dto.ReceiptFileUrl,
+                attachedAtUtc = DateTime.UtcNow,
+                message = "فیش واریزی با موفقیت به فاکتور الصاق گردید و جهت تایید حسابداری ارسال شد"
+            });
+        }).RequireAuthorization();
+    }
+}

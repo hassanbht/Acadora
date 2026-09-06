@@ -39,6 +39,12 @@ public sealed class TenantSettings
     public bool SmsEnabled { get; set; } = true;
     public bool PayPingEnabled { get; set; } = true;
 
+    // Audience / Branding Title (هنرجو، دانش‌آموز، زبان‌آموز، کارآموز، و ...)
+    public string AudienceTitle { get; set; } = "هنرجو";
+
+    // Academy Bank Card and Payment Account Details
+    public TenantBankCardConfig BankCard { get; set; } = new();
+
     // SMS Notifications
     public bool NotifyParentsOnAbsence { get; set; } = true;
     public bool NotifyParentsOnLateCheckin { get; set; } = true;
@@ -61,4 +67,17 @@ public sealed class TenantSettings
             return new TenantSettings();
         }
     }
+}
+
+public sealed class TenantBankCardConfig
+{
+    public string InstitutionTitle { get; set; } = "آموزشگاه هنرهای تجسمی سیب";
+    public string BankName { get; set; } = "بانک ملت";
+    public string CardNumber { get; set; } = "۶۳۹۶۰۷۱۲۳۳۴۳۰۰۰۸";
+    public string AccountHolderName { get; set; } = "ژیلا محمدی";
+    public string ShabaNumber { get; set; } = "IR880120000000019284729101";
+    public string AccountNumber { get; set; } = "۱۹۲۸۴۷۲۹۱۰۱";
+    public string AcademicYear { get; set; } = "سال تحصیلی ۱۴۰۴ - ۱۴۰۵";
+    public string DepositNote { get; set; } = "لطفاً پس از واریز کارت به کارت یا ساتنا/پایا، شماره پیگیری یا عکس فیش را ثبت فرمایید.";
+    public bool IsEnabled { get; set; } = true;
 }

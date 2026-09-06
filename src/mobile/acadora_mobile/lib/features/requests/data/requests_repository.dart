@@ -258,106 +258,13 @@ final requestsRepositoryProvider = Provider<RequestsRepository>((ref) {
 
 class RequestsRepository extends ChangeNotifier {
   static final RequestsRepository instance = RequestsRepository._();
-  RequestsRepository._() {
-    _initSampleData();
-  }
+  RequestsRepository._();
 
   final List<LeaveRequestModel> _leaveRequests = [];
   final List<MakeupBookingModel> _makeupBookings = [];
 
   List<LeaveRequestModel> get leaveRequests => List.unmodifiable(_leaveRequests);
   List<MakeupBookingModel> get makeupBookings => List.unmodifiable(_makeupBookings);
-
-  void _initSampleData() {
-    final now = DateTime.now();
-
-    _leaveRequests.addAll([
-      LeaveRequestModel(
-        id: 'leave-101',
-        studentId: 'child-1',
-        studentName: 'آوا کاظمی',
-        parentId: 'parent-01',
-        parentName: 'علیرضا کاظمی (ولی دانش‌آموز)',
-        parentPhone: '۰۹۱۲۱۱۱۰۰۰۱',
-        classId: 'cls-101',
-        courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
-        teacherName: 'استاد علیرضا کاظمی',
-        sessionDateJalali: '۱۴۰۵/۰۶/۱۸',
-        sessionTime: '۱۶:۰۰ الی ۱۸:۰۰',
-        sessionNumber: 5,
-        reasonCategory: 'کسالت و بیماری',
-        description: 'به علت سرماخوردگی شدید و توصیه پزشک امکان حضور در جلسه ۵ وجود ندارد.',
-        attachmentName: 'medical_cert_14050618.pdf',
-        status: RequestStatus.approved,
-        reviewerName: 'سارا احمدی (منشی آموزشگاه)',
-        reviewerNotes: 'با مرخصی موافقت گردید و ۱ جلسه اعتبار جبرانی اختصاص یافت.',
-        createdAt: now.subtract(const Duration(days: 4)),
-        updatedAt: now.subtract(const Duration(days: 3)),
-      ),
-      LeaveRequestModel(
-        id: 'leave-102',
-        studentId: 'child-1',
-        studentName: 'آوا کاظمی',
-        parentId: 'parent-01',
-        parentName: 'علیرضا کاظمی (ولی دانش‌آموز)',
-        parentPhone: '۰۹۱۲۱۱۱۰۰۰۱',
-        classId: 'cls-101',
-        courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
-        teacherName: 'استاد علیرضا کاظمی',
-        sessionDateJalali: '۱۴۰۵/۰۶/۲۵',
-        sessionTime: '۱۶:۰۰ الی ۱۸:۰۰',
-        sessionNumber: 7,
-        reasonCategory: 'سفر خانوادگی',
-        description: 'سفر ضروری خانوادگی به مشهد مقدس.',
-        status: RequestStatus.pending,
-        createdAt: now.subtract(const Duration(hours: 3)),
-        updatedAt: now.subtract(const Duration(hours: 3)),
-      ),
-      LeaveRequestModel(
-        id: 'leave-103',
-        studentId: 'child-2',
-        studentName: 'امیرعلی کاظمی',
-        parentId: 'parent-01',
-        parentName: 'علیرضا کاظمی (ولی دانش‌آموز)',
-        parentPhone: '۰۹۱۲۱۱۱۰۰۰۱',
-        classId: 'cls-102',
-        courseTitle: 'کارگاه ساخت انیمیشن دوبعدی کودکان',
-        teacherName: 'استاد مریم شریفی',
-        sessionDateJalali: '۱۴۰۵/۰۶/۲۲',
-        sessionTime: '۱۷:۰۰ الی ۱۹:۰۰',
-        sessionNumber: 3,
-        reasonCategory: 'تداخل آزمون مدرسه',
-        description: 'امتحان میان‌ترم زبان انگلیسی در همان ساعت.',
-        status: RequestStatus.pending,
-        createdAt: now.subtract(const Duration(hours: 1)),
-        updatedAt: now.subtract(const Duration(hours: 1)),
-      ),
-    ]);
-
-    _makeupBookings.addAll([
-      MakeupBookingModel(
-        id: 'mkp-201',
-        studentId: 'child-1',
-        studentName: 'آوا کاظمی',
-        parentId: 'parent-01',
-        parentName: 'علیرضا کاظمی (ولی دانش‌آموز)',
-        parentPhone: '۰۹۱۲۱۱۱۰۰۰۱',
-        sourceLeaveId: 'leave-101',
-        sourceCourseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
-        sourceMissedDateJalali: '۱۴۰۵/۰۶/۱۸',
-        targetClassId: 'cls-101-B',
-        targetCourseTitle: 'کلاس تصویرسازی دیجیتال (گروه موازی B)',
-        targetTeacherName: 'استاد علیرضا کاظمی',
-        targetRoomName: 'آتلیه دیجیتال ۲',
-        targetDateJalali: '۱۴۰۵/۰۶/۲۹',
-        targetTime: '۱۶:۰۰ الی ۱۸:۰۰',
-        notes: 'هماهنگ‌شده با استاد جهت حضور به عنوان مهمان جبرانی.',
-        status: RequestStatus.pending,
-        createdAt: now.subtract(const Duration(hours: 2)),
-        updatedAt: now.subtract(const Duration(hours: 2)),
-      ),
-    ]);
-  }
 
   // سانس‌های موازی و فعال برای جلسات جبرانی
   List<AvailableMakeupSlotModel> getAvailableMakeupSlots(String courseIdOrTitle) {

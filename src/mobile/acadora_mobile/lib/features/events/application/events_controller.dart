@@ -60,8 +60,9 @@ class EventsController extends StateNotifier<EventsState> {
 
   EventsController(this._repository)
       : super(EventsState(
-          events: EventsRepository.defaultSampleEvents,
+          events: _repository.getEventsSync(),
           eventTypes: EventsRepository.defaultEventTypes,
+          myTickets: _repository.getTicketsSync(),
         )) {
     loadEvents();
     loadEventTypes();

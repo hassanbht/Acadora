@@ -34,10 +34,19 @@ class ApiEndpoints {
 
   // Finance
   static const String invoices = '/api/v1/finance/invoices';
+  static String invoiceReceipt(String id) => '/api/v1/finance/invoices/$id/receipt';
   static const String initiatePayment = '/api/v1/finance/payments/initiate';
   static const String verifyPayment = '/api/v1/finance/payments/verify';
   static const String wallet = '/api/v1/finance/wallet';
   static String accountStatement(String ownerPersonId) => '/api/v1/finance/accounts/$ownerPersonId/statement';
+  static const String bankCardSettings = '/api/v1/finance/settings/bank-card';
+  static const String coupons = '/api/v1/finance/coupons';
+  static String couponDetail(String id) => '/api/v1/finance/coupons/$id';
+  static String couponByCode(String code) => '/api/v1/finance/coupons/by-code/$code';
+  static String toggleCouponActive(String id) => '/api/v1/finance/coupons/$id/toggle-active';
+  static const String validateCoupon = '/api/v1/finance/coupons/validate';
+  static const String posReconciliationDaily = '/api/v1/finance/reconciliation/daily';
+  static const String posReconciliationSettle = '/api/v1/finance/reconciliation/settle';
 
   // Parent Portal & B2C
   static String parentDashboard(String guardianId) => '/api/v1/b2c/parents/$guardianId/dashboard';
@@ -89,4 +98,39 @@ class ApiEndpoints {
   static const String corporateAccounts = '/api/v1/academic/b2b/corporate-accounts';
   static const String bulkCorporateEnroll = '/api/v1/academic/b2b/bulk-enroll';
   static String corporateAccountReport(String organizationId) => '/api/v1/academic/b2b/corporate-accounts/$organizationId/report';
+
+  // Assignments
+  static const String assignments = '/api/v1/academic/assignments';
+  static String assignmentDetail(String id) => '/api/v1/academic/assignments/$id';
+  static String assignmentSubmissions(String id) => '/api/v1/academic/assignments/$id/submissions';
+  static String submitHomework(String id) => '/api/v1/academic/assignments/$id/submit';
+  static String gradeSubmission(String assignmentId, String submissionId) => '/api/v1/academic/assignments/$assignmentId/submissions/$submissionId/grade';
+
+  // Certificates
+  static const String certificates = '/api/v1/certificates';
+  static String certificateDetail(String id) => '/api/v1/certificates/$id';
+
+  // CRM Leads
+  static const String crmLeads = '/api/v1/crm/leads';
+  static String crmLeadDetail(String id) => '/api/v1/crm/leads/$id';
+  static String crmLeadStage(String id) => '/api/v1/crm/leads/$id/stage';
+
+  // Evaluations & Report Cards
+  static const String evaluations = '/api/v1/academic/evaluations';
+  static String evaluationDetail(String id) => '/api/v1/academic/evaluations/$id';
+
+  // Requests
+  static const String leaveRequests = '/api/v1/requests/leaves';
+  static String leaveRequestDetail(String id) => '/api/v1/requests/leaves/$id';
+  static const String makeupBookings = '/api/v1/requests/makeups';
+
+  // Portfolio
+  static const String portfolioArtworks = '/api/v1/portfolio/artworks';
+  static String studentArtworks(String studentId) => '/api/v1/portfolio/students/$studentId/artworks';
+
+  // Storage & File Management
+  static const String storageUpload = '/api/v1/storage/upload';
+  static String storageDownload(String fileId) => '/api/v1/storage/download/$fileId';
+  static String storageMetadata(String fileId) => '/api/v1/storage/files/$fileId/metadata';
+  static const String storagePresignedUrl = '/api/v1/storage/presigned-url';
 }

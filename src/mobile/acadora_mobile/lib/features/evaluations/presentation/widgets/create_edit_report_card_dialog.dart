@@ -516,7 +516,7 @@ class _CreateEditReportCardDialogState
             ],
           ),
           Slider(
-            value: skill.scoreOutOf10.toDouble(),
+            value: (skill.scoreOutOf10 < 1 ? 5 : skill.scoreOutOf10).toDouble().clamp(1.0, 10.0),
             min: 1,
             max: 10,
             divisions: 9,
@@ -533,7 +533,9 @@ class _CreateEditReportCardDialogState
   }
 
   Future<void> _saveReportCard() async {
-    if (_studentNameCtrl.text.trim().isEmpty) return;
+    final studentName = _studentNameCtrl.text.trim().isNotEmpty
+        ? _studentNameCtrl.text.trim()
+        : (widget.defaultStudentName ?? 'هنرجو');
 
     final controller = ref.read(evaluationsControllerProvider.notifier);
     final instructor = widget.instructorName ?? '';
@@ -552,7 +554,7 @@ class _CreateEditReportCardDialogState
 
     if (widget.existingCard != null) {
       final updated = widget.existingCard!.copyWith(
-        studentName: _studentNameCtrl.text.trim(),
+        studentName: studentName,
         courseTitle: _selectedCourse,
         instructorName: instructor,
         termJalali: _termCtrl.text.trim(),
@@ -567,7 +569,7 @@ class _CreateEditReportCardDialogState
     } else {
       await controller.submitEvaluation(
         studentId: widget.defaultStudentId ?? 'child-1',
-        studentName: _studentNameCtrl.text.trim(),
+        studentName: studentName,
         classId: widget.defaultClassId ?? 'cls-101',
         courseTitle: _selectedCourse,
         instructorName: instructor,

@@ -22,6 +22,40 @@ class _MockParentAuthController extends AuthController {
   }
 }
 
+EventsRepository _createTestEventsRepo() {
+  final sampleEvent = EventModel(
+    id: 'evt-02',
+    title: 'مسترکلاس کانسپت آرت بازی‌های رایانه‌ای',
+    description: 'آشنایی با تکنیک‌های پیشرفته طراحی کانسپت آرت و فضاسازی برای بازی‌های رایانه‌ای',
+    type: 'masterclass',
+    startDateTimeUtc: DateTime.now().add(const Duration(days: 5)),
+    endDateTimeUtc: DateTime.now().add(const Duration(days: 5, hours: 4)),
+    durationHours: 4.0,
+    capacity: 25,
+    registeredCount: 15,
+    remainingCapacity: 10,
+    ticketPriceTomans: 350000,
+    instructorNames: 'استاد علیرضا کاظمی',
+    locationDetails: 'آتلیه دیجیتال ۱',
+    status: 'Published',
+  );
+  final sampleTicket = EventTicketModel(
+    ticketId: 'tkt-01',
+    eventId: 'evt-02',
+    eventTitle: 'مسترکلاس کانسپت آرت بازی‌های رایانه‌ای',
+    attendeeName: 'امیرعلی کاظمی',
+    phoneNumber: '۰۹۱۲۱۱۱۰۰۰۱',
+    seatsCount: 1,
+    paidAmountTomans: 350000,
+    ticketQrCode: 'ACAD-evt-02-tkt-01',
+    status: 'valid',
+    jalaliDate: '۱۴۰۵/۰۷/۱۰ • ۴.۰ ساعت',
+    venue: 'آتلیه دیجیتال ۱',
+    bookedAtJalali: '۱۴۰۵/۰۷/۰۱',
+  );
+  return EventsRepository(ApiClient(), [sampleEvent], [sampleTicket]);
+}
+
 void main() {
   group('App Phase 12 — Workshops & Masterclass Events Hub Tests', () {
     testWidgets('EventsCatalogScreen renders masterclasses and remaining capacity', (tester) async {
@@ -30,8 +64,11 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
 
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            eventsRepositoryProvider.overrideWithValue(_createTestEventsRepo()),
+          ],
+          child: const MaterialApp(
             home: EventsCatalogScreen(),
           ),
         ),
@@ -51,8 +88,11 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
 
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            eventsRepositoryProvider.overrideWithValue(_createTestEventsRepo()),
+          ],
+          child: const MaterialApp(
             home: EventTicketWalletScreen(),
           ),
         ),
@@ -65,8 +105,7 @@ void main() {
     });
 
     test('EventsController loads events and books ticket successfully', () async {
-      final client = ApiClient();
-      final repository = EventsRepository(client);
+      final repository = _createTestEventsRepo();
       final controller = EventsController(repository);
 
       await controller.loadEvents();
@@ -91,6 +130,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            eventsRepositoryProvider.overrideWithValue(_createTestEventsRepo()),
             authControllerProvider.overrideWith(
               (ref) => _MockParentAuthController(),
             ),
@@ -114,6 +154,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            eventsRepositoryProvider.overrideWithValue(_createTestEventsRepo()),
             authControllerProvider.overrideWith(
               (ref) => _MockStaffAuthController(),
             ),

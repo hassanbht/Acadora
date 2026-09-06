@@ -10,9 +10,26 @@ import 'package:acadora_mobile/core/network/api_client.dart';
 void main() {
   group('App Phase 11 — Visual CRM Sales Kanban Board & Lead Tests', () {
     testWidgets('CrmKanbanBoardScreen renders pipeline stages and lead cards', (tester) async {
+      final repo = CrmRepository(ApiClient(), [
+        LeadModel(
+          leadId: 'lead-01',
+          fullName: 'خانم شیدا مرادی',
+          phoneNumber: '۰۹۱۲۱۱۱۴۴۵۵',
+          source: LeadSource.instagram,
+          interestedCourseTitle: 'دوره تصویرسازی دیجیتال',
+          assignedStaffName: 'خانم اکبری',
+          stage: 'new',
+          nextFollowupJalali: 'امروز ۱۶:۰۰',
+          notes: 'علاقه‌مند به ثبت‌نام ترم بهار',
+        ),
+      ]);
+
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            crmRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: const MaterialApp(
             home: CrmKanbanBoardScreen(),
           ),
         ),
@@ -75,7 +92,18 @@ void main() {
 
     test('CrmController moves lead across stages and creates new lead', () async {
       final client = ApiClient();
-      final repository = CrmRepository(client);
+      final repository = CrmRepository(client, [
+        LeadModel(
+          leadId: 'lead-01',
+          fullName: 'خانم شیدا مرادی',
+          phoneNumber: '۰۹۱۲۱۱۱۴۴۵۵',
+          source: LeadSource.instagram,
+          interestedCourseTitle: 'دوره تصویرسازی دیجیتال',
+          assignedStaffName: 'خانم اکبری',
+          stage: 'new',
+          nextFollowupJalali: 'امروز ۱۶:۰۰',
+        ),
+      ]);
       final controller = CrmController(repository);
 
       await controller.loadPipeline();
