@@ -85,6 +85,15 @@ void main() {
         ProviderScope(
                 child: MaterialApp(
           home: MakeupBookingScreen(
+            sampleAvailableClasses: [
+              AvailableMakeupClassModel(
+                classId: 'cls-101',
+                title: 'کلاس آزمایشی جبرانی',
+                teacherName: 'مدرس آزمایشی',
+                scheduleTime: 'شنبه‌ها ۱۶:۰۰ الی ۱۷:۳۰',
+                remainingCapacity: 3,
+              ),
+            ],
             onBook: (missedId, classId) {
               bookedMissedId = missedId;
               bookedTargetClassId = classId;

@@ -51,6 +51,9 @@ public sealed class TenantSettings
     public bool NotifyParentsOnChildPickup { get; set; } = true;
     public bool NotifyParentsOnInvoiceIssued { get; set; } = true;
 
+    // Online Classroom (Jitsi Meet) Config
+    public TenantOnlineClassroomConfig OnlineClassroom { get; set; } = new();
+
     public string Serialize() => JsonSerializer.Serialize(this);
 
     public static TenantSettings Deserialize(string? json)
@@ -81,3 +84,17 @@ public sealed class TenantBankCardConfig
     public string DepositNote { get; set; } = "لطفاً پس از واریز کارت به کارت یا ساتنا/پایا، شماره پیگیری یا عکس فیش را ثبت فرمایید.";
     public bool IsEnabled { get; set; } = true;
 }
+
+public sealed class TenantOnlineClassroomConfig
+{
+    public bool IsEnabled { get; set; } = true;
+    public string ServerUrl { get; set; } = "https://meet.jit.si";
+    public string? AppId { get; set; }
+    public string? ApiKey { get; set; }
+    public string? JwtSecret { get; set; }
+    public bool RequireToken { get; set; } = false;
+    public bool DefaultMuted { get; set; } = true;
+    public bool DefaultVideoOff { get; set; } = false;
+    public bool WhiteboardRecordingEnabled { get; set; } = true;
+}
+

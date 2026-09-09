@@ -30,8 +30,8 @@ void main() {
       final container = ProviderContainer();
 
       final initial = container.read(academyPaymentSettingsProvider);
-      expect(initial.bankName, 'بانک ملت');
-      expect(initial.accountHolderName, 'ژیلا محمدی');
+      expect(initial.bankName, '');
+      expect(initial.accountHolderName, '');
 
       container.read(academyPaymentSettingsProvider.notifier).updateSettings(
             institutionTitle: 'آکادمی هنر نوین',
@@ -78,6 +78,12 @@ void main() {
       // Select bank passargad chip
       await tester.tap(find.text('بانک پاسارگاد'));
       await tester.pumpAndSettle();
+
+      // Fill required fields
+      await tester.enterText(find.widgetWithText(TextFormField, 'نام یا برند آموزشگاه *'), 'آموزشگاه آزمایشی');
+      await tester.enterText(find.widgetWithText(TextFormField, 'شماره کارت ۱۶ رقمی واریز *'), '5022291088881101');
+      await tester.enterText(find.widgetWithText(TextFormField, 'نام و نام خانوادگی صاحب حساب *'), 'صاحب حساب آزمایشی');
+      await tester.enterText(find.widgetWithText(TextFormField, 'شماره شبا (IBAN) با پیشوند IR *'), 'IR550570000000012345678901');
 
       // Tap Save
       await tester.tap(find.text('ذخیره و اعمال در فرم‌های ثبت‌نام'));

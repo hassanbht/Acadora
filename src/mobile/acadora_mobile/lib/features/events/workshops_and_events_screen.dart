@@ -50,33 +50,7 @@ class _WorkshopsAndEventsScreenState extends State<WorkshopsAndEventsScreen> {
   @override
   void initState() {
     super.initState();
-    _events = widget.sampleEvents ??
-        [
-          WorkshopEventModel(
-            id: 'ws-1',
-            title: 'مسترکلاس طراحی کاراکتر و کانسپت‌آرت دیجیتال',
-            description:
-                'کارگاه فشرده ۴ ساعته آموزش اصول فرم‌شناسی، پرسپکتیو پویا و رندر با قلم نوری همراه با تمرین عملی.',
-            instructorNames: 'استاد علیرضا بهرامی (انیماتور استودیو صبا)',
-            eventDate: DateTime.now().add(const Duration(days: 6)),
-            capacity: 15,
-            registeredCount: 11,
-            ticketPriceTomans: 450000,
-            location: 'اتاق دیجیتال - شعبه مرکزی',
-          ),
-          WorkshopEventModel(
-            id: 'ws-2',
-            title: 'ورکشاپ مجسمه‌سازی و ساخت عروسک خمیری استاپ‌موشن',
-            description:
-                'آموزش ساخت کاراکترهای منعطف خمیری و آماده‌سازی برای عکاسی فریم به فریم انیمیشن.',
-            instructorNames: 'سرکار خانم شریفی',
-            eventDate: DateTime.now().add(const Duration(days: 12)),
-            capacity: 10,
-            registeredCount: 4,
-            ticketPriceTomans: 380000,
-            location: 'کارگاه خلاقیت - شعبه غرب',
-          ),
-        ];
+    _events = widget.sampleEvents ?? [];
   }
 
   void _showRegisterDialog(WorkshopEventModel ev) {

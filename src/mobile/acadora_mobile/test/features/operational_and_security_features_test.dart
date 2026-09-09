@@ -13,15 +13,34 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
                 child: MaterialApp(
-          home: ChildPickupManagementScreen(),
+          home: ChildPickupManagementScreen(
+            studentName: 'دانش‌آموز آزمایشی',
+            initialPersons: [
+              AuthorizedPickupModel(
+                id: 'p-test-1',
+                fullName: 'شخص آزمایشی یک',
+                nationalCode: '0000000001',
+                phoneNumber: '09120000001',
+                relationship: 'مادر',
+              ),
+              AuthorizedPickupModel(
+                id: 'p-test-2',
+                fullName: 'شخص آزمایشی دو',
+                nationalCode: '0000000002',
+                phoneNumber: '09120000002',
+                relationship: 'پدر',
+              ),
+            ],
+          ),
         ),
-      
+
               ),
             );
+      await tester.pump();
 
       expect(find.text('مدیریت تحویل کودک و اشخاص مجاز'), findsOneWidget);
-      expect(find.text('زهرا رضایی'), findsOneWidget);
-      expect(find.text('حسین بهتویی'), findsOneWidget);
+      expect(find.text('شخص آزمایشی یک'), findsOneWidget);
+      expect(find.text('شخص آزمایشی دو'), findsOneWidget);
 
       // Open QR sheet
       final qrButton = find.text('نمایش بارکد و رمز تحویل فرزند امروز');
@@ -42,25 +61,45 @@ void main() {
         ProviderScope(
                 child: MaterialApp(
           home: ParentFamilyDashboardScreen(
+            sampleChildren: [
+              FamilyChildModel(
+                id: 'c-test-1',
+                name: 'فرزند آزمایشی یک',
+                currentClassTitle: 'کلاس آزمایشی یک',
+                teacherName: 'مدرس آزمایشی یک',
+                attendanceToday: 'حاضر در کلاس',
+                outstandingDebtTomans: 0,
+                artworksCount: 0,
+              ),
+              FamilyChildModel(
+                id: 'c-test-2',
+                name: 'فرزند آزمایشی دو',
+                currentClassTitle: 'نقاشی خلاق و تصویرسازی کودک سطح ۱',
+                teacherName: 'مدرس آزمایشی دو',
+                attendanceToday: 'کلاس فردا',
+                outstandingDebtTomans: 0,
+                artworksCount: 0,
+              ),
+            ],
             onChildSelected: (child) {
               selectedChild = child;
             },
           ),
         ),
-      
+
               ),
             );
 
       expect(find.text('داشبورد تجمیعی خانواده و فرزندان'), findsOneWidget);
-      expect(find.text('آرتین بهتویی'), findsWidgets);
-      expect(find.text('رونیکا بهتویی'), findsOneWidget);
+      expect(find.text('فرزند آزمایشی یک'), findsWidgets);
+      expect(find.text('فرزند آزمایشی دو'), findsOneWidget);
 
-      // Switch to Ronika
-      await tester.tap(find.text('رونیکا بهتویی'));
+      // Switch to second child
+      await tester.tap(find.text('فرزند آزمایشی دو'));
       await tester.pumpAndSettle();
 
       expect(selectedChild, isNotNull);
-      expect(selectedChild!.name, equals('رونیکا بهتویی'));
+      expect(selectedChild!.name, equals('فرزند آزمایشی دو'));
       expect(find.text('نقاشی خلاق و تصویرسازی کودک سطح ۱'), findsOneWidget);
     });
   });
@@ -73,12 +112,22 @@ void main() {
         ProviderScope(
                 child: MaterialApp(
           home: DigitalCertificateViewerScreen(
+            sampleCertificate: CertificateModel(
+              certificateNumber: 'TEST-CERT-0002',
+              studentFullName: 'دانش‌آموز آزمایشی',
+              courseTitle: 'دوره آزمایشی',
+              teacherName: 'مدرس آزمایشی',
+              grade: 'خیلی خوب (الف)',
+              scorePercent: 90,
+              issueDate: DateTime(2025, 1, 1),
+              verificationUrl: 'https://acadora.ir/verify/TEST-CERT-0002',
+            ),
             onShare: () {
               shared = true;
             },
           ),
         ),
-      
+
               ),
             );
 

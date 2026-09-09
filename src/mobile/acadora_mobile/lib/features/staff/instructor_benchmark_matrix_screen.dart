@@ -32,35 +32,7 @@ class InstructorBenchmarkMatrixScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final list = benchmarkList ?? [
-      InstructorBenchmarkModel(
-        teacherName: 'استاد علیرضا بهرامی',
-        specialty: 'تصویرسازی دیجیتال و کانسپت‌آرت',
-        compositeScore: 96.5,
-        npsRating: 9.4,
-        retentionRatePercent: 94.2,
-        onTimeRatePercent: 98.5,
-        badge: 'استاد برتر ماه 🏆',
-      ),
-      InstructorBenchmarkModel(
-        teacherName: 'سرکار خانم شریفی',
-        specialty: 'انیمیشن استاپ‌موشن و عروسک‌سازی',
-        compositeScore: 93.8,
-        npsRating: 9.1,
-        retentionRatePercent: 91.0,
-        onTimeRatePercent: 96.0,
-        badge: 'مربی خلاقیت 🎨',
-      ),
-      InstructorBenchmarkModel(
-        teacherName: 'استاد مهدی رضایی',
-        specialty: 'طراحی کمیک و فیگوراتیو',
-        compositeScore: 89.2,
-        npsRating: 8.8,
-        retentionRatePercent: 88.5,
-        onTimeRatePercent: 94.0,
-        badge: 'مربی برگزیده 🌟',
-      ),
-    ];
+    final list = benchmarkList ?? [];
 
     return Scaffold(
       appBar: AppBar(

@@ -23,27 +23,18 @@ class CertificateDetailsModel {
 }
 
 class CertificateViewerScreen extends StatelessWidget {
-  final CertificateDetailsModel? certificate;
+  final CertificateDetailsModel certificate;
   final VoidCallback? onDownloadPdf;
 
   const CertificateViewerScreen({
     super.key,
-    this.certificate,
+    required this.certificate,
     this.onDownloadPdf,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cert = certificate ??
-        CertificateDetailsModel(
-          certificateCode: 'ACD-CERT-88F4A12B',
-          studentName: 'آرتین بهتویی',
-          courseTitle: 'دوره جامع تصویرسازی دیجیتال و طراحی کاراکتر',
-          instructorName: 'استاد علیرضا بهرامی',
-          finalGrade: 96,
-          issueDateJalali: '۱۴۰۵/۰۶/۱۵',
-          qrVerificationUrl: 'https://acadora.ir/verify/ACD-CERT-88F4A12B',
-        );
+    final cert = certificate;
 
     return Scaffold(
       appBar: AppBar(

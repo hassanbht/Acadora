@@ -10,6 +10,10 @@ class ApiEndpoints {
   static const String webAuthnChallenge = '/api/v1/auth/webauthn/challenge';
   static const String webAuthnRegister = '/api/v1/auth/webauthn/register-credential';
 
+  // Kiosk Access QR
+  static const String myKioskQr = '/api/v1/access/my-qr';
+  static const String kioskScanUser = '/api/v1/access/scan-user';
+
   // Users
   static const String users = '/api/v1/users';
   static String resetPassword(String userId) => '/api/v1/users/$userId/reset-password';

@@ -31,22 +31,7 @@ class ChatMessagesNotifier extends StateNotifier<List<DirectChatMessageModel>> {
 
 final chatMessagesProvider = StateNotifierProvider.autoDispose<
     ChatMessagesNotifier, List<DirectChatMessageModel>>((ref) {
-  return ChatMessagesNotifier([
-    DirectChatMessageModel(
-      sender: 'استاد علیرضا بهرامی',
-      text:
-          'سلام و وقت بخیر، آرتین عزیز در جلسه امروز عملکرد درخشانی در ترکیب‌بندی داشت. لطفا تمرین صفحه ۱۲ را تا جلسه بعد ارسال نمایید.',
-      isMe: false,
-      timestamp: DateTime.now().subtract(const Duration(hours: 2)),
-    ),
-    DirectChatMessageModel(
-      sender: 'ولی هنرجو',
-      text:
-          'سلام استاد عزیز، ممنون از زحمات شما. فایل تمرین تکمیل‌شده آرتین را آماده کردیم و امشب بارگذاری می‌کنیم.',
-      isMe: true,
-      timestamp: DateTime.now().subtract(const Duration(minutes: 30)),
-    ),
-  ]);
+  return ChatMessagesNotifier(const []);
 });
 
 class ParentTeacherChatScreen extends ConsumerStatefulWidget {
@@ -57,8 +42,8 @@ class ParentTeacherChatScreen extends ConsumerStatefulWidget {
 
   const ParentTeacherChatScreen({
     super.key,
-    this.teacherName = 'استاد علیرضا بهرامی',
-    this.studentName = 'آرتین بهتویی',
+    required this.teacherName,
+    required this.studentName,
     this.sampleMessages,
     this.onSendMessage,
   });

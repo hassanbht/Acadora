@@ -1,5 +1,6 @@
 using Acadora.Api.Authorization;
 using Acadora.Infrastructure.Persistence;
+using Acadora.Infrastructure.Services;
 using Acadora.Modules.Academic.Domain;
 using Acadora.Modules.Core.Domain;
 using Acadora.Modules.Finance.Domain;
@@ -35,6 +36,17 @@ public sealed record UpdateBankCardRequestDto(
     string DepositNote,
     bool IsEnabled);
 
+public sealed record UpdateOnlineClassroomConfigDto(
+    bool IsEnabled,
+    string? ServerUrl,
+    string? AppId,
+    string? ApiKey,
+    string? JwtSecret,
+    bool RequireToken,
+    bool DefaultMuted,
+    bool DefaultVideoOff,
+    bool WhiteboardRecordingEnabled);
+
 public sealed record UpdateBrandingRequestDto(
     string AudienceTitle,
     string? DisplayName);
@@ -52,6 +64,35 @@ public sealed record AttachInvoiceReceiptDto(
     long? PaidAmountTomans,
     string? Notes);
 
+public sealed record CachedCouponDto(
+    Guid Id,
+    string Code,
+    string Title,
+    string DiscountType,
+    decimal Value,
+    long? MaxDiscountTomans,
+    long MinInvoiceAmountTomans,
+    DateTime ValidUntilUtc,
+    bool IsActive,
+    int UsagesCount,
+    int MaxUsages);
+
+public sealed record CachedBankCardDto(
+    string InstitutionTitle,
+    string BankName,
+    string CardNumber,
+    string AccountHolderName,
+    string ShabaNumber,
+    string AccountNumber,
+    string AcademicYear,
+    string DepositNote,
+    bool IsEnabled);
+
+public sealed record CachedBrandingDto(
+    string AudienceTitle,
+    string DisplayName,
+    string Name);
+
 public sealed record CreateCustomEventTypeDto(
     string Name,
     string Code,
@@ -66,30 +107,34 @@ public static class ManagementAndFinanceExtensions
         // ─── 1. Coupons & Dynamic Discounts ───────────────────────────────────────
         var coupons = app.MapGroup("/api/v1/finance/coupons").WithTags("Coupons & Discounts");
 
-        coupons.MapGet("", async (AppDbContext db, ITenantContext tenant) =>
+        coupons.MapGet("", async (AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
         {
-            var list = await db.Coupons
-                .Where(d => d.TenantId == tenant.TenantId)
-                .OrderByDescending(d => d.CreatedAtUtc)
-                .ToListAsync();
-
-            return Results.Ok(list.Select(d => new
+            var list = await cache.GetOrCreateAsync("coupons:list", async () =>
             {
-                id = d.Id,
-                code = d.Code,
-                title = d.Title,
-                discountType = d.DiscountType == DiscountType.Percentage ? "Percentage" : "Fixed",
-                value = d.Value,
-                maxDiscountTomans = d.MaxDiscountAmount?.ToTomans(),
-                minInvoiceAmountTomans = d.MinInvoiceAmount.ToTomans(),
-                validUntilUtc = d.ValidUntilUtc,
-                isActive = d.IsActive,
-                usagesCount = d.CurrentUsageCount,
-                maxUsages = d.MaxUsages
-            }));
+                return await db.Coupons
+                    .AsNoTracking()
+                    .Where(d => d.TenantId == tenant.TenantId)
+                    .OrderByDescending(d => d.CreatedAtUtc)
+                    .Select(d => new CachedCouponDto(
+                        d.Id,
+                        d.Code,
+                        d.Title,
+                        d.DiscountType == DiscountType.Percentage ? "Percentage" : "Fixed",
+                        d.Value,
+                        d.MaxDiscountAmount != null ? (long?)d.MaxDiscountAmount.Value.ToTomans() : null,
+                        d.MinInvoiceAmount.ToTomans(),
+                        d.ValidUntilUtc,
+                        d.IsActive,
+                        d.CurrentUsageCount,
+                        d.MaxUsages
+                    ))
+                    .ToListAsync();
+            }, TimeSpan.FromMinutes(5));
+
+            return Results.Ok(list);
         }).RequireCapability(AppPermissions.FinanceCollect);
 
-        coupons.MapPost("", async (CreateCouponRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+        coupons.MapPost("", async (CreateCouponRequestDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
         {
             if (string.IsNullOrWhiteSpace(dto.Code) || string.IsNullOrWhiteSpace(dto.Title))
                 return Results.BadRequest(new { error = "coupon.invalid", message = "کد تخفیف و عنوان الزامی هستند" });
@@ -123,6 +168,8 @@ public static class ManagementAndFinanceExtensions
             db.Coupons.Add(couponResult.Value);
             await db.SaveChangesAsync();
 
+            await cache.RemoveByPrefixAsync("coupons:");
+
             var d = couponResult.Value;
             return Results.Created($"/api/v1/finance/coupons/{d.Id}", new
             {
@@ -142,7 +189,7 @@ public static class ManagementAndFinanceExtensions
 
         coupons.MapGet("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
         {
-            var d = await db.Coupons.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenant.TenantId);
+            var d = await db.Coupons.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenant.TenantId);
             if (d == null)
                 return Results.NotFound(new { error = "coupon.not_found", message = "کد تخفیف یافت نشد" });
 
@@ -162,30 +209,35 @@ public static class ManagementAndFinanceExtensions
             });
         }).RequireCapability(AppPermissions.FinanceCollect);
 
-        coupons.MapGet("/by-code/{code}", async (string code, AppDbContext db, ITenantContext tenant) =>
+        coupons.MapGet("/by-code/{code}", async (string code, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
         {
             var clean = code.Trim().ToUpperInvariant();
-            var d = await db.Coupons.FirstOrDefaultAsync(x => x.Code == clean && x.TenantId == tenant.TenantId);
-            if (d == null)
+            var cached = await cache.GetOrCreateAsync($"coupons:code:{clean}", async () =>
+            {
+                var d = await db.Coupons.AsNoTracking().FirstOrDefaultAsync(x => x.Code == clean && x.TenantId == tenant.TenantId);
+                if (d == null) return (CachedCouponDto?)null;
+                return new CachedCouponDto(
+                    d.Id,
+                    d.Code,
+                    d.Title,
+                    d.DiscountType == DiscountType.Percentage ? "Percentage" : "Fixed",
+                    d.Value,
+                    d.MaxDiscountAmount != null ? (long?)d.MaxDiscountAmount.Value.ToTomans() : null,
+                    d.MinInvoiceAmount.ToTomans(),
+                    d.ValidUntilUtc,
+                    d.IsActive,
+                    d.CurrentUsageCount,
+                    d.MaxUsages
+                );
+            }, TimeSpan.FromMinutes(10));
+
+            if (cached == null)
                 return Results.NotFound(new { error = "coupon.not_found", message = "کد تخفیف یافت نشد" });
 
-            return Results.Ok(new
-            {
-                id = d.Id,
-                code = d.Code,
-                title = d.Title,
-                discountType = d.DiscountType == DiscountType.Percentage ? "Percentage" : "Fixed",
-                value = d.Value,
-                maxDiscountTomans = d.MaxDiscountAmount?.ToTomans(),
-                minInvoiceAmountTomans = d.MinInvoiceAmount.ToTomans(),
-                validUntilUtc = d.ValidUntilUtc,
-                isActive = d.IsActive,
-                usagesCount = d.CurrentUsageCount,
-                maxUsages = d.MaxUsages
-            });
+            return Results.Ok(cached);
         }).RequireCapability(AppPermissions.FinanceCollect);
 
-        coupons.MapPut("/{id:guid}/toggle-active", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+        coupons.MapPut("/{id:guid}/toggle-active", async (Guid id, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
         {
             var d = await db.Coupons.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenant.TenantId);
             if (d == null)
@@ -193,6 +245,8 @@ public static class ManagementAndFinanceExtensions
 
             d.SetActive(!d.IsActive);
             await db.SaveChangesAsync();
+
+            await cache.RemoveByPrefixAsync("coupons:");
 
             return Results.Ok(new
             {
@@ -202,7 +256,7 @@ public static class ManagementAndFinanceExtensions
             });
         }).RequireCapability(AppPermissions.FinanceCollect);
 
-        coupons.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+        coupons.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
         {
             var d = await db.Coupons.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenant.TenantId);
             if (d == null)
@@ -210,6 +264,8 @@ public static class ManagementAndFinanceExtensions
 
             d.SetActive(false);
             await db.SaveChangesAsync();
+
+            await cache.RemoveByPrefixAsync("coupons:");
 
             return Results.Ok(new { message = "کد تخفیف با موفقیت حذف گردید" });
         }).RequireCapability(AppPermissions.FinanceCollect);
@@ -261,26 +317,28 @@ public static class ManagementAndFinanceExtensions
         // ─── 2. Academy Bank Card & Deposit Settings ──────────────────────────────
         var bankCard = app.MapGroup("/api/v1/finance/settings/bank-card").WithTags("Bank Card Settings");
 
-        bankCard.MapGet("", async (AppDbContext db, ITenantContext tenant) =>
+        bankCard.MapGet("", async (AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
         {
-            var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
-            var cfg = t?.Settings?.BankCard ?? new TenantBankCardConfig();
-
-            return Results.Ok(new
+            var cfg = await cache.GetOrCreateAsync("settings:bank-card", async () =>
             {
-                institutionTitle = cfg.InstitutionTitle,
-                bankName = cfg.BankName,
-                cardNumber = cfg.CardNumber,
-                accountHolderName = cfg.AccountHolderName,
-                shabaNumber = cfg.ShabaNumber,
-                accountNumber = cfg.AccountNumber,
-                academicYear = cfg.AcademicYear,
-                depositNote = cfg.DepositNote,
-                isEnabled = cfg.IsEnabled
-            });
+                var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+                var c = t?.Settings?.BankCard ?? new TenantBankCardConfig();
+                return new CachedBankCardDto(
+                    c.InstitutionTitle,
+                    c.BankName,
+                    c.CardNumber,
+                    c.AccountHolderName,
+                    c.ShabaNumber,
+                    c.AccountNumber,
+                    c.AcademicYear,
+                    c.DepositNote,
+                    c.IsEnabled);
+            }, TimeSpan.FromMinutes(30));
+
+            return Results.Ok(cfg);
         }).RequireCapability(AppPermissions.FinanceCollect);
 
-        bankCard.MapPut("", async (UpdateBankCardRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+        bankCard.MapPut("", async (UpdateBankCardRequestDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
         {
             var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
             if (t == null)
@@ -303,6 +361,8 @@ public static class ManagementAndFinanceExtensions
             t.UpdateSettings(settings);
             await db.SaveChangesAsync();
 
+            await cache.RemoveAsync("settings:bank-card");
+
             return Results.Ok(new
             {
                 message = "تنظیمات کارت و حساب آموزشگاه با موفقیت ذخیره شد",
@@ -311,23 +371,73 @@ public static class ManagementAndFinanceExtensions
         }).RequireCapability(AppPermissions.AcademySettings);
 
 
-        // ─── 3. Tenant Branding & Audience Title ──────────────────────────────────
-        var branding = app.MapGroup("/api/v1/admin/tenants/current/branding").WithTags("Tenant Branding");
+        // ─── 2b. Online Classroom Settings (Jitsi Meet) ───────────────────────────
+        var onlineSettings = app.MapGroup("/api/v1/tenant/settings/online-classroom").WithTags("Online Classroom Settings");
 
-        branding.MapGet("", async (AppDbContext db, ITenantContext tenant) =>
+        onlineSettings.MapGet("", async (AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
+        {
+            var cfg = await cache.GetOrCreateAsync("settings:online-classroom", async () =>
+            {
+                var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+                return t?.Settings?.OnlineClassroom ?? new TenantOnlineClassroomConfig();
+            }, TimeSpan.FromMinutes(30));
+
+            return Results.Ok(cfg);
+        }).RequireCapability(AppPermissions.AcademySettings);
+
+        onlineSettings.MapPut("", async (UpdateOnlineClassroomConfigDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
         {
             var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
-            var audienceTitle = t?.Settings?.AudienceTitle ?? "هنرجو";
+            if (t == null)
+                return Results.NotFound(new { error = "tenant.not_found" });
+
+            var settings = t.Settings;
+            settings.OnlineClassroom = new TenantOnlineClassroomConfig
+            {
+                IsEnabled = dto.IsEnabled,
+                ServerUrl = string.IsNullOrWhiteSpace(dto.ServerUrl) ? "https://meet.jit.si" : dto.ServerUrl.Trim(),
+                AppId = dto.AppId?.Trim(),
+                ApiKey = dto.ApiKey?.Trim(),
+                JwtSecret = dto.JwtSecret?.Trim(),
+                RequireToken = dto.RequireToken,
+                DefaultMuted = dto.DefaultMuted,
+                DefaultVideoOff = dto.DefaultVideoOff,
+                WhiteboardRecordingEnabled = dto.WhiteboardRecordingEnabled
+            };
+
+            t.UpdateSettings(settings);
+            await db.SaveChangesAsync();
+
+            await cache.RemoveAsync("settings:online-classroom");
 
             return Results.Ok(new
             {
-                audienceTitle = audienceTitle,
-                displayName = t?.DisplayName ?? t?.Name ?? "آکادمی هنر",
-                name = t?.Name ?? "Acadora"
+                message = "تنظیمات کلاس آنلاین (Jitsi Meet) با موفقیت ذخیره شد",
+                config = settings.OnlineClassroom
             });
         }).RequireCapability(AppPermissions.AcademySettings);
 
-        branding.MapPut("", async (UpdateBrandingRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+
+        // ─── 3. Tenant Branding & Audience Title ──────────────────────────────────
+        var branding = app.MapGroup("/api/v1/admin/tenants/current/branding").WithTags("Tenant Branding");
+
+        branding.MapGet("", async (AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
+        {
+            var data = await cache.GetOrCreateAsync("settings:branding", async () =>
+            {
+                var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+                var audienceTitle = t?.Settings?.AudienceTitle ?? "هنرجو";
+                return new CachedBrandingDto(
+                    audienceTitle,
+                    t?.DisplayName ?? t?.Name ?? "آکادمی هنر",
+                    t?.Name ?? "Acadora"
+                );
+            }, TimeSpan.FromMinutes(30));
+
+            return Results.Ok(data);
+        }).RequireCapability(AppPermissions.AcademySettings);
+
+        branding.MapPut("", async (UpdateBrandingRequestDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
         {
             var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
             if (t == null)
@@ -346,6 +456,8 @@ public static class ManagementAndFinanceExtensions
             }
 
             await db.SaveChangesAsync();
+
+            await cache.RemoveAsync("settings:branding");
 
             return Results.Ok(new
             {

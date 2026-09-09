@@ -53,7 +53,7 @@ class _InterBranchSettlementScreenState extends State<InterBranchSettlementScree
   }
 
   void _showTransferDialog() {
-    final nameCtrl = TextEditingController(text: 'آرتین بهتویی');
+    final nameCtrl = TextEditingController();
     String fromBranch = 'شعبه مرکزی (سعادت‌آباد)';
     String toBranch = 'شعبه غرب (صادقیه)';
     int credits = 6;

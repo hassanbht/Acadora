@@ -47,18 +47,7 @@ class _OfflineConflictResolutionScreenState
   @override
   void initState() {
     super.initState();
-    _conflicts = widget.sampleConflicts ??
-        [
-          SyncConflictItemModel(
-            id: 'conf-101',
-            entityType: 'حضور و غیاب جلسه (SessionAttendance)',
-            fieldName: 'وضعیت حضور هنرجو کیان رضایی',
-            serverValue: 'غایب (ثبت‌شده توسط پذیرش شعبه)',
-            deviceValue: 'حاضر با تاخیر (ثبت‌شده توسط تبلت استاد در اتاق)',
-            conflictReason:
-                'ویرایش همزمان آفلاین در دو دستگاه مختلف قبل از سینک با سرور',
-          ),
-        ];
+    _conflicts = widget.sampleConflicts ?? [];
   }
 
   void _resolve(SyncConflictItemModel conflict, String resolution) {

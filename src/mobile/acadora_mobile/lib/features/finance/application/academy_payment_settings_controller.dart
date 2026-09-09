@@ -16,15 +16,15 @@ class AcademyBankCardConfig {
   final bool isEnabled;
 
   const AcademyBankCardConfig({
-    this.institutionTitle = 'آموزشگاه هنرهای تجسمی سیب',
-    this.bankName = 'بانک ملت',
-    this.cardNumber = '۶۳۹۶۰۷۱۲۳۳۴۳۰۰۰۸',
-    this.accountHolderName = 'ژیلا محمدی',
-    this.shabaNumber = 'IR880120000000019284729101',
-    this.accountNumber = '۱۹۲۸۴۷۲۹۱۰۱',
-    this.academicYear = 'سال تحصیلی ۱۴۰۴ - ۱۴۰۵',
-    this.depositNote = 'لطفاً پس از واریز کارت به کارت یا ساتنا/پایا، شماره پیگیری یا عکس فیش را ثبت فرمایید.',
-    this.isEnabled = true,
+    this.institutionTitle = '',
+    this.bankName = '',
+    this.cardNumber = '',
+    this.accountHolderName = '',
+    this.shabaNumber = '',
+    this.accountNumber = '',
+    this.academicYear = '',
+    this.depositNote = '',
+    this.isEnabled = false,
   });
 
   factory AcademyBankCardConfig.fromJson(Map<String, dynamic> json) {

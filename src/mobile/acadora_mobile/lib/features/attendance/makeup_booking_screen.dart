@@ -69,22 +69,7 @@ class _MakeupBookingScreenState extends ConsumerState<MakeupBookingScreen> {
       ),
     ];
 
-    _availableClasses = widget.sampleAvailableClasses ?? [
-      AvailableMakeupClassModel(
-        classId: 'cls-101',
-        title: 'کلاس تصویرسازی دیجیتال (گروه B)',
-        teacherName: 'استاد رضایی',
-        scheduleTime: 'پنج‌شنبه‌ها ۱۶:۰۰ الی ۱۷:۳۰',
-        remainingCapacity: 3,
-      ),
-      AvailableMakeupClassModel(
-        classId: 'cls-102',
-        title: 'کلاس تصویرسازی دیجیتال (گروه C)',
-        teacherName: 'استاد کریمی',
-        scheduleTime: 'جمعه‌ها ۱۰:۰۰ الی ۱۱:۳۰',
-        remainingCapacity: 1,
-      ),
-    ];
+    _availableClasses = widget.sampleAvailableClasses ?? [];
 
     if (_missedSessions.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

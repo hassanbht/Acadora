@@ -20,12 +20,14 @@ class TeacherGradebookScreen extends ConsumerStatefulWidget {
   final String studentId;
   final String studentName;
   final String courseTitle;
+  final String instructorName;
 
   const TeacherGradebookScreen({
     super.key,
-    this.studentId = 'std-02',
-    this.studentName = 'امیرعلی کاظمی',
-    this.courseTitle = 'طراحی مقدماتی و سیاه قلم',
+    required this.studentId,
+    required this.studentName,
+    required this.courseTitle,
+    required this.instructorName,
   });
 
   @override
@@ -148,7 +150,7 @@ class _TeacherGradebookScreenState extends ConsumerState<TeacherGradebookScreen>
                         studentId: widget.studentId,
                         studentName: widget.studentName,
                         courseTitle: widget.courseTitle,
-                        instructorName: 'استاد سحر علیزاده',
+                        instructorName: widget.instructorName,
                         termJalali: 'ترم تابستان ۱۴۰۳',
                         overallGrade: 'عالی (رتبه ممتاز)',
                         skills: skills,

@@ -4,6 +4,10 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>برای حضور در کلاس آنلاین و اسکن QR به دوربین نیاز است.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>برای گفت‌وگو و پرسش و پاسخ صوتی در کلاس آنلاین به میکروفون نیاز است.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

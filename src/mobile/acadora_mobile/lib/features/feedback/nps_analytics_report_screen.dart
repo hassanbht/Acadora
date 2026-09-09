@@ -24,21 +24,17 @@ class NpsAnalyticsReportScreen extends StatelessWidget {
 
   const NpsAnalyticsReportScreen({
     super.key,
-    this.npsScore = 68,
-    this.totalReviews = 142,
-    this.promotersPercent = 76.1,
-    this.passivesPercent = 18.3,
-    this.detractorsPercent = 5.6,
+    this.npsScore = 0,
+    this.totalReviews = 0,
+    this.promotersPercent = 0,
+    this.passivesPercent = 0,
+    this.detractorsPercent = 0,
     this.teacherRatings,
   });
 
   @override
   Widget build(BuildContext context) {
-    final ratings = teacherRatings ?? [
-      TeacherNpsRatingModel(teacherName: 'استاد علیرضا بهرامی', averageRating: 9.4, reviewsCount: 52),
-      TeacherNpsRatingModel(teacherName: 'سرکار خانم شریفی', averageRating: 9.1, reviewsCount: 46),
-      TeacherNpsRatingModel(teacherName: 'استاد مهدی رضایی', averageRating: 8.8, reviewsCount: 44),
-    ];
+    final ratings = teacherRatings ?? [];
 
     return Scaffold(
       appBar: AppBar(

@@ -40,6 +40,26 @@ class AuthSessionResult {
   }
 }
 
+class KioskQrModel {
+  final String qrContent;
+  final int secondsRemaining;
+  final DateTime expiresAtUtc;
+
+  KioskQrModel({
+    required this.qrContent,
+    required this.secondsRemaining,
+    required this.expiresAtUtc,
+  });
+
+  factory KioskQrModel.fromJson(Map<String, dynamic> json) {
+    return KioskQrModel(
+      qrContent: json['qrContent'] as String? ?? '',
+      secondsRemaining: json['secondsRemaining'] as int? ?? 0,
+      expiresAtUtc: DateTime.tryParse(json['expiresAtUtc'] as String? ?? '') ?? DateTime.now(),
+    );
+  }
+}
+
 class AuthRepository {
   final ApiClient _apiClient;
   final LocalAppDatabase _database;
@@ -163,6 +183,13 @@ class AuthRepository {
     }
 
     return result;
+  }
+
+  Future<Result<KioskQrModel>> getMyKioskQr() async {
+    return _apiClient.get<KioskQrModel>(
+      ApiEndpoints.myKioskQr,
+      fromJson: (json) => KioskQrModel.fromJson(json as Map<String, dynamic>),
+    );
   }
 
   Future<Result<bool>> sendOtp(String phoneNumber) async {

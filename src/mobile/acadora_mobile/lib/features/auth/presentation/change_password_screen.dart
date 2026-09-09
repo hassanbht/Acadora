@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../application/auth_controller.dart';
+import '../data/auth_repository.dart';
 
 class ChangePasswordScreen extends ConsumerStatefulWidget {
   const ChangePasswordScreen({super.key});
@@ -236,6 +239,10 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                               ),
                       ),
+                      const SizedBox(height: 28),
+                      const Divider(),
+                      const SizedBox(height: 12),
+                      const _KioskQrSection(),
                     ],
                   ),
                 ),
@@ -244,6 +251,94 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// کد QR شخصی کاربر برای ورود/خروج در بخش کیوسک — داده ثابت (شناسه کاربر) به‌علاوه
+/// یک توکن که هر ۵ دقیقه عوض می‌شود، تا کیوسک بتواند اعتبار زمانی آن را کنترل کند.
+class _KioskQrSection extends ConsumerStatefulWidget {
+  const _KioskQrSection();
+
+  @override
+  ConsumerState<_KioskQrSection> createState() => _KioskQrSectionState();
+}
+
+class _KioskQrSectionState extends ConsumerState<_KioskQrSection> {
+  KioskQrModel? _qr;
+  String? _error;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final result = await ref.read(authRepositoryProvider).getMyKioskQr();
+    if (!mounted) return;
+
+    _timer?.cancel();
+    if (result.isSuccess) {
+      setState(() {
+        _qr = result.value;
+        _error = null;
+      });
+      final refreshIn = result.value.secondsRemaining > 0 ? result.value.secondsRemaining : 1;
+      _timer = Timer(Duration(seconds: refreshIn), _load);
+    } else {
+      setState(() => _error = result.error.message);
+      _timer = Timer(const Duration(seconds: 10), _load);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Column(
+      children: [
+        Text(
+          'کد ورود/خروج کیوسک',
+          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'این کد هر ۵ دقیقه تغییر می‌کند. آن را جلوی دستگاه کیوسک بگیرید تا ورود یا خروج شما ثبت شود.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(color: Colors.grey.shade600),
+        ),
+        const SizedBox(height: 16),
+        if (_qr != null)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.grey.shade300),
+            ),
+            child: QrImageView(
+              data: _qr!.qrContent,
+              size: 180,
+              version: QrVersions.auto,
+            ),
+          )
+        else if (_error != null)
+          Text(_error!, style: TextStyle(color: Colors.red.shade700))
+        else
+          const SizedBox(
+            height: 180,
+            width: 180,
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          ),
+      ],
     );
   }
 }

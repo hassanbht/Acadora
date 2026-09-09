@@ -822,45 +822,9 @@ class ManagerDashboardScreen extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 12),
-            ListTile(
-              leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFFFE4E6),
-                  child: Icon(Icons.person, color: Colors.red)),
-              title: const Text('امیرعلی کاظمی',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              subtitle: const Text('کلاس تصویرسازی دیجیتال • غیبت غیرموجه'),
-              trailing: IconButton(
-                icon:
-                    const Icon(Icons.phone_outlined, color: Color(0xFF0D9488)),
-                tooltip: 'تماس با اولیا',
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text('تماس با ولی هنرجو برقرار شد')),
-                  );
-                },
-              ),
-            ),
-            ListTile(
-              leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFFFE4E6),
-                  child: Icon(Icons.person, color: Colors.red)),
-              title: const Text('سارا رستمی',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              subtitle: const Text('کارگاه ساخت انیمیشن • عدم ثبت ورود'),
-              trailing: IconButton(
-                icon:
-                    const Icon(Icons.phone_outlined, color: Color(0xFF0D9488)),
-                tooltip: 'تماس با اولیا',
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text('تماس با ولی هنرجو برقرار شد')),
-                  );
-                },
-              ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Text('غیبت نیازمند پیگیری برای امروز ثبت نشده است.'),
             ),
           ],
         ),
@@ -889,32 +853,9 @@ class ManagerDashboardScreen extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 12),
-            ListTile(
-              leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFFEF3C7),
-                  child: Icon(Icons.receipt_long, color: Colors.amber)),
-              title: const Text('قسط دوم شهریه — آوا کاظمی',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              subtitle:
-                  const Text('مبلغ: ۱،۴۵۰،۰۰۰ تومان • سررسید: ۵ روز گذشته'),
-              trailing: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0D9488),
-                  foregroundColor: Colors.white,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                ),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text(
-                            'پیامک یادآوری پرداخت قسط با موفقیت ارسال شد')),
-                  );
-                },
-                child:
-                    const Text('ارسال پیامک', style: TextStyle(fontSize: 11)),
-              ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Text('قسط معوقه سررسیدشده‌ای ثبت نشده است.'),
             ),
           ],
         ),

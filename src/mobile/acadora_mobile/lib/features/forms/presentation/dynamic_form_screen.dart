@@ -184,7 +184,7 @@ class _DynamicFormScreenState extends ConsumerState<DynamicFormScreen> {
                                     }
 
                                     final res = await ref.read(formsControllerProvider.notifier).submitCurrentForm(
-                                          submitterName: 'علیرضا کاظمی (ولی آوا کاظمی)',
+                                          submitterName: user?.fullName ?? '',
                                         );
                                     if (res.isSuccess && mounted) {
                                       ScaffoldMessenger.of(context).showSnackBar(

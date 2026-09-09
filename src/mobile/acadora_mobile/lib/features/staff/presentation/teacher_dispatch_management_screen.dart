@@ -50,40 +50,7 @@ class TeacherDispatchModel {
 }
 
 class TeacherDispatchesNotifier extends StateNotifier<List<TeacherDispatchModel>> {
-  TeacherDispatchesNotifier()
-      : super([
-          const TeacherDispatchModel(
-            id: 'disp-01',
-            teacherName: 'استاد علیرضا قاسمی (انیمیشن)',
-            sourceBranch: 'شعبه مرکزی',
-            targetBranch: 'شعبه تجریش',
-            atelierName: 'آتلیه انیمیشن و کامپیوتر',
-            jalaliDate: '۱۴۰۳/۰۶/۱۰',
-            timeSlot: '۱۰:۰۰ الی ۱۲:۳۰',
-            status: 'deployed',
-          ),
-          const TeacherDispatchModel(
-            id: 'disp-02',
-            teacherName: 'استاد سارا کریمی (طراحی دیجیتال)',
-            substituteTeacherName: 'استاد نیلوفر رحیمی',
-            sourceBranch: 'شعبه تجریش',
-            targetBranch: 'شعبه تجریش',
-            atelierName: 'کارگاه طراحی شماره ۱',
-            jalaliDate: '۱۴۰۳/۰۶/۱۰',
-            timeSlot: '۱۴:۰۰ الی ۱۶:۳۰',
-            status: 'substituted',
-          ),
-          const TeacherDispatchModel(
-            id: 'disp-03',
-            teacherName: 'استاد محمد نوری (عکاسی)',
-            sourceBranch: 'شعبه مرکزی',
-            targetBranch: 'شعبه مرکزی',
-            atelierName: 'آتلیه عکاسی و نورپردازی',
-            jalaliDate: '۱۴۰۳/۰۶/۱۱',
-            timeSlot: '۱۷:۰۰ الی ۱۹:۳۰',
-            status: 'pending',
-          ),
-        ]);
+  TeacherDispatchesNotifier() : super(const []);
 
   void addDispatch(TeacherDispatchModel dispatch) {
     state = [dispatch, ...state];
@@ -128,9 +95,9 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
     final isEditing = dispatchToEdit != null;
     final formKey = GlobalKey<FormState>();
 
-    final teacherCtrl = TextEditingController(text: dispatchToEdit?.teacherName ?? 'استاد علیرضا قاسمی');
+    final teacherCtrl = TextEditingController(text: dispatchToEdit?.teacherName ?? '');
     final substituteCtrl = TextEditingController(text: dispatchToEdit?.substituteTeacherName ?? '');
-    final dateCtrl = TextEditingController(text: dispatchToEdit?.jalaliDate ?? '۱۴۰۳/۰۶/۱۲');
+    final dateCtrl = TextEditingController(text: dispatchToEdit?.jalaliDate ?? '');
     final timeSlotCtrl = TextEditingController(text: dispatchToEdit?.timeSlot ?? '۱۰:۰۰ الی ۱۲:۳۰');
 
     String sourceBranch = dispatchToEdit?.sourceBranch ?? 'شعبه مرکزی';

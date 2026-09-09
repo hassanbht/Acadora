@@ -27,26 +27,16 @@ class TeacherContractModel {
 }
 
 class TeacherContractManagementScreen extends StatelessWidget {
-  final TeacherContractModel? sampleContract;
+  final TeacherContractModel sampleContract;
 
   const TeacherContractManagementScreen({
     super.key,
-    this.sampleContract,
+    required this.sampleContract,
   });
 
   @override
   Widget build(BuildContext context) {
-    final contract = sampleContract ??
-        TeacherContractModel(
-          id: 'ctr-teacher-101',
-          teacherName: 'استاد علیرضا بهرامی',
-          payrollModel: 'ترکیبی (پایه ثابت + جلسه‌ای)',
-          baseSalaryTomans: 8000000,
-          perSessionRateTomans: 350000,
-          revenueSharePercentage: 20.0,
-          iban: 'IR980120000000008765432100',
-          effectiveFrom: DateTime.now().subtract(const Duration(days: 90)),
-        );
+    final contract = sampleContract;
 
     return Scaffold(
       appBar: AppBar(

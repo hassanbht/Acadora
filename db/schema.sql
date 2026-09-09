@@ -230,6 +230,7 @@ CREATE TABLE class_group (
   created_at timestamptz NOT NULL DEFAULT now(), deleted_at timestamptz
 );
 CREATE INDEX ON class_group(tenant_id, branch_id, status);
+CREATE INDEX ON class_group(tenant_id, teacher_person_id);
 
 CREATE TABLE session (
   id uuid PRIMARY KEY, tenant_id uuid NOT NULL,
@@ -249,6 +250,8 @@ CREATE TABLE session (
 );
 CREATE INDEX ON session(tenant_id, starts_at);
 CREATE INDEX ON session(class_group_id, seq);
+CREATE INDEX ON session(tenant_id, class_group_id, starts_at);
+CREATE INDEX ON session(tenant_id, status);
 -- prevent double-booking a room (only for live statuses)
 ALTER TABLE session ADD CONSTRAINT session_room_no_overlap
   EXCLUDE USING gist (
@@ -289,6 +292,7 @@ CREATE UNIQUE INDEX enrollment_active_unique
   ON enrollment(student_person_id, class_group_id)
   WHERE status IN ('Confirmed','Active','Reserved');
 CREATE INDEX ON enrollment(tenant_id, status);
+CREATE INDEX ON enrollment(tenant_id, student_person_id);
 
 -- ---------- ATTENDANCE ----------------------------------------------
 CREATE TABLE attendance_record (
@@ -428,6 +432,10 @@ CREATE TABLE invoice (
   created_at timestamptz NOT NULL DEFAULT now(), deleted_at timestamptz,
   UNIQUE (tenant_id, number)
 );
+CREATE INDEX ON invoice(tenant_id, student_person_id);
+CREATE INDEX ON invoice(tenant_id, status);
+CREATE INDEX ON invoice(tenant_id, due_at);
+CREATE INDEX ON invoice(tenant_id, created_at DESC);
 CREATE TABLE invoice_item (
   id uuid PRIMARY KEY, tenant_id uuid NOT NULL,
   invoice_id uuid NOT NULL REFERENCES invoice(id),
@@ -461,6 +469,9 @@ CREATE TABLE payment (
   paid_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, idempotency_key)
 );
+CREATE INDEX ON payment(tenant_id, invoice_id);
+CREATE INDEX ON payment(tenant_id, status);
+CREATE INDEX ON payment(tenant_id, created_at DESC);
 
 -- append-only money ledger for the student account
 CREATE TABLE account_ledger (

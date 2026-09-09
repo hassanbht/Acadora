@@ -13,14 +13,25 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
                 child: MaterialApp(
-          home: TeacherContractManagementScreen(),
+          home: TeacherContractManagementScreen(
+            sampleContract: TeacherContractModel(
+              id: 'ctr-test-1',
+              teacherName: 'مدرس آزمایشی',
+              payrollModel: 'ترکیبی (پایه ثابت + جلسه‌ای)',
+              baseSalaryTomans: 1000000,
+              perSessionRateTomans: 100000,
+              revenueSharePercentage: 10.0,
+              iban: 'IR000000000000000000000000',
+              effectiveFrom: DateTime(2025, 1, 1),
+            ),
+          ),
         ),
-      
+
               ),
             );
 
       expect(find.text('قرارداد مالی و مدل دستمزد مدرس'), findsOneWidget);
-      expect(find.text('استاد علیرضا بهرامی'), findsOneWidget);
+      expect(find.text('مدرس آزمایشی'), findsOneWidget);
       expect(find.text('ترکیبی (پایه ثابت + جلسه‌ای)'), findsOneWidget);
       expect(find.text('قرارداد فعال'), findsOneWidget);
     });
@@ -130,17 +141,32 @@ void main() {
         ProviderScope(
                 child: MaterialApp(
           home: HolisticProgressReportScreen(
+            sampleReport: HolisticReportCardModel(
+              studentName: 'دانش‌آموز آزمایشی',
+              termTitle: 'ترم آزمایشی',
+              courseTitle: 'دوره آزمایشی',
+              instructorName: 'مدرس آزمایشی',
+              attendedHours: 10,
+              absenceCount: 0,
+              completedProjects: 1,
+              overallGrade: 'خیلی خوب (الف)',
+              gpa: 90,
+              subjects: [
+                SubjectGradeModel(subject: 'خلاقیت و کانسپت‌آرت کاراکتر', score: 90),
+              ],
+              teacherNarrative: 'یادداشت آزمایشی مدرس.',
+            ),
             onDownloadPdf: () {
               downloaded = true;
             },
           ),
         ),
-      
+
               ),
             );
 
       expect(find.text('کارنامه جامع ارزیابی پایان‌ترم'), findsOneWidget);
-      expect(find.textContaining('آرتین بهتویی'), findsWidgets);
+      expect(find.textContaining('دانش‌آموز آزمایشی'), findsWidgets);
       expect(find.text('خیلی خوب (الف)'), findsOneWidget);
       expect(find.text('خلاقیت و کانسپت‌آرت کاراکتر'), findsOneWidget);
 

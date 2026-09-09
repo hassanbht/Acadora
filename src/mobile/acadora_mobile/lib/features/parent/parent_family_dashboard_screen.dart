@@ -47,26 +47,7 @@ class _ParentFamilyDashboardScreenState extends ConsumerState<ParentFamilyDashbo
   @override
   void initState() {
     super.initState();
-    _children = widget.sampleChildren ?? [
-      FamilyChildModel(
-        id: 'c-1',
-        name: 'آرتین بهتویی',
-        currentClassTitle: 'کارگاه طراحی کاراکتر و انیمیشن دوبعدی',
-        teacherName: 'استاد محمدی',
-        attendanceToday: 'حاضر در کلاس',
-        outstandingDebtTomans: 600000,
-        artworksCount: 12,
-      ),
-      FamilyChildModel(
-        id: 'c-2',
-        name: 'رونیکا بهتویی',
-        currentClassTitle: 'نقاشی خلاق و تصویرسازی کودک سطح ۱',
-        teacherName: 'استاد رضایی',
-        attendanceToday: 'کلاس فردا ۱۶:۰۰',
-        outstandingDebtTomans: 0,
-        artworksCount: 8,
-      ),
-    ];
+    _children = widget.sampleChildren ?? [];
   }
 
   @override
@@ -98,7 +79,7 @@ class _ParentFamilyDashboardScreenState extends ConsumerState<ParentFamilyDashbo
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('خانواده بهتویی گرامی', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                              const Text('خانواده گرامی', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
                               const SizedBox(height: 4),
                               Text('تعداد فرزندان فعال: ${JalaliUtils.toPersianDigits(_children.length.toString())} نفر', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                             ],

@@ -15,6 +15,19 @@ void main() {
         ProviderScope(
           child: MaterialApp(
             home: WorkshopsAndEventsScreen(
+              sampleEvents: [
+                WorkshopEventModel(
+                  id: 'ws-1',
+                  title: 'کارگاه آزمایشی',
+                  description: 'توضیحات آزمایشی.',
+                  instructorNames: 'مدرس آزمایشی',
+                  eventDate: DateTime.now().add(const Duration(days: 6)),
+                  capacity: 15,
+                  registeredCount: 5,
+                  ticketPriceTomans: 100000,
+                  location: 'مکان آزمایشی',
+                ),
+              ],
               onRegister: (id) {
                 registeredEventId = id;
               },
@@ -24,7 +37,7 @@ void main() {
       );
 
       expect(find.text('ورکشاپ‌ها و رویدادهای تخصصی'), findsOneWidget);
-      expect(find.text('مسترکلاس طراحی کاراکتر و کانسپت‌آرت دیجیتال'), findsOneWidget);
+      expect(find.text('کارگاه آزمایشی'), findsOneWidget);
 
       // Open registration dialog
       final regBtn = find.text('ثبت‌نام آنلاین').first;
@@ -95,6 +108,16 @@ void main() {
         ProviderScope(
           child: MaterialApp(
             home: ArtExhibitionGalleryScreen(
+              sampleArtworks: [
+                ArtworkModel(
+                  id: 'art-1',
+                  title: 'اثر آزمایشی',
+                  studentName: 'دانش‌آموز آزمایشی',
+                  medium: 'ابزار آزمایشی',
+                  likesCount: 10,
+                  isFeaturedOfMonth: true,
+                ),
+              ],
               onLike: (id) {
                 likedArtId = id;
               },
@@ -104,7 +127,7 @@ void main() {
       );
 
       expect(find.text('گالری و مسابقه آثار برتر ماه'), findsOneWidget);
-      expect(find.text('گربه جادویی در جنگل شیشه‌ای'), findsOneWidget);
+      expect(find.text('اثر آزمایشی'), findsOneWidget);
       expect(find.text('اثر برگزیده ماه 🏆'), findsOneWidget);
 
       // Tap like on first artwork

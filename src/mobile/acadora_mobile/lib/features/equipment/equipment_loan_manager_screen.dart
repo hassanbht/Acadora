@@ -28,36 +28,7 @@ class EquipmentLoanItemModel {
 }
 
 class EquipmentLoanListNotifier extends StateNotifier<List<EquipmentLoanItemModel>> {
-  EquipmentLoanListNotifier()
-      : super([
-          EquipmentLoanItemModel(
-            id: 'loan-1',
-            assetName: 'قلم نوری وکام سینتیک ۱۶ اینچ',
-            assetCode: 'WCM-16-004',
-            borrowerName: 'کیان سلطانی (هنرجو)',
-            borrowedDate: DateTime.now().subtract(const Duration(days: 2)),
-            dueDate: DateTime.now().add(const Duration(days: 5)),
-            isReturned: false,
-          ),
-          EquipmentLoanItemModel(
-            id: 'loan-2',
-            assetName: 'لنز دوربین کانن 50mm f/1.8',
-            assetCode: 'LNS-50-012',
-            borrowerName: 'استاد نیلوفر رحیمی',
-            borrowedDate: DateTime.now().subtract(const Duration(days: 6)),
-            dueDate: DateTime.now().subtract(const Duration(days: 1)),
-            isReturned: false,
-          ),
-          EquipmentLoanItemModel(
-            id: 'loan-3',
-            assetName: 'استابلایزر گیمبال ژیون',
-            assetCode: 'GMB-Z-003',
-            borrowerName: 'پارسا احمدی (هنرجو)',
-            borrowedDate: DateTime.now().subtract(const Duration(days: 10)),
-            dueDate: DateTime.now().subtract(const Duration(days: 3)),
-            isReturned: true,
-          ),
-        ]);
+  EquipmentLoanListNotifier() : super(const []);
 
   void addLoan(EquipmentLoanItemModel loan) {
     state = [loan, ...state];
@@ -123,8 +94,8 @@ class _EquipmentLoanManagerScreenState extends ConsumerState<EquipmentLoanManage
   }
 
   void _showCheckoutDialog() {
-    final assetCodeCtrl = TextEditingController(text: 'EQ-WAC-02');
-    final borrowerCtrl = TextEditingController(text: 'کیان رضایی');
+    final assetCodeCtrl = TextEditingController();
+    final borrowerCtrl = TextEditingController();
 
     showDialog(
       context: context,

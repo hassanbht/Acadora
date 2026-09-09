@@ -65,16 +65,27 @@ void main() {
         ProviderScope(
                 child: MaterialApp(
           home: ParentTeacherChatScreen(
+            teacherName: 'مدرس آزمایشی',
+            studentName: 'دانش‌آموز آزمایشی',
+            sampleMessages: [
+              DirectChatMessageModel(
+                sender: 'مدرس آزمایشی',
+                text: 'پیام آزمایشی درباره عملکرد درخشانی دانش‌آموز.',
+                isMe: false,
+                timestamp: DateTime(2025, 1, 1),
+              ),
+            ],
             onSendMessage: (t) {
               sentText = t;
             },
           ),
         ),
-      
+
               ),
             );
+      await tester.pump();
 
-      expect(find.text('استاد علیرضا بهرامی'), findsOneWidget);
+      expect(find.text('مدرس آزمایشی'), findsOneWidget);
       expect(find.textContaining('عملکرد درخشانی'), findsOneWidget);
 
       // Type and send message
@@ -97,6 +108,17 @@ void main() {
         ProviderScope(
                 child: MaterialApp(
           home: OfflineConflictResolutionScreen(
+            sampleConflicts: [
+              SyncConflictItemModel(
+                id: 'conf-test-1',
+                entityType: 'حضور و غیاب جلسه (SessionAttendance)',
+                fieldName: 'وضعیت حضور دانش‌آموز آزمایشی',
+                serverValue: 'غایب (ثبت‌شده توسط پذیرش شعبه)',
+                deviceValue: 'حاضر با تاخیر (ثبت‌شده توسط تبلت استاد در اتاق)',
+                conflictReason:
+                    'ویرایش همزمان آفلاین در دو دستگاه مختلف قبل از سینک با سرور',
+              ),
+            ],
             onResolve: (id, res) {
               resolvedResolution = res;
             },

@@ -81,17 +81,30 @@ void main() {
         ProviderScope(
                 child: MaterialApp(
           home: ChurnPredictionRadarScreen(
+            sampleAlerts: [
+              ChurnRiskAlertModel(
+                studentId: 'st-risk-1',
+                studentName: 'دانش‌آموز آزمایشی',
+                courseName: 'دوره آزمایشی',
+                riskLevel: 'Critical',
+                consecutiveAbsences: 3,
+                attendanceRatePercent: 45,
+                overdueDays: 14,
+                warningReasons: const ['دلیل آزمایشی'],
+                recommendedAction: 'اقدام نگهداشت و تماس کارشناس',
+              ),
+            ],
             onTriggerIntervention: (id, action) {
               actionStudentId = id;
             },
           ),
         ),
-      
+
               ),
             );
 
       expect(find.text('پایش هوشمند سیگنال‌های ریزش هنرجو'), findsOneWidget);
-      expect(find.text('کیان رضایی'), findsOneWidget);
+      expect(find.text('دانش‌آموز آزمایشی'), findsOneWidget);
       expect(find.text('ریسک بحرانی ریزش'), findsOneWidget);
 
       // Tap intervention
@@ -142,7 +155,7 @@ void main() {
       await tester.tap(submitBtn);
       await tester.pumpAndSettle();
 
-      expect(submittedEmployeeCount, equals(4)); // 3 original + 1 added
+      expect(submittedEmployeeCount, equals(1)); // employees now start empty; only the one added
     });
   });
 
@@ -152,6 +165,21 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            equipmentLoanListProvider.overrideWith((ref) {
+              final notifier = EquipmentLoanListNotifier();
+              notifier.addLoan(EquipmentLoanItemModel(
+                id: 'loan-test-1',
+                assetName: 'قلم نوری آزمایشی',
+                assetCode: 'EQ-WAC-01',
+                borrowerName: 'دانش‌آموز آزمایشی',
+                borrowedDate: DateTime.now().subtract(const Duration(days: 10)),
+                dueDate: DateTime.now().subtract(const Duration(days: 3)),
+                isOverdue: true,
+              ));
+              return notifier;
+            }),
+          ],
                 child: MaterialApp(
           home: EquipmentLoanManagerScreen(
             onCheckout: (code, borrower) {
@@ -159,7 +187,7 @@ void main() {
             },
           ),
         ),
-      
+
               ),
             );
 
@@ -173,6 +201,8 @@ void main() {
 
       expect(find.text('ثبت امانت جدید تجهیزات کارگاهی'), findsOneWidget);
 
+      await tester.enterText(find.widgetWithText(TextField, 'کد بارکد / شناسه تجهیز'), 'EQ-WAC-02');
+      await tester.enterText(find.widgetWithText(TextField, 'نام هنرجو / امانت‌گیرنده'), 'دانش‌آموز آزمایشی دو');
       await tester.tap(find.text('ثبت تحویل امانت'));
       await tester.pumpAndSettle();
 
@@ -185,16 +215,25 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
                 child: MaterialApp(
-          home: NpsAnalyticsReportScreen(),
+          home: NpsAnalyticsReportScreen(
+            npsScore: 68,
+            totalReviews: 142,
+            promotersPercent: 76.1,
+            passivesPercent: 18.3,
+            detractorsPercent: 5.6,
+            teacherRatings: [
+              TeacherNpsRatingModel(teacherName: 'مدرس آزمایشی', averageRating: 9.4, reviewsCount: 52),
+            ],
+          ),
         ),
-      
+
               ),
             );
 
       expect(find.text('شاخص خالص ترویج‌کنندگان (NPS)'), findsOneWidget);
       expect(find.text('+۶۸'), findsOneWidget);
       expect(find.text('سطح عالی 🌟'), findsOneWidget);
-      expect(find.text('استاد علیرضا بهرامی'), findsOneWidget);
+      expect(find.text('مدرس آزمایشی'), findsOneWidget);
     });
   });
 }

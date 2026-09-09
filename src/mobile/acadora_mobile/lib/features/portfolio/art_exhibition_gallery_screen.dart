@@ -46,30 +46,7 @@ class _ArtExhibitionGalleryScreenState extends ConsumerState<ArtExhibitionGaller
   @override
   void initState() {
     super.initState();
-    _artworks = widget.sampleArtworks ?? [
-      ArtworkModel(
-        id: 'art-1',
-        title: 'گربه جادویی در جنگل شیشه‌ای',
-        studentName: 'آرتین بهتویی',
-        medium: 'فتوشاپ و قلم نوری Wacom',
-        likesCount: 42,
-        isFeaturedOfMonth: true,
-      ),
-      ArtworkModel(
-        id: 'art-2',
-        title: 'پرتره پاییزه روباه قرمز',
-        studentName: 'رونیکا بهتویی',
-        medium: 'گواش و مدادرنگی روی مقوا',
-        likesCount: 28,
-      ),
-      ArtworkModel(
-        id: 'art-3',
-        title: 'شهر آینده و ربات‌های مهربان',
-        studentName: 'کیان رضایی',
-        medium: 'طراحی ایلوستریتور برداری',
-        likesCount: 19,
-      ),
-    ];
+    _artworks = widget.sampleArtworks ?? [];
   }
 
   void _toggleLike(ArtworkModel artwork) {

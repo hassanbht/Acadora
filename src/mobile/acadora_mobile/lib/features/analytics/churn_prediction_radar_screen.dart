@@ -46,30 +46,7 @@ class _ChurnPredictionRadarScreenState extends State<ChurnPredictionRadarScreen>
   @override
   void initState() {
     super.initState();
-    _alerts = widget.sampleAlerts ?? [
-      ChurnRiskAlertModel(
-        studentId: 'st-risk-1',
-        studentName: 'کیان رضایی',
-        courseName: 'طراحی کاراکتر و کمیک',
-        riskLevel: 'Critical',
-        consecutiveAbsences: 3,
-        attendanceRatePercent: 45,
-        overdueDays: 14,
-        warningReasons: ['۳ جلسه غیبت متوالی', '۱۴ روز تاخیر در پرداخت قسط', 'عدم تحویل پروژه ۲'],
-        recommendedAction: 'تماس اضطراری کارشناس و پیشنهاد جلسه جبرانی اختصاصی',
-      ),
-      ChurnRiskAlertModel(
-        studentId: 'st-risk-2',
-        studentName: 'سارا محمدی',
-        courseName: 'انیمیشن استاپ‌موشن',
-        riskLevel: 'Medium',
-        consecutiveAbsences: 1,
-        attendanceRatePercent: 78,
-        overdueDays: 0,
-        warningReasons: ['افت نمره ارزیابی میان‌ترم'],
-        recommendedAction: 'ارسال پیامک انگیزشی و هدیه تخفیف ورکشاپ تخصصی',
-      ),
-    ];
+    _alerts = widget.sampleAlerts ?? [];
   }
 
   void _handleIntervention(ChurnRiskAlertModel alert) {

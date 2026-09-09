@@ -26,28 +26,18 @@ class CertificateModel {
 }
 
 class DigitalCertificateViewerScreen extends StatelessWidget {
-  final CertificateModel? sampleCertificate;
+  final CertificateModel sampleCertificate;
   final VoidCallback? onShare;
 
   const DigitalCertificateViewerScreen({
     super.key,
-    this.sampleCertificate,
+    required this.sampleCertificate,
     this.onShare,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cert = sampleCertificate ??
-        CertificateModel(
-          certificateNumber: 'CERT-2026-ACAD-9812',
-          studentFullName: 'آرتین بهتویی',
-          courseTitle: 'دوره جامع تصویرسازی دیجیتال و مدل‌سازی انیمیشن',
-          teacherName: 'استاد علیرضا محمدی',
-          grade: 'ممتاز (A+)',
-          scorePercent: 98.5,
-          issueDate: DateTime.now().subtract(const Duration(days: 10)),
-          verificationUrl: 'https://acadora.ir/verify/CERT-2026-ACAD-9812',
-        );
+    final cert = sampleCertificate;
 
     return Scaffold(
       appBar: AppBar(

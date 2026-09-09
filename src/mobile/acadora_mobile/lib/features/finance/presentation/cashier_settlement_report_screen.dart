@@ -64,50 +64,7 @@ class CashierSettlementModel {
 }
 
 class CashierSettlementsNotifier extends StateNotifier<List<CashierSettlementModel>> {
-  CashierSettlementsNotifier()
-      : super([
-          const CashierSettlementModel(
-            id: 'set-101',
-            cashierName: 'مریم حسینی (پذیرش شیفت صبح)',
-            branchName: 'شعبه مرکزی',
-            jalaliDate: '۱۴۰۳/۰۶/۰۷',
-            cashAmountRials: 15000000,
-            posAmountRials: 85000000,
-            cardToCardAmountRials: 20000000,
-            expectedTotalRials: 120000000,
-            actualSubmittedRials: 120000000,
-            discrepancyRials: 0,
-            status: SettlementStatus.approved,
-            managerNote: 'تراکنش‌ها دقیق و بدون مغایرت تایید شد.',
-          ),
-          const CashierSettlementModel(
-            id: 'set-102',
-            cashierName: 'امیررضا تقوی (صندوق‌دار تجریش)',
-            branchName: 'شعبه تجریش',
-            jalaliDate: '۱۴۰۳/۰۶/۰۷',
-            cashAmountRials: 8000000,
-            posAmountRials: 42000000,
-            cardToCardAmountRials: 10000000,
-            expectedTotalRials: 60000000,
-            actualSubmittedRials: 58500000,
-            discrepancyRials: -1500000,
-            status: SettlementStatus.discrepancy,
-            managerNote: 'کسری ۱۵۰,۰۰۰ تومانی در حال بررسی صورت‌حساب کارتخوان است.',
-          ),
-          const CashierSettlementModel(
-            id: 'set-103',
-            cashierName: 'سعید محمدی (پذیرش شیفت عصر)',
-            branchName: 'شعبه مرکزی',
-            jalaliDate: '۱۴۰۳/۰۶/۰۸',
-            cashAmountRials: 22000000,
-            posAmountRials: 110000000,
-            cardToCardAmountRials: 15000000,
-            expectedTotalRials: 147000000,
-            actualSubmittedRials: 147000000,
-            discrepancyRials: 0,
-            status: SettlementStatus.pending,
-          ),
-        ]);
+  CashierSettlementsNotifier() : super(const []);
 
   void addSettlement(CashierSettlementModel settlement) {
     state = [settlement, ...state];

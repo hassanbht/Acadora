@@ -58,33 +58,7 @@ class AuthorizedPersonsNotifier
 
 final authorizedPersonsProvider = StateNotifierProvider.autoDispose<
     AuthorizedPersonsNotifier, List<AuthorizedPickupModel>>((ref) {
-  return AuthorizedPersonsNotifier([
-    AuthorizedPickupModel(
-      id: 'p-1',
-      fullName: 'زهرا رضایی',
-      nationalCode: '0019876543',
-      phoneNumber: '09121234567',
-      relationship: 'مادر',
-      isActive: true,
-    ),
-    AuthorizedPickupModel(
-      id: 'p-2',
-      fullName: 'حسین بهتویی',
-      nationalCode: '0012345678',
-      phoneNumber: '09127654321',
-      relationship: 'پدر',
-      isActive: true,
-    ),
-    AuthorizedPickupModel(
-      id: 'p-3',
-      fullName: 'محمود احمدی',
-      nationalCode: '0034567890',
-      phoneNumber: '09351112233',
-      relationship: 'راننده سرویس',
-      isActive: false,
-      notes: 'مجاز فقط روزهای سه‌شنبه',
-    ),
-  ]);
+  return AuthorizedPersonsNotifier(const []);
 });
 
 class ChildPickupManagementScreen extends ConsumerStatefulWidget {
@@ -95,7 +69,7 @@ class ChildPickupManagementScreen extends ConsumerStatefulWidget {
 
   const ChildPickupManagementScreen({
     super.key,
-    this.studentName = 'آرتین بهتویی',
+    required this.studentName,
     this.initialPersons,
     this.onAddPerson,
     this.onToggleStatus,

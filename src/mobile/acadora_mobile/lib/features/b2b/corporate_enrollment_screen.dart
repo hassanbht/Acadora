@@ -29,7 +29,7 @@ class CorporatePartnerModel {
 /// ثبت‌نام سازمانی و قرارداد B2B2C — متصل به API واقعی:
 /// POST /corporate-accounts → POST /contracts/calculate-shares → POST /bulk-enroll
 final corporateEmployeesListProvider =
-    StateProvider.autoDispose<List<String>>((ref) => ['مهندس علی رضایی', 'خانم مریم صادقی', 'مهندس پویا نیکزاد']);
+    StateProvider.autoDispose<List<String>>((ref) => []);
 
 class CorporateEnrollmentScreen extends ConsumerStatefulWidget {
   final CorporatePartnerModel? samplePartner;

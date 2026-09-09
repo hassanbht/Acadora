@@ -92,6 +92,40 @@ public sealed class StudentAccessEvent : AggregateRoot<Guid>
     }
 }
 
+public sealed class UserAccessEvent : AggregateRoot<Guid>
+{
+    public Guid UserId { get; private set; }
+    public Guid? BranchId { get; private set; }
+    public Guid? KioskDeviceId { get; private set; }
+    public AccessEventType EventType { get; private set; }
+    public AccessMethod Method { get; private set; }
+    public DateTime TimestampUtc { get; private set; }
+
+    private UserAccessEvent() { }
+
+    public static UserAccessEvent Create(
+        Guid tenantId,
+        Guid userId,
+        AccessEventType eventType,
+        AccessMethod method,
+        Guid? branchId = null,
+        Guid? kioskDeviceId = null)
+    {
+        return new UserAccessEvent
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            UserId = userId,
+            BranchId = branchId,
+            KioskDeviceId = kioskDeviceId,
+            EventType = eventType,
+            Method = method,
+            TimestampUtc = DateTime.UtcNow,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+    }
+}
+
 public sealed class StaffTimeLog : AggregateRoot<Guid>
 {
     public Guid StaffPersonId { get; private set; }

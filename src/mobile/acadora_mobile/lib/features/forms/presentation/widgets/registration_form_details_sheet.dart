@@ -247,8 +247,6 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
                       _getPaymentMethodLabel(registration.paymentMethod)),
                   _buildRow(
                       'شماره پیگیری / فیش:', registration.paymentRefNumber),
-                  _buildRow(
-                      'واریز به حساب:', '۶۳۹۶-۰۷۱۲-۳۳۴۳-۰۰۰۸ بنام ژیلا محمدی'),
                 ]),
                 const SizedBox(height: 24),
               ],

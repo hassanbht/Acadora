@@ -35,6 +35,7 @@ import '../features/certificates/presentation/course_certificates_management_scr
 import '../features/attendance/data/safety_alert_repository.dart';
 import '../features/finance/presentation/academy_payment_settings_screen.dart';
 import '../features/finance/presentation/discount_management_screen.dart';
+import '../features/online/presentation/online_classroom_settings_screen.dart';
 import '../features/debug/presentation/debug_log_viewer_screen.dart';
 
 final studentNavIndexProvider = StateProvider.autoDispose<int>((ref) => 0);
@@ -357,6 +358,10 @@ class _StaffShellState extends ConsumerState<StaffShell> {
         role == 'staff' ||
         role == 'manager';
     final canDispatchTeachers = authState.isAdmin || role == 'manager';
+    final canManageOnlineClassroom = authState.isAdmin ||
+        role == 'manager' ||
+        role == 'staff' ||
+        caps.contains('online_class.manage');
 
     final academicRepo = ref.watch(academicRepositoryProvider);
     final totalClassesCount = academicRepo.classGroups.length;
@@ -379,6 +384,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
           canManageBranding: canManageBranding,
           canManageUsers: canManageUsers,
           canDispatchTeachers: canDispatchTeachers,
+          canManageOnlineClassroom: canManageOnlineClassroom,
         ),
     };
 
@@ -623,6 +629,16 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                                     builder: (_) =>
                                         const AcademyBrandingScreen())),
                           ),
+                        if (canManageOnlineClassroom)
+                          _buildSidebarDirectLink(
+                            icon: Icons.video_camera_front_outlined,
+                            title: 'تنظیمات کلاس آنلاین (Jitsi)',
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const OnlineClassroomSettingsScreen())),
+                          ),
                       ],
                     ),
                   ),
@@ -742,6 +758,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               canManageBranding: canManageBranding,
               canManageUsers: canManageUsers,
               canDispatchTeachers: canDispatchTeachers,
+              canManageOnlineClassroom: canManageOnlineClassroom,
             ),
           ),
 
@@ -1075,6 +1092,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
     required bool canManageBranding,
     required bool canManageUsers,
     required bool canDispatchTeachers,
+    required bool canManageOnlineClassroom,
   }) {
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -1292,6 +1310,18 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                 MaterialPageRoute(
                     builder: (_) => const AcademyPaymentSettingsScreen())),
           ),
+          if (canManageOnlineClassroom)
+            _ModuleItem(
+              title: 'تنظیمات کلاس آنلاین (Jitsi)',
+              subtitle: 'سرور، توکن JWT و کلاس زنده',
+              icon: Icons.video_camera_front_outlined,
+              color: Colors.teal.shade800,
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) =>
+                          const OnlineClassroomSettingsScreen())),
+            ),
           _ModuleItem(
             title: 'کنسول لاگ و دیباگ سیستم',
             subtitle: 'بررسی لاگ‌های سیستمی و خطاهای API',
@@ -1396,6 +1426,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
     required bool canManageBranding,
     required bool canManageUsers,
     required bool canDispatchTeachers,
+    required bool canManageOnlineClassroom,
   }) {
     showModalBottomSheet(
       context: context,
@@ -1460,6 +1491,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                         canManageBranding: canManageBranding,
                         canManageUsers: canManageUsers,
                         canDispatchTeachers: canDispatchTeachers,
+                        canManageOnlineClassroom: canManageOnlineClassroom,
                       ),
                     ],
                   ),

@@ -3,10 +3,37 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/application/auth_controller.dart';
 import '../application/kiosk_controller.dart';
 import '../data/kiosk_repository.dart';
+import 'qr_camera_scanner_page.dart';
 import 'widgets/pickup_guard_dialog.dart';
 
 class KioskScannerScreen extends ConsumerWidget {
   const KioskScannerScreen({super.key});
+
+  Future<void> _openScannerAndProcess(BuildContext context, WidgetRef ref) async {
+    final qrPayload = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const QrCameraScannerPage()),
+    );
+    if (qrPayload == null || qrPayload.isEmpty) return;
+
+    await ref.read(kioskControllerProvider.notifier).scanUserQrCode(qrPayload);
+    if (!context.mounted) return;
+
+    final state = ref.read(kioskControllerProvider);
+    if (state.lastUserScanResult != null && state.errorMessage == null) {
+      final result = state.lastUserScanResult!;
+      final label = result.eventType == AccessEventType.entry ? 'ورود' : 'خروج';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${result.displayName}: $label با موفقیت ثبت شد'),
+          backgroundColor: const Color(0xFF0D9488),
+        ),
+      );
+    } else if (state.errorMessage != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(state.errorMessage!), backgroundColor: Colors.red.shade700),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -118,11 +145,9 @@ class KioskScannerScreen extends ConsumerWidget {
                     spacing: 12,
                     children: [
                       ElevatedButton.icon(
-                        onPressed: () {
-                          ref.read(kioskControllerProvider.notifier).scanQrCode('TOTP_TOKEN_1405_AVA');
-                        },
-                        icon: const Icon(Icons.qr_code),
-                        label: const Text('اسکن QR کد پویا (ورود)'),
+                        onPressed: () => _openScannerAndProcess(context, ref),
+                        icon: const Icon(Icons.qr_code_scanner),
+                        label: const Text('اسکن QR کیوسک (دوربین)'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF0D9488),
                           foregroundColor: Colors.white,
@@ -179,6 +204,40 @@ class KioskScannerScreen extends ConsumerWidget {
                     style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
                   ),
                   const SizedBox(height: 16),
+
+                  if (kioskState.lastUserScanResult != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0D9488).withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFF0D9488)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            kioskState.lastUserScanResult!.eventType == AccessEventType.entry
+                                ? Icons.login
+                                : Icons.logout,
+                            color: const Color(0xFF0D9488),
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              kioskState.lastUserScanResult!.displayName,
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                            ),
+                          ),
+                          Text(
+                            kioskState.lastUserScanResult!.eventType == AccessEventType.entry ? 'ورود' : 'خروج',
+                            style: const TextStyle(color: Colors.white70, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
 
                   if (kioskState.lastScanResult != null) ...[
                     Container(

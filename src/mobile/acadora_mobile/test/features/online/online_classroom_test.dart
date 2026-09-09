@@ -1,127 +1,146 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:acadora_mobile/features/online/presentation/online_classroom_screen.dart';
-import 'package:acadora_mobile/features/online/presentation/assignment_submission_screen.dart';
-import 'package:acadora_mobile/features/online/application/online_classroom_controller.dart';
-import 'package:acadora_mobile/features/online/data/online_classroom_repository.dart';
-import 'package:acadora_mobile/core/network/api_client.dart';
+import 'package:acadora_mobile/features/online/domain/online_classroom_config.dart';
+import 'package:acadora_mobile/features/online/application/online_classroom_settings_controller.dart';
+import 'package:acadora_mobile/features/online/services/jitsi_meet_service.dart';
 
 void main() {
-  group('App Phase 6 — Online Classroom & Assignment Tests', () {
-    setUp(() {
-      OnlineClassroomRepository.seedForTesting(
-        activeSession: OnlineLiveSessionModel(
-          sessionId: 'ses-live-01',
-          courseTitle: 'کارگاه آنلاین تصویرسازی دیجیتال کاراکتر',
-          teacherName: 'استاد علیرضا کاظمی',
-          joinUrl: 'https://live.acadora.ir/room/char-art',
-          isLive: true,
-          participantsCount: 14,
-        ),
-        recordings: [
-          WhiteboardRecordingItem(
-            recordingId: 'rec-01',
-            title: 'جلسه اول: مبانی فرم و حجم در فوتوشاپ',
-            sessionDate: '۱۴۰۳/۰۴/۱۵',
-            durationMinutes: 75,
-            videoUrl: 'https://cdn.acadora.ir/rec1.mp4',
-          ),
-          WhiteboardRecordingItem(
-            recordingId: 'rec-02',
-            title: 'جلسه دوم: رنگ‌آمیزی و سایه‌زنی تخت',
-            sessionDate: '۱۴۰۳/۰۴/۲۲',
-            durationMinutes: 80,
-            videoUrl: 'https://cdn.acadora.ir/rec2.mp4',
-          ),
-        ],
-        assignments: [
-          StudentAssignmentItem(
-            assignmentId: 'asg-1',
-            title: 'طراحی خطی کاراکتر کارتونی (Line Art)',
-            description: 'طراحی ۲ نمای روبرو و سه‌رخ با خطوط تمیز',
-            dueDate: '۱۴۰۳/۰۵/۰۱',
-            attachmentFileName: 'ref_character.pdf',
-            score: 95,
-            teacherFeedback: 'خطوط بسیار روان و تمیز هستند، عالی!',
-            isSubmitted: true,
-          ),
-          StudentAssignmentItem(
-            assignmentId: 'asg-2',
-            title: 'پالت رنگی و سایه‌زنی تخت (Flat Shading)',
-            description: 'انتخاب ۵ رنگ اصلی و سایه‌زنی جهت‌دار',
-            dueDate: '۱۴۰۳/۰۵/۰۸',
-            attachmentFileName: null,
-            score: null,
-            isSubmitted: false,
-          ),
-        ],
-      );
+  group('OnlineClassroomConfig Tests', () {
+    test('default configuration values are correct', () {
+      const config = OnlineClassroomConfig();
+
+      expect(config.serverUrl, 'https://meet.jit.si');
+      expect(config.jwtToken, '');
+      expect(config.appId, '');
+      expect(config.roomPrefix, 'acadora_');
+      expect(config.startWithAudioMuted, isFalse);
+      expect(config.startWithVideoMuted, isFalse);
+      expect(config.openInBrowserOnDesktop, isTrue);
+      expect(config.enableChat, isTrue);
+      expect(config.enableScreenShare, isTrue);
+      expect(config.isEnabled, isTrue);
     });
 
-    tearDown(() {
-      OnlineClassroomRepository.resetForTesting();
+    test('buildFullRoomName handles prefix and sanitize correctly', () {
+      const config = OnlineClassroomConfig(roomPrefix: 'acadora_');
+
+      expect(config.buildFullRoomName('art class 101'), 'acadora_art_class_101');
+      expect(config.buildFullRoomName('acadora_already_prefixed'),
+          'acadora_already_prefixed');
     });
 
-    testWidgets('OnlineClassroomScreen renders live room tab and whiteboard tab', (tester) async {
-      await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
-            home: OnlineClassroomScreen(),
-          ),
-        ),
+    test('buildFullRoomName includes appId when present (8x8 JaaS)', () {
+      const config = OnlineClassroomConfig(
+        appId: 'vpaas-magic-cookie-12345',
+        roomPrefix: 'class_',
       );
 
-      await tester.pumpAndSettle();
-
-      expect(find.text('کلاس آنلاین و وایت‌برد — آکادورا'), findsOneWidget);
-      expect(find.text('اتاق کلاس زنده'), findsOneWidget);
-      expect(find.text('آرشیو ضبط وایت‌برد'), findsOneWidget);
-      expect(find.text('کارگاه آنلاین تصویرسازی دیجیتال کاراکتر'), findsOneWidget);
-      expect(find.text('گفتگوی زنده کلاس'), findsOneWidget);
+      final fullRoom = config.buildFullRoomName('drawing');
+      expect(fullRoom, 'vpaas-magic-cookie-12345/class_drawing');
     });
 
-    testWidgets('AssignmentSubmissionScreen renders homework list and grades', (tester) async {
-      await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
-            home: AssignmentSubmissionScreen(),
-          ),
-        ),
+    test('buildWebMeetingUri constructs valid Jitsi web URL with fragments', () {
+      const config = OnlineClassroomConfig(
+        serverUrl: 'https://meet.jit.si',
+        jwtToken: 'sample_test_jwt_token',
+        startWithAudioMuted: true,
+        startWithVideoMuted: true,
       );
 
-      await tester.pumpAndSettle();
+      final uri = config.buildWebMeetingUri(
+        rawRoomName: 'robotics_room',
+        displayName: 'علی بهرامی',
+        email: 'ali@acadora.ir',
+        subject: 'کلاس رباتیک مقدماتی',
+      );
 
-      expect(find.text('کارتابل تکالیف و پروژه‌ها'), findsOneWidget);
-      expect(find.text('طراحی خطی کاراکتر کارتونی (Line Art)'), findsOneWidget);
-      expect(find.text('پالت رنگی و سایه‌زنی تخت (Flat Shading)'), findsOneWidget);
-      expect(find.text('نمره کسب‌شده: ۹۵ از ۱۰۰'), findsOneWidget);
+      expect(uri.scheme, 'https');
+      expect(uri.host, 'meet.jit.si');
+      expect(uri.path, '/acadora_robotics_room');
+
+      final fragment = uri.fragment;
+      expect(fragment, contains('jwt=sample_test_jwt_token'));
+      expect(fragment, contains('userInfo.displayName='));
+      expect(fragment, contains('userInfo.email='));
+      expect(fragment, contains('config.startWithAudioMuted=true'));
+      expect(fragment, contains('config.startWithVideoMuted=true'));
+      expect(fragment, contains('config.prejoinPageEnabled=false'));
     });
 
-    test('OnlineClassroomController toggles audio/video and submits homework', () async {
-      final client = ApiClient();
-      final repository = OnlineClassroomRepository(client);
-      final controller = OnlineClassroomController(repository);
+    test('toJson and fromJson serialize accurately', () {
+      const original = OnlineClassroomConfig(
+        serverUrl: 'https://online.acadora.ir',
+        jwtToken: 'token_xyz',
+        appId: 'app_123',
+        roomPrefix: 'room_',
+        startWithAudioMuted: true,
+        startWithVideoMuted: false,
+        openInBrowserOnDesktop: true,
+      );
 
-      await controller.loadClassroomData();
+      final json = original.toJson();
+      final revived = OnlineClassroomConfig.fromJson(json);
 
-      expect(controller.state.liveSession, isNotNull);
-      expect(controller.state.recordings.length, 2);
-      expect(controller.state.assignments.length, 2);
+      expect(revived.serverUrl, original.serverUrl);
+      expect(revived.jwtToken, original.jwtToken);
+      expect(revived.appId, original.appId);
+      expect(revived.roomPrefix, original.roomPrefix);
+      expect(revived.startWithAudioMuted, original.startWithAudioMuted);
+      expect(revived.startWithVideoMuted, original.startWithVideoMuted);
+      expect(revived.openInBrowserOnDesktop, original.openInBrowserOnDesktop);
+    });
+  });
 
-      // Toggle mic
-      expect(controller.state.isMicMuted, false);
-      controller.toggleMic();
-      expect(controller.state.isMicMuted, true);
+  group('OnlineClassroomSettingsNotifier Tests', () {
+    test('applyPublicJitsiPreset resets to public Jitsi server', () async {
+      final notifier = OnlineClassroomSettingsNotifier(null);
 
-      // Send live chat
-      controller.sendLiveChatMessage('تمرین ارسال شد استاد');
-      expect(controller.state.chatMessages.last, contains('تمرین ارسال شد استاد'));
+      await notifier.applyPrivateServerPreset(
+        serverUrl: 'https://private.acadora.ir',
+        jwtToken: 'secret',
+      );
+      expect(notifier.state.serverUrl, 'https://private.acadora.ir');
 
-      // Submit assignment
-      final submitResult = await controller.submitAssignment('asg-1', 'line_art_v1.png');
-      expect(submitResult.isSuccess, true);
-      expect(controller.state.isAssignmentSubmitted, true);
+      await notifier.applyPublicJitsiPreset();
+      expect(notifier.state.serverUrl, 'https://meet.jit.si');
+      expect(notifier.state.jwtToken, '');
+      expect(notifier.state.roomPrefix, 'acadora_');
+    });
+
+    test('apply8x8JaaSPreset sets appId and 8x8.vc domain', () async {
+      final notifier = OnlineClassroomSettingsNotifier(null);
+
+      await notifier.apply8x8JaaSPreset(
+        appId: 'vpaas-tenant-999',
+        jwtToken: 'jwt_jaas_key',
+      );
+
+      expect(notifier.state.serverUrl, 'https://8x8.vc');
+      expect(notifier.state.appId, 'vpaas-tenant-999');
+      expect(notifier.state.jwtToken, 'jwt_jaas_key');
+    });
+
+    test('resetToDefaults restores default config', () async {
+      final notifier = OnlineClassroomSettingsNotifier(null);
+
+      await notifier.updateSettings(
+        const OnlineClassroomConfig(
+          serverUrl: 'https://custom.server.com',
+          startWithAudioMuted: true,
+        ),
+      );
+      expect(notifier.state.serverUrl, 'https://custom.server.com');
+
+      await notifier.resetToDefaults();
+      expect(notifier.state.serverUrl, 'https://meet.jit.si');
+      expect(notifier.state.startWithAudioMuted, isFalse);
+    });
+  });
+
+  group('JitsiMeetService Tests', () {
+    test('instantiates successfully and checks desktop/web platform', () {
+      final service = JitsiMeetService();
+      // On test environment (desktop test runner):
+      expect(service.isWebOrDesktopPlatform(), isTrue);
     });
   });
 }

@@ -7,7 +7,7 @@ import '../../data/crm_repository.dart';
 final leadSourceProvider =
     StateProvider.autoDispose<LeadSource>((ref) => LeadSource.instagram);
 final leadAssignedStaffProvider =
-    StateProvider.autoDispose<String>((ref) => 'خانم رضایی');
+    StateProvider.autoDispose<String?>((ref) => null);
 final leadCourseTitleProvider =
     StateProvider.autoDispose<String>((ref) => 'دوره جامع تصویرسازی دیجیتال و نقاشی');
 
@@ -188,10 +188,9 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   ),
-                  items: const [
-                    DropdownMenuItem(value: 'خانم رضایی', child: Text('خانم رضایی')),
-                    DropdownMenuItem(value: 'آقای حسینی', child: Text('آقای حسینی')),
-                  ],
+                  items: AcademicRepository.instance.teachers
+                      .map((t) => DropdownMenuItem(value: t.fullName, child: Text(t.fullName)))
+                      .toList(),
                   onChanged: (val) {
                     if (val != null) ref.read(leadAssignedStaffProvider.notifier).state = val;
                   },
@@ -249,7 +248,7 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                             phoneNumber: _phoneController.text.trim(),
                             source: ref.read(leadSourceProvider),
                             interestedCourseTitle: ref.read(leadCourseTitleProvider),
-                            assignedStaffName: ref.read(leadAssignedStaffProvider),
+                            assignedStaffName: ref.read(leadAssignedStaffProvider) ?? '',
                             nextFollowupJalali: _followupController.text.trim(),
                             notes: _notesController.text.trim().isNotEmpty ? _notesController.text.trim() : null,
                           );

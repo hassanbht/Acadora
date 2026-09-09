@@ -429,7 +429,7 @@ class _AcademyPaymentSettingsScreenState
                     Text(
                       _bankNameController.text.isNotEmpty
                           ? _bankNameController.text
-                          : 'بانک ملت',
+                          : 'تنظیم نشده',
                       style: TextStyle(
                         color: Colors.white.withOpacity(0.85),
                         fontSize: 12,
@@ -501,7 +501,7 @@ class _AcademyPaymentSettingsScreenState
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'بنام: ${_holderNameController.text.isNotEmpty ? _holderNameController.text : "ژیلا محمدی"}',
+                'بنام: ${_holderNameController.text.isNotEmpty ? _holderNameController.text : "تنظیم نشده"}',
                 style: const TextStyle(
                     color: Colors.white,
                     fontSize: 12,

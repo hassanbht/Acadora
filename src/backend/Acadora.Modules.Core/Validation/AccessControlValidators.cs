@@ -17,6 +17,13 @@ public sealed record ScanAccessEventRequestDto(
     string? DynamicToken = null,
     string? AuthorizedPickupPersonName = null);
 
+public sealed record ScanUserAccessEventRequestDto(
+    Guid UserId,
+    AccessMethod Method,
+    string? DynamicToken = null,
+    Guid? BranchId = null,
+    Guid? KioskDeviceId = null);
+
 public sealed record StaffClockRequestDto(
     Guid StaffPersonId,
     DateTime ClockTimeUtc,

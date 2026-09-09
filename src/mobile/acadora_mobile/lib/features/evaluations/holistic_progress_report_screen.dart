@@ -38,36 +38,18 @@ class HolisticReportCardModel {
 }
 
 class HolisticProgressReportScreen extends StatelessWidget {
-  final HolisticReportCardModel? sampleReport;
+  final HolisticReportCardModel sampleReport;
   final VoidCallback? onDownloadPdf;
 
   const HolisticProgressReportScreen({
     super.key,
-    this.sampleReport,
+    required this.sampleReport,
     this.onDownloadPdf,
   });
 
   @override
   Widget build(BuildContext context) {
-    final report = sampleReport ??
-        HolisticReportCardModel(
-          studentName: 'آرتین بهتویی',
-          termTitle: 'ترم تابستان ۱۴۰۵',
-          courseTitle: 'دوره جامع تصویرسازی دیجیتال سطح پیشرفته',
-          instructorName: 'استاد علیرضا بهرامی',
-          attendedHours: 32,
-          absenceCount: 0,
-          completedProjects: 6,
-          overallGrade: 'خیلی خوب (الف)',
-          gpa: 96.5,
-          subjects: [
-            SubjectGradeModel(subject: 'خلاقیت و کانسپت‌آرت کاراکتر', score: 98),
-            SubjectGradeModel(subject: 'اصول پرسپکتیو و ترکیب‌بندی', score: 95),
-            SubjectGradeModel(subject: 'رنگ‌آمیزی دیجیتال و نورپردازی', score: 97),
-            SubjectGradeModel(subject: 'انجام به‌موقع تکالیف و پشتکار', score: 100),
-          ],
-          teacherNarrative: 'آرتین در طول ترم با اشتیاق فوق‌العاده در تمامی جلسات حاضر بوده و پروژه‌های کلاسی را با بالاترین کیفیت و خلاقیت تحویل داده است. ایشان شایسته ورود به دوره پیشرفته انیمیشن دوبعدی می‌باشند.',
-        );
+    final report = sampleReport;
 
     return Scaffold(
       appBar: AppBar(

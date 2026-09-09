@@ -16,6 +16,15 @@ void main() {
         ProviderScope(
           child: MaterialApp(
           home: CertificateViewerScreen(
+            certificate: CertificateDetailsModel(
+              certificateCode: 'TEST-CERT-0001',
+              studentName: 'دانش‌آموز آزمایشی',
+              courseTitle: 'دوره آزمایشی',
+              instructorName: 'مدرس آزمایشی',
+              finalGrade: 90,
+              issueDateJalali: '۱۴۰۳/۰۱/۰۱',
+              qrVerificationUrl: 'https://acadora.ir/verify/TEST-CERT-0001',
+            ),
             onDownloadPdf: () {
               downloaded = true;
             },
@@ -25,8 +34,8 @@ void main() {
       );
 
       expect(find.text('گواهی‌نامه رسمی پایان دوره'), findsOneWidget);
-      expect(find.text('آرتین بهتویی'), findsOneWidget);
-      expect(find.textContaining('استاد علیرضا بهرامی'), findsOneWidget);
+      expect(find.text('دانش‌آموز آزمایشی'), findsOneWidget);
+      expect(find.textContaining('مدرس آزمایشی'), findsOneWidget);
 
       final downloadBtn = find.text('دانلود فایل باکیفیت چاپ گواهی‌نامه (PDF)');
       await tester.ensureVisible(downloadBtn);
@@ -133,15 +142,36 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp(
-          home: InstructorBenchmarkMatrixScreen(),
+          home: InstructorBenchmarkMatrixScreen(
+            benchmarkList: [
+              InstructorBenchmarkModel(
+                teacherName: 'مدرس آزمایشی یک',
+                specialty: 'تخصص آزمایشی',
+                compositeScore: 95.0,
+                npsRating: 9.0,
+                retentionRatePercent: 90.0,
+                onTimeRatePercent: 95.0,
+                badge: 'استاد برتر ماه 🏆',
+              ),
+              InstructorBenchmarkModel(
+                teacherName: 'مدرس آزمایشی دو',
+                specialty: 'تخصص آزمایشی',
+                compositeScore: 90.0,
+                npsRating: 8.5,
+                retentionRatePercent: 88.0,
+                onTimeRatePercent: 92.0,
+                badge: 'مربی خلاقیت 🎨',
+              ),
+            ],
+          ),
         ),
       )
       );
 
       expect(find.text('ماتریس ارزیابی و بنچمارک اساتید'), findsOneWidget);
-      expect(find.text('استاد علیرضا بهرامی'), findsOneWidget);
+      expect(find.text('مدرس آزمایشی یک'), findsOneWidget);
       expect(find.text('استاد برتر ماه 🏆'), findsOneWidget);
-      expect(find.text('سرکار خانم شریفی'), findsOneWidget);
+      expect(find.text('مدرس آزمایشی دو'), findsOneWidget);
     });
   });
 }

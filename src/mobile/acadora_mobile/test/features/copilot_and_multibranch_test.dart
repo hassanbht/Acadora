@@ -183,10 +183,11 @@ void main() {
 
       expect(find.text('انتقال پرونده هنرجو بین شعب'), findsOneWidget);
 
+      await tester.enterText(find.widgetWithText(TextField, 'نام هنرجو'), 'دانش‌آموز آزمایشی');
       await tester.tap(find.text('تأیید انتقال و تسویه بین‌شعبه‌ای'));
       await tester.pumpAndSettle();
 
-      expect(transferredStudent, equals('آرتین بهتویی'));
+      expect(transferredStudent, equals('دانش‌آموز آزمایشی'));
     });
   });
 
