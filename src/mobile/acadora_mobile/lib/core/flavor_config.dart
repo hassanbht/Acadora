@@ -45,7 +45,7 @@ class FlavorConfig {
     watermarkText:
         'آموزشگاه هنرهای تجسمی سیب — دارای مجوز رسمی از اداره کل فرهنگ و ارشاد اسلامی',
     logoAssetPath: 'assets/flavors/seeb_logo.png',
-    baseUrl: 'http://10.217.129.76:8512', // flavor‑specific API endpoint
+    baseUrl: 'http://192.168.110.184:8512', // flavor‑specific API endpoint
   );
 
   /// طعم پایه و مستر: آکادورا
@@ -60,7 +60,7 @@ class FlavorConfig {
     defaultDomain: 'portal.acadora.ir',
     watermarkText: 'سامانه ابری مدیریت آموزشگاه آکادورا',
     logoAssetPath: 'assets/logo.png',
-    baseUrl: 'https://10.217.129.76:8512', // flavor‑specific API endpoint
+    baseUrl: 'https://192.168.110.184:8512', // flavor‑specific API endpoint
   );
 
   static FlavorConfig _instance = seeb;

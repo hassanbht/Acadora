@@ -256,7 +256,18 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<void> upsertUser(LocalUsersCompanion user) async {
-    await into(localUsers).insertOnConflictUpdate(user);
+    await transaction(() async {
+      // If a row with the same username but different user_id exists
+      // (e.g. seed data re-generated with a new ID), remove the stale row first.
+      if (user.userId.present && user.username.present) {
+        await (delete(localUsers)
+              ..where((tbl) =>
+                  tbl.username.equals(user.username.value) &
+                  tbl.userId.equals(user.userId.value).not()))
+            .go();
+      }
+      await into(localUsers).insertOnConflictUpdate(user);
+    });
   }
 
   Future<bool> updateUserPassword(String userId, String newPassword, {bool isInitial = false}) async {
