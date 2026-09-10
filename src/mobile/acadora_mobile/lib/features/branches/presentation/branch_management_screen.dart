@@ -4,6 +4,7 @@ import '../application/branches_controller.dart';
 import '../data/branches_repository.dart';
 import '../../academic/data/academic_repository.dart';
 import 'widgets/room_schedule_card.dart';
+import 'widgets/room_management_dialog.dart';
 import 'widgets/branch_switcher_dropdown.dart';
 import '../../../../core/jalali_utils.dart';
 
@@ -41,6 +42,16 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
       appBar: AppBar(
         title: const Text('مدیریت شعب، اتاق‌ها و استقرار اساتید'),
         actions: [
+          if (current != null)
+            IconButton(
+              icon: const Icon(Icons.meeting_room_outlined),
+              tooltip: 'مدیریت اتاق‌های این شعبه',
+              onPressed: () => RoomManagementDialog.show(
+                context,
+                branchId: current.branchId,
+                branchName: current.name,
+              ),
+            ),
           IconButton(
             icon: const Icon(Icons.add_business_outlined),
             tooltip: 'تعریف یا حذف شعب',

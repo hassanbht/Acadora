@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/jalali_utils.dart';
 import '../data/academic_repository.dart';
+import '../../branches/application/branches_controller.dart';
+import '../../branches/presentation/widgets/room_management_dialog.dart';
 import 'widgets/teacher_management_dialog.dart';
 import 'course_management_screen.dart';
 
@@ -76,6 +78,11 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
         ? classToEdit.teacherId
         : (teachers.isNotEmpty ? teachers.first.id : '');
 
+    // اتاق انتخابی (از لیست اتاق‌های شعبه جاری)
+    // برای ویرایش: مقدار ذخیره‌شده در classToEdit.roomName
+    String? selectedRoomName =
+        isEditing ? classToEdit.roomName : null;
+
     final titleController =
         TextEditingController(text: isEditing ? classToEdit.title : '');
     final codeController = TextEditingController(
@@ -86,8 +93,6 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
         text: isEditing ? classToEdit.capacity.toString() : '12');
     final durationController = TextEditingController(
         text: isEditing ? classToEdit.durationHours.toString() : '36');
-    final roomController = TextEditingController(
-        text: isEditing ? classToEdit.roomName : 'اتاق شماره ۱');
     final startDateController = TextEditingController(
         text: isEditing ? classToEdit.startDateJalali : '۱۴۰۵/۰۷/۰۱');
     final endDateController = TextEditingController(
@@ -96,8 +101,12 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
             : '۱۴۰۵/۰۹/۳۰');
     final assistantTeacherController = TextEditingController(
         text: isEditing ? (classToEdit.assistantTeacherName ?? '') : '');
-    final syllabusController =
-        TextEditingController(text: isEditing ? classToEdit.syllabus : '');
+
+    // سرفصل: اگر ویرایش → از classToEdit، اگر جدید → از Offering دوره انتخابی
+    final syllabusController = TextEditingController(
+        text: isEditing
+            ? classToEdit.syllabus
+            : (_repo.getSyllabusByCourseId(selectedCourseId) ?? ''));
 
     // Local copy of schedule patterns
     List<ClassSchedulePatternModel> currentPatterns = isEditing
@@ -118,7 +127,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
               dayName: 'شنبه',
               startTime: '16:00',
               endTime: '18:00',
-              roomName: 'اتاق شماره ۱',
+              roomName: selectedRoomName ?? '',
             ),
           ];
 
@@ -210,8 +219,16 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                               ? null
                               : (val) {
                                   if (val != null) {
-                                    setDialogState(
-                                        () => selectedCourseId = val);
+                                    setDialogState(() {
+                                      selectedCourseId = val;
+                                      // فراخوانی خودکار سرفصل از جزئیات اجرایی دوره
+                                      final syllabus =
+                                          _repo.getSyllabusByCourseId(val);
+                                      if (syllabus != null &&
+                                          syllabus.isNotEmpty) {
+                                        syllabusController.text = syllabus;
+                                      }
+                                    });
                                   }
                                 },
                         ),
@@ -420,23 +437,99 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                         // Capacity, Duration, Room
                         Row(
                           children: [
+                            // اتاق: Dropdown از اتاق‌های شعبه جاری
                             Expanded(
                               flex: 2,
-                              child: TextFormField(
-                                controller: roomController,
-                                decoration: InputDecoration(
-                                  labelText: 'نام اتاق *',
-                                  hintText: 'مثال: اتاق دیجیتال ۱',
-                                  border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12)),
-                                  contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 12),
-                                ),
-                                validator: (v) =>
-                                    (v == null || v.trim().isEmpty)
-                                        ? 'نام اتاق الزامی است'
-                                        : null,
-                              ),
+                              child: Builder(builder: (ctx) {
+                                final branchRooms = ref
+                                    .read(branchesControllerProvider)
+                                    .roomSchedules;
+                                final currentBranch = ref
+                                    .read(branchesControllerProvider)
+                                    .currentBranch;
+                                final filteredRooms = branchRooms
+                                    .where((r) =>
+                                        r.branchId ==
+                                        (currentBranch?.branchId ?? ''))
+                                    .toList();
+
+                                // اگر اتاق انتخاب‌شده در لیست نباشد، null می‌شود
+                                final dropdownValue =
+                                    filteredRooms.any((r) =>
+                                            r.roomName == selectedRoomName)
+                                        ? selectedRoomName
+                                        : null;
+
+                                return Row(
+                                  children: [
+                                    Expanded(
+                                      child: DropdownButtonFormField<String>(
+                                        value: dropdownValue,
+                                        isExpanded: true,
+                                        decoration: InputDecoration(
+                                          labelText: 'اتاق برگزاری *',
+                                          hintText: filteredRooms.isEmpty
+                                              ? 'ابتدا اتاق تعریف کنید'
+                                              : 'انتخاب اتاق',
+                                          border: OutlineInputBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(12)),
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                  horizontal: 12,
+                                                  vertical: 12),
+                                        ),
+                                        items: filteredRooms
+                                            .map((r) => DropdownMenuItem(
+                                                  value: r.roomName,
+                                                  child: Text(
+                                                    r.roomName,
+                                                    style: const TextStyle(
+                                                        fontSize: 12),
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                ))
+                                            .toList(),
+                                        validator: (v) =>
+                                            (v == null || v.trim().isEmpty)
+                                                ? 'اتاق الزامی است'
+                                                : null,
+                                        onChanged: (val) {
+                                          if (val != null) {
+                                            setDialogState(() {
+                                              selectedRoomName = val;
+                                              // هماهنگ کردن اتاق پترن‌های موجود
+                                              for (final p in currentPatterns) {
+                                                p.roomName = val;
+                                              }
+                                            });
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                    // دکمه مدیریت اتاق‌ها
+                                    IconButton(
+                                      icon: const Icon(
+                                          Icons.meeting_room_outlined,
+                                          color: Color(0xFF0D9488)),
+                                      tooltip: 'مدیریت اتاق‌ها',
+                                      onPressed: () {
+                                        final branch = ref
+                                            .read(branchesControllerProvider)
+                                            .currentBranch;
+                                        if (branch == null) return;
+                                        RoomManagementDialog.show(
+                                          context,
+                                          branchId: branch.branchId,
+                                          branchName: branch.name,
+                                        ).then((_) =>
+                                            setDialogState(() {}));
+                                      },
+                                    ),
+                                  ],
+                                );
+                              }),
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -480,15 +573,26 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                         ),
                         const SizedBox(height: 14),
 
+                        // سرفصل‌ها — خودکار از جزئیات اجرایی دوره پر می‌شود
                         TextFormField(
                           controller: syllabusController,
                           maxLines: 2,
                           decoration: InputDecoration(
                             labelText: 'سرفصل‌ها و توضیحات کلاس',
                             hintText: 'سرفصل‌های آموزشی این گروه...',
+                            helperText:
+                                'با انتخاب دوره، این فیلد از سرفصل‌های جزئیات اجرایی پر می‌شود',
+                            helperStyle:
+                                const TextStyle(fontSize: 11, color: Colors.teal),
                             border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12)),
                             contentPadding: const EdgeInsets.all(12),
+                            suffixIcon: Tooltip(
+                              message:
+                                  'سرفصل از «مشخص کردن جزئیات اجرایی دوره» بارگذاری می‌شود',
+                              child: const Icon(Icons.info_outline,
+                                  size: 18, color: Colors.teal),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 18),
@@ -524,17 +628,18 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                   TextButton.icon(
                                     onPressed: () {
                                       setDialogState(() {
+                                        // ساعت شروع/پایان از آخرین پترن کپی می‌شود
+                                        final lastPat = currentPatterns.isNotEmpty
+                                            ? currentPatterns.last
+                                            : null;
                                         currentPatterns.add(
                                           ClassSchedulePatternModel(
                                             id: 'pat-${DateTime.now().millisecondsSinceEpoch}',
-                                            dayOfWeek: 0,
-                                            dayName: 'شنبه',
-                                            startTime: '16:00',
-                                            endTime: '18:00',
-                                            roomName:
-                                                roomController.text.isNotEmpty
-                                                    ? roomController.text
-                                                    : 'اتاق ۱',
+                                            dayOfWeek: lastPat?.dayOfWeek ?? 0,
+                                            dayName: lastPat?.dayName ?? 'شنبه',
+                                            startTime: lastPat?.startTime ?? '16:00',
+                                            endTime: lastPat?.endTime ?? '18:00',
+                                            roomName: lastPat?.roomName ?? (selectedRoomName ?? ''),
                                           ),
                                         );
                                       });
@@ -555,6 +660,23 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                               ...currentPatterns.asMap().entries.map((entry) {
                                 final idx = entry.key;
                                 final item = entry.value;
+                                // اتاق‌های شعبه جاری
+                                final branchRoomsForPattern = ref
+                                    .read(branchesControllerProvider)
+                                    .roomSchedules
+                                    .where((r) =>
+                                        r.branchId ==
+                                        (ref
+                                            .read(branchesControllerProvider)
+                                            .currentBranch
+                                            ?.branchId ?? ''))
+                                    .toList();
+                                final patRoomValue =
+                                    branchRoomsForPattern.any(
+                                            (r) => r.roomName == item.roomName)
+                                        ? item.roomName
+                                        : null;
+
                                 return Card(
                                   margin: const EdgeInsets.only(bottom: 8),
                                   color: Colors.white,
@@ -671,6 +793,41 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                             ),
                                           ),
                                         ),
+                                        const SizedBox(width: 6),
+
+                                        // اتاق هر پترن
+                                        if (branchRoomsForPattern.isNotEmpty)
+                                          Expanded(
+                                            flex: 2,
+                                            child: DropdownButton<String>(
+                                              value: patRoomValue,
+                                              isExpanded: true,
+                                              underline: const SizedBox(),
+                                              hint: const Text('اتاق',
+                                                  style: TextStyle(
+                                                      fontSize: 11)),
+                                              items: branchRoomsForPattern
+                                                  .map((r) =>
+                                                      DropdownMenuItem(
+                                                        value: r.roomName,
+                                                        child: Text(
+                                                          r.roomName,
+                                                          style: const TextStyle(
+                                                              fontSize: 11),
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                        ),
+                                                      ))
+                                                  .toList(),
+                                              onChanged: (val) {
+                                                if (val != null) {
+                                                  setDialogState(() {
+                                                    item.roomName = val;
+                                                  });
+                                                }
+                                              },
+                                            ),
+                                          ),
                                         const SizedBox(width: 4),
 
                                         IconButton(
@@ -737,7 +894,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                       endDateJalali: endDateController.text,
                                       durationHours:
                                           int.parse(durationController.text),
-                                      roomName: roomController.text,
+                                      roomName: selectedRoomName ?? '',
                                       syllabus: syllabusController.text,
                                       schedulePatterns: currentPatterns,
                                     );
@@ -759,7 +916,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                       endDateJalali: endDateController.text,
                                       durationHours:
                                           int.parse(durationController.text),
-                                      roomName: roomController.text,
+                                      roomName: selectedRoomName ?? '',
                                       syllabus: syllabusController.text,
                                       schedulePatterns: currentPatterns,
                                     );

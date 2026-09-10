@@ -163,6 +163,27 @@ class AcademicRepository extends ChangeNotifier {
   List<ClassGroupItem> get classGroups => List.unmodifiable(_classGroups);
   List<ClassGroupItem> get classes => classGroups;
 
+  /// اولین جزئیات اجرایی مربوط به یک دوره (برای فراخوانی سرفصل)
+  CourseOfferingDetailItem? getOfferingByCourseId(String courseId) {
+    return _offerings
+        .where((o) => o.courseId == courseId)
+        .cast<CourseOfferingDetailItem?>()
+        .firstOrNull;
+  }
+
+  /// سرفصل یک دوره: ابتدا از Offering، اگر نبود از CourseItem
+  String? getSyllabusByCourseId(String courseId) {
+    final offering = getOfferingByCourseId(courseId);
+    if (offering != null && offering.syllabus.isNotEmpty) {
+      return offering.syllabus;
+    }
+    final course = _courses
+        .where((c) => c.id == courseId)
+        .cast<CourseItem?>()
+        .firstOrNull;
+    return course?.syllabus;
+  }
+
   List<String> get courseTitles => _courses.map((c) => c.title).toList();
 
   void resetForTesting() {
