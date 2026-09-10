@@ -33,11 +33,41 @@ public sealed record CreateBranchDto(
     string? Email,
     Guid? ManagerPersonId);
 
+public sealed record UpdateBranchDto(
+    string Name,
+    string Code,
+    string? Address,
+    string? Phone,
+    string? Email,
+    Guid? ManagerPersonId);
+
+public sealed record BranchDto(
+    Guid Id,
+    string Name,
+    string Code,
+    string? Address,
+    bool IsActive);
+
 public sealed record CreateRoomDto(
     string Name,
     string Code,
     int Capacity,
     RoomType Type);
+
+public sealed record UpdateRoomDto(
+    string Name,
+    string Code,
+    int Capacity,
+    RoomType Type);
+
+public sealed record RoomDto(
+    Guid Id,
+    Guid BranchId,
+    string Name,
+    string Code,
+    int Capacity,
+    RoomType Type,
+    bool IsActive);
 
 public sealed record CreateUserDto(
     Guid PersonId,
@@ -231,9 +261,29 @@ public sealed class CreateBranchValidator : AbstractValidator<CreateBranchDto>
     }
 }
 
+public sealed class UpdateBranchValidator : AbstractValidator<UpdateBranchDto>
+{
+    public UpdateBranchValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().WithMessage("نام شعبه الزامی است").MaximumLength(128);
+        RuleFor(x => x.Code).NotEmpty().WithMessage("کد شعبه الزامی است").MaximumLength(32);
+        RuleFor(x => x.Email).EmailAddress().When(x => !string.IsNullOrEmpty(x.Email)).WithMessage("فرمت ایمیل نامعتبر است");
+    }
+}
+
 public sealed class CreateRoomValidator : AbstractValidator<CreateRoomDto>
 {
     public CreateRoomValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().WithMessage("نام اتاق الزامی است").MaximumLength(128);
+        RuleFor(x => x.Code).NotEmpty().WithMessage("کد اتاق الزامی است").MaximumLength(32);
+        RuleFor(x => x.Capacity).GreaterThan(0).WithMessage("ظرفیت اتاق باید بزرگتر از صفر باشد");
+    }
+}
+
+public sealed class UpdateRoomValidator : AbstractValidator<UpdateRoomDto>
+{
+    public UpdateRoomValidator()
     {
         RuleFor(x => x.Name).NotEmpty().WithMessage("نام اتاق الزامی است").MaximumLength(128);
         RuleFor(x => x.Code).NotEmpty().WithMessage("کد اتاق الزامی است").MaximumLength(32);

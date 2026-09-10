@@ -735,7 +735,7 @@ branches.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext
     return Results.Ok(new { message = "شعبه با موفقیت غیرفعال شد" });
 }).RequireCapability(AppPermissions.BranchesManage);
 
-branches.MapPost("/", (CreateBranchDto dto, IValidator<CreateBranchDto> validator, ITenantContext tenant) =>
+branches.MapPost("/", async (CreateBranchDto dto, IValidator<CreateBranchDto> validator, ITenantContext tenant, AppDbContext db) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -743,7 +743,10 @@ branches.MapPost("/", (CreateBranchDto dto, IValidator<CreateBranchDto> validato
 
     var branch = Branch.Create(tenant.TenantId, dto.Name, dto.Code, dto.Address, dto.Phone, dto.Email, dto.ManagerPersonId);
     if (branch.IsFailure)
-        return Results.BadRequest(new { error = branch.Error });
+        return Results.BadRequest(new { error = branch.Error.Code, message = branch.Error.Message });
+
+    db.Branches.Add(branch.Value);
+    await db.SaveChangesAsync();
 
     return Results.Created($"/api/v1/admin/branches/{branch.Value.Id}", new
     {
@@ -753,6 +756,48 @@ branches.MapPost("/", (CreateBranchDto dto, IValidator<CreateBranchDto> validato
         message = "شعبه جدید با موفقیت ایجاد شد"
     });
 }).RequireCapability(AppPermissions.BranchesManage);
+
+branches.MapPut("/{id:guid}", async (Guid id, UpdateBranchDto dto, IValidator<UpdateBranchDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var branch = await db.Branches.FirstOrDefaultAsync(b => b.Id == id && b.TenantId == tenant.TenantId);
+    if (branch == null)
+        return Results.NotFound(new { error = "branch.not_found", message = "شعبه مورد نظر یافت نشد" });
+
+    var updateResult = branch.Update(dto.Name, dto.Code, dto.Address, dto.Phone, dto.Email, dto.ManagerPersonId);
+    if (updateResult.IsFailure)
+        return Results.BadRequest(new { error = updateResult.Error.Code, message = updateResult.Error.Message });
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        id = branch.Id,
+        name = branch.Name,
+        code = branch.Code,
+        address = branch.Address,
+        phone = branch.Phone,
+        email = branch.Email,
+        message = "شعبه با موفقیت به‌روزرسانی شد"
+    });
+}).RequireCapability(AppPermissions.BranchesManage);
+
+var branchesList = app.MapGroup("/api/v1/branches").WithTags("Branches");
+
+branchesList.MapGet("/", async (AppDbContext db, ITenantContext tenant) =>
+{
+    var list = await db.Branches
+        .AsNoTracking()
+        .Where(b => b.TenantId == tenant.TenantId && b.IsActive)
+        .OrderBy(b => b.Name)
+        .Select(b => new BranchDto(b.Id, b.Name, b.Code, b.Address, b.IsActive))
+        .ToListAsync();
+
+    return Results.Ok(list);
+}).RequireCapability(AppPermissions.RoomsRead);
 
 // 4. Room Management Endpoints (ACD-0003)
 var rooms = app.MapGroup("/api/v1/admin/branches/{branchId:guid}/rooms").WithTags("Rooms");
@@ -819,6 +864,37 @@ rooms.MapDelete("/{id:guid}", async (Guid branchId, Guid id, AppDbContext db, IT
     await db.SaveChangesAsync();
 
     return Results.Ok(new { message = "اتاق / اتاق با موفقیت غیرفعال شد" });
+}).RequireCapability(AppPermissions.RoomsManage);
+
+rooms.MapPut("/{id:guid}", async (Guid branchId, Guid id, UpdateRoomDto dto, IValidator<UpdateRoomDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    if (!tenant.CanAccessBranch(branchId))
+        return Results.Forbid();
+
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var room = await db.Rooms.FirstOrDefaultAsync(r => r.Id == id && r.BranchId == branchId && r.TenantId == tenant.TenantId);
+    if (room == null)
+        return Results.NotFound(new { error = "room.not_found", message = "اتاق مورد نظر یافت نشد" });
+
+    var updateResult = room.Update(dto.Name, dto.Code, dto.Capacity, dto.Type);
+    if (updateResult.IsFailure)
+        return Results.BadRequest(new { error = updateResult.Error.Code, message = updateResult.Error.Message });
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        id = room.Id,
+        branchId = room.BranchId,
+        name = room.Name,
+        code = room.Code,
+        capacity = room.Capacity,
+        type = room.Type.ToString(),
+        message = "اتاق با موفقیت به‌روزرسانی شد"
+    });
 }).RequireCapability(AppPermissions.RoomsManage);
 
 // 5. Roles & Permissions Endpoints (ACD-1002 & ACD-1003)
