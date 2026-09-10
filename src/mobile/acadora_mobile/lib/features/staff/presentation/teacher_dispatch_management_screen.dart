@@ -77,7 +77,7 @@ final _dispatchSourceBranchProvider =
 final _dispatchTargetBranchProvider =
     StateProvider.autoDispose<String>((ref) => 'شعبه تجریش');
 final _dispatchAtelierProvider =
-    StateProvider.autoDispose<String>((ref) => 'اتاق انیمیشن و کامپیوتر');
+    StateProvider.autoDispose<String>((ref) => 'آتلیه انیمیشن و کامپیوتر');
 final _dispatchStatusProvider =
     StateProvider.autoDispose<String>((ref) => 'pending');
 
@@ -90,7 +90,6 @@ class TeacherDispatchManagementScreen extends ConsumerStatefulWidget {
 
 class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatchManagementScreen> {
 
-
   void _showAddOrEditDispatchDialog({TeacherDispatchModel? dispatchToEdit}) {
     final isEditing = dispatchToEdit != null;
     final formKey = GlobalKey<FormState>();
@@ -100,10 +99,14 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
     final dateCtrl = TextEditingController(text: dispatchToEdit?.jalaliDate ?? '');
     final timeSlotCtrl = TextEditingController(text: dispatchToEdit?.timeSlot ?? '۱۰:۰۰ الی ۱۲:۳۰');
 
-    String sourceBranch = dispatchToEdit?.sourceBranch ?? 'شعبه مرکزی';
-    String targetBranch = dispatchToEdit?.targetBranch ?? 'شعبه تجریش';
-    String atelier = dispatchToEdit?.atelierName ?? 'آتلیه انیمیشن و کامپیوتر';
-    String status = dispatchToEdit?.status ?? 'pending';
+    ref.read(_dispatchSourceBranchProvider.notifier).state =
+        dispatchToEdit?.sourceBranch ?? 'شعبه مرکزی';
+    ref.read(_dispatchTargetBranchProvider.notifier).state =
+        dispatchToEdit?.targetBranch ?? 'شعبه تجریش';
+    ref.read(_dispatchAtelierProvider.notifier).state =
+        dispatchToEdit?.atelierName ?? 'آتلیه انیمیشن و کامپیوتر';
+    ref.read(_dispatchStatusProvider.notifier).state =
+        dispatchToEdit?.status ?? 'pending';
 
     showDialog(
       context: context,
@@ -145,7 +148,9 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: currentSourceBranch,
+                      value: const ['شعبه مرکزی', 'شعبه تجریش'].contains(currentSourceBranch)
+                          ? currentSourceBranch
+                          : 'شعبه مرکزی',
                       decoration: InputDecoration(
                         labelText: 'شعبه مبدا (استقرار اولیه) *',
                         prefixIcon: const Icon(Icons.business),
@@ -161,7 +166,9 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: currentTargetBranch,
+                      value: const ['شعبه مرکزی', 'شعبه تجریش'].contains(currentTargetBranch)
+                          ? currentTargetBranch
+                          : 'شعبه تجریش',
                       decoration: InputDecoration(
                         labelText: 'شعبه مقصد (اعزام) *',
                         prefixIcon: const Icon(Icons.near_me_outlined),
@@ -177,7 +184,14 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: currentAtelier,
+                      value: const [
+                        'آتلیه انیمیشن و کامپیوتر',
+                        'کارگاه طراحی شماره ۱',
+                        'آتلیه عکاسی و نورپردازی',
+                        'کلاس موسیقی ۱',
+                      ].contains(currentAtelier)
+                          ? currentAtelier
+                          : 'آتلیه انیمیشن و کامپیوتر',
                       decoration: InputDecoration(
                         labelText: 'آتلیه / کارگاه استقرار *',
                         prefixIcon: const Icon(Icons.meeting_room_outlined),
@@ -228,7 +242,9 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: currentStatus,
+                      value: const ['pending', 'deployed', 'completed', 'substituted'].contains(currentStatus)
+                          ? currentStatus
+                          : 'pending',
                       decoration: InputDecoration(
                         labelText: 'وضعیت اعزام',
                         prefixIcon: const Icon(Icons.info_outline),

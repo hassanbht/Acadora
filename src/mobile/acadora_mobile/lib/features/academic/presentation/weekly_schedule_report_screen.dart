@@ -6,6 +6,8 @@ import '../../branches/application/branches_controller.dart';
 import '../../branches/presentation/widgets/room_management_dialog.dart';
 import 'widgets/teacher_management_dialog.dart';
 import 'course_management_screen.dart';
+import '../../../core/widgets/rich_text_editor.dart';
+import '../../../core/widgets/rich_text_viewer.dart';
 
 final weeklyScheduleSearchProvider = StateProvider.autoDispose<String>((ref) => '');
 final weeklyScheduleCourseFilterProvider = StateProvider.autoDispose<String?>((ref) => null);
@@ -103,10 +105,10 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
         text: isEditing ? (classToEdit.assistantTeacherName ?? '') : '');
 
     // سرفصل: اگر ویرایش → از classToEdit، اگر جدید → از Offering دوره انتخابی
-    final syllabusController = TextEditingController(
-        text: isEditing
-            ? classToEdit.syllabus
-            : (_repo.getSyllabusByCourseId(selectedCourseId) ?? ''));
+    String currentSyllabus = isEditing
+        ? classToEdit.syllabus
+        : (_repo.getSyllabusByCourseId(selectedCourseId) ?? '');
+    final syllabusRichTextKey = GlobalKey<AppRichTextEditorState>();
 
     // Local copy of schedule patterns
     List<ClassSchedulePatternModel> currentPatterns = isEditing
@@ -200,37 +202,79 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                         const Divider(height: 24),
 
                         // Course Dropdown
-                        DropdownButtonFormField<String>(
-                          value: selectedCourseId,
-                          decoration: InputDecoration(
-                            labelText: 'انتخاب دوره آموزشی *',
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12)),
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 12),
-                          ),
-                          items: courses.map((c) {
-                            return DropdownMenuItem<String>(
-                              value: c.id,
-                              child: Text('${c.title} (${c.code})'),
-                            );
-                          }).toList(),
-                          onChanged: isEditing
-                              ? null
-                              : (val) {
-                                  if (val != null) {
-                                    setDialogState(() {
-                                      selectedCourseId = val;
-                                      // فراخوانی خودکار سرفصل از جزئیات اجرایی دوره
-                                      final syllabus =
-                                          _repo.getSyllabusByCourseId(val);
-                                      if (syllabus != null &&
-                                          syllabus.isNotEmpty) {
-                                        syllabusController.text = syllabus;
+                        Builder(
+                          builder: (context) {
+                            final uniqueCourses = {for (final c in courses) c.id: c}.values.toList();
+                            final effectiveCourseId = uniqueCourses.any((c) => c.id == selectedCourseId)
+                                ? selectedCourseId
+                                : (uniqueCourses.isNotEmpty ? uniqueCourses.first.id : null);
+
+                            return Row(
+                              children: [
+                                Expanded(
+                                  child: DropdownButtonFormField<String>(
+                                    value: effectiveCourseId,
+                                    decoration: InputDecoration(
+                                      labelText: 'انتخاب دوره آموزشی *',
+                                      hintText: uniqueCourses.isEmpty
+                                          ? 'ابتدا دوره را تعریف کنید'
+                                          : 'انتخاب دوره',
+                                      border: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(12)),
+                                      contentPadding: const EdgeInsets.symmetric(
+                                          horizontal: 14, vertical: 12),
+                                    ),
+                                    items: uniqueCourses.map((c) {
+                                      return DropdownMenuItem<String>(
+                                        value: c.id,
+                                        child: Text('${c.title} (${c.code})'),
+                                      );
+                                    }).toList(),
+                                    validator: (v) {
+                                      if (uniqueCourses.isEmpty) {
+                                        return 'ابتدا دوره را تعریف کنید';
                                       }
-                                    });
-                                  }
-                                },
+                                      if (v == null || v.trim().isEmpty) {
+                                        return 'انتخاب دوره الزامی است';
+                                      }
+                                      return null;
+                                    },
+                                    onChanged: isEditing
+                                        ? null
+                                        : (val) {
+                                            if (val != null) {
+                                              setDialogState(() {
+                                                selectedCourseId = val;
+                                                // فراخوانی خودکار سرفصل از جزئیات اجرایی دوره
+                                                final syllabus =
+                                                    _repo.getSyllabusByCourseId(val);
+                                                if (syllabus != null &&
+                                                    syllabus.isNotEmpty) {
+                                                  currentSyllabus = syllabus;
+                                                  syllabusRichTextKey.currentState
+                                                      ?.setContent(syllabus);
+                                                }
+                                              });
+                                            }
+                                          },
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                IconButton(
+                                  icon: const Icon(Icons.menu_book,
+                                      color: Color(0xFF0D9488)),
+                                  tooltip: 'مدیریت دوره‌ها',
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                          builder: (_) =>
+                                              const CourseManagementScreen()),
+                                    ).then((_) => setDialogState(() {}));
+                                  },
+                                ),
+                              ],
+                            );
+                          },
                         ),
                         const SizedBox(height: 14),
 
@@ -286,42 +330,55 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                               child: Row(
                                 children: [
                                   Expanded(
-                                    child: DropdownButtonFormField<String>(
-                                      value: currentTeachersList.any(
-                                              (t) => t.id == selectedTeacherId)
-                                          ? selectedTeacherId
-                                          : (currentTeachersList.isNotEmpty
-                                              ? currentTeachersList.first.id
-                                              : null),
-                                      decoration: InputDecoration(
-                                        labelText: 'مدرس / استاد کلاس *',
-                                        hintText: currentTeachersList.isEmpty
-                                            ? 'ابتدا استاد را تعریف کنید'
-                                            : null,
-                                        border: OutlineInputBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(12)),
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                                horizontal: 14, vertical: 12),
-                                      ),
-                                      items: currentTeachersList.map((t) {
-                                        return DropdownMenuItem<String>(
-                                          value: t.id,
-                                          child: Text(
-                                              '${t.fullName} (${t.skills ?? "مدرس"})',
-                                              style: const TextStyle(
-                                                  fontSize: 12)),
+                                    child: Builder(
+                                      builder: (context) {
+                                        final uniqueTeachers = {for (final t in currentTeachersList) t.id: t}.values.toList();
+                                        final effectiveTeacherId = uniqueTeachers.any(
+                                                (t) => t.id == selectedTeacherId)
+                                            ? selectedTeacherId
+                                            : (uniqueTeachers.isNotEmpty
+                                                ? uniqueTeachers.first.id
+                                                : null);
+
+                                        return DropdownButtonFormField<String>(
+                                          value: effectiveTeacherId,
+                                          decoration: InputDecoration(
+                                            labelText: 'مدرس / استاد کلاس *',
+                                            hintText: uniqueTeachers.isEmpty
+                                                ? 'ابتدا استاد را تعریف کنید'
+                                                : null,
+                                            border: OutlineInputBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(12)),
+                                            contentPadding:
+                                                const EdgeInsets.symmetric(
+                                                    horizontal: 14, vertical: 12),
+                                          ),
+                                          items: uniqueTeachers.map((t) {
+                                            return DropdownMenuItem<String>(
+                                              value: t.id,
+                                              child: Text(
+                                                  '${t.fullName} (${t.skills ?? "مدرس"})',
+                                                  style: const TextStyle(
+                                                      fontSize: 12)),
+                                            );
+                                          }).toList(),
+                                          validator: (v) {
+                                            if (uniqueTeachers.isEmpty) {
+                                              return 'ابتدا استاد را تعریف کنید';
+                                            }
+                                            if (v == null || v.isEmpty) {
+                                              return 'انتخاب استاد الزامی است';
+                                            }
+                                            return null;
+                                          },
+                                          onChanged: (val) {
+                                            if (val != null) {
+                                              setDialogState(
+                                                  () => selectedTeacherId = val);
+                                            }
+                                          },
                                         );
-                                      }).toList(),
-                                      validator: (v) => (v == null || v.isEmpty)
-                                          ? 'انتخاب استاد الزامی است'
-                                          : null,
-                                      onChanged: (val) {
-                                        if (val != null) {
-                                          setDialogState(
-                                              () => selectedTeacherId = val);
-                                        }
                                       },
                                     ),
                                   ),
@@ -452,10 +509,11 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                         r.branchId ==
                                         (currentBranch?.branchId ?? ''))
                                     .toList();
+                                final uniqueRooms = {for (final r in filteredRooms) r.roomName: r}.values.toList();
 
                                 // اگر اتاق انتخاب‌شده در لیست نباشد، null می‌شود
                                 final dropdownValue =
-                                    filteredRooms.any((r) =>
+                                    uniqueRooms.any((r) =>
                                             r.roomName == selectedRoomName)
                                         ? selectedRoomName
                                         : null;
@@ -468,7 +526,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                         isExpanded: true,
                                         decoration: InputDecoration(
                                           labelText: 'اتاق برگزاری *',
-                                          hintText: filteredRooms.isEmpty
+                                          hintText: uniqueRooms.isEmpty
                                               ? 'ابتدا اتاق تعریف کنید'
                                               : 'انتخاب اتاق',
                                           border: OutlineInputBorder(
@@ -479,7 +537,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                                   horizontal: 12,
                                                   vertical: 12),
                                         ),
-                                        items: filteredRooms
+                                        items: uniqueRooms
                                             .map((r) => DropdownMenuItem(
                                                   value: r.roomName,
                                                   child: Text(
@@ -491,10 +549,15 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                                   ),
                                                 ))
                                             .toList(),
-                                        validator: (v) =>
-                                            (v == null || v.trim().isEmpty)
-                                                ? 'اتاق الزامی است'
-                                                : null,
+                                        validator: (v) {
+                                          if (uniqueRooms.isEmpty) {
+                                            return 'ابتدا اتاق تعریف کنید';
+                                          }
+                                          if (v == null || v.trim().isEmpty) {
+                                            return 'اتاق الزامی است';
+                                          }
+                                          return null;
+                                        },
                                         onChanged: (val) {
                                           if (val != null) {
                                             setDialogState(() {
@@ -573,27 +636,15 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                         ),
                         const SizedBox(height: 14),
 
-                        // سرفصل‌ها — خودکار از جزئیات اجرایی دوره پر می‌شود
-                        TextFormField(
-                          controller: syllabusController,
-                          maxLines: 2,
-                          decoration: InputDecoration(
-                            labelText: 'سرفصل‌ها و توضیحات کلاس',
-                            hintText: 'سرفصل‌های آموزشی این گروه...',
-                            helperText:
-                                'با انتخاب دوره، این فیلد از سرفصل‌های جزئیات اجرایی پر می‌شود',
-                            helperStyle:
-                                const TextStyle(fontSize: 11, color: Colors.teal),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12)),
-                            contentPadding: const EdgeInsets.all(12),
-                            suffixIcon: Tooltip(
-                              message:
-                                  'سرفصل از «مشخص کردن جزئیات اجرایی دوره» بارگذاری می‌شود',
-                              child: const Icon(Icons.info_outline,
-                                  size: 18, color: Colors.teal),
-                            ),
-                          ),
+                        // سرفصل‌ها — خودکار از جزئیات اجرایی دوره پر می‌شود (با امکان ویرایش غنی)
+                        AppRichTextEditor(
+                          key: syllabusRichTextKey,
+                          initialContent: currentSyllabus,
+                          labelText: 'سرفصل‌ها و توضیحات کلاس',
+                          hintText: 'سرفصل‌های آموزشی این گروه...',
+                          helperText:
+                              'با انتخاب دوره، این فیلد از سرفصل‌های جزئیات اجرایی پر می‌شود',
+                          onChanged: (val) => currentSyllabus = val,
                         ),
                         const SizedBox(height: 18),
 
@@ -876,6 +927,14 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                     orElse: () => currentTeachersList.first,
                                   );
 
+                                  final syllabusToSave =
+                                      syllabusRichTextKey.currentState?.deltaJson ??
+                                          currentSyllabus;
+
+                                   final currentBranch = ref.read(branchesControllerProvider).currentBranch;
+                                  final branchRooms = ref.read(branchesControllerProvider).roomSchedules;
+                                  final selectedRoomObj = branchRooms.where((r) => r.roomName == selectedRoomName).firstOrNull;
+
                                   if (isEditing) {
                                     _repo.updateClassGroup(
                                       classId: classToEdit.id,
@@ -895,7 +954,9 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                       durationHours:
                                           int.parse(durationController.text),
                                       roomName: selectedRoomName ?? '',
-                                      syllabus: syllabusController.text,
+                                      branchId: currentBranch?.branchId,
+                                      roomId: selectedRoomObj?.roomId,
+                                      syllabus: syllabusToSave,
                                       schedulePatterns: currentPatterns,
                                     );
                                   } else {
@@ -917,7 +978,9 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                       durationHours:
                                           int.parse(durationController.text),
                                       roomName: selectedRoomName ?? '',
-                                      syllabus: syllabusController.text,
+                                      branchId: currentBranch?.branchId,
+                                      roomId: selectedRoomObj?.roomId,
+                                      syllabus: syllabusToSave,
                                       schedulePatterns: currentPatterns,
                                     );
                                   }
@@ -1213,6 +1276,16 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
     final coursesList = _repo.courses;
     final teachersList = _repo.teachers;
 
+    final uniqueFilterCourses = {for (final c in coursesList) c.id: c}.values.toList();
+    final effectiveCourseFilter = uniqueFilterCourses.any((c) => c.id == selectedCourseFilter)
+        ? selectedCourseFilter
+        : null;
+
+    final uniqueFilterTeachers = {for (final t in teachersList) t.id: t}.values.toList();
+    final effectiveTeacherFilter = uniqueFilterTeachers.any((t) => t.id == selectedTeacherFilter)
+        ? selectedTeacherFilter
+        : null;
+
     // Calculate metrics
     final totalClasses = classesList.length;
     final totalWeeklyHours = classesList.fold<int>(
@@ -1235,9 +1308,9 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
           c.teacherName.toLowerCase().contains(searchQuery.toLowerCase());
 
       final matchesCourse =
-          selectedCourseFilter == null || c.courseId == selectedCourseFilter;
-      final matchesTeacher = selectedTeacherFilter == null ||
-          c.teacherId == selectedTeacherFilter;
+          effectiveCourseFilter == null || c.courseId == effectiveCourseFilter;
+      final matchesTeacher = effectiveTeacherFilter == null ||
+          c.teacherId == effectiveTeacherFilter;
 
       return matchesSearch && matchesCourse && matchesTeacher;
     }).toList();
@@ -1360,7 +1433,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                 Expanded(
                   flex: 1,
                   child: DropdownButtonFormField<String?>(
-                    value: selectedCourseFilter,
+                    value: effectiveCourseFilter,
                     isExpanded: true,
                     decoration: InputDecoration(
                       hintText: 'همه دوره‌ها',
@@ -1376,7 +1449,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                           child: Text('همه دوره‌ها',
                               style: TextStyle(fontSize: 12),
                               overflow: TextOverflow.ellipsis)),
-                      ...coursesList.map((c) => DropdownMenuItem<String?>(
+                      ...uniqueFilterCourses.map((c) => DropdownMenuItem<String?>(
                           value: c.id,
                           child: Text(c.title,
                               style: const TextStyle(fontSize: 12),
@@ -1392,7 +1465,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                 Expanded(
                   flex: 1,
                   child: DropdownButtonFormField<String?>(
-                    value: selectedTeacherFilter,
+                    value: effectiveTeacherFilter,
                     isExpanded: true,
                     decoration: InputDecoration(
                       hintText: 'همه اساتید',
@@ -1408,7 +1481,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                           child: Text('همه اساتید',
                               style: TextStyle(fontSize: 12),
                               overflow: TextOverflow.ellipsis)),
-                      ...teachersList.map((t) => DropdownMenuItem<String?>(
+                      ...uniqueFilterTeachers.map((t) => DropdownMenuItem<String?>(
                           value: t.id,
                           child: Text(t.fullName,
                               style: const TextStyle(fontSize: 12),
@@ -2028,6 +2101,37 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
               ),
             ],
           ),
+          if (item.syllabus.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.grey.shade200),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.description_outlined,
+                          size: 14, color: Color(0xFF0D9488)),
+                      SizedBox(width: 4),
+                      Text('سرفصل و توضیحات:',
+                          style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF0D9488))),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  AppRichTextViewer(content: item.syllabus),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

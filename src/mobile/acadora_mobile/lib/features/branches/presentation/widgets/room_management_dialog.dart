@@ -238,7 +238,10 @@ class _RoomTile extends ConsumerWidget {
               onPressed: () {
                 showDialog(
                   context: context,
-                  builder: (_) => CreateEditRoomDialog(roomToEdit: room),
+                  builder: (_) => CreateEditRoomDialog(
+                    roomToEdit: room,
+                    defaultBranchId: room.branchId.isNotEmpty ? room.branchId : null,
+                  ),
                 );
               },
             ),
@@ -283,7 +286,7 @@ class _RoomTile extends ConsumerWidget {
               Navigator.pop(ctx);
               final result = await ref
                   .read(branchesControllerProvider.notifier)
-                  .deleteRoom(room.roomId);
+                  .deleteRoom(room.branchId, room.roomId);
               if (context.mounted) {
                 if (result.isSuccess) {
                   ScaffoldMessenger.of(context).showSnackBar(

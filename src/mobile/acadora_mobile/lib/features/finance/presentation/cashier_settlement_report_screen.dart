@@ -131,7 +131,7 @@ class _CashierSettlementReportScreenState extends ConsumerState<CashierSettlemen
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: branch,
+                  value: const ['شعبه مرکزی', 'شعبه تجریش'].contains(branch) ? branch : 'شعبه مرکزی',
                   decoration: InputDecoration(
                     labelText: 'شعبه *',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),

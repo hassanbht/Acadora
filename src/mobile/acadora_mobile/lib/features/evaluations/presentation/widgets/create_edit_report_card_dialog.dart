@@ -351,7 +351,7 @@ class _CreateEditReportCardDialogState
                     const SizedBox(height: 12),
 
                     DropdownButtonFormField<String>(
-                      value: selectedGrade,
+                      value: _gradeOptions.contains(selectedGrade) ? selectedGrade : _gradeOptions.first,
                       decoration: InputDecoration(
                         labelText: 'نتیجه و رتبه ارزیابی نهایی',
                         border: OutlineInputBorder(

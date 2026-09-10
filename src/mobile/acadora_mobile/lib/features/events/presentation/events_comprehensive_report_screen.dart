@@ -23,11 +23,6 @@ class EventsComprehensiveReportScreen extends ConsumerStatefulWidget {
 
 class _EventsComprehensiveReportScreenState
     extends ConsumerState<EventsComprehensiveReportScreen> {
-  String _selectedCategory = 'همه';
-  String _selectedInstructor = 'همه اساتید';
-  String _statusFilter = 'همه وضعیت‌ها';
-  String _searchQuery = '';
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(eventsControllerProvider);
@@ -37,7 +32,7 @@ class _EventsComprehensiveReportScreenState
     final allEvents = state.events;
 
     // Build distinct instructors list
-    final instructorsSet = <String>{'همه اساتید'};
+    final instructorsSet = <String>{'همه مدرسین'};
     for (final ev in allEvents) {
       if (ev.instructorNames.isNotEmpty) {
         for (final item in ev.instructorNames.split(RegExp(r'[,،]'))) {
@@ -47,20 +42,28 @@ class _EventsComprehensiveReportScreenState
       }
     }
 
+    final effectiveInstructor = instructorsSet.contains(selectedInstructor)
+        ? selectedInstructor
+        : 'همه مدرسین';
+
+    const statusOptions = [
+      'همه وضعیت‌ها',
+      'فعال/در حال ثبت‌نام',
+      'تکمیل ظرفیت',
+      'برگزارشده',
+    ];
+    final effectiveStatus = statusOptions.contains(statusFilter)
+        ? statusFilter
+        : 'همه وضعیت‌ها';
+
     final filteredEvents = allEvents.where((e) {
-      if (_selectedCategory != 'همه' &&
-          e.typePersian != _selectedCategory &&
-          e.category != _selectedCategory &&
-          e.type != _selectedCategory) {
+      if (effectiveInstructor != 'همه مدرسین' &&
+          !e.instructorNames.contains(effectiveInstructor)) {
         return false;
       }
-      if (_selectedInstructor != 'همه اساتید' &&
-          !e.instructorNames.contains(_selectedInstructor)) {
-        return false;
-      }
-      if (_statusFilter == 'فعال/در حال ثبت‌نام' && e.isPast) return false;
-      if (_statusFilter == 'برگزارشده' && !e.isPast) return false;
-      if (_statusFilter == 'تکمیل ظرفیت' && e.capacityRemaining > 0) return false;
+      if (effectiveStatus == 'فعال/در حال ثبت‌نام' && e.isPast) return false;
+      if (effectiveStatus == 'برگزارشده' && !e.isPast) return false;
+      if (effectiveStatus == 'تکمیل ظرفیت' && e.capacityRemaining > 0) return false;
 
       if (searchQuery.isNotEmpty) {
         final q = searchQuery.toLowerCase();
@@ -116,7 +119,7 @@ class _EventsComprehensiveReportScreenState
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        value: selectedInstructor,
+                        value: effectiveInstructor,
                         isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'مدرس',
@@ -131,7 +134,7 @@ class _EventsComprehensiveReportScreenState
                     const SizedBox(width: 8),
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        value: statusFilter,
+                        value: effectiveStatus,
                         isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'وضعیت',

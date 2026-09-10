@@ -3,9 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/branches_repository.dart';
 import '../../application/branches_controller.dart';
 
-final _branchIsOnlineProvider =
-    StateProvider.autoDispose<bool>((ref) => false);
-
 class CreateEditBranchDialog extends ConsumerStatefulWidget {
   final BranchModel? branchToEdit;
 
@@ -15,34 +12,34 @@ class CreateEditBranchDialog extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<CreateEditBranchDialog> createState() => _CreateEditBranchDialogState();
+  ConsumerState<CreateEditBranchDialog> createState() =>
+      _CreateEditBranchDialogState();
 }
 
 class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog> {
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _nameCtrl;
+  late TextEditingController _codeCtrl;
   late TextEditingController _addressCtrl;
   late TextEditingController _phoneCtrl;
-  
+  late bool _isOnline;
+  bool _isSubmitting = false;
 
   @override
   void initState() {
     super.initState();
     final b = widget.branchToEdit;
     _nameCtrl = TextEditingController(text: b?.name ?? '');
+    _codeCtrl = TextEditingController(text: b?.code ?? '');
     _addressCtrl = TextEditingController(text: b?.address ?? '');
     _phoneCtrl = TextEditingController(text: b?.phone ?? '');
-    final isOnlineInit = b?.isOnline ?? false;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        ref.read(_branchIsOnlineProvider.notifier).state = isOnlineInit;
-      }
-    });
+    _isOnline = b?.isOnline ?? false;
   }
 
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _codeCtrl.dispose();
     _addressCtrl.dispose();
     _phoneCtrl.dispose();
     super.dispose();
@@ -51,7 +48,6 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.branchToEdit != null;
-    final isOnline = ref.watch(_branchIsOnlineProvider);
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -75,7 +71,9 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
-                        isEditing ? Icons.edit_location_alt : Icons.add_business,
+                        isEditing
+                            ? Icons.edit_location_alt
+                            : Icons.add_business,
                         color: const Color(0xFF0D9488),
                         size: 24,
                       ),
@@ -83,8 +81,11 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        isEditing ? 'ویرایش مشخصات شعبه' : 'تعریف شعبه جدید آموزشگاه',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        isEditing
+                            ? 'ویرایش مشخصات شعبه'
+                            : 'تعریف شعبه جدید آموزشگاه',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 16),
                       ),
                     ),
                     IconButton(
@@ -101,11 +102,34 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
                   decoration: InputDecoration(
                     labelText: 'نام شعبه *',
                     hintText: 'مثال: شعبه مرکزی ونک',
-                    prefixIcon: const Icon(Icons.store_mall_directory_outlined, size: 18),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    prefixIcon: const Icon(
+                        Icons.store_mall_directory_outlined,
+                        size: 18),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty) ? 'نام شعبه الزامی است' : null,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'نام شعبه الزامی است'
+                      : null,
+                ),
+                const SizedBox(height: 14),
+
+                // کد شعبه (اختیاری)
+                TextFormField(
+                  controller: _codeCtrl,
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(
+                    labelText: 'کد یکتای شعبه (اختیاری)',
+                    hintText: 'مثال: BR-01',
+                    prefixIcon:
+                        const Icon(Icons.confirmation_number_outlined, size: 18),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
+                  ),
                 ),
                 const SizedBox(height: 14),
 
@@ -116,25 +140,35 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
                   decoration: InputDecoration(
                     labelText: 'نشانی دقیق شعبه *',
                     hintText: 'تهران، خیابان...',
-                    prefixIcon: const Icon(Icons.location_on_outlined, size: 18),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    prefixIcon:
+                        const Icon(Icons.location_on_outlined, size: 18),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
                     contentPadding: const EdgeInsets.all(12),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty) ? 'نشانی شعبه الزامی است' : null,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'نشانی شعبه الزامی است'
+                      : null,
                 ),
                 const SizedBox(height: 14),
 
                 // تلفن تماس
                 TextFormField(
                   controller: _phoneCtrl,
+                  textDirection: TextDirection.ltr,
+                  keyboardType: TextInputType.phone,
                   decoration: InputDecoration(
                     labelText: 'تلفن تماس شعبه *',
                     hintText: '۰۲۱-۸۸۸۸۱۰۰۰',
                     prefixIcon: const Icon(Icons.phone_outlined, size: 18),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty) ? 'شماره تلفن الزامی است' : null,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'شماره تلفن الزامی است'
+                      : null,
                 ),
                 const SizedBox(height: 14),
 
@@ -143,16 +177,25 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
                   color: Colors.grey.shade50,
                   borderRadius: BorderRadius.circular(12),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: Colors.grey.shade300),
                     ),
                     child: SwitchListTile(
-                      value: isOnline,
-                      onChanged: (val) => ref.read(_branchIsOnlineProvider.notifier).state = val,
-                      title: const Text('شعبه آموزش مجازی و آنلاین', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                      subtitle: const Text('کلاس‌های این شعبه در بستر اتاق‌های آنلاین WebRTC تشکیل می‌شوند', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                      value: _isOnline,
+                      onChanged: (val) {
+                        setState(() {
+                          _isOnline = val;
+                        });
+                      },
+                      title: const Text('شعبه آموزش مجازی و آنلاین',
+                          style: TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.bold)),
+                      subtitle: const Text(
+                          'کلاس‌های این شعبه در بستر اتاق‌های آنلاین WebRTC تشکیل می‌شوند',
+                          style: TextStyle(fontSize: 11, color: Colors.grey)),
                       contentPadding: EdgeInsets.zero,
                     ),
                   ),
@@ -164,19 +207,30 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     TextButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: _isSubmitting ? null : () => Navigator.pop(context),
                       child: const Text('انصراف'),
                     ),
                     const SizedBox(width: 10),
                     ElevatedButton.icon(
-                      onPressed: _saveBranch,
-                      icon: const Icon(Icons.check, size: 18),
-                      label: Text(isEditing ? 'ذخیره تغییرات' : 'ثبت و تعریف شعبه جدید'),
+                      onPressed: _isSubmitting ? null : _saveBranch,
+                      icon: _isSubmitting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.check, size: 18),
+                      label: Text(isEditing
+                          ? 'ذخیره تغییرات شعبه'
+                          : 'ثبت و تعریف شعبه جدید'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF0D9488),
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 12),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                   ],
@@ -192,34 +246,74 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
   Future<void> _saveBranch() async {
     if (!_formKey.currentState!.validate()) return;
 
+    setState(() {
+      _isSubmitting = true;
+    });
+
     final controller = ref.read(branchesControllerProvider.notifier);
     final isEditing = widget.branchToEdit != null;
 
     if (isEditing) {
       final updated = widget.branchToEdit!.copyWith(
         name: _nameCtrl.text.trim(),
+        code: _codeCtrl.text.trim().isNotEmpty
+            ? _codeCtrl.text.trim()
+            : widget.branchToEdit!.code,
         address: _addressCtrl.text.trim(),
         phone: _phoneCtrl.text.trim(),
-        isOnline: ref.read(_branchIsOnlineProvider),
+        isOnline: _isOnline,
       );
-      await controller.updateBranch(updated);
+      final res = await controller.updateBranch(updated);
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+        if (res.isSuccess) {
+          Navigator.pop(context);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('مشخصات شعبه با موفقیت به‌روزرسانی شد'),
+              backgroundColor: Color(0xFF0D9488),
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(res.error.message),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
     } else {
-      await controller.createBranch(
+      final res = await controller.createBranch(
         name: _nameCtrl.text.trim(),
+        code: _codeCtrl.text.trim().isNotEmpty ? _codeCtrl.text.trim() : null,
         address: _addressCtrl.text.trim(),
         phone: _phoneCtrl.text.trim(),
-        isOnline: ref.read(_branchIsOnlineProvider),
+        isOnline: _isOnline,
       );
-    }
-
-    if (mounted) {
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(isEditing ? 'مشخصات شعبه با موفقیت به‌روزرسانی شد' : 'شعبه جدید با موفقیت ایجاد شد'),
-          backgroundColor: const Color(0xFF0D9488),
-        ),
-      );
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+        if (res.isSuccess) {
+          Navigator.pop(context);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('شعبه جدید با موفقیت ایجاد گردید'),
+              backgroundColor: Color(0xFF0D9488),
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(res.error.message),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
     }
   }
 }

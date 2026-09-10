@@ -13,6 +13,14 @@ class SmsTemplateModel {
     required this.title,
     required this.pattern,
   });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SmsTemplateModel && runtimeType == other.runtimeType && id == other.id;
+
+  @override
+  int get hashCode => id.hashCode;
 }
 
 final smsCampaignAudienceProvider =
@@ -117,7 +125,7 @@ class _SmsCampaignManagerScreenState extends ConsumerState<SmsCampaignManagerScr
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: selectedAudience,
+                      value: _audiences.contains(selectedAudience) ? selectedAudience : _audiences.first,
                       decoration: const InputDecoration(border: OutlineInputBorder()),
                       items: _audiences.map((a) => DropdownMenuItem(value: a, child: Text(a, style: const TextStyle(fontSize: 13)))).toList(),
                       onChanged: (val) {
@@ -151,7 +159,9 @@ class _SmsCampaignManagerScreenState extends ConsumerState<SmsCampaignManagerScr
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<SmsTemplateModel>(
-                      value: selectedTemplate,
+                      value: _templates.any((t) => t.id == selectedTemplate.id)
+                          ? _templates.firstWhere((t) => t.id == selectedTemplate.id)
+                          : _templates.first,
                       decoration: const InputDecoration(border: OutlineInputBorder()),
                       items: _templates.map((t) => DropdownMenuItem(value: t, child: Text(t.title, style: const TextStyle(fontSize: 13)))).toList(),
                       onChanged: (val) {

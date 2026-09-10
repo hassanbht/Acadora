@@ -124,53 +124,60 @@ class _EquipmentInventoryScreenState
                     const SizedBox(height: 12),
 
                     // Category Dropdown with inline add option
-                    DropdownButtonFormField<String>(
-                      value: cats.contains(selectedCategory)
-                          ? selectedCategory
-                          : null,
-                      decoration: InputDecoration(
-                        labelText: 'نوع / دسته‌بندی کالا *',
-                        prefixIcon: const Icon(Icons.category_outlined),
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12)),
-                      ),
-                      items: [
-                        ...cats.map(
-                            (c) => DropdownMenuItem(value: c, child: Text(c))),
-                        const DropdownMenuItem(
-                          value: '__ADD_NEW_CAT__',
-                          child: Text('+ تعریف نوع کالا جدید...',
-                              style: TextStyle(
-                                  color: Color(0xFF0D9488),
-                                  fontWeight: FontWeight.bold)),
-                        ),
-                      ],
-                      onChanged: (val) async {
-                        if (val == '__ADD_NEW_CAT__') {
-                          final newCat = await _promptStringInput(
-                              'تعریف نوع کالا جدید',
-                              'نام دسته‌بندی جدید را وارد کنید');
-                          if (newCat != null && newCat.isNotEmpty) {
-                            final res = ref
-                                .read(equipmentControllerProvider.notifier)
-                                .addCategory(newCat);
-                            if (res.isSuccess) {
-                              setDialogState(
-                                  () => selectedCategory = newCat.trim());
-                            } else {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text(res.error.message)));
+                    Builder(
+                      builder: (context) {
+                        final uniqueCats = cats.where((c) => c != '__ADD_NEW_CAT__').toSet().toList();
+                        final effectiveCat = uniqueCats.contains(selectedCategory)
+                            ? selectedCategory
+                            : (uniqueCats.isNotEmpty ? uniqueCats.first : null);
+
+                        return DropdownButtonFormField<String>(
+                          value: effectiveCat,
+                          decoration: InputDecoration(
+                            labelText: 'نوع / دسته‌بندی کالا *',
+                            prefixIcon: const Icon(Icons.category_outlined),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                          ),
+                          items: [
+                            ...uniqueCats.map(
+                                (c) => DropdownMenuItem(value: c, child: Text(c))),
+                            const DropdownMenuItem(
+                              value: '__ADD_NEW_CAT__',
+                              child: Text('+ تعریف نوع کالا جدید...',
+                                  style: TextStyle(
+                                      color: Color(0xFF0D9488),
+                                      fontWeight: FontWeight.bold)),
+                            ),
+                          ],
+                          onChanged: (val) async {
+                            if (val == '__ADD_NEW_CAT__') {
+                              final newCat = await _promptStringInput(
+                                  'تعریف نوع کالا جدید',
+                                  'نام دسته‌بندی کالا را وارد کنید');
+                              if (newCat != null && newCat.isNotEmpty) {
+                                final res = ref
+                                    .read(equipmentControllerProvider.notifier)
+                                    .addCategory(newCat);
+                                if (res.isSuccess) {
+                                  setDialogState(
+                                      () => selectedCategory = newCat.trim());
+                                } else {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text(res.error.message)));
+                                  }
+                                }
                               }
+                            } else if (val != null) {
+                              setDialogState(() => selectedCategory = val);
                             }
-                          }
-                        } else if (val != null) {
-                          setDialogState(() => selectedCategory = val);
-                        }
+                          },
+                          validator: (v) => v == null || v.isEmpty
+                              ? 'نوع کالا الزامی است'
+                              : null,
+                        );
                       },
-                      validator: (v) => v == null || v.isEmpty
-                          ? 'نوع/دسته‌بندی الزامی است'
-                          : null,
                     ),
                     const SizedBox(height: 12),
 
@@ -191,58 +198,67 @@ class _EquipmentInventoryScreenState
                     const SizedBox(height: 12),
 
                     // Location Dropdown with inline add option
-                    DropdownButtonFormField<String>(
-                      value: locs.contains(selectedLocation)
-                          ? selectedLocation
-                          : null,
-                      decoration: InputDecoration(
-                        labelText: 'انبار / محل استقرار *',
-                        prefixIcon: const Icon(Icons.warehouse_outlined),
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12)),
-                      ),
-                      items: [
-                        ...locs.map(
-                            (l) => DropdownMenuItem(value: l, child: Text(l))),
-                        const DropdownMenuItem(
-                          value: '__ADD_NEW_LOC__',
-                          child: Text('+ تعریف انبار جدید...',
-                              style: TextStyle(
-                                  color: Color(0xFF0D9488),
-                                  fontWeight: FontWeight.bold)),
-                        ),
-                      ],
-                      onChanged: (val) async {
-                        if (val == '__ADD_NEW_LOC__') {
-                          final newLoc = await _promptStringInput(
-                              'تعریف انبار / محل جدید',
-                              'نام انبار یا اتاق جدید را وارد کنید');
-                          if (newLoc != null && newLoc.isNotEmpty) {
-                            final res = ref
-                                .read(equipmentControllerProvider.notifier)
-                                .addLocation(newLoc);
-                            if (res.isSuccess) {
-                              setDialogState(
-                                  () => selectedLocation = newLoc.trim());
-                            } else {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text(res.error.message)));
+                    Builder(
+                      builder: (context) {
+                        final uniqueLocs = locs.where((l) => l != '__ADD_NEW_LOC__').toSet().toList();
+                        final effectiveLoc = uniqueLocs.contains(selectedLocation)
+                            ? selectedLocation
+                            : (uniqueLocs.isNotEmpty ? uniqueLocs.first : null);
+
+                        return DropdownButtonFormField<String>(
+                          value: effectiveLoc,
+                          decoration: InputDecoration(
+                            labelText: 'انبار / محل استقرار *',
+                            prefixIcon: const Icon(Icons.warehouse_outlined),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                          ),
+                          items: [
+                            ...uniqueLocs.map(
+                                (l) => DropdownMenuItem(value: l, child: Text(l))),
+                            const DropdownMenuItem(
+                              value: '__ADD_NEW_LOC__',
+                              child: Text('+ تعریف انبار جدید...',
+                                  style: TextStyle(
+                                      color: Color(0xFF0D9488),
+                                      fontWeight: FontWeight.bold)),
+                            ),
+                          ],
+                          onChanged: (val) async {
+                            if (val == '__ADD_NEW_LOC__') {
+                              final newLoc = await _promptStringInput(
+                                  'تعریف انبار / محل جدید',
+                                  'نام انبار یا اتاق جدید را وارد کنید');
+                              if (newLoc != null && newLoc.isNotEmpty) {
+                                final res = ref
+                                    .read(equipmentControllerProvider.notifier)
+                                    .addLocation(newLoc);
+                                if (res.isSuccess) {
+                                  setDialogState(
+                                      () => selectedLocation = newLoc.trim());
+                                } else {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text(res.error.message)));
+                                  }
+                                }
                               }
+                            } else if (val != null) {
+                              setDialogState(() => selectedLocation = val);
                             }
-                          }
-                        } else if (val != null) {
-                          setDialogState(() => selectedLocation = val);
-                        }
+                          },
+                          validator: (v) => v == null || v.isEmpty
+                              ? 'محل استقرار الزامی است'
+                              : null,
+                        );
                       },
-                      validator: (v) => v == null || v.isEmpty
-                          ? 'محل استقرار الزامی است'
-                          : null,
                     ),
                     const SizedBox(height: 12),
 
                     DropdownButtonFormField<String>(
-                      value: selectedCondition,
+                      value: const ['عالی', 'سالم', 'نیازمند سرویس'].contains(selectedCondition)
+                          ? selectedCondition
+                          : 'سالم',
                       decoration: InputDecoration(
                         labelText: 'وضعیت سلامت فنی',
                         prefixIcon:
@@ -269,7 +285,9 @@ class _EquipmentInventoryScreenState
                     if (isEditing) ...[
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: selectedStatus,
+                        value: const ['available', 'loaned', 'maintenance'].contains(selectedStatus)
+                            ? selectedStatus
+                            : 'available',
                         decoration: InputDecoration(
                           labelText: 'وضعیت اموال',
                           prefixIcon: const Icon(Icons.info_outline),

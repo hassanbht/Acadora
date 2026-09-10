@@ -137,4 +137,77 @@ class ApiEndpoints {
   static String storageDownload(String fileId) => '/api/v1/storage/download/$fileId';
   static String storageMetadata(String fileId) => '/api/v1/storage/files/$fileId/metadata';
   static const String storagePresignedUrl = '/api/v1/storage/presigned-url';
+
+  // Branches & Rooms
+  static const String branches = '/api/v1/branches';
+  static const String adminBranches = '/api/v1/admin/branches';
+  static String branchDetail(String branchId) => '/api/v1/admin/branches/$branchId';
+  static String branchRooms(String branchId) => '/api/v1/admin/branches/$branchId/rooms';
+  static String branchRoomDetail(String branchId, String roomId) =>
+      '/api/v1/admin/branches/$branchId/rooms/$roomId';
+
+  // People — Students
+  static String studentStatus(String id) => '/api/v1/people/students/$id/status';
+  static String studentMediaConsent(String id) =>
+      '/api/v1/people/students/$id/media-consent';
+  static String studentMedicalEmergency(String id) =>
+      '/api/v1/people/students/$id/medical-emergency';
+
+  // People — Teachers
+  static String teacherContract(String id) => '/api/v1/people/teachers/$id/contract';
+  static String teacherStatus(String id) => '/api/v1/people/teachers/$id/status';
+  static String teacherSkills(String id) => '/api/v1/people/teachers/$id/skills';
+  static String teacherBranches(String id) => '/api/v1/people/teachers/$id/branches';
+
+  // People — Staff
+  static String staffStatus(String id) => '/api/v1/people/staff/$id/status';
+  static String staffBranches(String id) => '/api/v1/people/staff/$id/branches';
+
+  // Academic — Classes
+  static String classStatus(String id) => '/api/v1/academic/classes/$id/status';
+  static String startSession(String id) => '/api/v1/academic/classes/sessions/$id/start';
+  static String completeSession(String id) =>
+      '/api/v1/academic/classes/sessions/$id/complete';
+  static String assignSubstitute(String id) =>
+      '/api/v1/academic/classes/sessions/$id/substitute';
+  static String sessionCheckOut(String sessionId, String studentId) =>
+      '/api/v1/academic/classes/sessions/$sessionId/attendance/$studentId/checkout';
+
+  // Academic — Enrollments
+  static String dropEnrollment(String id) => '/api/v1/academic/enrollments/$id/drop';
+  static String promoteEnrollment(String id) =>
+      '/api/v1/academic/enrollments/$id/promote';
+  static String transferEnrollment(String id) =>
+      '/api/v1/academic/enrollments/$id/transfer';
+
+  // Academic — Catalog (category/term/level management)
+  static String categoryDetail(String id) => '/api/v1/academic/categories/$id';
+  static String categoryStatus(String id) => '/api/v1/academic/categories/$id/status';
+  static String termDetail(String id) => '/api/v1/academic/terms/$id';
+  static String termStatus(String id) => '/api/v1/academic/terms/$id/status';
+  static String courseLevels(String id) => '/api/v1/academic/courses/$id/levels';
+  static String coursePrerequisites(String id) =>
+      '/api/v1/academic/courses/$id/prerequisites';
+  static String coursePrerequisiteDetail(String id, String prerequisiteId) =>
+      '/api/v1/academic/courses/$id/prerequisites/$prerequisiteId';
+  static String courseLevelDetail(String id) => '/api/v1/academic/course-levels/$id';
+  static String courseLevelStatus(String id) =>
+      '/api/v1/academic/course-levels/$id/status';
+
+  // Finance
+  static String cancelInvoice(String id) => '/api/v1/finance/invoices/$id/cancel';
+  static String expenseMarkPaid(String id) => '/api/v1/finance/expenses/$id/mark-paid';
+  static String expenseCancel(String id) => '/api/v1/finance/expenses/$id/cancel';
+  static String payrollContractDetail(String id) => '/api/v1/finance/payroll/contracts/$id';
+  static String payrollContractDeactivate(String id) =>
+      '/api/v1/finance/payroll/contracts/$id/deactivate';
+  static String closePayrollPeriod(String id) =>
+      '/api/v1/finance/payroll/periods/$id/close';
+
+  // CRM
+  static String assignLeadStaff(String id) => '/api/v1/crm/leads/$id/assign';
+
+  // B2C Self-Service
+  static String approveSelfService(String id) => '/api/v1/b2c/requests/$id/approve';
+  static String rejectSelfService(String id) => '/api/v1/b2c/requests/$id/reject';
 }

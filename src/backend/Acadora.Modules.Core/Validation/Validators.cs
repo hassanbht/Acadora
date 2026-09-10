@@ -222,6 +222,37 @@ public sealed record CustomFieldValueItemDto(
 public sealed record SetCustomFieldValuesDto(
     List<CustomFieldValueItemDto> Values);
 
+public sealed record UpdateMediaConsentDto(
+    MediaConsentScope ConsentScope);
+
+public sealed record UpdateMedicalEmergencyDto(
+    MedicalInfo? MedicalInfo,
+    EmergencyContactInfo? EmergencyContact,
+    string? SchoolName,
+    string? GradeLevel,
+    string? Notes);
+
+public sealed record UpdateTeacherContractDto(
+    TeacherPaymentModel PaymentModel,
+    long BaseSalaryRials,
+    long PerSessionRateRials,
+    decimal RevenueSharePercentage,
+    string? ContractNumber,
+    DateTime? ContractStartUtc,
+    DateTime? ContractEndUtc);
+
+public sealed record SetTeacherStatusDto(
+    TeacherStatus Status);
+
+public sealed record SetTeacherSkillsDto(
+    List<string> Skills);
+
+public sealed record SetAssignedBranchesDto(
+    List<Guid> BranchIds);
+
+public sealed record SetStaffStatusDto(
+    bool IsActive);
+
 public sealed record CreatePickupAuthorizationDto(
     string AuthorizedPersonName,
     string Relationship,

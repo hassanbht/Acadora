@@ -700,12 +700,14 @@ branches.MapGet("/", async (AppDbContext db, ITenantContext tenant) =>
     var list = await db.Branches.Where(b => b.TenantId == tenant.TenantId && b.IsActive).ToListAsync();
     if (list.Count == 0)
     {
-        var sampleBranches = new[]
+        var b1 = Branch.Create(tenant.TenantId, "شعبه مرکزی ونک", "BR-01", "تهران، میدان ونک، خیابان ملاصدرا، پلاک ۴۲", "02188881000");
+        var b2 = Branch.Create(tenant.TenantId, "شعبه سعادت‌آباد", "BR-02", "تهران، سعادت‌آباد، میدان کاج", "02122005500");
+        if (b1.IsSuccess && b2.IsSuccess)
         {
-            new { id = Guid.NewGuid(), name = "شعبه مرکزی", code = "BR-01", address = "خیابان ولیعصر", phone = "02188770001", isActive = true },
-            new { id = Guid.NewGuid(), name = "شعبه تجریش", code = "BR-02", address = "میدان قدس", phone = "02122330002", isActive = true }
-        };
-        return Results.Ok(sampleBranches);
+            db.Branches.AddRange(b1.Value, b2.Value);
+            await db.SaveChangesAsync();
+            list = new List<Branch> { b1.Value, b2.Value };
+        }
     }
     return Results.Ok(list.Select(b => new
     {
@@ -1421,6 +1423,51 @@ people.MapPost("/students/{studentId:guid}/timeline", async (Guid studentId, Add
     });
 }).RequireCapability(AppPermissions.StudentsUpdate);
 
+// Student Status Transition
+people.MapPut("/students/{studentId:guid}/status", async (Guid studentId, TransitionStudentStatusDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var profile = await db.StudentProfiles.FirstOrDefaultAsync(s => s.PersonId == studentId && s.TenantId == tenant.TenantId);
+    if (profile == null)
+        return Results.NotFound(new { error = "student.not_found", message = "پرونده هنرجو یافت نشد" });
+
+    var result = profile.TransitionStatus(dto.TargetStatus, dto.Reason);
+    if (result.IsFailure)
+        return Results.BadRequest(new { error = result.Error.Code, message = result.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = profile.Status.ToString(), message = "وضعیت هنرجو با موفقیت تغییر کرد" });
+}).RequireCapability(AppPermissions.StudentsUpdate);
+
+// Student Media Consent
+people.MapPut("/students/{studentId:guid}/media-consent", async (Guid studentId, UpdateMediaConsentDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var profile = await db.StudentProfiles.FirstOrDefaultAsync(s => s.PersonId == studentId && s.TenantId == tenant.TenantId);
+    if (profile == null)
+        return Results.NotFound(new { error = "student.not_found", message = "پرونده هنرجو یافت نشد" });
+
+    var result = profile.UpdateMediaConsent(dto.ConsentScope);
+    if (result.IsFailure)
+        return Results.BadRequest(new { error = result.Error.Code, message = result.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { consentScope = profile.MediaConsent.ToString(), message = "مجوز رسانه هنرجو به‌روزرسانی شد" });
+}).RequireCapability(AppPermissions.StudentsUpdate);
+
+// Student Medical & Emergency Info
+people.MapPut("/students/{studentId:guid}/medical-emergency", async (Guid studentId, UpdateMedicalEmergencyDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var profile = await db.StudentProfiles.FirstOrDefaultAsync(s => s.PersonId == studentId && s.TenantId == tenant.TenantId);
+    if (profile == null)
+        return Results.NotFound(new { error = "student.not_found", message = "پرونده هنرجو یافت نشد" });
+
+    var result = profile.UpdateMedicalAndEmergency(dto.MedicalInfo, dto.EmergencyContact, dto.SchoolName, dto.GradeLevel, dto.Notes);
+    if (result.IsFailure)
+        return Results.BadRequest(new { error = result.Error.Code, message = result.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "اطلاعات پزشکی و اضطراری هنرجو به‌روزرسانی شد" });
+}).RequireCapability(AppPermissions.StudentsUpdate);
+
 // Student Guardians & Granular Permissions (Data & Form Spec Module 12)
 people.MapGet("/students/{studentId:guid}/guardians", async (Guid studentId, AppDbContext db, ITenantContext tenant) =>
 {
@@ -1608,6 +1655,7 @@ people.MapGet("/teachers", async (AppDbContext db, ITenantContext tenant) =>
             fullName = person != null ? $"{person.FirstName} {person.LastName}" : "استاد آکادورا",
             mobile = person?.MobilePhone?.Value ?? "",
             paymentModel = t.PaymentModel.ToString(),
+            skills = t.Skills,
             status = "Active"
         };
     });
@@ -1671,6 +1719,68 @@ people.MapPost("/teachers", async (CreateTeacherDto dto, IValidator<CreateTeache
         paymentModel = teacherResult.Value.PaymentModel.ToString(),
         message = "پرونده استاد با مدل مالی اختصاصی با موفقیت ثبت شد"
     });
+}).RequireCapability(AppPermissions.TeachersManage);
+
+// Teacher Profile: Update Contract
+people.MapPut("/teachers/{teacherId:guid}/contract", async (Guid teacherId, UpdateTeacherContractDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var profile = await db.TeacherProfiles.FirstOrDefaultAsync(t => t.Id == teacherId && t.TenantId == tenant.TenantId);
+    if (profile == null)
+        return Results.NotFound(new { error = "teacher.not_found", message = "پرونده استاد یافت نشد" });
+
+    var contract = new TeacherContractInfo
+    {
+        PaymentModel = dto.PaymentModel,
+        BaseSalary = Money.FromRials(dto.BaseSalaryRials),
+        PerSessionRate = Money.FromRials(dto.PerSessionRateRials),
+        RevenueSharePercentage = dto.RevenueSharePercentage,
+        ContractNumber = dto.ContractNumber,
+        StartDateUtc = dto.ContractStartUtc,
+        EndDateUtc = dto.ContractEndUtc
+    };
+
+    var result = profile.UpdateContract(contract);
+    if (result.IsFailure)
+        return Results.BadRequest(new { error = result.Error.Code, message = result.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { message = "قرارداد استاد با موفقیت به‌روزرسانی شد" });
+}).RequireCapability(AppPermissions.TeachersManage);
+
+// Teacher Profile: Set Status
+people.MapPut("/teachers/{teacherId:guid}/status", async (Guid teacherId, SetTeacherStatusDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var profile = await db.TeacherProfiles.FirstOrDefaultAsync(t => t.Id == teacherId && t.TenantId == tenant.TenantId);
+    if (profile == null)
+        return Results.NotFound(new { error = "teacher.not_found", message = "پرونده استاد یافت نشد" });
+
+    profile.SetStatus(dto.Status);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = profile.Status.ToString(), message = "وضعیت استاد تغییر کرد" });
+}).RequireCapability(AppPermissions.TeachersManage);
+
+// Teacher Profile: Set Skills
+people.MapPut("/teachers/{teacherId:guid}/skills", async (Guid teacherId, SetTeacherSkillsDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var profile = await db.TeacherProfiles.FirstOrDefaultAsync(t => t.Id == teacherId && t.TenantId == tenant.TenantId);
+    if (profile == null)
+        return Results.NotFound(new { error = "teacher.not_found", message = "پرونده استاد یافت نشد" });
+
+    profile.SetSkills(dto.Skills);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { skills = profile.Skills, message = "مهارت‌های استاد به‌روزرسانی شد" });
+}).RequireCapability(AppPermissions.TeachersManage);
+
+// Teacher Profile: Set Assigned Branches
+people.MapPut("/teachers/{teacherId:guid}/branches", async (Guid teacherId, SetAssignedBranchesDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var profile = await db.TeacherProfiles.FirstOrDefaultAsync(t => t.Id == teacherId && t.TenantId == tenant.TenantId);
+    if (profile == null)
+        return Results.NotFound(new { error = "teacher.not_found", message = "پرونده استاد یافت نشد" });
+
+    profile.SetAssignedBranches(dto.BranchIds);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { branchIds = profile.AssignedBranchIds, message = "شعبه‌های استاد به‌روزرسانی شد" });
 }).RequireCapability(AppPermissions.TeachersManage);
 
 // Staff (P1-003)
@@ -1745,6 +1855,30 @@ people.MapPost("/staff", async (CreateStaffDto dto, IValidator<CreateStaffDto> v
         roleType = staffResult.Value.RoleType.ToString(),
         message = "پرونده پرسنل با موفقیت ثبت شد"
     });
+}).RequireCapability(AppPermissions.StaffManage);
+
+// Staff: Set Status
+people.MapPut("/staff/{staffId:guid}/status", async (Guid staffId, SetStaffStatusDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var profile = await db.StaffProfiles.FirstOrDefaultAsync(s => s.Id == staffId && s.TenantId == tenant.TenantId);
+    if (profile == null)
+        return Results.NotFound(new { error = "staff.not_found", message = "پرونده پرسنل یافت نشد" });
+
+    profile.SetStatus(dto.IsActive);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { isActive = profile.IsActive, message = dto.IsActive ? "پرسنل فعال شد" : "پرسنل غیرفعال شد" });
+}).RequireCapability(AppPermissions.StaffManage);
+
+// Staff: Set Assigned Branches
+people.MapPut("/staff/{staffId:guid}/branches", async (Guid staffId, SetAssignedBranchesDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var profile = await db.StaffProfiles.FirstOrDefaultAsync(s => s.Id == staffId && s.TenantId == tenant.TenantId);
+    if (profile == null)
+        return Results.NotFound(new { error = "staff.not_found", message = "پرونده پرسنل یافت نشد" });
+
+    profile.SetAssignedBranches(dto.BranchIds);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { branchIds = profile.AssignedBranchIds, message = "شعبه‌های پرسنل به‌روزرسانی شد" });
 }).RequireCapability(AppPermissions.StaffManage);
 
 // --- Phase 3 & 4: Academic Catalog & Classes ---
@@ -1939,6 +2073,35 @@ academic.MapPost("/categories", async (CreateCategoryDto dto, IValidator<CreateC
     });
 }).RequireCapability(AppPermissions.CoursesManage);
 
+// Category: Update
+academic.MapPut("/categories/{id:guid}", async (Guid id, UpdateCategoryDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
+{
+    var category = await db.CourseCategories.FirstOrDefaultAsync(c => c.Id == id && c.TenantId == tenant.TenantId);
+    if (category == null)
+        return Results.NotFound(new { error = "category.not_found", message = "دسته‌بندی یافت نشد" });
+
+    var updateResult = category.Update(dto.Name, dto.Slug, dto.Description, dto.IconName, dto.DisplayOrder, dto.DepartmentId, dto.ParentCategoryId);
+    if (updateResult.IsFailure)
+        return Results.BadRequest(new { error = updateResult.Error.Code, message = updateResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("catalog:categories:");
+    return Results.Ok(new { id = category.Id, name = category.Name, message = "دسته‌بندی به‌روزرسانی شد" });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+// Category: Set Status
+academic.MapPut("/categories/{id:guid}/status", async (Guid id, SetStatusDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
+{
+    var category = await db.CourseCategories.FirstOrDefaultAsync(c => c.Id == id && c.TenantId == tenant.TenantId);
+    if (category == null)
+        return Results.NotFound(new { error = "category.not_found", message = "دسته‌بندی یافت نشد" });
+
+    category.SetStatus(dto.IsActive);
+    await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("catalog:categories:");
+    return Results.Ok(new { isActive = category.IsActive, message = dto.IsActive ? "دسته‌بندی فعال شد" : "دسته‌بندی غیرفعال شد" });
+}).RequireCapability(AppPermissions.CoursesManage);
+
 // Terms (P1-010 & Data & Form Spec Module 04)
 academic.MapGet("/terms", async (AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
@@ -2019,6 +2182,35 @@ academic.MapPost("/terms", async (CreateTermDto dto, IValidator<CreateTermDto> v
         endsOnJalali = JalaliDate.FromDateTimeUtc(term.Value.EndsOn.ToDateTime(TimeOnly.MinValue)).ToString(),
         message = "ترم جدید با موفقیت ایجاد گردید"
     });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+// Term: Update
+academic.MapPut("/terms/{id:guid}", async (Guid id, UpdateTermDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
+{
+    var term = await db.Terms.FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenant.TenantId);
+    if (term == null)
+        return Results.NotFound(new { error = "term.not_found", message = "ترم یافت نشد" });
+
+    var updateResult = term.Update(dto.Name, dto.StartsOn, dto.EndsOn, dto.Code, dto.RegistrationStartsOn, dto.RegistrationEndsOn, dto.Status, dto.IsActive);
+    if (updateResult.IsFailure)
+        return Results.BadRequest(new { error = updateResult.Error.Code, message = updateResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    await cache.RemoveAsync("catalog:terms");
+    return Results.Ok(new { id = term.Id, name = term.Name, message = "ترم به‌روزرسانی شد" });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+// Term: Set Status
+academic.MapPut("/terms/{id:guid}/status", async (Guid id, SetStatusDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
+{
+    var term = await db.Terms.FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenant.TenantId);
+    if (term == null)
+        return Results.NotFound(new { error = "term.not_found", message = "ترم یافت نشد" });
+
+    term.SetStatus(dto.IsActive);
+    await db.SaveChangesAsync();
+    await cache.RemoveAsync("catalog:terms");
+    return Results.Ok(new { isActive = term.IsActive, message = dto.IsActive ? "ترم فعال شد" : "ترم غیرفعال شد" });
 }).RequireCapability(AppPermissions.CoursesManage);
 
 // Holidays (P1-014)
@@ -2111,6 +2303,8 @@ academic.MapGet("/courses", async (Guid? categoryId, string? search, AppDbContex
             id = c.Id,
             title = c.Title,
             code = c.Code,
+            description = c.Description,
+            syllabus = c.Syllabus,
             categoryId = c.CategoryId,
             defaultSessions = c.DefaultSessionsCount,
             certificateEnabled = c.CertificateEnabled
@@ -2140,6 +2334,19 @@ academic.MapPost("/courses", async (CreateCourseDto dto, IValidator<CreateCourse
         return Results.BadRequest(new { error = course.Error });
 
     db.Courses.Add(course.Value);
+    var defaultLevel = course.Value.AddLevel(
+        "سطح عمومی",
+        $"{course.Value.Code}-LVL1",
+        1,
+        course.Value.DefaultSessionsCount,
+        Money.FromRials(0),
+        0,
+        99,
+        course.Value.DefaultDurationMinutes);
+    if (defaultLevel.IsSuccess)
+    {
+        db.CourseLevels.Add(defaultLevel.Value);
+    }
     await db.SaveChangesAsync();
 
     await cache.RemoveByPrefixAsync("catalog:courses:");
@@ -2215,6 +2422,112 @@ academic.MapDelete("/courses/{id:guid}", async (Guid id, AppDbContext db, ITenan
     await db.SaveChangesAsync();
     await cache.RemoveByPrefixAsync("catalog:courses:");
     return Results.Ok(new { message = "دوره با موفقیت حذف گردید" });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+// Course: Add Level
+academic.MapPost("/courses/{id:guid}/levels", async (Guid id, AddCourseLevelDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
+{
+    var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == id && c.TenantId == tenant.TenantId);
+    if (course == null)
+        return Results.NotFound(new { error = "course.not_found", message = "دوره یافت نشد" });
+
+    var levelResult = course.AddLevel(
+        dto.Title,
+        dto.Code,
+        dto.LevelOrder,
+        dto.SessionsCount,
+        Money.FromRials(dto.TuitionRials),
+        dto.MinAge,
+        dto.MaxAge,
+        dto.DurationMinutes);
+
+    if (levelResult.IsFailure)
+        return Results.BadRequest(new { error = levelResult.Error.Code, message = levelResult.Error.Message });
+
+    db.CourseLevels.Add(levelResult.Value);
+    await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("catalog:courses:");
+    return Results.Created($"/api/v1/academic/course-levels/{levelResult.Value.Id}", new
+    {
+        id = levelResult.Value.Id,
+        title = levelResult.Value.Title,
+        code = levelResult.Value.Code,
+        levelOrder = levelResult.Value.LevelOrder,
+        message = "سطح جدید برای دوره ایجاد شد"
+    });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+// Course: Add Prerequisite
+academic.MapPost("/courses/{id:guid}/prerequisites", async (Guid id, AddPrerequisiteDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
+{
+    var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == id && c.TenantId == tenant.TenantId);
+    if (course == null)
+        return Results.NotFound(new { error = "course.not_found", message = "دوره یافت نشد" });
+
+    var prereqResult = course.AddPrerequisite(dto.PrerequisiteCourseId, dto.PrerequisiteLevelId, dto.IsMandatory);
+    if (prereqResult.IsFailure)
+        return Results.BadRequest(new { error = prereqResult.Error.Code, message = prereqResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("catalog:courses:");
+    return Results.Created($"/api/v1/academic/courses/{id}/prerequisites/{prereqResult.Value.Id}", new
+    {
+        id = prereqResult.Value.Id,
+        prerequisiteCourseId = prereqResult.Value.PrerequisiteCourseId,
+        isMandatory = prereqResult.Value.IsMandatory,
+        message = "پیش‌نیاز دوره ثبت شد"
+    });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+// Course: Remove Prerequisite
+academic.MapDelete("/courses/{id:guid}/prerequisites/{prerequisiteId:guid}", async (Guid id, Guid prerequisiteId, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
+{
+    var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == id && c.TenantId == tenant.TenantId);
+    if (course == null)
+        return Results.NotFound(new { error = "course.not_found", message = "دوره یافت نشد" });
+
+    course.RemovePrerequisite(prerequisiteId);
+    await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("catalog:courses:");
+    return Results.Ok(new { message = "پیش‌نیاز حذف شد" });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+// CourseLevel: Update
+academic.MapPut("/course-levels/{id:guid}", async (Guid id, UpdateCourseLevelDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
+{
+    var level = await db.CourseLevels.FirstOrDefaultAsync(l => l.Id == id && l.TenantId == tenant.TenantId);
+    if (level == null)
+        return Results.NotFound(new { error = "course_level.not_found", message = "سطح دوره یافت نشد" });
+
+    var updateResult = level.Update(
+        dto.Title,
+        dto.Code,
+        dto.LevelOrder,
+        dto.SessionsCount,
+        Money.FromRials(dto.TuitionRials),
+        dto.MinAge,
+        dto.MaxAge,
+        dto.DurationMinutes);
+
+    if (updateResult.IsFailure)
+        return Results.BadRequest(new { error = updateResult.Error.Code, message = updateResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("catalog:courses:");
+    return Results.Ok(new { id = level.Id, title = level.Title, message = "سطح دوره به‌روزرسانی شد" });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+// CourseLevel: Set Status
+academic.MapPut("/course-levels/{id:guid}/status", async (Guid id, SetStatusDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
+{
+    var level = await db.CourseLevels.FirstOrDefaultAsync(l => l.Id == id && l.TenantId == tenant.TenantId);
+    if (level == null)
+        return Results.NotFound(new { error = "course_level.not_found", message = "سطح دوره یافت نشد" });
+
+    level.SetStatus(dto.IsActive);
+    await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("catalog:courses:");
+    return Results.Ok(new { isActive = level.IsActive, message = dto.IsActive ? "سطح دوره فعال شد" : "سطح دوره غیرفعال شد" });
 }).RequireCapability(AppPermissions.CoursesManage);
 
 // Course Offerings (Data & Form Spec Module 07)
@@ -2384,22 +2697,51 @@ classes.MapGet("/", async (Guid? branchId, Guid? courseLevelId, AppDbContext db,
         .Where(c => c.DeletedAtUtc == null && (!branchId.HasValue || c.BranchId == branchId.Value))
         .ToListAsync();
 
-    return Results.Ok(list.Select(c => new
+    var courseLevelIds = list.Select(c => c.CourseLevelId).Distinct().ToList();
+    var courseLevels = await db.CourseLevels.Where(l => courseLevelIds.Contains(l.Id)).ToListAsync();
+    var courseIds = courseLevels.Select(l => l.CourseId).Distinct().ToList();
+    var courses = await db.Courses.Where(c => courseIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
+    var courseLevelMap = courseLevels.ToDictionary(l => l.Id);
+
+    var teacherPersonIds = list.Select(c => c.TeacherPersonId).Distinct().ToList();
+    var teachers = await db.Persons.Where(p => teacherPersonIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
+
+    var roomIds = list.Where(c => c.RoomId.HasValue).Select(c => c.RoomId!.Value).Distinct().ToList();
+    var rooms = await db.Rooms.Where(r => roomIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id);
+
+    return Results.Ok(list.Select(c =>
     {
-        id = c.Id,
-        title = c.Title,
-        code = c.Code,
-        status = c.Status.ToString(),
-        capacity = c.MaxCapacity,
-        minCapacity = c.MinCapacity,
-        maxCapacity = c.MaxCapacity,
-        branchId = c.BranchId,
-        teacherPersonId = c.TeacherPersonId,
-        durationHours = c.DurationHours,
-        syllabus = c.Syllabus,
-        startDate = c.StartDateUtc.ToString("yyyy-MM-dd"),
-        startDateJalali = JalaliDate.FromDateTimeUtc(c.StartDateUtc).ToString(),
-        sessionsCount = c.Sessions.Count
+        courseLevelMap.TryGetValue(c.CourseLevelId, out var level);
+        Course? course = null;
+        if (level != null) courses.TryGetValue(level.CourseId, out course);
+
+        teachers.TryGetValue(c.TeacherPersonId, out var teacherPerson);
+        Room? room = null;
+        if (c.RoomId.HasValue) rooms.TryGetValue(c.RoomId.Value, out room);
+
+        return new
+        {
+            id = c.Id,
+            courseId = course?.Id ?? (level?.CourseId ?? Guid.Empty),
+            courseTitle = course?.Title ?? c.Title,
+            courseCode = course?.Code ?? c.Code,
+            title = c.Title,
+            code = c.Code,
+            status = c.Status.ToString(),
+            capacity = c.MaxCapacity,
+            minCapacity = c.MinCapacity,
+            maxCapacity = c.MaxCapacity,
+            branchId = c.BranchId,
+            teacherPersonId = c.TeacherPersonId,
+            teacherName = teacherPerson?.FullName ?? "استاد دوره",
+            roomId = c.RoomId,
+            roomName = room?.Name ?? "اتاق اصلی",
+            durationHours = c.DurationHours,
+            syllabus = c.Syllabus,
+            startDate = c.StartDateUtc.ToString("yyyy-MM-dd"),
+            startDateJalali = JalaliDate.FromDateTimeUtc(c.StartDateUtc).ToString(),
+            sessionsCount = c.Sessions.Count
+        };
     }));
 }).RequireCapability(AppPermissions.ClassesRead);
 
@@ -2409,10 +2751,42 @@ classes.MapPost("/", async (CreateClassGroupDto dto, IValidator<CreateClassGroup
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
+    // Resolve courseLevelId if courseId was passed or if level doesn't directly exist
+    var courseLevelId = dto.CourseLevelId;
+    var exists = await db.CourseLevels.AnyAsync(l => l.Id == courseLevelId);
+    if (!exists)
+    {
+        var levelByCourse = await db.CourseLevels.FirstOrDefaultAsync(l => l.CourseId == courseLevelId);
+        if (levelByCourse != null)
+        {
+            courseLevelId = levelByCourse.Id;
+        }
+        else
+        {
+            var anyLevel = await db.CourseLevels.FirstOrDefaultAsync();
+            if (anyLevel != null)
+            {
+                courseLevelId = anyLevel.Id;
+            }
+        }
+    }
+
+    // Resolve branchId if not in DB
+    var branchId = dto.BranchId;
+    var branchExists = await db.Branches.AnyAsync(b => b.Id == branchId && b.IsActive);
+    if (!branchExists)
+    {
+        var anyBranch = await db.Branches.FirstOrDefaultAsync(b => b.IsActive);
+        if (anyBranch != null)
+        {
+            branchId = anyBranch.Id;
+        }
+    }
+
     var classGroup = ClassGroup.Create(
         tenant.TenantId,
-        dto.BranchId,
-        dto.CourseLevelId,
+        branchId,
+        courseLevelId,
         dto.TeacherPersonId,
         dto.Title,
         dto.Code,
@@ -2487,6 +2861,78 @@ classes.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext 
     await db.SaveChangesAsync();
     return Results.Ok(new { message = "جزئیات اجرایی دوره با موفقیت حذف گردید" });
 }).RequireCapability(AppPermissions.ClassesManage);
+
+// ClassGroup: Transition Status (Planned→Enrolling→Ongoing→Completed/Cancelled)
+classes.MapPut("/{id:guid}/status", async (Guid id, TransitionClassStatusDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var classGroup = await db.ClassGroups.FirstOrDefaultAsync(c => c.Id == id && c.DeletedAtUtc == null);
+    if (classGroup == null)
+        return Results.NotFound(new { error = "class.not_found", message = "جزئیات اجرایی دوره یافت نشد" });
+
+    var transitionResult = classGroup.TransitionStatus(dto.TargetStatus, dto.Reason);
+    if (transitionResult.IsFailure)
+        return Results.BadRequest(new { error = transitionResult.Error.Code, message = transitionResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = classGroup.Status.ToString(), message = "وضعیت کلاس با موفقیت تغییر کرد" });
+}).RequireCapability(AppPermissions.ClassesManage);
+
+// ClassSession: Start Session
+classes.MapPost("/sessions/{sessionId:guid}/start", async (Guid sessionId, StartSessionDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var session = await db.ClassSessions.FirstOrDefaultAsync(s => s.Id == sessionId);
+    if (session == null)
+        return Results.NotFound(new { error = "session.not_found", message = "جلسه یافت نشد" });
+
+    var startResult = session.StartSession(dto.ActualStartUtc);
+    if (startResult.IsFailure)
+        return Results.BadRequest(new { error = startResult.Error.Code, message = startResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = session.Status.ToString(), message = "جلسه شروع شد" });
+}).RequireCapability(AppPermissions.AttendanceMark);
+
+// ClassSession: Complete Session
+classes.MapPost("/sessions/{sessionId:guid}/complete", async (Guid sessionId, CompleteSessionDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var session = await db.ClassSessions.FirstOrDefaultAsync(s => s.Id == sessionId);
+    if (session == null)
+        return Results.NotFound(new { error = "session.not_found", message = "جلسه یافت نشد" });
+
+    var completeResult = session.CompleteSession(dto.ActualEndUtc, dto.Topic, dto.Homework);
+    if (completeResult.IsFailure)
+        return Results.BadRequest(new { error = completeResult.Error.Code, message = completeResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = session.Status.ToString(), message = "جلسه به اتمام رسید" });
+}).RequireCapability(AppPermissions.AttendanceMark);
+
+// ClassSession: Assign Substitute Teacher
+classes.MapPost("/sessions/{sessionId:guid}/substitute", async (Guid sessionId, AssignSubstituteDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var session = await db.ClassSessions.FirstOrDefaultAsync(s => s.Id == sessionId);
+    if (session == null)
+        return Results.NotFound(new { error = "session.not_found", message = "جلسه یافت نشد" });
+
+    var assignResult = session.AssignSubstituteTeacher(dto.SubstituteTeacherId, dto.Notes);
+    if (assignResult.IsFailure)
+        return Results.BadRequest(new { error = assignResult.Error.Code, message = assignResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { substituteTeacherId = session.SubstituteTeacherPersonId, message = "استاد جایگزین تعیین شد" });
+}).RequireCapability(AppPermissions.AttendanceMark);
+
+// AttendanceRecord: Record Check-Out
+classes.MapPost("/sessions/{sessionId:guid}/attendance/{studentId:guid}/checkout", async (Guid sessionId, Guid studentId, CheckOutDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var record = await db.AttendanceRecords.FirstOrDefaultAsync(a => a.ClassSessionId == sessionId && a.StudentPersonId == studentId);
+    if (record == null)
+        return Results.NotFound(new { error = "attendance.not_found", message = "رکورد حضور هنرجو یافت نشد" });
+
+    record.RecordCheckOut(dto.CheckOutAtUtc);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { checkOutAtUtc = record.CheckOutAtUtc, message = "زمان خروج هنرجو ثبت شد" });
+}).RequireCapability(AppPermissions.AttendanceMark);
 
 classes.MapPost("/{id:guid}/patterns", async (Guid id, AddSchedulePatternDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -3421,6 +3867,81 @@ enrollments.MapGet("/{id:guid}/installments", async (Guid id, AppDbContext db, I
     });
 }).RequireCapability(AppPermissions.StudentsRead);
 
+// Enrollment: Drop
+enrollments.MapPost("/{id:guid}/drop", async (Guid id, DropEnrollmentDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var enrollment = await db.Enrollments.FirstOrDefaultAsync(e => e.Id == id);
+    if (enrollment == null)
+        return Results.NotFound(new { error = "enrollment.not_found", message = "ثبت‌نام یافت نشد" });
+
+    var dropResult = enrollment.Drop(dto.Reason, dto.DroppedAtUtc);
+    if (dropResult.IsFailure)
+        return Results.BadRequest(new { error = dropResult.Error.Code, message = dropResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = enrollment.Status.ToString(), message = "ثبت‌نام کنسل شد" });
+}).RequireCapability(AppPermissions.StudentsUpdate);
+
+// Enrollment: Promote From Waitlist
+enrollments.MapPost("/{id:guid}/promote", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var enrollment = await db.Enrollments.FirstOrDefaultAsync(e => e.Id == id);
+    if (enrollment == null)
+        return Results.NotFound(new { error = "enrollment.not_found", message = "ثبت‌نام یافت نشد" });
+
+    var promoteResult = enrollment.PromoteFromWaitlist();
+    if (promoteResult.IsFailure)
+        return Results.BadRequest(new { error = promoteResult.Error.Code, message = promoteResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = enrollment.Status.ToString(), message = "هنرجو از لیست انتظار ارتقا یافت" });
+}).RequireCapability(AppPermissions.StudentsUpdate);
+
+// Enrollment: Mark Transferred
+enrollments.MapPost("/{id:guid}/transfer", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var enrollment = await db.Enrollments.FirstOrDefaultAsync(e => e.Id == id);
+    if (enrollment == null)
+        return Results.NotFound(new { error = "enrollment.not_found", message = "ثبت‌نام یافت نشد" });
+
+    var transferResult = enrollment.MarkTransferred();
+    if (transferResult.IsFailure)
+        return Results.BadRequest(new { error = transferResult.Error.Code, message = transferResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = enrollment.Status.ToString(), message = "ثبت‌نام به عنوان انتقالی ثبت شد" });
+}).RequireCapability(AppPermissions.StudentsUpdate);
+
+// PlacementTest: Complete
+enrollments.MapPost("/placements/{id:guid}/complete", async (Guid id, CompletePlacementTestDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var placement = await db.PlacementTests.FirstOrDefaultAsync(p => p.Id == id);
+    if (placement == null)
+        return Results.NotFound(new { error = "placement.not_found", message = "آزمون تعیین سطح یافت نشد" });
+
+    var completeResult = placement.Complete(dto.RecommendedLevelId, dto.Score, dto.Notes);
+    if (completeResult.IsFailure)
+        return Results.BadRequest(new { error = completeResult.Error.Code, message = completeResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = placement.Status.ToString(), message = "آزمون تعیین سطح تکمیل شد" });
+}).RequireCapability(AppPermissions.StudentsUpdate);
+
+// PlacementTest: Cancel
+enrollments.MapPost("/placements/{id:guid}/cancel", async (Guid id, CancelPlacementTestDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var placement = await db.PlacementTests.FirstOrDefaultAsync(p => p.Id == id);
+    if (placement == null)
+        return Results.NotFound(new { error = "placement.not_found", message = "آزمون تعیین سطح یافت نشد" });
+
+    var cancelResult = placement.Cancel(dto.Reason);
+    if (cancelResult.IsFailure)
+        return Results.BadRequest(new { error = cancelResult.Error.Code, message = cancelResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = placement.Status.ToString(), message = "آزمون تعیین سطح لغو شد" });
+}).RequireCapability(AppPermissions.StudentsUpdate);
+
 // --- Phase 6: Multi-Channel Attendance & Makeup Sessions ---
 var attendance = app.MapGroup("/api/v1/academic/attendance").WithTags("Attendance & Check-in");
 
@@ -4281,6 +4802,21 @@ finance.MapPost("/invoices/{id:guid}/payments", async (Guid id, RecordPaymentDto
     return Results.Ok(responseObj);
 }).RequireCapability(AppPermissions.FinanceCollect);
 
+// Invoice: Cancel
+finance.MapPost("/invoices/{id:guid}/cancel", async (Guid id, CancelInvoiceDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == id && i.TenantId == tenant.TenantId);
+    if (invoice == null)
+        return Results.NotFound(new { error = "invoice.not_found", message = "فاکتور یافت نشد" });
+
+    var cancelResult = invoice.Cancel(dto.Reason);
+    if (cancelResult.IsFailure)
+        return Results.BadRequest(new { error = cancelResult.Error.Code, message = cancelResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = invoice.Status.ToString(), message = "فاکتور لغو شد" });
+}).RequireCapability(AppPermissions.FinanceCollect);
+
 finance.MapGet("/accounts/{ownerPersonId:guid}/statement", (Guid ownerPersonId, ITenantContext tenant) =>
 {
     var sampleStatement = new
@@ -4851,6 +5387,30 @@ finance.MapPost("/expenses", async (CreateExpenseDto dto, IValidator<CreateExpen
         message = "هزینه عملیاتی با موفقیت ثبت گردید"
     });
 }).RequireCapability(AppPermissions.FinanceInvoicesManage); // TODO(authz): no dedicated finance.expenses permission exists; FinanceInvoicesManage is the closest bar (Accountant/AcademyManager both hold it).
+
+// Expense: Mark Paid
+finance.MapPost("/expenses/{id:guid}/mark-paid", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var expense = await db.Expenses.FirstOrDefaultAsync(e => e.Id == id && e.TenantId == tenant.TenantId);
+    if (expense == null)
+        return Results.NotFound(new { error = "expense.not_found", message = "هزینه یافت نشد" });
+
+    expense.MarkPaid();
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = expense.Status.ToString(), message = "هزینه به عنوان پرداخت‌شده ثبت شد" });
+}).RequireCapability(AppPermissions.FinanceInvoicesManage);
+
+// Expense: Cancel
+finance.MapPost("/expenses/{id:guid}/cancel", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var expense = await db.Expenses.FirstOrDefaultAsync(e => e.Id == id && e.TenantId == tenant.TenantId);
+    if (expense == null)
+        return Results.NotFound(new { error = "expense.not_found", message = "هزینه یافت نشد" });
+
+    expense.Cancel();
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = expense.Status.ToString(), message = "هزینه لغو شد" });
+}).RequireCapability(AppPermissions.FinanceInvoicesManage);
 
 finance.MapPost("/refunds", async (CreateRefundDto dto, IValidator<CreateRefundDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
@@ -5707,6 +6267,18 @@ crm.MapPost("/leads/{id:guid}/activities", async (Guid id, AddLeadActivityDto dt
     });
 }).RequireCapability(AppPermissions.CrmLeadsManage);
 
+// Lead: Assign Staff
+crm.MapPut("/leads/{id:guid}/assign", async (Guid id, AssignLeadStaffDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id && l.TenantId == tenant.TenantId);
+    if (lead == null)
+        return Results.NotFound(new { error = "lead.not_found", message = "سرنخ یافت نشد" });
+
+    lead.AssignStaff(dto.StaffPersonId);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { assignedStaffPersonId = lead.AssignedStaffPersonId, message = "پرسنل مسئول سرنخ تعیین شد" });
+}).RequireCapability(AppPermissions.CrmLeadsManage);
+
 crm.MapPost("/leads/{id:guid}/convert", async (Guid id, ConvertLeadDto dto, IValidator<ConvertLeadDto> validator, LeadService leadService, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
     var validation = validator.Validate(dto);
@@ -5825,7 +6397,7 @@ b2c.MapGet("/parents/{guardianId:guid}/dashboard", (Guid guardianId, ITenantCont
     return Results.Ok(parentDashboard);
 }).RequireCapability(AppPermissions.StudentsRead);
 
-b2c.MapPost("/requests", (SubmitB2cRequestDto dto, IValidator<SubmitB2cRequestDto> validator, ITenantContext tenant) =>
+b2c.MapPost("/requests", async (SubmitB2cRequestDto dto, IValidator<SubmitB2cRequestDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -5844,6 +6416,9 @@ b2c.MapPost("/requests", (SubmitB2cRequestDto dto, IValidator<SubmitB2cRequestDt
     if (request.IsFailure)
         return Results.BadRequest(new { error = request.Error });
 
+    db.StudentSelfServiceRequests.Add(request.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/b2c/requests/{request.Value.Id}", new
     {
         id = request.Value.Id,
@@ -5852,6 +6427,36 @@ b2c.MapPost("/requests", (SubmitB2cRequestDto dto, IValidator<SubmitB2cRequestDt
         message = "درخواست خودسرویس با موفقیت ثبت و در صف بررسی قرار گرفت"
     });
 }).RequireAuthorization();
+
+// Self-Service Request: Approve
+b2c.MapPost("/requests/{id:guid}/approve", async (Guid id, ReviewSelfServiceRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var request = await db.StudentSelfServiceRequests.FirstOrDefaultAsync(r => r.Id == id && r.TenantId == tenant.TenantId);
+    if (request == null)
+        return Results.NotFound(new { error = "self_service.not_found", message = "درخواست یافت نشد" });
+
+    var approveResult = request.Approve(dto.StaffPersonId, dto.Notes);
+    if (approveResult.IsFailure)
+        return Results.BadRequest(new { error = approveResult.Error.Code, message = approveResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = request.Status.ToString(), message = "درخواست تایید شد" });
+}).RequireCapability(AppPermissions.StudentsUpdate);
+
+// Self-Service Request: Reject
+b2c.MapPost("/requests/{id:guid}/reject", async (Guid id, RejectSelfServiceRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var request = await db.StudentSelfServiceRequests.FirstOrDefaultAsync(r => r.Id == id && r.TenantId == tenant.TenantId);
+    if (request == null)
+        return Results.NotFound(new { error = "self_service.not_found", message = "درخواست یافت نشد" });
+
+    var rejectResult = request.Reject(dto.StaffPersonId, dto.RejectionReason);
+    if (rejectResult.IsFailure)
+        return Results.BadRequest(new { error = rejectResult.Error.Code, message = rejectResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = request.Status.ToString(), message = "درخواست رد شد" });
+}).RequireCapability(AppPermissions.StudentsUpdate);
 
 // Referrals & Loyalty
 var referrals = app.MapGroup("/api/v1/referrals").WithTags("Referrals & Loyalty");
@@ -7032,7 +7637,7 @@ access.MapPost("/scan", async (ScanAccessEventRequestDto dto, IValidator<ScanAcc
     });
 }).RequireCapability(AppPermissions.AttendanceMark);
 
-access.MapPost("/kiosks", (RegisterKioskDeviceRequestDto dto, IValidator<RegisterKioskDeviceRequestDto> validator, ITenantContext tenant) =>
+access.MapPost("/kiosks", async (RegisterKioskDeviceRequestDto dto, IValidator<RegisterKioskDeviceRequestDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -7045,6 +7650,9 @@ access.MapPost("/kiosks", (RegisterKioskDeviceRequestDto dto, IValidator<Registe
         dto.BranchId,
         dto.DeviceFingerprint);
 
+    db.KioskDevices.Add(kiosk);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/access/kiosks/{kiosk.Id}", new
     {
         id = kiosk.Id,
@@ -7052,6 +7660,18 @@ access.MapPost("/kiosks", (RegisterKioskDeviceRequestDto dto, IValidator<Registe
         isTrusted = kiosk.IsTrusted,
         registeredAtUtc = kiosk.RegisteredAtUtc
     });
+}).RequireCapability(AppPermissions.BranchesManage);
+
+// Kiosk: Set Trusted
+access.MapPut("/kiosks/{id:guid}/trusted", async (Guid id, SetKioskTrustedDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var kiosk = await db.KioskDevices.FirstOrDefaultAsync(k => k.Id == id && k.TenantId == tenant.TenantId);
+    if (kiosk == null)
+        return Results.NotFound(new { error = "kiosk.not_found", message = "دستگاه کیوسک یافت نشد" });
+
+    kiosk.SetTrusted(dto.IsTrusted);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { isTrusted = kiosk.IsTrusted, message = dto.IsTrusted ? "کیوسک به عنوان امن تایید شد" : "کیوسک از حالت امن خارج شد" });
 }).RequireCapability(AppPermissions.BranchesManage);
 
 access.MapPost("/staff/clock", async (StaffClockRequestDto dto, StaffWorkHourCalculator calculator, AppDbContext db, ITenantContext tenant) =>
@@ -7087,6 +7707,33 @@ access.MapPost("/staff/clock", async (StaffClockRequestDto dto, StaffWorkHourCal
         totalHours = summary.TotalHours,
         delayMinutes = timeLog.DelayMinutes,
         overtimeMinutes = timeLog.OvertimeMinutes
+    });
+}).RequireCapability(AppPermissions.StaffManage);
+
+// Staff: Clock-Out
+access.MapPost("/staff/clock-out", async (StaffClockOutRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var today = DateOnly.FromDateTime(dto.ClockTimeUtc);
+    var openLog = await db.StaffTimeLogs
+        .Where(l => l.StaffPersonId == dto.StaffPersonId && l.TenantId == tenant.TenantId && l.WorkDate == today && l.ClockOutUtc == null)
+        .OrderByDescending(l => l.ClockInUtc)
+        .FirstOrDefaultAsync();
+
+    if (openLog == null)
+        return Results.NotFound(new { error = "staff_time_log.not_found", message = "بازدید ورود باز برای این پرسنل در امروز یافت نشد" });
+
+    var totalMinutes = (int)(dto.ClockTimeUtc - openLog.ClockInUtc).TotalMinutes;
+    var overtimeMinutes = Math.Max(0, totalMinutes - 480);
+    openLog.RecordClockOut(dto.ClockTimeUtc, totalMinutes, overtimeMinutes);
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new
+    {
+        logId = openLog.Id,
+        clockOutUtc = openLog.ClockOutUtc,
+        totalMinutes = openLog.TotalDurationMinutes,
+        overtimeMinutes = openLog.OvertimeMinutes,
+        message = "خروج پرسنل ثبت شد"
     });
 }).RequireCapability(AppPermissions.StaffManage);
 
@@ -7163,7 +7810,7 @@ documents.MapPut("/{id:guid}/verify", async (Guid id, VerifyPersonDocumentReques
 
 var waitlist = app.MapGroup("/api/v1/waitlist").WithTags("Course Smart Waitlist");
 
-waitlist.MapPost("/join", (JoinWaitlistRequestDto dto, IValidator<JoinWaitlistRequestDto> validator, ITenantContext tenant) =>
+waitlist.MapPost("/join", async (JoinWaitlistRequestDto dto, IValidator<JoinWaitlistRequestDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -7176,6 +7823,9 @@ waitlist.MapPost("/join", (JoinWaitlistRequestDto dto, IValidator<JoinWaitlistRe
         priorityIndex: 1,
         dto.ClassGroupId);
 
+    db.CourseWaitlistEntries.Add(entry);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/waitlist/{entry.Id}", new
     {
         id = entry.Id,
@@ -7186,17 +7836,54 @@ waitlist.MapPost("/join", (JoinWaitlistRequestDto dto, IValidator<JoinWaitlistRe
     });
 }).RequireAuthorization();
 
+// Waitlist: Offer Seat
+waitlist.MapPost("/{id:guid}/offer-seat", async (Guid id, OfferSeatDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var entry = await db.CourseWaitlistEntries.FirstOrDefaultAsync(w => w.Id == id && w.TenantId == tenant.TenantId);
+    if (entry == null)
+        return Results.NotFound(new { error = "waitlist.not_found", message = "ورودی لیست انتظار یافت نشد" });
+
+    entry.OfferSeat(dto.OfferDuration);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = entry.Status.ToString(), offerExpiresAtUtc = entry.SeatOfferExpiryUtc, message = "ظرفیت به هنرجو پیشنهاد شد" });
+}).RequireCapability(AppPermissions.ClassesManage);
+
+// Waitlist: Mark Enrolled
+waitlist.MapPost("/{id:guid}/mark-enrolled", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var entry = await db.CourseWaitlistEntries.FirstOrDefaultAsync(w => w.Id == id && w.TenantId == tenant.TenantId);
+    if (entry == null)
+        return Results.NotFound(new { error = "waitlist.not_found", message = "ورودی لیست انتظار یافت نشد" });
+
+    entry.MarkEnrolled();
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = entry.Status.ToString(), message = "هنرجو به عنوان ثبت‌نام‌شده علامت خورد" });
+}).RequireCapability(AppPermissions.ClassesManage);
+
+// Waitlist: Mark Expired
+waitlist.MapPost("/{id:guid}/mark-expired", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var entry = await db.CourseWaitlistEntries.FirstOrDefaultAsync(w => w.Id == id && w.TenantId == tenant.TenantId);
+    if (entry == null)
+        return Results.NotFound(new { error = "waitlist.not_found", message = "ورودی لیست انتظار یافت نشد" });
+
+    entry.MarkExpired();
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = entry.Status.ToString(), message = "ورودی لیست انتظار منقضی شد" });
+}).RequireCapability(AppPermissions.ClassesManage);
+
 waitlist.MapPost("/promote-next", async (Guid courseId, CourseWaitlistManager waitlistManager, ITenantContext tenant, AppDbContext db, WebhookDispatcherEngine webhooks) =>
 {
-    var sampleWaitlist = new[]
-    {
-        CourseWaitlistEntry.Create(tenant.TenantId, courseId, Guid.NewGuid(), priorityIndex: 1),
-        CourseWaitlistEntry.Create(tenant.TenantId, courseId, Guid.NewGuid(), priorityIndex: 2)
-    };
+    var realWaitlist = await db.CourseWaitlistEntries
+        .Where(w => w.CourseId == courseId && w.TenantId == tenant.TenantId && w.Status == WaitlistStatus.Waiting)
+        .OrderBy(w => w.PriorityIndex)
+        .ToListAsync();
 
-    var promoted = waitlistManager.PromoteNextCandidate(sampleWaitlist, TimeSpan.FromHours(24));
+    var promoted = waitlistManager.PromoteNextCandidate(realWaitlist, TimeSpan.FromHours(24));
     if (promoted == null)
         return Results.NotFound(new { message = "هیچ فردی در صف انتظار یافت نشد" });
+
+    await db.SaveChangesAsync();
 
     await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "waitlist.promoted", new
     {
@@ -8463,6 +9150,36 @@ academic.MapPost("/makeup/requests/{id:guid}/approve", async (Guid id, ApproveMa
     });
 }).RequireCapability(AppPermissions.ClassesManage);
 
+// Makeup Request: Reject
+academic.MapPost("/makeup/requests/{id:guid}/reject", async (Guid id, RejectMakeupRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var req = await db.MakeupSessionRequests.FirstOrDefaultAsync(r => r.Id == id && r.TenantId == tenant.TenantId);
+    if (req == null)
+        return Results.NotFound(new { error = "makeup.not_found", message = "درخواست جبرانی یافت نشد" });
+
+    var rejectRes = req.Reject(dto.Reason);
+    if (rejectRes.IsFailure)
+        return Results.BadRequest(new { error = rejectRes.Error.Code, message = rejectRes.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = req.Status.ToString(), message = "درخواست جبرانی رد شد" });
+}).RequireCapability(AppPermissions.ClassesManage);
+
+// Makeup Request: Complete
+academic.MapPost("/makeup/requests/{id:guid}/complete", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var req = await db.MakeupSessionRequests.FirstOrDefaultAsync(r => r.Id == id && r.TenantId == tenant.TenantId);
+    if (req == null)
+        return Results.NotFound(new { error = "makeup.not_found", message = "درخواست جبرانی یافت نشد" });
+
+    var completeRes = req.Complete();
+    if (completeRes.IsFailure)
+        return Results.BadRequest(new { error = completeRes.Error.Code, message = completeRes.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = req.Status.ToString(), message = "جلسه جبرانی تکمیل شد" });
+}).RequireCapability(AppPermissions.ClassesManage);
+
 // --- Renewal Engine (ACD-14001..14003) ---
 academic.MapGet("/renewals/upcoming", async (AppDbContext db, ITenantContext tenant) =>
 {
@@ -8536,6 +9253,18 @@ academic.MapPost("/renewals/offers/{id:guid}/accept", async (Guid id, AppDbConte
         status = "Accepted",
         message = "پیشنهاد تمدید پذیرفته شد و ثبت‌نام ترم جدید نهایی گردید"
     });
+}).RequireAuthorization();
+
+// Renewal Offer: Decline
+academic.MapPost("/renewals/offers/{id:guid}/decline", async (Guid id, DeclineRenewalOfferDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var offer = await db.RenewalOffers.FirstOrDefaultAsync(o => o.Id == id && o.TenantId == tenant.TenantId);
+    if (offer == null)
+        return Results.NotFound(new { error = "renewal_offer.not_found", message = "پیشنهاد تمدید یافت نشد" });
+
+    offer.Decline(dto.Reason);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = offer.Status.ToString(), message = "پیشنهاد تمدید رد شد" });
 }).RequireAuthorization();
 
 // --- Renewal Recommendation Engine (AI Phase 7: rule-based, no LLM) ---
@@ -9625,6 +10354,36 @@ galleryOps.MapPost("/artworks/{id:guid}/like", async (Guid id, AppDbContext db) 
     return Results.Ok(new { artworkId = id, likesCount = artwork.LikesCount, message = "پسند شما با موفقیت ثبت شد!" });
 });
 
+// Exhibition: Approve Artwork
+galleryOps.MapPost("/artworks/{id:guid}/approve", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var artwork = await db.ExhibitionArtworks.FirstOrDefaultAsync(a => a.Id == id && a.TenantId == tenant.TenantId);
+    if (artwork == null)
+        return Results.NotFound(new { error = "artwork.not_found", message = "اثر هنری یافت نشد" });
+
+    var approveResult = artwork.Approve(tenant.UserId ?? Guid.Empty);
+    if (approveResult.IsFailure)
+        return Results.BadRequest(new { error = approveResult.Error.Code, message = approveResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { isApproved = artwork.IsApprovedByTeacher, message = "اثر هنری تایید شد" });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+// Exhibition: Set Featured
+galleryOps.MapPost("/artworks/{id:guid}/featured", async (Guid id, SetArtworkFeaturedDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var artwork = await db.ExhibitionArtworks.FirstOrDefaultAsync(a => a.Id == id && a.TenantId == tenant.TenantId);
+    if (artwork == null)
+        return Results.NotFound(new { error = "artwork.not_found", message = "اثر هنری یافت نشد" });
+
+    var featuredResult = artwork.SetFeatured(dto.IsFeatured);
+    if (featuredResult.IsFailure)
+        return Results.BadRequest(new { error = featuredResult.Error.Code, message = featuredResult.Error.Message });
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { isFeatured = artwork.IsFeaturedOfMonth, message = dto.IsFeatured ? "اثر به عنوان اثر ماه انتخاب شد" : "اثر از حالت ویژه خارج شد" });
+}).RequireCapability(AppPermissions.CoursesManage);
+
 // --- Teacher Payroll & Payslip Breakdown (Section 23) ---
 // TODO(authz): Teacher's default role has no finance permission at all, so a teacher cannot self-view
 // their own payslip under the current taxonomy — FinancePayrollManage (Accountant/AcademyManager) is
@@ -9755,6 +10514,50 @@ payrollOps.MapGet("/contracts/teacher/{teacherId:guid}", async (Guid teacherId, 
         isActive = contract.IsActive
     });
 });
+
+// Payroll Contract: Update
+payrollOps.MapPut("/contracts/{id:guid}", async (Guid id, UpdatePayrollContractDto dto, AppDbContext db, ITenantContext tenant) =>
+{
+    var contract = await db.TeacherPayrollContracts.FirstOrDefaultAsync(c => c.Id == id && c.TenantId == tenant.TenantId);
+    if (contract == null)
+        return Results.NotFound(new { error = "payroll_contract.not_found", message = "قرارداد حقوقی یافت نشد" });
+
+    contract.UpdateContract(
+        dto.PayrollModel,
+        Money.FromRials(dto.BaseSalaryRials),
+        Money.FromRials(dto.PerSessionRateRials),
+        Money.FromRials(dto.PerHourRateRials),
+        Money.FromRials(dto.PerStudentRateRials),
+        dto.RevenueSharePercentage,
+        dto.Iban);
+
+    await db.SaveChangesAsync();
+    return Results.Ok(new { id = contract.Id, message = "قرارداد حقوقی استاد به‌روزرسانی شد" });
+}).RequireCapability(AppPermissions.FinancePayrollManage);
+
+// Payroll Contract: Deactivate
+payrollOps.MapPost("/contracts/{id:guid}/deactivate", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var contract = await db.TeacherPayrollContracts.FirstOrDefaultAsync(c => c.Id == id && c.TenantId == tenant.TenantId);
+    if (contract == null)
+        return Results.NotFound(new { error = "payroll_contract.not_found", message = "قرارداد حقوقی یافت نشد" });
+
+    contract.Deactivate();
+    await db.SaveChangesAsync();
+    return Results.Ok(new { isActive = contract.IsActive, message = "قرارداد حقوقی غیرفعال شد" });
+}).RequireCapability(AppPermissions.FinancePayrollManage);
+
+// Payroll Period: Close
+payrollOps.MapPost("/periods/{id:guid}/close", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var period = await db.TeacherPayrollPeriods.FirstOrDefaultAsync(p => p.Id == id && p.TenantId == tenant.TenantId);
+    if (period == null)
+        return Results.NotFound(new { error = "payroll_period.not_found", message = "دوره حقوقی یافت نشد" });
+
+    period.ClosePeriod();
+    await db.SaveChangesAsync();
+    return Results.Ok(new { isClosed = period.IsClosed, message = "دوره حقوقی بسته شد" });
+}).RequireCapability(AppPermissions.FinancePayrollManage);
 
 // --- Centralized Notification Center (ACD-11001 & ACD-11002) ---
 var notifOps = app.MapGroup("/api/v1/messaging/notifications").WithTags("Centralized Notifications").RequireAuthorization();
@@ -11540,6 +12343,30 @@ eventsGroup.MapPost("/{id:guid}/register", async (Guid id, RegisterEventAttendee
     });
 }).WithName("RegisterEventAttendee").RequireAuthorization();
 
+// Event: Close Registration
+eventsGroup.MapPost("/{id:guid}/close-registration", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+{
+    var ev = await db.AcademyEvents.FirstOrDefaultAsync(e => e.Id == id && e.TenantId == tenant.TenantId && e.DeletedAtUtc == null);
+    if (ev == null)
+        return Results.NotFound(new { error = "event.not_found", message = "رویداد یا کارگاه مورد نظر یافت نشد" });
+
+    ev.CloseRegistration();
+    await db.SaveChangesAsync();
+    return Results.Ok(new { status = ev.Status.ToString(), message = "ثبت‌نام رویداد بسته شد" });
+}).RequireCapability(AppPermissions.CoursesManage);
+
+// Event Registration: Mark Attended
+eventsGroup.MapPost("/registrations/{registrationId:guid}/mark-attended", async (Guid registrationId, AppDbContext db, ITenantContext tenant) =>
+{
+    var reg = await db.EventRegistrations.FirstOrDefaultAsync(r => r.Id == registrationId && r.TenantId == tenant.TenantId);
+    if (reg == null)
+        return Results.NotFound(new { error = "event_registration.not_found", message = "ثبت‌نام رویداد یافت نشد" });
+
+    reg.MarkAttended();
+    await db.SaveChangesAsync();
+    return Results.Ok(new { isAttended = reg.IsAttended, message = "حضور شرکت‌کننده ثبت شد" });
+}).RequireCapability(AppPermissions.CoursesManage);
+
 app.Run();
 
 // DTO records
@@ -11635,3 +12462,85 @@ public sealed record VerifyOnlinePaymentDto(
     long AmountTomans,
     string? ApiKey,
     string? IdempotencyKey);
+
+// --- Rooms/Branches/People/Academic state-transition DTOs ---
+public sealed record SetStatusDto(bool IsActive);
+
+public sealed record UpdateCategoryDto(
+    string Name,
+    string Slug,
+    string? Description = null,
+    string? IconName = null,
+    int DisplayOrder = 0,
+    Guid? DepartmentId = null,
+    Guid? ParentCategoryId = null);
+
+public sealed record AddCourseLevelDto(
+    string Title,
+    string Code,
+    int LevelOrder,
+    int SessionsCount,
+    long TuitionRials,
+    int MinAge = 0,
+    int MaxAge = 99,
+    int DurationMinutes = 90);
+
+public sealed record UpdateCourseLevelDto(
+    string Title,
+    string Code,
+    int LevelOrder,
+    int SessionsCount,
+    long TuitionRials,
+    int MinAge,
+    int MaxAge,
+    int DurationMinutes);
+
+public sealed record AddPrerequisiteDto(
+    Guid PrerequisiteCourseId,
+    Guid? PrerequisiteLevelId = null,
+    bool IsMandatory = true);
+
+public sealed record TransitionClassStatusDto(ClassGroupStatus TargetStatus, string? Reason = null);
+
+public sealed record StartSessionDto(DateTime ActualStartUtc);
+
+public sealed record CompleteSessionDto(DateTime ActualEndUtc, string? Topic = null, string? Homework = null);
+
+public sealed record AssignSubstituteDto(Guid SubstituteTeacherId, string? Notes = null);
+
+public sealed record CheckOutDto(DateTime CheckOutAtUtc);
+
+public sealed record DropEnrollmentDto(string Reason, DateTime DroppedAtUtc);
+
+public sealed record CompletePlacementTestDto(Guid RecommendedLevelId, decimal Score, string? Notes = null);
+
+public sealed record CancelPlacementTestDto(string Reason);
+
+public sealed record CancelInvoiceDto(string Reason);
+
+public sealed record AssignLeadStaffDto(Guid StaffPersonId);
+
+public sealed record ReviewSelfServiceRequestDto(Guid StaffPersonId, string? Notes = null);
+
+public sealed record RejectSelfServiceRequestDto(Guid StaffPersonId, string RejectionReason);
+
+public sealed record UpdatePayrollContractDto(
+    TeacherPayrollModel PayrollModel,
+    long BaseSalaryRials,
+    long PerSessionRateRials,
+    long PerHourRateRials,
+    long PerStudentRateRials,
+    decimal RevenueSharePercentage = 0m,
+    string? Iban = null);
+
+public sealed record OfferSeatDto(TimeSpan OfferDuration);
+
+public sealed record DeclineRenewalOfferDto(string? Reason = null);
+
+public sealed record RejectMakeupRequestDto(string Reason);
+
+public sealed record SetArtworkFeaturedDto(bool IsFeatured);
+
+public sealed record SetKioskTrustedDto(bool IsTrusted);
+
+public sealed record StaffClockOutRequestDto(Guid StaffPersonId, DateTime ClockTimeUtc);

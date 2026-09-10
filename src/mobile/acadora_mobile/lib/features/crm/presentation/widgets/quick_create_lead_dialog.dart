@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/jalali_utils.dart';
 import '../../../academic/data/academic_repository.dart';
+import '../../../academic/presentation/course_management_screen.dart';
+import '../../../academic/presentation/widgets/teacher_management_dialog.dart';
 import '../../data/crm_repository.dart';
 
 final leadSourceProvider =
@@ -9,7 +11,7 @@ final leadSourceProvider =
 final leadAssignedStaffProvider =
     StateProvider.autoDispose<String?>((ref) => null);
 final leadCourseTitleProvider =
-    StateProvider.autoDispose<String>((ref) => 'دوره جامع تصویرسازی دیجیتال و نقاشی');
+    StateProvider.autoDispose<String?>((ref) => null);
 
 class QuickCreateLeadDialog extends ConsumerStatefulWidget {
   final Function({
@@ -38,17 +40,13 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
   final _followupController = TextEditingController(text: 'فردا ساعت ۱۱:۰۰');
   final _notesController = TextEditingController();
 
-
-
   @override
   void initState() {
     super.initState();
     final availableCourses = AcademicRepository.instance.courses;
-    final initialCourse = availableCourses.isNotEmpty
-        ? availableCourses.first.title
-        : 'دوره جامع تصویرسازی دیجیتال و نقاشی';
+    final initialCourse = availableCourses.isNotEmpty ? availableCourses.first.title : null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
+      if (mounted && initialCourse != null) {
         ref.read(leadCourseTitleProvider.notifier).state = initialCourse;
       }
     });
@@ -65,11 +63,20 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    ref.watch(academicRepositoryProvider); // listen to changes in courses/teachers
     final availableCourses = AcademicRepository.instance.courses;
+    final availableTeachers = AcademicRepository.instance.teachers;
     final selectedSource = ref.watch(leadSourceProvider);
     final assignedStaff = ref.watch(leadAssignedStaffProvider);
     final selectedCourseTitle = ref.watch(leadCourseTitleProvider);
+
+    final effectiveCourseValue = availableCourses.any((c) => c.title == selectedCourseTitle)
+        ? selectedCourseTitle
+        : (availableCourses.isNotEmpty ? availableCourses.first.title : null);
+
+    final effectiveStaffValue = availableTeachers.any((t) => t.fullName == assignedStaff)
+        ? assignedStaff
+        : (availableTeachers.isNotEmpty ? availableTeachers.first.fullName : null);
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -155,45 +162,108 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
 
                 const SizedBox(height: 10),
 
-                DropdownButtonFormField<String>(
-                  value: selectedCourseTitle,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: 'دوره مورد علاقه (انتخاب از دوره‌ها) *',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  ),
-                  items: availableCourses.map((c) {
-                    return DropdownMenuItem<String>(
-                      value: c.title,
-                      child: Text(
-                        '${c.title} (${c.code})',
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13),
+                // انتخاب دوره با اعتبارسنجی اجباری و دکمه تعریف دوره جدید
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        value: effectiveCourseValue,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: 'دوره مورد علاقه (انتخاب از دوره‌ها) *',
+                          hintText: availableCourses.isEmpty
+                              ? 'هیچ دوره‌ای تعریف نشده است'
+                              : 'انتخاب دوره',
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        ),
+                        items: availableCourses.map((c) {
+                          return DropdownMenuItem<String>(
+                            value: c.title,
+                            child: Text(
+                              '${c.title} (${c.code})',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          );
+                        }).toList(),
+                        validator: (v) {
+                          if (availableCourses.isEmpty) {
+                            return 'ابتدا باید حداقل یک دوره در سیستم تعریف کنید';
+                          }
+                          if (v == null || v.trim().isEmpty) {
+                            return 'انتخاب دوره الزامی است';
+                          }
+                          return null;
+                        },
+                        onChanged: availableCourses.isEmpty
+                            ? null
+                            : (val) {
+                                if (val != null) ref.read(leadCourseTitleProvider.notifier).state = val;
+                              },
                       ),
-                    );
-                  }).toList(),
-                  onChanged: (val) {
-                    if (val != null) ref.read(leadCourseTitleProvider.notifier).state = val;
-                  },
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      icon: const Icon(Icons.add_circle_outline, color: Color(0xFF0D9488)),
+                      tooltip: 'تعریف دوره جدید',
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const CourseManagementScreen()),
+                        ).then((_) => setState(() {}));
+                      },
+                    ),
+                  ],
                 ),
 
                 const SizedBox(height: 10),
 
-                DropdownButtonFormField<String>(
-                  value: assignedStaff,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: 'کارشناس پیگیری',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  ),
-                  items: AcademicRepository.instance.teachers
-                      .map((t) => DropdownMenuItem(value: t.fullName, child: Text(t.fullName)))
-                      .toList(),
-                  onChanged: (val) {
-                    if (val != null) ref.read(leadAssignedStaffProvider.notifier).state = val;
-                  },
+                // کارشناس پیگیری با دکمه تعریف استاد جدید
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        value: effectiveStaffValue,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: 'کارشناس پیگیری / استاد',
+                          hintText: availableTeachers.isEmpty
+                              ? 'هیچ استادی تعریف نشده است'
+                              : 'انتخاب استاد',
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        ),
+                        items: availableTeachers
+                            .map((t) => DropdownMenuItem(value: t.fullName, child: Text(t.fullName)))
+                            .toList(),
+                        onChanged: availableTeachers.isEmpty
+                            ? null
+                            : (val) {
+                                if (val != null) ref.read(leadAssignedStaffProvider.notifier).state = val;
+                              },
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      icon: const Icon(Icons.person_add_alt_1, color: Color(0xFF0D9488)),
+                      tooltip: 'تعریف استاد جدید',
+                      onPressed: () {
+                        showDialog(
+                          context: context,
+                          builder: (_) => TeacherManagementDialog(
+                            onTeacherCreated: (newTeacher) {
+                              setState(() {
+                                ref.read(leadAssignedStaffProvider.notifier).state = newTeacher.fullName;
+                              });
+                            },
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
 
                 const SizedBox(height: 10),
@@ -242,13 +312,25 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                     const SizedBox(width: 8),
                     ElevatedButton.icon(
                       onPressed: () {
+                        if (availableCourses.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('ثبت لید امکان‌پذیر نیست؛ لطفاً ابتدا حداقل یک دوره آموزشی تعریف نمایید.'),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                          return;
+                        }
                         if (_formKey.currentState!.validate()) {
+                          final courseToSave = effectiveCourseValue ??
+                              ref.read(leadCourseTitleProvider) ??
+                              (availableCourses.isNotEmpty ? availableCourses.first.title : '');
                           widget.onSubmit(
                             fullName: _nameController.text.trim(),
                             phoneNumber: _phoneController.text.trim(),
                             source: ref.read(leadSourceProvider),
-                            interestedCourseTitle: ref.read(leadCourseTitleProvider),
-                            assignedStaffName: ref.read(leadAssignedStaffProvider) ?? '',
+                            interestedCourseTitle: courseToSave,
+                            assignedStaffName: effectiveStaffValue ?? ref.read(leadAssignedStaffProvider) ?? 'مسئول ثبت‌نام',
                             nextFollowupJalali: _followupController.text.trim(),
                             notes: _notesController.text.trim().isNotEmpty ? _notesController.text.trim() : null,
                           );

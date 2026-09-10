@@ -4,6 +4,8 @@ import '../../../core/jalali_utils.dart';
 import '../data/academic_repository.dart';
 import 'widgets/teacher_management_dialog.dart';
 import 'weekly_schedule_report_screen.dart';
+import '../../../core/widgets/rich_text_editor.dart';
+import '../../../core/widgets/rich_text_viewer.dart';
 
 class CourseDetailsScreen extends ConsumerStatefulWidget {
   final String? preselectedCourseId;
@@ -39,7 +41,8 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
         : (teachers.isNotEmpty ? teachers.first.id : '');
 
     final durationController = TextEditingController(text: isEditing ? offeringToEdit.durationHours.toString() : '36');
-    final syllabusController = TextEditingController(text: isEditing ? offeringToEdit.syllabus : '');
+    String currentSyllabus = isEditing ? offeringToEdit.syllabus : '';
+    final richTextKey = GlobalKey<AppRichTextEditorState>();
     final startDateController = TextEditingController(text: isEditing ? offeringToEdit.startDateJalali : '۱۴۰۳/۰۶/۱۵');
     final capacityController = TextEditingController(text: isEditing ? offeringToEdit.capacity.toString() : '12');
 
@@ -91,26 +94,45 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                         ),
                         const Divider(height: 24),
 
-                        DropdownButtonFormField<String>(
-                          value: selectedCourseId,
-                          decoration: InputDecoration(
-                            labelText: 'انتخاب دوره *',
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          ),
-                          items: courses.map((c) {
-                            return DropdownMenuItem<String>(
-                              value: c.id,
-                              child: Text('${c.title} (${c.code})'),
+                        Builder(
+                          builder: (context) {
+                            final uniqueCourses = {for (final c in courses) c.id: c}.values.toList();
+                            final effectiveCourseId = uniqueCourses.any((c) => c.id == selectedCourseId)
+                                ? selectedCourseId
+                                : (uniqueCourses.isNotEmpty ? uniqueCourses.first.id : null);
+
+                            return DropdownButtonFormField<String>(
+                              value: effectiveCourseId,
+                              decoration: InputDecoration(
+                                labelText: 'انتخاب دوره *',
+                                hintText: uniqueCourses.isEmpty ? 'ابتدا دوره را تعریف کنید' : 'انتخاب دوره',
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              ),
+                              items: uniqueCourses.map((c) {
+                                return DropdownMenuItem<String>(
+                                  value: c.id,
+                                  child: Text('${c.title} (${c.code})'),
+                                );
+                              }).toList(),
+                              validator: (v) {
+                                if (uniqueCourses.isEmpty) {
+                                  return 'ابتدا دوره را تعریف کنید';
+                                }
+                                if (v == null || v.trim().isEmpty) {
+                                  return 'انتخاب دوره الزامی است';
+                                }
+                                return null;
+                              },
+                              onChanged: isEditing
+                                  ? null
+                                  : (val) {
+                                      if (val != null) {
+                                        setDialogState(() => selectedCourseId = val);
+                                      }
+                                    },
                             );
-                          }).toList(),
-                          onChanged: isEditing
-                              ? null
-                              : (val) {
-                                  if (val != null) {
-                                    setDialogState(() => selectedCourseId = val);
-                                  }
-                                },
+                          },
                         ),
                         const SizedBox(height: 12),
 
@@ -119,26 +141,42 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
-                              child: DropdownButtonFormField<String>(
-                                value: currentTeachers.any((t) => t.id == selectedTeacherId)
-                                    ? selectedTeacherId
-                                    : (currentTeachers.isNotEmpty ? currentTeachers.first.id : null),
-                                decoration: InputDecoration(
-                                  labelText: 'انتخاب استاد (توسط چه استادی؟) *',
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                ),
-                                items: currentTeachers.map((t) {
-                                  return DropdownMenuItem<String>(
-                                    value: t.id,
-                                    child: Text(t.fullName),
+                              child: Builder(
+                                builder: (context) {
+                                  final uniqueTeachers = {for (final t in currentTeachers) t.id: t}.values.toList();
+                                  final effectiveTeacherId = uniqueTeachers.any((t) => t.id == selectedTeacherId)
+                                      ? selectedTeacherId
+                                      : (uniqueTeachers.isNotEmpty ? uniqueTeachers.first.id : null);
+
+                                  return DropdownButtonFormField<String>(
+                                    value: effectiveTeacherId,
+                                    decoration: InputDecoration(
+                                      labelText: 'انتخاب استاد (توسط چه استادی؟) *',
+                                      hintText: uniqueTeachers.isEmpty ? 'ابتدا استاد را تعریف کنید' : 'انتخاب استاد',
+                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                    ),
+                                    items: uniqueTeachers.map((t) {
+                                      return DropdownMenuItem<String>(
+                                        value: t.id,
+                                        child: Text(t.fullName),
+                                      );
+                                    }).toList(),
+                                    validator: (v) {
+                                      if (uniqueTeachers.isEmpty) {
+                                        return 'ابتدا استاد را تعریف کنید';
+                                      }
+                                      if (v == null || v.isEmpty) {
+                                        return 'انتخاب استاد الزامی است';
+                                      }
+                                      return null;
+                                    },
+                                    onChanged: (val) {
+                                      if (val != null) {
+                                        setDialogState(() => selectedTeacherId = val);
+                                      }
+                                    },
                                   );
-                                }).toList(),
-                                validator: (v) => (v == null || v.isEmpty) ? 'انتخاب استاد الزامی است' : null,
-                                onChanged: (val) {
-                                  if (val != null) {
-                                    setDialogState(() => selectedTeacherId = val);
-                                  }
                                 },
                               ),
                             ),
@@ -231,15 +269,12 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                         ),
                         const SizedBox(height: 12),
 
-                        TextFormField(
-                          controller: syllabusController,
-                          maxLines: 3,
-                          decoration: InputDecoration(
-                            labelText: 'چه سرفصل‌هایی دارد؟ (سرفصل‌های آموزشی) *',
-                            hintText: 'مثال: لایه‌ها، ترکیب‌بندی، رنگ‌شناسی، طراحی کاراکتر و ساخت پورتفولیو...',
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            contentPadding: const EdgeInsets.all(12),
-                          ),
+                        AppRichTextEditor(
+                          key: richTextKey,
+                          initialContent: currentSyllabus,
+                          labelText: 'چه سرفصل‌هایی دارد؟ (سرفصل‌های آموزشی) *',
+                          hintText: 'مثال: لایه‌ها، ترکیب‌بندی، رنگ‌شناسی، طراحی کاراکتر و ساخت پورتفولیو...',
+                          onChanged: (val) => currentSyllabus = val,
                           validator: (v) => (v == null || v.trim().isEmpty) ? 'سرفصل‌ها الزامی است' : null,
                         ),
                         const SizedBox(height: 20),
@@ -254,7 +289,9 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                             const SizedBox(width: 8),
                             ElevatedButton.icon(
                               onPressed: () {
-                                if (formKey.currentState!.validate()) {
+                                final isRichTextValid = richTextKey.currentState?.validate() ?? true;
+                                if (formKey.currentState!.validate() && isRichTextValid) {
+                                  final syllabusToSave = richTextKey.currentState?.deltaJson ?? currentSyllabus;
                                   final teacherObj = currentTeachers.firstWhere(
                                     (t) => t.id == selectedTeacherId,
                                     orElse: () => currentTeachers.first,
@@ -266,7 +303,7 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                                       teacherId: teacherObj.id,
                                       teacherName: teacherObj.fullName,
                                       durationHours: int.parse(durationController.text),
-                                      syllabus: syllabusController.text,
+                                      syllabus: syllabusToSave,
                                       startDateJalali: startDateController.text,
                                       capacity: int.parse(capacityController.text),
                                     );
@@ -276,7 +313,7 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                                       teacherId: teacherObj.id,
                                       teacherName: teacherObj.fullName,
                                       durationHours: int.parse(durationController.text),
-                                      syllabus: syllabusController.text,
+                                      syllabus: syllabusToSave,
                                       startDateJalali: startDateController.text,
                                       capacity: int.parse(capacityController.text),
                                     );
@@ -552,9 +589,8 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                                       ],
                                     ),
                                     const SizedBox(height: 6),
-                                    Text(
-                                      item.syllabus,
-                                      style: const TextStyle(fontSize: 13, color: Colors.black87),
+                                    AppRichTextViewer(
+                                      content: item.syllabus,
                                     ),
                                   ],
                                 ),

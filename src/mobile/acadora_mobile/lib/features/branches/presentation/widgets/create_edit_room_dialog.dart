@@ -3,13 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/branches_repository.dart';
 import '../../application/branches_controller.dart';
 
-final _roomBranchIdProvider =
-    StateProvider.autoDispose<String>((ref) => 'br-01');
-final _roomTypeProvider =
-    StateProvider.autoDispose<String>((ref) => 'art_studio');
-final _roomStatusProvider =
-    StateProvider.autoDispose<String>((ref) => 'available');
-
 class CreateEditRoomDialog extends ConsumerStatefulWidget {
   final RoomScheduleModel? roomToEdit;
   final String? defaultBranchId;
@@ -33,7 +26,9 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
   late TextEditingController _classTitleCtrl;
   late TextEditingController _instructorCtrl;
 
-
+  String? _selectedBranchId;
+  late String _selectedRoomType;
+  late String _selectedStatus;
 
   final Map<String, String> _roomTypeMap = {
     'art_studio': 'اتاق طراحی و نقاشی',
@@ -60,16 +55,9 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
     _classTitleCtrl = TextEditingController(text: r?.currentClassTitle ?? '');
     _instructorCtrl = TextEditingController(text: r?.instructorName ?? '');
 
-    final initBranchId = r?.branchId ?? widget.defaultBranchId ?? 'br-01';
-    final initRoomType = r?.roomType ?? 'art_studio';
-    final initStatus = r?.status ?? 'available';
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        ref.read(_roomBranchIdProvider.notifier).state = initBranchId;
-        ref.read(_roomTypeProvider.notifier).state = initRoomType;
-        ref.read(_roomStatusProvider.notifier).state = initStatus;
-      }
-    });
+    _selectedBranchId = r?.branchId ?? widget.defaultBranchId;
+    _selectedRoomType = r?.roomType ?? 'art_studio';
+    _selectedStatus = r?.status ?? 'available';
   }
 
   @override
@@ -85,10 +73,39 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.roomToEdit != null;
-    final branches = ref.watch(branchesControllerProvider).branches;
-    final selectedBranchId = ref.watch(_roomBranchIdProvider);
-    final selectedRoomType = ref.watch(_roomTypeProvider);
-    final selectedStatus = ref.watch(_roomStatusProvider);
+    final branchesState = ref.watch(branchesControllerProvider);
+    final branches = branchesState.branches;
+    final currentBranch = branchesState.currentBranch;
+
+    // Deduplicate branches by branchId and ensure uniqueness
+    final uniqueBranches = <String, BranchModel>{};
+    for (final b in branches) {
+      uniqueBranches[b.branchId] = b;
+    }
+
+    // Determine the safe branchId value for the dropdown
+    String? effectiveBranchId;
+    if (_selectedBranchId != null && uniqueBranches.containsKey(_selectedBranchId)) {
+      effectiveBranchId = _selectedBranchId;
+    } else if (widget.defaultBranchId != null && uniqueBranches.containsKey(widget.defaultBranchId)) {
+      effectiveBranchId = widget.defaultBranchId;
+    } else if (currentBranch != null && uniqueBranches.containsKey(currentBranch.branchId)) {
+      effectiveBranchId = currentBranch.branchId;
+    } else if (uniqueBranches.isNotEmpty) {
+      effectiveBranchId = uniqueBranches.keys.first;
+    } else {
+      effectiveBranchId = null;
+    }
+
+    // Ensure roomType exists in _roomTypeMap
+    final effectiveRoomType = _roomTypeMap.containsKey(_selectedRoomType)
+        ? _selectedRoomType
+        : _roomTypeMap.keys.first;
+
+    // Ensure status exists in _statusMap
+    final effectiveStatus = _statusMap.containsKey(_selectedStatus)
+        ? _selectedStatus
+        : _statusMap.keys.first;
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -139,24 +156,40 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
 
                 // انتخاب شعبه
                 DropdownButtonFormField<String>(
-                  value: selectedBranchId,
+                  value: effectiveBranchId,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'شعبه آموزشگاه *',
+                    hintText: uniqueBranches.isEmpty
+                        ? 'ابتدا شعبه تعریف کنید'
+                        : 'انتخاب شعبه',
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12)),
                     contentPadding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 12),
                   ),
-                  items: branches
-                      .map((b) => DropdownMenuItem(
+                  items: uniqueBranches.values
+                      .map((b) => DropdownMenuItem<String>(
                             value: b.branchId,
                             child: Text(b.name,
                                 style: const TextStyle(fontSize: 13)),
                           ))
                       .toList(),
                   onChanged: (val) {
-                    if (val != null) ref.read(_roomBranchIdProvider.notifier).state = val;
+                    if (val != null) {
+                      setState(() {
+                        _selectedBranchId = val;
+                      });
+                    }
+                  },
+                  validator: (v) {
+                    if (uniqueBranches.isEmpty) {
+                      return 'ابتدا شعبه آموزشگاه را تعریف کنید';
+                    }
+                    if (v == null || v.isEmpty) {
+                      return 'انتخاب شعبه الزامی است';
+                    }
+                    return null;
                   },
                 ),
                 const SizedBox(height: 14),
@@ -185,7 +218,7 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
                     Expanded(
                       flex: 3,
                       child: DropdownButtonFormField<String>(
-                        value: selectedRoomType,
+                        value: effectiveRoomType,
                         isExpanded: true,
                         decoration: InputDecoration(
                           labelText: 'نوع کاربری اتاق',
@@ -195,7 +228,7 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
                               horizontal: 12, vertical: 12),
                         ),
                         items: _roomTypeMap.entries
-                            .map((e) => DropdownMenuItem(
+                            .map((e) => DropdownMenuItem<String>(
                                   value: e.key,
                                   child: Text(e.value,
                                       style: const TextStyle(fontSize: 12),
@@ -204,7 +237,9 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
                             .toList(),
                         onChanged: (val) {
                           if (val != null) {
-                            ref.read(_roomTypeProvider.notifier).state = val;
+                            setState(() {
+                              _selectedRoomType = val;
+                            });
                           }
                         },
                       ),
@@ -238,7 +273,7 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
 
                 // وضعیت جاری اتاق
                 DropdownButtonFormField<String>(
-                  value: selectedStatus,
+                  value: effectiveStatus,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'وضعیت فعالیت اتاق',
@@ -248,14 +283,18 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
                         horizontal: 14, vertical: 12),
                   ),
                   items: _statusMap.entries
-                      .map((e) => DropdownMenuItem(
+                      .map((e) => DropdownMenuItem<String>(
                             value: e.key,
                             child: Text(e.value,
                                 style: const TextStyle(fontSize: 13)),
                           ))
                       .toList(),
                   onChanged: (val) {
-                    if (val != null) ref.read(_roomStatusProvider.notifier).state = val;
+                    if (val != null) {
+                      setState(() {
+                        _selectedStatus = val;
+                      });
+                    }
                   },
                 ),
                 const SizedBox(height: 14),
@@ -285,7 +324,7 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
                     ),
                     const SizedBox(width: 12),
                     ElevatedButton.icon(
-                      onPressed: _saveRoom,
+                      onPressed: () => _saveRoom(effectiveBranchId, effectiveRoomType, effectiveStatus),
                       icon: const Icon(Icons.check, size: 18),
                       label: Text(isEditing
                           ? 'ذخیره تغییرات اتاق'
@@ -309,8 +348,23 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
     );
   }
 
-  Future<void> _saveRoom() async {
+  Future<void> _saveRoom(
+    String? effectiveBranchId,
+    String effectiveRoomType,
+    String effectiveStatus,
+  ) async {
     if (!_formKey.currentState!.validate()) return;
+
+    final branchIdToSave = effectiveBranchId ?? _selectedBranchId ?? '';
+    if (branchIdToSave.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('لطفاً یک شعبه را انتخاب کنید'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
 
     final controller = ref.read(branchesControllerProvider.notifier);
     final isEditing = widget.roomToEdit != null;
@@ -318,11 +372,11 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
 
     if (isEditing) {
       final updated = widget.roomToEdit!.copyWith(
-        branchId: ref.read(_roomBranchIdProvider),
+        branchId: branchIdToSave,
         roomName: _nameCtrl.text.trim(),
         capacity: cap,
-        roomType: ref.read(_roomTypeProvider),
-        status: ref.read(_roomStatusProvider),
+        roomType: effectiveRoomType,
+        status: effectiveStatus,
         timeSlotJalali: _timeSlotCtrl.text.trim().isNotEmpty
             ? _timeSlotCtrl.text.trim()
             : 'سانس آزاد',
@@ -336,11 +390,11 @@ class _CreateEditRoomDialogState extends ConsumerState<CreateEditRoomDialog> {
       await controller.updateRoom(updated);
     } else {
       await controller.createRoom(
-        branchId: ref.read(_roomBranchIdProvider),
+        branchId: branchIdToSave,
         roomName: _nameCtrl.text.trim(),
         capacity: cap,
-        roomType: ref.read(_roomTypeProvider),
-        status: ref.read(_roomStatusProvider),
+        roomType: effectiveRoomType,
+        status: effectiveStatus,
         timeSlotJalali: _timeSlotCtrl.text.trim().isNotEmpty
             ? _timeSlotCtrl.text.trim()
             : 'سانس آزاد',

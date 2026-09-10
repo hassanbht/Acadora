@@ -73,7 +73,13 @@ class _DynamicReportBuilderScreenState extends ConsumerState<DynamicReportBuilde
                     const Text('نوع گزارش مورد نظر:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
-                      value: selectedCategory,
+                      value: const [
+                        'گزارش مالی و تراز بدهکاران',
+                        'گزارش ارزیابی و پیشرفت تحصیلی',
+                        'گزارش تراز و تسویه شعب',
+                      ].contains(selectedCategory)
+                          ? selectedCategory
+                          : 'گزارش مالی و تراز بدهکاران',
                       decoration: const InputDecoration(
                         border: OutlineInputBorder(),
                         contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),

@@ -732,9 +732,12 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
 
                 // دوره / کلاس
                 DropdownButtonFormField<String>(
-                  value: selectedCourse,
+                  value: courseOptions.contains(selectedCourse)
+                      ? selectedCourse
+                      : (courseOptions.isNotEmpty ? courseOptions.first : null),
                   decoration: InputDecoration(
                     labelText: 'کلاس / دوره آموزشی',
+                    hintText: courseOptions.isEmpty ? 'کلاسی برای این هنرجو ثبت نشده' : null,
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
@@ -743,9 +746,11 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
                           value: c,
                           child: Text(c, style: const TextStyle(fontSize: 12))))
                       .toList(),
-                  onChanged: (val) {
-                    if (val != null) setModalState(() => selectedCourse = val);
-                  },
+                  onChanged: courseOptions.isEmpty
+                      ? null
+                      : (val) {
+                          if (val != null) setModalState(() => selectedCourse = val);
+                        },
                 ),
                 const SizedBox(height: 12),
 
@@ -783,7 +788,9 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
 
                 // دسته علت مرخصی
                 DropdownButtonFormField<String>(
-                  value: selectedCategory,
+                  value: categories.contains(selectedCategory)
+                      ? selectedCategory
+                      : (categories.isNotEmpty ? categories.first : null),
                   decoration: InputDecoration(
                     labelText: 'دلیل مرخصی',
                     border: OutlineInputBorder(

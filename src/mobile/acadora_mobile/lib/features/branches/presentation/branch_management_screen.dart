@@ -5,6 +5,7 @@ import '../data/branches_repository.dart';
 import '../../academic/data/academic_repository.dart';
 import 'widgets/room_schedule_card.dart';
 import 'widgets/room_management_dialog.dart';
+import 'widgets/create_edit_branch_dialog.dart';
 import 'widgets/branch_switcher_dropdown.dart';
 import '../../../../core/jalali_utils.dart';
 
@@ -111,7 +112,12 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                     ),
                     const SizedBox(height: 20),
                     ElevatedButton.icon(
-                      onPressed: () => _showAddBranchDialog(context),
+                      onPressed: () {
+                        showDialog(
+                          context: context,
+                          builder: (_) => const CreateEditBranchDialog(),
+                        );
+                      },
                       icon: const Icon(Icons.add_business),
                       label: const Text('تعریف اولین شعبه'),
                       style: ElevatedButton.styleFrom(
@@ -147,12 +153,48 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            current.name,
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15),
+                          Row(
+                            children: [
+                              Text(
+                                current.name,
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15),
+                              ),
+                              const SizedBox(width: 8),
+                              InkWell(
+                                onTap: () {
+                                  showDialog(
+                                    context: context,
+                                    builder: (_) => CreateEditBranchDialog(
+                                        branchToEdit: current),
+                                  );
+                                },
+                                borderRadius: BorderRadius.circular(6),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.2),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.edit,
+                                          size: 12, color: Colors.white),
+                                      SizedBox(width: 4),
+                                      Text('ویرایش شعبه',
+                                          style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w600)),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -366,7 +408,10 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                 ElevatedButton.icon(
                   onPressed: () {
                     Navigator.pop(sheetCtx);
-                    _showAddBranchDialog(context);
+                    showDialog(
+                      context: context,
+                      builder: (_) => const CreateEditBranchDialog(),
+                    );
                   },
                   icon: const Icon(Icons.add, size: 16),
                   label:
@@ -407,25 +452,44 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                         '${b.address}\nکلاس‌های فعال: ${b.activeClassesCount} • اتاق‌ها: ${b.roomsCount}',
                         style: TextStyle(
                             fontSize: 11, color: Colors.grey.shade600)),
-                    trailing: IconButton(
-                      icon: Icon(Icons.delete_outline,
-                          color: hasActiveClasses ? Colors.grey : Colors.red),
-                      tooltip: hasActiveClasses
-                          ? 'غیرقابل حذف (کلاس فعال دارد)'
-                          : 'حذف شعبه',
-                      onPressed: () {
-                        if (hasActiveClasses) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                  'خطای Invariant: شعبه «${b.name}» به علت داشتن ${b.activeClassesCount} کلاس فعال در جریان، قابل حذف نیست.'),
-                              backgroundColor: Colors.red.shade800,
-                            ),
-                          );
-                        } else {
-                          _confirmDeleteBranch(context, b);
-                        }
-                      },
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit_outlined,
+                              color: Color(0xFF0D9488), size: 20),
+                          tooltip: 'ویرایش مشخصات شعبه',
+                          onPressed: () {
+                            Navigator.pop(sheetCtx);
+                            showDialog(
+                              context: context,
+                              builder: (_) =>
+                                  CreateEditBranchDialog(branchToEdit: b),
+                            );
+                          },
+                        ),
+                        IconButton(
+                          icon: Icon(Icons.delete_outline,
+                              color: hasActiveClasses ? Colors.grey : Colors.red,
+                              size: 20),
+                          tooltip: hasActiveClasses
+                              ? 'غیرقابل حذف (کلاس فعال دارد)'
+                              : 'حذف شعبه',
+                          onPressed: () {
+                            if (hasActiveClasses) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                      'خطای Invariant: شعبه «${b.name}» به علت داشتن ${b.activeClassesCount} کلاس فعال در جریان، قابل حذف نیست.'),
+                                  backgroundColor: Colors.red.shade800,
+                                ),
+                              );
+                            } else {
+                              _confirmDeleteBranch(context, b);
+                            }
+                          },
+                        ),
+                      ],
                     ),
                   );
                 },
@@ -437,91 +501,7 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
     );
   }
 
-  void _showAddBranchDialog(BuildContext context) {
-    final nameCtrl = TextEditingController();
-    final addressCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    bool isOnline = false;
 
-    showDialog(
-      context: context,
-      builder: (dCtx) => StatefulBuilder(
-        builder: (context, setDState) => AlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: const Text('تعریف شعبه جدید آموزشگاه',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                    controller: nameCtrl,
-                    decoration: const InputDecoration(
-                        labelText: 'نام شعبه *',
-                        prefixIcon: Icon(Icons.business))),
-                const SizedBox(height: 10),
-                TextField(
-                    controller: addressCtrl,
-                    decoration: const InputDecoration(
-                        labelText: 'آدرس کامل *',
-                        prefixIcon: Icon(Icons.place_outlined))),
-                const SizedBox(height: 10),
-                TextField(
-                    controller: phoneCtrl,
-                    textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(
-                        labelText: 'شماره تلفن ثابت',
-                        prefixIcon: Icon(Icons.phone))),
-                const SizedBox(height: 10),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('شعبه آموزش مجازی / آنلاین',
-                      style: TextStyle(fontSize: 12)),
-                  value: isOnline,
-                  onChanged: (val) => setDState(() => isOnline = val ?? false),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(dCtx),
-                child: const Text('انصراف')),
-            ElevatedButton(
-              onPressed: () async {
-                final name = nameCtrl.text.trim();
-                final address = addressCtrl.text.trim();
-                if (name.isEmpty || address.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                      content: Text('نام و آدرس شعبه الزامی است')));
-                  return;
-                }
-                Navigator.pop(dCtx);
-                await ref
-                    .read(branchesControllerProvider.notifier)
-                    .createBranch(
-                      name: name,
-                      address: address,
-                      phone: phoneCtrl.text.trim(),
-                      isOnline: isOnline,
-                    );
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                      content: Text('شعبه جدید با موفقیت ایجاد گردید'),
-                      backgroundColor: Color(0xFF0D9488)));
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0D9488),
-                  foregroundColor: Colors.white),
-              child: const Text('ایجاد شعبه'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   void _confirmDeleteBranch(BuildContext context, BranchModel b) {
     showDialog(
@@ -661,7 +641,7 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
               Navigator.pop(ctx);
               final res = await ref
                   .read(branchesControllerProvider.notifier)
-                  .deleteRoom(room.roomId);
+                  .deleteRoom(room.branchId, room.roomId);
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(

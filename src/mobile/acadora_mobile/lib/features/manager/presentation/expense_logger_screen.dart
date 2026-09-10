@@ -292,7 +292,7 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
                               horizontal: 14, vertical: 12),
                         ),
                         items: [
-                          ...categories.map((c) =>
+                          ...categories.where((c) => c != '__ADD_NEW_EXPENSE_CAT__').map((c) =>
                               DropdownMenuItem(value: c, child: Text(c))),
                           const DropdownMenuItem(
                             value: '__ADD_NEW_EXPENSE_CAT__',

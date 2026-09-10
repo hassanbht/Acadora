@@ -108,14 +108,21 @@ class _ExpenseManagementScreenState extends ConsumerState<ExpenseManagementScree
                   TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'عنوان هزینه (مثلاً خرید قلم نوری)')),
                   TextField(controller: amountCtrl, decoration: const InputDecoration(labelText: 'مبلغ (تومان)'), keyboardType: TextInputType.number),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    value: category,
-                    decoration: const InputDecoration(labelText: 'دسته‌بندی هزینه'),
-                    items: _categories.where((c) => c != 'همه').map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                    onChanged: (val) {
-                      if (val != null) {
-                        ref.read(expenseDialogCategoryProvider.notifier).state = val;
-                      }
+                  Builder(
+                    builder: (context) {
+                      final validCategories = _categories.where((c) => c != 'همه').toList();
+                      final effectiveCategory = validCategories.contains(category) ? category : validCategories.first;
+
+                      return DropdownButtonFormField<String>(
+                        value: effectiveCategory,
+                        decoration: const InputDecoration(labelText: 'دسته‌بندی هزینه'),
+                        items: validCategories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            ref.read(expenseDialogCategoryProvider.notifier).state = val;
+                          }
+                        },
+                      );
                     },
                   ),
                   TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'توضیحات و شماره فاکتور (اختیاری)')),

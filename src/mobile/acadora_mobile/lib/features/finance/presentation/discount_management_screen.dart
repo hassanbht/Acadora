@@ -537,7 +537,9 @@ class _CreateEditDiscountDialogState
                           Expanded(
                             flex: 2,
                             child: DropdownButtonFormField<String>(
-                              value: ref.watch(discountDialogTypeProvider),
+                              value: const ['percentage', 'fixed'].contains(ref.watch(discountDialogTypeProvider))
+                                  ? ref.watch(discountDialogTypeProvider)
+                                  : 'percentage',
                               decoration: InputDecoration(
                                 labelText: 'نوع تخفیف',
                                 border: OutlineInputBorder(

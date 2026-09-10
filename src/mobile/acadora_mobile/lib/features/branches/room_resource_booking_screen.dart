@@ -97,7 +97,14 @@ class _RoomResourceBookingScreenState extends ConsumerState<RoomResourceBookingS
                         labelText: 'عنوان رویداد / جلسه')),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: purpose,
+                  value: const [
+                    'کارگاه ورکشاپ',
+                    'کلاس فوق‌العاده',
+                    'تمرین و پروژه شخصی استاد',
+                    'جلسه آزمون عملی',
+                  ].contains(purpose)
+                      ? purpose
+                      : 'کارگاه ورکشاپ',
                   decoration: const InputDecoration(labelText: 'هدف از رزرو'),
                   items: const [
                     DropdownMenuItem(

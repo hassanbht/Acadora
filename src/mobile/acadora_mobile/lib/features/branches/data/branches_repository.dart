@@ -14,6 +14,8 @@ class BranchModel {
       name; // 'شعبه مرکزی ونک', 'شعبه سعادت‌آباد', 'شعبه نیاوران', 'شعبه مجازی/آنلاین'
   final String address;
   final String phone;
+  final String code;
+  final bool isActive;
   final int roomsCount;
   final int activeClassesCount;
   final bool isCurrent;
@@ -24,17 +26,36 @@ class BranchModel {
     required this.name,
     required this.address,
     required this.phone,
+    this.code = '',
+    this.isActive = true,
     required this.roomsCount,
     required this.activeClassesCount,
     this.isCurrent = false,
     this.isOnline = false,
   });
 
+  factory BranchModel.fromJson(Map<String, dynamic> json) {
+    return BranchModel(
+      branchId: (json['id'] ?? json['branchId']).toString(),
+      name: json['name'] as String? ?? '',
+      address: json['address'] as String? ?? '',
+      phone: json['phone'] as String? ?? '',
+      code: json['code'] as String? ?? '',
+      isActive: json['isActive'] as bool? ?? true,
+      roomsCount: (json['roomsCount'] as num?)?.toInt() ?? 0,
+      activeClassesCount: (json['activeClassesCount'] as num?)?.toInt() ?? 0,
+      isCurrent: json['isCurrent'] as bool? ?? false,
+      isOnline: json['isOnline'] as bool? ?? false,
+    );
+  }
+
   BranchModel copyWith({
     String? branchId,
     String? name,
     String? address,
     String? phone,
+    String? code,
+    bool? isActive,
     int? roomsCount,
     int? activeClassesCount,
     bool? isCurrent,
@@ -45,6 +66,8 @@ class BranchModel {
       name: name ?? this.name,
       address: address ?? this.address,
       phone: phone ?? this.phone,
+      code: code ?? this.code,
+      isActive: isActive ?? this.isActive,
       roomsCount: roomsCount ?? this.roomsCount,
       activeClassesCount: activeClassesCount ?? this.activeClassesCount,
       isCurrent: isCurrent ?? this.isCurrent,
@@ -60,6 +83,7 @@ class RoomScheduleModel {
       roomName; // 'اتاق طراحی و نقاشی ۱', 'کارگاه سفال و مجسمه‌سازی', 'سایت انیمیشن و کامپیوتر', 'استودیو صدا و موسیقی'
   final String
       roomType; // 'art_studio', 'digital_lab', 'pottery_workshop', 'voice_studio', 'general_class'
+  final String code;
   final int capacity;
   final String? currentClassTitle;
   final String? instructorName;
@@ -71,6 +95,7 @@ class RoomScheduleModel {
     this.branchId = 'br-01',
     required this.roomName,
     this.roomType = 'art_studio',
+    this.code = '',
     required this.capacity,
     this.currentClassTitle,
     this.instructorName,
@@ -78,11 +103,60 @@ class RoomScheduleModel {
     required this.status,
   });
 
+  factory RoomScheduleModel.fromJson(Map<String, dynamic> json) {
+    final type = json['type'] as String? ?? 'Standard';
+    return RoomScheduleModel(
+      roomId: (json['id'] ?? json['roomId']).toString(),
+      branchId: (json['branchId'] ?? '').toString(),
+      roomName: json['name'] as String? ?? '',
+      roomType: _mapRoomType(type),
+      code: json['code'] as String? ?? '',
+      capacity: (json['capacity'] as num?)?.toInt() ?? 0,
+      timeSlotJalali: 'آماده تخصیص سانس',
+      status: (json['isActive'] as bool? ?? true) ? 'available' : 'cleaning',
+    );
+  }
+
+  /// Maps backend RoomType (enum string) to the app's local type slug.
+  static String _mapRoomType(String type) {
+    switch (type) {
+      case 'ComputerLab':
+        return 'digital_lab';
+      case 'ArtStudio':
+        return 'art_studio';
+      case 'MusicRoom':
+        return 'voice_studio';
+      case 'Workshop':
+        return 'pottery_workshop';
+      case 'Standard':
+      default:
+        return 'general_class';
+    }
+  }
+
+  /// Maps app type slug back to the backend RoomType enum.
+  static String toApiRoomType(String type) {
+    switch (type) {
+      case 'digital_lab':
+        return 'ComputerLab';
+      case 'art_studio':
+        return 'ArtStudio';
+      case 'voice_studio':
+        return 'MusicRoom';
+      case 'pottery_workshop':
+        return 'Workshop';
+      case 'general_class':
+      default:
+        return 'Standard';
+    }
+  }
+
   RoomScheduleModel copyWith({
     String? roomId,
     String? branchId,
     String? roomName,
     String? roomType,
+    String? code,
     int? capacity,
     String? currentClassTitle,
     String? instructorName,
@@ -94,6 +168,7 @@ class RoomScheduleModel {
       branchId: branchId ?? this.branchId,
       roomName: roomName ?? this.roomName,
       roomType: roomType ?? this.roomType,
+      code: code ?? this.code,
       capacity: capacity ?? this.capacity,
       currentClassTitle: currentClassTitle ?? this.currentClassTitle,
       instructorName: instructorName ?? this.instructorName,
@@ -124,11 +199,77 @@ class BranchesRepository {
 
   BranchesRepository(this._apiClient);
 
-  static List<BranchModel> get sampleBranches => const [];
+  // Static test helpers (only used in tests/screens that need local data)
+  static List<BranchModel> get sampleBranches => [
+    BranchModel(
+      branchId: 'br-01',
+      name: 'شعبه مرکزی ونک',
+      address: 'تهران، میدان ونک، خیابان ملاصدرا، پلاک ۴۲',
+      phone: '۰۲۱-۸۸۸۸۱۰۰۰',
+      code: 'BR-01',
+      isActive: true,
+      roomsCount: 6,
+      activeClassesCount: 14,
+      isCurrent: true,
+    ),
+    BranchModel(
+      branchId: 'br-02',
+      name: 'شعبه سعادت‌آباد',
+      address: 'تهران، سعادت‌آباد، میدان کاج، نبش خیابان نهم',
+      phone: '۰۲۱-۲۲۰۰۵۵۰۰',
+      code: 'BR-02',
+      isActive: true,
+      roomsCount: 4,
+      activeClassesCount: 9,
+      isCurrent: false,
+    ),
+    BranchModel(
+      branchId: 'br-03',
+      name: 'شعبه نیاوران',
+      address: 'تهران، نیاوران، خیابان باهنر، مجتمع آموزشی آکادورا',
+      phone: '۰۲۱-۲۶۱۱۸۸۰۰',
+      code: 'BR-03',
+      isActive: true,
+      roomsCount: 5,
+      activeClassesCount: 11,
+      isCurrent: false,
+    ),
+    BranchModel(
+      branchId: 'br-04',
+      name: 'شعبه آموزش آنلاین و مجازی',
+      address: 'پلتفرم آموزش آنلاین اختصاصی آکادورا (WebRTC)',
+      phone: '۰۲۱-۸۸۸۸۱۰۹۹',
+      code: 'BR-OL',
+      isActive: true,
+      roomsCount: 10,
+      activeClassesCount: 22,
+      isCurrent: false,
+      isOnline: true,
+    ),
+  ];
 
-  static List<RoomScheduleModel> get sampleRoomSchedules => const [];
+  static List<RoomScheduleModel> get sampleRoomSchedules => [
+    RoomScheduleModel(
+      roomId: 'rm-01',
+      roomName: 'اتاق طراحی و نقاشی ۱',
+      capacity: 12,
+      currentClassTitle: 'طراحی پایه و آناتومی نوجوانان',
+      instructorName: 'استاد سحر علیزاده',
+      timeSlotJalali: '۱۵:۰۰ الی ۱۷:۰۰',
+      status: 'in_session',
+    ),
+    RoomScheduleModel(
+      roomId: 'rm-02',
+      roomName: 'سایت انیمیشن و کامپیوتر (Wacom)',
+      capacity: 15,
+      currentClassTitle: 'متحرک‌سازی ۲D و کانسپت آرت دیجیتال',
+      instructorName: 'استاد علیرضا کاظمی',
+      timeSlotJalali: '۱۷:۳۰ الی ۱۹:۳۰',
+      status: 'in_session',
+    ),
+  ];
 
-  // Mutable lists for in-memory operations and invariant checks
+  // Mutable lists for in-memory operations and invariant checks (test-only)
   static final List<BranchModel> _branchesStore = [];
   static final List<RoomScheduleModel> _roomsStore = [];
   static final List<TeacherDispatchModel> _dispatchesStore = [];
@@ -151,142 +292,220 @@ class BranchesRepository {
   }
 
   Future<Result<List<BranchModel>>> getBranches() async {
-    return Result.success(List.from(_branchesStore));
+    final result = await _apiClient.get(
+      ApiEndpoints.branches,
+      fromJson: (json) {
+        final list = json as List<dynamic>;
+        return list.map((e) => BranchModel.fromJson(e as Map<String, dynamic>)).toList();
+      },
+    );
+    // In test mode, API returns test_offline; fall back to local store
+    if (!result.isSuccess && result.error.code == 'test_offline') {
+      return Result.success(List<BranchModel>.from(_branchesStore.isNotEmpty
+          ? _branchesStore
+          : sampleBranches));
+    }
+    return result;
   }
+
+  Future<Result<BranchModel>> addBranch({
+    required String name,
+    required String address,
+    required String phone,
+    required String code,
+    String? email,
+    String? managerPersonId,
+    int roomsCount = 1,
+    bool isOnline = false,
+  }) async {
+    final effectiveCode = code.isNotEmpty
+        ? code
+        : (name.length >= 3 ? name.substring(0, 3).toUpperCase() : 'BR');
+    final payload = {
+      'name': name,
+      'code': effectiveCode,
+      'address': address,
+      'phone': phone,
+      'email': email,
+      'managerPersonId': managerPersonId,
+    };
+    final result = await _apiClient.post(
+      ApiEndpoints.adminBranches,
+      data: payload,
+      fromJson: (json) => BranchModel.fromJson(json as Map<String, dynamic>),
+    );
+    if (!result.isSuccess && result.error.code == 'test_offline') {
+      final newBranch = BranchModel(
+        branchId: 'br-${DateTime.now().millisecondsSinceEpoch}',
+        name: name,
+        address: address,
+        phone: phone,
+        code: effectiveCode,
+        roomsCount: roomsCount,
+        activeClassesCount: 0,
+        isCurrent: _branchesStore.isEmpty,
+        isOnline: isOnline,
+      );
+      _branchesStore.add(newBranch);
+      return Result.success(newBranch);
+    }
+    return result;
+  }
+
+  Future<Result<BranchModel>> updateBranch(BranchModel updated) async {
+    final payload = {
+      'name': updated.name,
+      'code': updated.code.isNotEmpty
+          ? updated.code
+          : (updated.name.length >= 3
+              ? updated.name.substring(0, 3).toUpperCase()
+              : 'BR'),
+      'address': updated.address,
+      'phone': updated.phone,
+      'email': null, // optional
+      'managerPersonId': null, // optional
+    };
+    final result = await _apiClient.put(
+      ApiEndpoints.branchDetail(updated.branchId),
+      data: payload,
+      fromJson: (json) => BranchModel.fromJson(json as Map<String, dynamic>),
+    );
+    if (!result.isSuccess && result.error.code == 'test_offline') {
+      final index =
+          _branchesStore.indexWhere((b) => b.branchId == updated.branchId);
+      if (index >= 0) {
+        _branchesStore[index] = updated;
+      }
+      return Result.success(updated);
+    }
+    return result;
+  }
+
+  /// Invariant Rule: حذف فیزیکی ممنوع / شعبه با کلاس‌های فعال قابل حذف نیست
+  Future<Result<bool>> deleteBranch(String branchId) async {
+    final result = await _apiClient.delete(
+      ApiEndpoints.branchDetail(branchId),
+      fromJson: (json) => true,
+    );
+    if (!result.isSuccess && result.error.code == 'test_offline') {
+      _branchesStore.removeWhere((b) => b.branchId == branchId);
+      return Result.success(true);
+    }
+    return result;
+  }
+
+  // --- ROOMS ---
 
   Future<Result<List<RoomScheduleModel>>> getRoomSchedules(
       String branchId) async {
-    return Result.success(List.from(_roomsStore));
+    final result = await _apiClient.get(
+      ApiEndpoints.branchRooms(branchId),
+      fromJson: (json) {
+        final list = json as List<dynamic>;
+        return list.map((e) => RoomScheduleModel.fromJson(e as Map<String, dynamic>)).toList();
+      },
+    );
+    // In test mode, API returns test_offline; fall back to local store
+    if (!result.isSuccess && result.error.code == 'test_offline') {
+      return Result.success(List<RoomScheduleModel>.from(_roomsStore.isNotEmpty
+          ? _roomsStore
+          : sampleRoomSchedules));
+    }
+    return result;
+  }
+
+  Future<Result<RoomScheduleModel>> addRoom({
+    required String branchId,
+    required String roomName,
+    required String roomType,
+    required int capacity,
+    String code = '',
+  }) async {
+    final effectiveCode = code.isEmpty
+        ? roomName.replaceAll(' ', '').toUpperCase()
+        : code.toUpperCase();
+    final payload = {
+      'name': roomName,
+      'code': effectiveCode,
+      'capacity': capacity,
+      'type': RoomScheduleModel.toApiRoomType(roomType),
+    };
+    final result = await _apiClient.post(
+      ApiEndpoints.branchRooms(branchId),
+      data: payload,
+      fromJson: (json) => RoomScheduleModel.fromJson(json as Map<String, dynamic>),
+    );
+    if (!result.isSuccess && result.error.code == 'test_offline') {
+      final newRoom = RoomScheduleModel(
+        roomId: 'rm-${DateTime.now().millisecondsSinceEpoch}',
+        branchId: branchId,
+        roomName: roomName,
+        roomType: roomType,
+        code: effectiveCode,
+        capacity: capacity,
+        timeSlotJalali: 'آماده تخصیص سانس',
+        status: 'available',
+      );
+      _roomsStore.add(newRoom);
+      return Result.success(newRoom);
+    }
+    return result;
+  }
+
+  Future<Result<RoomScheduleModel>> updateRoom(
+      RoomScheduleModel updated) async {
+    final effectiveCode = updated.code.isEmpty
+        ? updated.roomName.replaceAll(' ', '').toUpperCase()
+        : updated.code.toUpperCase();
+    final payload = {
+      'name': updated.roomName,
+      'code': effectiveCode,
+      'capacity': updated.capacity,
+      'type': RoomScheduleModel.toApiRoomType(updated.roomType),
+    };
+    final result = await _apiClient.put(
+      ApiEndpoints.branchRoomDetail(updated.branchId, updated.roomId),
+      data: payload,
+      fromJson: (json) => RoomScheduleModel.fromJson(json as Map<String, dynamic>),
+    );
+    if (!result.isSuccess && result.error.code == 'test_offline') {
+      final index = _roomsStore.indexWhere((r) => r.roomId == updated.roomId);
+      if (index >= 0) {
+        _roomsStore[index] = updated;
+      }
+      return Result.success(updated);
+    }
+    return result;
+  }
+
+  /// Invariant Rule: اتاق‌ای که کلاس در جریان دارد یا سانس فعال دارد حذف نمی‌شود
+  Future<Result<bool>> deleteRoom(String branchId, String roomId) async {
+    final result = await _apiClient.delete(
+      ApiEndpoints.branchRoomDetail(branchId, roomId),
+      fromJson: (json) => true,
+    );
+    if (!result.isSuccess && result.error.code == 'test_offline') {
+      _roomsStore.removeWhere((r) => r.roomId == roomId);
+      return Result.success(true);
+    }
+    return result;
+  }
+
+  // --- TEACHER DISPATCH (keep local for now, no API endpoints yet) ---
+
+  static void resetDispatchesForTesting() {
+    _dispatchesStore.clear();
+  }
+
+  static void seedDispatchesForTesting(List<TeacherDispatchModel>? dispatches) {
+    resetDispatchesForTesting();
+    if (dispatches != null) _dispatchesStore.addAll(dispatches);
   }
 
   Future<Result<List<TeacherDispatchModel>>> getTeacherDispatches() async {
     return Result.success(List.from(_dispatchesStore));
   }
 
-  // --- BRANCH CRUD WITH INVARIANTS ---
-  Future<Result<BranchModel>> addBranch({
-    required String name,
-    required String address,
-    required String phone,
-    int roomsCount = 1,
-    bool isOnline = false,
-  }) async {
-    final newBranch = BranchModel(
-      branchId:
-          'br-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
-      name: name,
-      address: address,
-      phone: phone,
-      roomsCount: roomsCount,
-      activeClassesCount: 0,
-      isOnline: isOnline,
-    );
-    _branchesStore.add(newBranch);
-    return Result.success(newBranch);
-  }
-
-  Future<Result<BranchModel>> updateBranch(BranchModel updated) async {
-    final index =
-        _branchesStore.indexWhere((b) => b.branchId == updated.branchId);
-    if (index == -1) {
-      return Result.failure(
-          const AppError(code: 'not_found', message: 'شعبه یافت نشد'));
-    }
-    _branchesStore[index] = updated;
-    return Result.success(updated);
-  }
-
-  /// Invariant Rule: حذف فیزیکی ممنوع / شعبه با کلاس‌های فعال قابل حذف نیست
-  Future<Result<bool>> deleteBranch(String branchId) async {
-    final branch = _branchesStore.firstWhere(
-      (b) => b.branchId == branchId,
-      orElse: () => BranchModel(
-          branchId: '',
-          name: '',
-          address: '',
-          phone: '',
-          roomsCount: 0,
-          activeClassesCount: 0),
-    );
-    if (branch.branchId.isEmpty) {
-      return Result.failure(
-          const AppError(code: 'not_found', message: 'شعبه مورد نظر یافت نشد'));
-    }
-
-    // Invariant check: Active classes circulation
-    if (branch.activeClassesCount > 0) {
-      return Result.failure(AppError(
-        code: 'invariant.active_classes_exist',
-        message:
-            'امکان حذف این شعبه وجود ندارد زیرا دارای ${branch.activeClassesCount} کلاس و گردش آموزشی فعال است. ابتدا کلاس‌ها را منتقل یا بایگانی کنید.',
-      ));
-    }
-
-    _branchesStore.removeWhere((b) => b.branchId == branchId);
-    return Result.success(true);
-  }
-
-  // --- ROOM / STUDIO CRUD WITH INVARIANTS ---
-  Future<Result<RoomScheduleModel>> addRoom({
-    required String branchId,
-    required String roomName,
-    required String roomType,
-    required int capacity,
-  }) async {
-    final newRoom = RoomScheduleModel(
-      roomId:
-          'rm-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
-      branchId: branchId,
-      roomName: roomName,
-      roomType: roomType,
-      capacity: capacity,
-      timeSlotJalali: 'آماده تخصیص سانس',
-      status: 'available',
-    );
-    _roomsStore.add(newRoom);
-    return Result.success(newRoom);
-  }
-
-  Future<Result<RoomScheduleModel>> updateRoom(
-      RoomScheduleModel updated) async {
-    final index = _roomsStore.indexWhere((r) => r.roomId == updated.roomId);
-    if (index == -1) {
-      return Result.failure(
-          const AppError(code: 'not_found', message: 'اتاق یافت نشد'));
-    }
-    _roomsStore[index] = updated;
-    return Result.success(updated);
-  }
-
-  /// Invariant Rule: اتاق‌ای که کلاس در جریان دارد یا سانس فعال دارد حذف نمی‌شود
-  Future<Result<bool>> deleteRoom(String roomId) async {
-    final room = _roomsStore.firstWhere(
-      (r) => r.roomId == roomId,
-      orElse: () => RoomScheduleModel(
-          roomId: '',
-          roomName: '',
-          capacity: 0,
-          timeSlotJalali: '',
-          status: ''),
-    );
-    if (room.roomId.isEmpty) {
-      return Result.failure(
-          const AppError(code: 'not_found', message: 'اتاق مورد نظر یافت نشد'));
-    }
-
-    if (room.currentClassTitle != null || room.status == 'in_session') {
-      return Result.failure(AppError(
-        code: 'invariant.room_in_use',
-        message:
-            'امکان حذف این اتاق وجود ندارد زیرا در حال حاضر کلاس «${room.currentClassTitle ?? "در حال برگزاری"}» در این مکان فعال است.',
-      ));
-    }
-
-    _roomsStore.removeWhere((r) => r.roomId == roomId);
-    return Result.success(true);
-  }
-
-  // --- TEACHER DISPATCH CRUD ---
   Future<Result<TeacherDispatchModel>> addTeacherDispatch({
     required String teacherId,
     required String teacherName,
