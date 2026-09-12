@@ -1,4 +1,5 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
+using Acadora.SharedKernel.IranLocale;
 
 namespace Acadora.SharedKernel;
 
@@ -18,7 +19,7 @@ public sealed record PhoneNumber
         if (string.IsNullOrWhiteSpace(input))
             return Error.Validation("phone.empty", "شماره موبایل الزامی است");
 
-        var clean = input.Trim().Replace(" ", "").Replace("-", "");
+        var clean = PersianTextNormalizer.ToEnglishDigits(input.Trim().Replace(" ", "").Replace("-", ""));
         var match = IranMobileRegex.Match(clean);
         if (!match.Success)
             return Error.Validation("phone.invalid", "فرمت شماره موبایل ایران نامعتبر است (مثال: ۰۹۱۲۳۴۵۶۷۸۹)");

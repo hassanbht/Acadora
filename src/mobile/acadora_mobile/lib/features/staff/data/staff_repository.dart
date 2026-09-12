@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/jalali_utils.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
@@ -444,10 +445,18 @@ class StaffRepository {
 
     // ارسال مستقیم به API سرور طبق اصل شکست‌ناپذیر ۱۱ (Online-First)
     try {
-      final nameParts = model.studentFullName.trim().split(' ');
-      final firstName = nameParts.isNotEmpty ? nameParts.first : 'هنرجو';
+      final cleanName = model.studentFullName.trim();
+      final nameParts = cleanName.split(' ');
+      final firstName = nameParts.isNotEmpty && nameParts.first.isNotEmpty ? nameParts.first : 'هنرجو';
       final lastName = nameParts.length > 1 ? nameParts.sublist(1).join(' ') : 'ثبت‌نامی';
-      final mobile = model.mobilePhone.isNotEmpty ? model.mobilePhone : '09120000000';
+
+      final rawMobile = JalaliUtils.toEnglishDigits(model.mobilePhone.trim()).replaceAll(' ', '').replaceAll('-', '');
+      final mobile = rawMobile.isNotEmpty ? rawMobile : '09120000000';
+
+      final rawNationalCode = JalaliUtils.toEnglishDigits(model.studentNationalCode.trim());
+      final nationalCode = (rawNationalCode.length == 10 && rawNationalCode != '0000000000')
+          ? rawNationalCode
+          : null;
 
       // ۱. ثبت شخص هنرجو در سرور (جدول person + student_profile + app_user)
       await _apiClient.post<dynamic>(
@@ -455,27 +464,14 @@ class StaffRepository {
         data: {
           'firstName': firstName,
           'lastName': lastName,
-          'nationalCode': model.studentNationalCode.isNotEmpty ? model.studentNationalCode : '0012345678',
+          'nationalCode': nationalCode,
           'mobile': mobile,
-          'notes': 'ثبت‌نام جامع دوره: ${model.courseTitle}',
+          'notes': 'ثبت‌نام جامع دوره: ${model.courseTitle} - روش پرداخت: ${model.paymentMethod}',
         },
         fromJson: (json) => json,
       );
-
-      // ۲. ثبت فاکتور مالی در سرور در صورت داشتن مبلغ
-      if (payable > 0) {
-        await _apiClient.post<dynamic>(
-          '/api/v1/finance/invoices',
-          data: {
-            'title': 'شهریه ثبت‌نام دوره ${model.courseTitle}',
-            'amountRials': payable * 10, // تومان به ریال
-            'notes': 'روش پرداخت: ${model.paymentMethod} - کد رهگیری #${model.trackingCode}',
-          },
-          fromJson: (json) => json,
-        );
-      }
     } catch (_) {
-      // در صورت خطای شبکه، فرم در حافظه در دسترس است
+      // در صورت خطای شبکه، فرم در حافظه و دیتابیس محلی ذخیره شده است
     }
 
     return Result.success(model);

@@ -32,6 +32,8 @@ class CourseItem {
   String code;
   String? description;
   String? syllabus;
+  int capacity;
+  int tuitionFeeTomans;
   bool isActive;
   final bool hasEnrollments; // if true, deletion is blocked
 
@@ -41,6 +43,8 @@ class CourseItem {
     required this.code,
     this.description,
     this.syllabus,
+    this.capacity = 12,
+    this.tuitionFeeTomans = 0,
     this.isActive = true,
     this.hasEnrollments = false,
   });
@@ -204,6 +208,18 @@ class AcademicRepository extends ChangeNotifier {
     return course?.syllabus;
   }
 
+  /// دریافت ظرفیت تعریف‌شده یک دوره
+  int getCapacityByCourseId(String courseId) {
+    final course = _courses.where((c) => c.id == courseId).cast<CourseItem?>().firstOrNull;
+    return course?.capacity ?? 12;
+  }
+
+  /// دریافت شهریه / هزینه مصوب یک دوره (به تومان)
+  int getTuitionFeeByCourseId(String courseId) {
+    final course = _courses.where((c) => c.id == courseId).cast<CourseItem?>().firstOrNull;
+    return course?.tuitionFeeTomans ?? 0;
+  }
+
   List<String> get courseTitles => _courses.map((c) => c.title).toList();
 
   void resetForTesting() {
@@ -325,6 +341,8 @@ class AcademicRepository extends ChangeNotifier {
     required String code,
     String? description,
     String? syllabus,
+    int capacity = 12,
+    int tuitionFeeTomans = 0,
   }) {
     final localId = _nextId('crs');
     final newCourse = CourseItem(
@@ -333,6 +351,8 @@ class AcademicRepository extends ChangeNotifier {
       code: code.trim().toUpperCase(),
       description: description?.trim(),
       syllabus: syllabus?.trim(),
+      capacity: capacity,
+      tuitionFeeTomans: tuitionFeeTomans,
     );
     _courses.insert(0, newCourse);
     notifyListeners();
@@ -362,6 +382,8 @@ class AcademicRepository extends ChangeNotifier {
                 code: newCourse.code,
                 description: newCourse.description,
                 syllabus: newCourse.syllabus,
+                capacity: newCourse.capacity,
+                tuitionFeeTomans: newCourse.tuitionFeeTomans,
               );
               notifyListeners();
             }
@@ -379,6 +401,8 @@ class AcademicRepository extends ChangeNotifier {
     required String code,
     String? description,
     String? syllabus,
+    int? capacity,
+    int? tuitionFeeTomans,
   }) {
     final index = _courses.indexWhere((c) => c.id == courseId);
     if (index != -1) {
@@ -386,12 +410,19 @@ class AcademicRepository extends ChangeNotifier {
       _courses[index].code = code.trim().toUpperCase();
       _courses[index].description = description?.trim();
       _courses[index].syllabus = syllabus?.trim();
+      if (capacity != null) {
+        _courses[index].capacity = capacity;
+      }
+      if (tuitionFeeTomans != null) {
+        _courses[index].tuitionFeeTomans = tuitionFeeTomans;
+      }
 
       // Sync offering and class group titles if updated
       for (var off in _offerings) {
         if (off.courseId == courseId) {
           off.courseTitle = title.trim();
           off.courseCode = code.trim().toUpperCase();
+          if (capacity != null) off.capacity = capacity;
         }
       }
       for (var cls in _classGroups) {
@@ -744,6 +775,13 @@ class AcademicRepository extends ChangeNotifier {
                   code: code,
                   description: item['description'] as String?,
                   syllabus: item['syllabus'] as String?,
+                  capacity: (item['capacity'] as num?)?.toInt() ??
+                      (item['defaultCapacity'] as num?)?.toInt() ??
+                      12,
+                  tuitionFeeTomans: (item['tuitionFeeTomans'] as num?)?.toInt() ??
+                      (item['price'] as num?)?.toInt() ??
+                      (item['tuitionFee'] as num?)?.toInt() ??
+                      0,
                 ));
               }
             }

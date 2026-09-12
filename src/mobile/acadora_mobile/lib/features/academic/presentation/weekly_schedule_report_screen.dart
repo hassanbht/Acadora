@@ -91,8 +91,6 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
         text: isEditing
             ? classToEdit.code
             : 'CLS-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}');
-    final capacityController = TextEditingController(
-        text: isEditing ? classToEdit.capacity.toString() : '12');
     final durationController = TextEditingController(
         text: isEditing ? classToEdit.durationHours.toString() : '36');
     final startDateController = TextEditingController(
@@ -273,6 +271,40 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                   },
                                 ),
                               ],
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 10),
+
+                        // نمایش خودکار اطلاعات ظرفیت و هزینه مصوب دوره
+                        Builder(
+                          builder: (context) {
+                            final courseCap = _repo.getCapacityByCourseId(selectedCourseId);
+                            final courseFee = _repo.getTuitionFeeByCourseId(selectedCourseId);
+                            return Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0D9488).withOpacity(0.08),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.2)),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.people_alt_outlined, size: 18, color: Color(0xFF0D9488)),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'ظرفیت کلاس: ${JalaliUtils.toPersianDigits(courseCap.toString())} نفر (برگرفته از دوره)',
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
+                                  ),
+                                  const Spacer(),
+                                  Text(
+                                    courseFee > 0
+                                        ? 'شهریه دوره: ${JalaliUtils.formatPrice(courseFee)} تومان'
+                                        : 'شهریه دوره: تعیین‌نشده',
+                                    style: TextStyle(fontSize: 12, color: Colors.teal.shade900),
+                                  ),
+                                ],
+                              ),
                             );
                           },
                         ),
@@ -496,7 +528,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                           children: [
                             // اتاق: Dropdown از اتاق‌های شعبه جاری
                             Expanded(
-                              flex: 2,
+                              flex: 3,
                               child: Builder(builder: (ctx) {
                                 final branchRooms = ref
                                     .read(branchesControllerProvider)
@@ -594,28 +626,9 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                 );
                               }),
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 12),
                             Expanded(
-                              flex: 1,
-                              child: TextFormField(
-                                controller: capacityController,
-                                keyboardType: TextInputType.number,
-                                decoration: InputDecoration(
-                                  labelText: 'ظرفیت (نفر) *',
-                                  border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12)),
-                                  contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 12),
-                                ),
-                                validator: (v) =>
-                                    (v == null || int.tryParse(v) == null)
-                                        ? 'عدد معتبر'
-                                        : null,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              flex: 1,
+                              flex: 2,
                               child: TextFormField(
                                 controller: durationController,
                                 keyboardType: TextInputType.number,
@@ -931,9 +944,10 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                       syllabusRichTextKey.currentState?.deltaJson ??
                                           currentSyllabus;
 
-                                   final currentBranch = ref.read(branchesControllerProvider).currentBranch;
+                                  final currentBranch = ref.read(branchesControllerProvider).currentBranch;
                                   final branchRooms = ref.read(branchesControllerProvider).roomSchedules;
                                   final selectedRoomObj = branchRooms.where((r) => r.roomName == selectedRoomName).firstOrNull;
+                                  final courseCapacity = _repo.getCapacityByCourseId(selectedCourseId);
 
                                   if (isEditing) {
                                     _repo.updateClassGroup(
@@ -947,8 +961,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                               : null,
                                       title: titleController.text,
                                       code: codeController.text,
-                                      capacity:
-                                          int.parse(capacityController.text),
+                                      capacity: courseCapacity,
                                       startDateJalali: startDateController.text,
                                       endDateJalali: endDateController.text,
                                       durationHours:
@@ -971,8 +984,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                               : null,
                                       title: titleController.text,
                                       code: codeController.text,
-                                      capacity:
-                                          int.parse(capacityController.text),
+                                      capacity: courseCapacity,
                                       startDateJalali: startDateController.text,
                                       endDateJalali: endDateController.text,
                                       durationHours:

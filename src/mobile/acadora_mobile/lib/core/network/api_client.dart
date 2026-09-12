@@ -294,6 +294,39 @@ class ApiClient {
         AppLogger.error('API_CLIENT', 'ProblemDetails from server: ${appErr.message}', data);
         return Result.failure(appErr);
       }
+
+      // 3. Validation errors map (FluentValidation: {"field": ["msg1", "msg2"]} or {"errors": {"field": [...]}})
+      if (data.containsKey('errors') && data['errors'] is Map) {
+        final errorsMap = data['errors'] as Map;
+        final errorMessages = <String>[];
+        errorsMap.forEach((_, val) {
+          if (val is List) {
+            errorMessages.addAll(val.map((e) => e.toString()));
+          } else if (val != null) {
+            errorMessages.add(val.toString());
+          }
+        });
+        if (errorMessages.isNotEmpty) {
+          final msg = errorMessages.join(' | ');
+          final appErr = AppError(code: 'validation.error', message: msg);
+          AppLogger.error('API_CLIENT', 'Validation error from server: $msg', data);
+          return Result.failure(appErr);
+        }
+      }
+
+      // 4. Raw dictionary of validation errors: {"field": ["msg1", "msg2"]}
+      final validationMsgs = <String>[];
+      data.forEach((key, val) {
+        if (val is List && val.isNotEmpty) {
+          validationMsgs.addAll(val.map((e) => e.toString()));
+        }
+      });
+      if (validationMsgs.isNotEmpty) {
+        final msg = validationMsgs.join(' | ');
+        final appErr = AppError(code: 'validation.error', message: msg);
+        AppLogger.error('API_CLIENT', 'Validation error from server: $msg', data);
+        return Result.failure(appErr);
+      }
     }
 
     final fallbackErr = AppError(

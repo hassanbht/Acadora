@@ -48,6 +48,16 @@ class JalaliUtils {
     return result;
   }
 
+  /// فرمت‌بندی ۳ رقم ۳ رقم مبالغ تومانی و ریالی با ارقام فارسی
+  static String formatPrice(num amount) {
+    final intVal = amount.toInt();
+    final formatted = intVal.toString().replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+      (m) => '${m[1]},',
+    );
+    return toPersianDigits(formatted);
+  }
+
   /// بررسی معتبر بودن شماره همراه ایران (مثال: 09123456789، +989123456789، 989123456789)
   static bool isValidIranianMobile(String? input) {
     if (input == null || input.trim().isEmpty) return false;

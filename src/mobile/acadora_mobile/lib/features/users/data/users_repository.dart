@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/local_database.dart';
+import '../../../core/jalali_utils.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
@@ -131,10 +132,10 @@ class UsersRepository {
     required String initialPassword,
     List<String>? capabilities,
   }) async {
-    final cleanUsername = username.trim().toLowerCase();
+    final cleanUsername = JalaliUtils.toEnglishDigits(username.trim().toLowerCase());
     final cleanFullName = fullName.trim();
-    final cleanPhone = phoneNumber.trim();
-    final cleanPassword = initialPassword.trim();
+    final cleanPhone = JalaliUtils.toEnglishDigits(phoneNumber.trim()).replaceAll(' ', '').replaceAll('-', '');
+    final cleanPassword = JalaliUtils.toEnglishDigits(initialPassword.trim());
 
     // Check duplicate username locally
     final existingUser = await _database.getUserByUsername(cleanUsername);

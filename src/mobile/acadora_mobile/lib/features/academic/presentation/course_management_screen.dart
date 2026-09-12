@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/jalali_utils.dart';
 import '../data/academic_repository.dart';
 import 'course_details_screen.dart';
 import 'weekly_schedule_report_screen.dart';
@@ -19,6 +20,12 @@ class _CourseManagementScreenState extends ConsumerState<CourseManagementScreen>
     final isEditing = courseToEdit != null;
     final titleController = TextEditingController(text: isEditing ? courseToEdit.title : '');
     final codeController = TextEditingController(text: isEditing ? courseToEdit.code : '');
+    final capacityController = TextEditingController(
+        text: isEditing ? courseToEdit.capacity.toString() : '12');
+    final feeController = TextEditingController(
+        text: isEditing && courseToEdit.tuitionFeeTomans > 0
+            ? courseToEdit.tuitionFeeTomans.toString()
+            : '');
     final descController = TextEditingController(text: isEditing ? courseToEdit.description : '');
 
     showDialog(
@@ -27,7 +34,7 @@ class _CourseManagementScreenState extends ConsumerState<CourseManagementScreen>
         return Dialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: Container(
-            width: 480,
+            width: 520,
             padding: const EdgeInsets.all(20),
             child: Form(
               key: formKey,
@@ -77,15 +84,62 @@ class _CourseManagementScreenState extends ConsumerState<CourseManagementScreen>
                     ),
                     const SizedBox(height: 14),
 
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 1,
+                          child: TextFormField(
+                            controller: codeController,
+                            decoration: InputDecoration(
+                              labelText: 'شناسه / کد دوره *',
+                              hintText: 'مثال: ART-105',
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            ),
+                            validator: (v) => (v == null || v.trim().isEmpty) ? 'شناسه دوره الزامی است' : null,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 1,
+                          child: TextFormField(
+                            controller: capacityController,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: 'ظرفیت استاندارد (نفر) *',
+                              hintText: '۱۲',
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            ),
+                            validator: (v) {
+                              if (v == null || v.trim().isEmpty) return 'ظرفیت الزامی است';
+                              final val = int.tryParse(JalaliUtils.toEnglishDigits(v.trim()));
+                              if (val == null || val <= 0) return 'عدد معتبر وارد کنید';
+                              return null;
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
                     TextFormField(
-                      controller: codeController,
+                      controller: feeController,
+                      keyboardType: TextInputType.number,
                       decoration: InputDecoration(
-                        labelText: 'شناسه / کد دوره *',
-                        hintText: 'مثال: ART-105',
+                        labelText: 'هزینه دوره / شهریه مصوب (تومان) *',
+                        hintText: 'مثال: ۳,۵۰۰,۰۰۰',
+                        prefixIcon: const Icon(Icons.payments_outlined, color: Color(0xFF0D9488)),
+                        helperText: 'این هزینه مبنای ثبت‌نام و صدور فاکتور در کلاس‌ها خواهد بود',
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
-                      validator: (v) => (v == null || v.trim().isEmpty) ? 'شناسه دوره الزامی است' : null,
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) return 'شهریه دوره الزامی است';
+                        final clean = JalaliUtils.toEnglishDigits(v.replaceAll(',', '').trim());
+                        if (int.tryParse(clean) == null) return 'مبلغ معتبر وارد کنید';
+                        return null;
+                      },
                     ),
                     const SizedBox(height: 14),
 
@@ -112,17 +166,29 @@ class _CourseManagementScreenState extends ConsumerState<CourseManagementScreen>
                         ElevatedButton.icon(
                           onPressed: () {
                             if (formKey.currentState!.validate()) {
+                              final parsedCapacity = int.tryParse(
+                                      JalaliUtils.toEnglishDigits(capacityController.text.trim())) ??
+                                  12;
+                              final parsedFee = int.tryParse(
+                                      JalaliUtils.toEnglishDigits(
+                                          feeController.text.replaceAll(',', '').trim())) ??
+                                  0;
+
                               if (isEditing) {
                                 _repo.updateCourse(
                                   courseId: courseToEdit.id,
                                   title: titleController.text,
                                   code: codeController.text,
+                                  capacity: parsedCapacity,
+                                  tuitionFeeTomans: parsedFee,
                                   description: descController.text.isNotEmpty ? descController.text : null,
                                 );
                               } else {
                                 _repo.addCourse(
                                   title: titleController.text,
                                   code: codeController.text,
+                                  capacity: parsedCapacity,
+                                  tuitionFeeTomans: parsedFee,
                                   description: descController.text.isNotEmpty ? descController.text : null,
                                 );
                               }
@@ -381,6 +447,75 @@ class _CourseManagementScreenState extends ConsumerState<CourseManagementScreen>
                                       foregroundColor: const Color(0xFF0D9488),
                                       side: const BorderSide(color: Color(0xFF0D9488)),
                                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: Colors.blueGrey.shade50,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: Colors.blueGrey.shade200),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.people_alt_outlined, size: 14, color: Colors.blueGrey.shade700),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          'ظرفیت: ${JalaliUtils.toPersianDigits(item.capacity.toString())} نفر',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.blueGrey.shade800,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: item.tuitionFeeTomans > 0
+                                          ? const Color(0xFF0D9488).withOpacity(0.08)
+                                          : Colors.orange.shade50,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: item.tuitionFeeTomans > 0
+                                            ? const Color(0xFF0D9488).withOpacity(0.35)
+                                            : Colors.orange.shade200,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.payments_outlined,
+                                          size: 14,
+                                          color: item.tuitionFeeTomans > 0
+                                              ? const Color(0xFF0D9488)
+                                              : Colors.orange.shade800,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          item.tuitionFeeTomans > 0
+                                              ? 'شهریه: ${JalaliUtils.formatPrice(item.tuitionFeeTomans)} تومان'
+                                              : 'شهریه: تعیین‌نشده',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: item.tuitionFeeTomans > 0
+                                                ? const Color(0xFF0D9488)
+                                                : Colors.orange.shade900,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ],
