@@ -33,7 +33,7 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
       appBar: (selectedNavIndex == 2 || selectedNavIndex == 3)
           ? null // Those screens have their own rich AppBars
           : AppBar(
-              title: const Text('میز کار استاد — آکادورا'),
+              title: const Text('میز کار استاد '),
               actions: [
                 IconButton(
                   icon: const Icon(Icons.assignment_outlined),
@@ -41,7 +41,8 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
                   onPressed: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const TeacherAssignmentsScreen()),
+                      MaterialPageRoute(
+                          builder: (_) => const TeacherAssignmentsScreen()),
                     );
                   },
                 ),
@@ -143,22 +144,27 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.assignment_outlined, color: Color(0xFF0D9488)),
+                leading: const Icon(Icons.assignment_outlined,
+                    color: Color(0xFF0D9488)),
                 title: const Text('مدیریت و صدور تکالیف کلاسی'),
-                subtitle: const Text('تعریف، ویرایش، حذف و نمره‌دهی تمرین‌های شاگردان'),
+                subtitle: const Text(
+                    'تعریف، ویرایش، حذف و نمره‌دهی تمرین‌های شاگردان'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => const TeacherAssignmentsScreen()),
+                    MaterialPageRoute(
+                        builder: (_) => const TeacherAssignmentsScreen()),
                   );
                 },
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.workspace_premium_outlined, color: Color(0xFFD97706)),
+                leading: const Icon(Icons.workspace_premium_outlined,
+                    color: Color(0xFFD97706)),
                 title: const Text('ثبت و صدور کارنامه توصیفی شاگردان'),
-                subtitle: const Text('نمره‌دهی مهارت‌ها، سرفصل‌ها و بازخورد کیفی دوره'),
+                subtitle: const Text(
+                    'نمره‌دهی مهارت‌ها، سرفصل‌ها و بازخورد کیفی دوره'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () {
                   ref.read(teacherNavIndexProvider.notifier).state = 2;
@@ -166,9 +172,11 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.rule_folder_outlined, color: Color(0xFF0D9488)),
+                leading: const Icon(Icons.rule_folder_outlined,
+                    color: Color(0xFF0D9488)),
                 title: const Text('کارتابل تایید مرخصی و جلسات جبرانی'),
-                subtitle: const Text('مشاهده غیبت‌ها و موافقت با درخواست‌های اولیا'),
+                subtitle:
+                    const Text('مشاهده غیبت‌ها و موافقت با درخواست‌های اولیا'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () {
                   ref.read(teacherNavIndexProvider.notifier).state = 3;
@@ -176,14 +184,17 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.receipt_long, color: Color(0xFF0F766E)),
+                leading:
+                    const Icon(Icons.receipt_long, color: Color(0xFF0F766E)),
                 title: const Text('فیش‌های حقوقی و کارکرد ماهانه'),
-                subtitle: const Text('محاسبه آنلاین حقوق، کسورات و ریز جلسات تاییدشده'),
+                subtitle: const Text(
+                    'محاسبه آنلاین حقوق، کسورات و ریز جلسات تاییدشده'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => const TeacherPayslipScreen()),
+                    MaterialPageRoute(
+                        builder: (_) => const TeacherPayslipScreen()),
                   );
                 },
               ),

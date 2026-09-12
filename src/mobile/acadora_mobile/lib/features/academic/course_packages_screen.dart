@@ -4,7 +4,8 @@ import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
 final coursePackageIndexProvider = StateProvider.autoDispose<int>((ref) => 0);
-final coursePackageAddonsProvider = StateProvider.autoDispose<Set<String>>((ref) => {});
+final coursePackageAddonsProvider =
+    StateProvider.autoDispose<Set<String>>((ref) => {});
 
 class PackageAddonModel {
   final String id;
@@ -46,7 +47,8 @@ class CoursePackageModel {
 
 class CoursePackagesScreen extends ConsumerStatefulWidget {
   final List<CoursePackageModel>? samplePackages;
-  final Function(CoursePackageModel package, List<String> selectedAddonIds)? onPurchase;
+  final Function(CoursePackageModel package, List<String> selectedAddonIds)?
+      onPurchase;
 
   const CoursePackagesScreen({
     super.key,
@@ -55,7 +57,8 @@ class CoursePackagesScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<CoursePackagesScreen> createState() => _CoursePackagesScreenState();
+  ConsumerState<CoursePackagesScreen> createState() =>
+      _CoursePackagesScreenState();
 }
 
 class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
@@ -67,7 +70,11 @@ class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
     _packages = widget.samplePackages ?? _getDefaultPackages();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _packages.isNotEmpty) {
-        final mandatory = _packages[0].addons.where((a) => a.isMandatory).map((a) => a.id).toSet();
+        final mandatory = _packages[0]
+            .addons
+            .where((a) => a.isMandatory)
+            .map((a) => a.id)
+            .toSet();
         ref.read(coursePackageAddonsProvider.notifier).state = mandatory;
       }
     });
@@ -83,9 +90,24 @@ class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
         basePriceTomans: 1500000,
         discountTomans: 200000,
         addons: [
-          PackageAddonModel(id: 'add-1', title: 'قلم نوری تخصصی کودک', priceTomans: 350000, isMandatory: false, description: 'سازگار با نرم‌افزارهای تبلت آکادورا'),
-          PackageAddonModel(id: 'add-2', title: 'کتابچه تمرین و کاراکترسازی', priceTomans: 100000, isMandatory: true, description: 'محتوای رسمی آکادمی'),
-          PackageAddonModel(id: 'add-3', title: 'اشتراک گالری آنلاین آثار', priceTomans: 80000, isMandatory: false, description: 'نمایش دائمی آثار در پورتال والدین'),
+          PackageAddonModel(
+              id: 'add-1',
+              title: 'قلم نوری تخصصی کودک',
+              priceTomans: 350000,
+              isMandatory: false,
+              description: 'سازگار با نرم‌افزارهای تبلت '),
+          PackageAddonModel(
+              id: 'add-2',
+              title: 'کتابچه تمرین و کاراکترسازی',
+              priceTomans: 100000,
+              isMandatory: true,
+              description: 'محتوای رسمی آکادمی'),
+          PackageAddonModel(
+              id: 'add-3',
+              title: 'اشتراک گالری آنلاین آثار',
+              priceTomans: 80000,
+              isMandatory: false,
+              description: 'نمایش دائمی آثار در پورتال والدین'),
         ],
       ),
       CoursePackageModel(
@@ -96,13 +118,18 @@ class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
         basePriceTomans: 1100000,
         discountTomans: 0,
         addons: [
-          PackageAddonModel(id: 'add-4', title: 'فلش مموری پروژه‌ها و استوری‌بورد', priceTomans: 120000, isMandatory: false),
+          PackageAddonModel(
+              id: 'add-4',
+              title: 'فلش مموری پروژه‌ها و استوری‌بورد',
+              priceTomans: 120000,
+              isMandatory: false),
         ],
       ),
     ];
   }
 
-  int _calculateTotalTomans(CoursePackageModel currentPkg, Set<String> selectedAddonIds) {
+  int _calculateTotalTomans(
+      CoursePackageModel currentPkg, Set<String> selectedAddonIds) {
     int total = currentPkg.finalPriceTomans;
     for (final addon in currentPkg.addons) {
       if (selectedAddonIds.contains(addon.id)) {
@@ -116,9 +143,10 @@ class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
   Widget build(BuildContext context) {
     final selectedPackageIndex = ref.watch(coursePackageIndexProvider);
     final selectedAddonIds = ref.watch(coursePackageAddonsProvider);
-    final currentPkg = (_packages.isNotEmpty && selectedPackageIndex < _packages.length)
-        ? _packages[selectedPackageIndex]
-        : null;
+    final currentPkg =
+        (_packages.isNotEmpty && selectedPackageIndex < _packages.length)
+            ? _packages[selectedPackageIndex]
+            : null;
 
     return Scaffold(
       appBar: AppBar(
@@ -146,9 +174,17 @@ class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
                             selectedColor: AcadoraTheme.primary.withAlpha(50),
                             onSelected: (val) {
                               if (val) {
-                                ref.read(coursePackageIndexProvider.notifier).state = index;
-                                final mandatory = _packages[index].addons.where((a) => a.isMandatory).map((a) => a.id).toSet();
-                                ref.read(coursePackageAddonsProvider.notifier).state = mandatory;
+                                ref
+                                    .read(coursePackageIndexProvider.notifier)
+                                    .state = index;
+                                final mandatory = _packages[index]
+                                    .addons
+                                    .where((a) => a.isMandatory)
+                                    .map((a) => a.id)
+                                    .toSet();
+                                ref
+                                    .read(coursePackageAddonsProvider.notifier)
+                                    .state = mandatory;
                               }
                             },
                           ),
@@ -163,7 +199,8 @@ class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
                     elevation: 3,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
-                      side: const BorderSide(color: AcadoraTheme.primary, width: 1.5),
+                      side: const BorderSide(
+                          color: AcadoraTheme.primary, width: 1.5),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(16),
@@ -176,19 +213,26 @@ class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
                               Expanded(
                                 child: Text(
                                   currentPkg.title,
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16),
                                 ),
                               ),
                               if (currentPkg.discountTomans > 0)
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: AcadoraTheme.errorColor.withAlpha(30),
+                                    color:
+                                        AcadoraTheme.errorColor.withAlpha(30),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Text(
                                     'تخفیف ویژه ${JalaliUtils.toPersianDigits(currentPkg.discountTomans.toString())} تومان',
-                                    style: const TextStyle(color: AcadoraTheme.errorColor, fontSize: 11, fontWeight: FontWeight.bold),
+                                    style: const TextStyle(
+                                        color: AcadoraTheme.errorColor,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold),
                                   ),
                                 ),
                             ],
@@ -196,9 +240,11 @@ class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
                           const SizedBox(height: 12),
                           Row(
                             children: [
-                              _buildFeatureBadge(Icons.class_outlined, '${JalaliUtils.toPersianDigits(currentPkg.sessionCount.toString())} جلسه'),
+                              _buildFeatureBadge(Icons.class_outlined,
+                                  '${JalaliUtils.toPersianDigits(currentPkg.sessionCount.toString())} جلسه'),
                               const SizedBox(width: 8),
-                              _buildFeatureBadge(Icons.timelapse_outlined, 'اعتبار ${JalaliUtils.toPersianDigits(currentPkg.validityDays.toString())} روز'),
+                              _buildFeatureBadge(Icons.timelapse_outlined,
+                                  'اعتبار ${JalaliUtils.toPersianDigits(currentPkg.validityDays.toString())} روز'),
                             ],
                           ),
                           const Divider(height: 24),
@@ -208,7 +254,10 @@ class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
                               const Text('قیمت پایه پکیج:'),
                               Text(
                                 '${JalaliUtils.toPersianDigits(currentPkg.finalPriceTomans.toString())} تومان',
-                                style: const TextStyle(fontWeight: FontWeight.bold, color: AcadoraTheme.primary, fontSize: 16),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: AcadoraTheme.primary,
+                                    fontSize: 16),
                               ),
                             ],
                           ),
@@ -234,12 +283,19 @@ class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
                         margin: const EdgeInsets.only(bottom: 8),
                         child: CheckboxListTile(
                           value: isChecked,
-                          title: Text(addon.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          subtitle: addon.description != null ? Text(addon.description!, style: const TextStyle(fontSize: 12)) : null,
+                          title: Text(addon.title,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600)),
+                          subtitle: addon.description != null
+                              ? Text(addon.description!,
+                                  style: const TextStyle(fontSize: 12))
+                              : null,
                           secondary: Text(
                             '+ ${JalaliUtils.toPersianDigits(addon.priceTomans.toString())} تومان',
                             style: TextStyle(
-                              color: addon.isMandatory ? Colors.grey : AcadoraTheme.secondary,
+                              color: addon.isMandatory
+                                  ? Colors.grey
+                                  : AcadoraTheme.secondary,
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
                             ),
@@ -247,13 +303,17 @@ class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
                           onChanged: addon.isMandatory
                               ? null // Mandatory addons cannot be unchecked
                               : (bool? value) {
-                                  final current = Set<String>.from(ref.read(coursePackageAddonsProvider));
+                                  final current = Set<String>.from(
+                                      ref.read(coursePackageAddonsProvider));
                                   if (value == true) {
                                     current.add(addon.id);
                                   } else {
                                     current.remove(addon.id);
                                   }
-                                  ref.read(coursePackageAddonsProvider.notifier).state = current;
+                                  ref
+                                      .read(
+                                          coursePackageAddonsProvider.notifier)
+                                      .state = current;
                                 },
                         ),
                       );
@@ -268,7 +328,10 @@ class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
                       color: AcadoraTheme.surfaceLight,
                       borderRadius: BorderRadius.circular(16),
                       boxShadow: [
-                        BoxShadow(color: Colors.black.withAlpha(15), blurRadius: 8, offset: const Offset(0, 2)),
+                        BoxShadow(
+                            color: Colors.black.withAlpha(15),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2)),
                       ],
                     ),
                     child: Column(
@@ -276,20 +339,27 @@ class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('مجموع قابل پرداخت:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                            const Text('مجموع قابل پرداخت:',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 15)),
                             Text(
                               '${JalaliUtils.toPersianDigits(_calculateTotalTomans(currentPkg, selectedAddonIds).toString())} تومان',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AcadoraTheme.primary),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 18,
+                                  color: AcadoraTheme.primary),
                             ),
                           ],
                         ),
                         const SizedBox(height: 12),
                         ElevatedButton(
                           onPressed: () {
-                            widget.onPurchase?.call(currentPkg, selectedAddonIds.toList());
+                            widget.onPurchase
+                                ?.call(currentPkg, selectedAddonIds.toList());
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('فاکتور پکیج «${currentPkg.title}» با موفقیت صادر گردید.'),
+                                content: Text(
+                                    'فاکتور پکیج «${currentPkg.title}» با موفقیت صادر گردید.'),
                                 backgroundColor: AcadoraTheme.successColor,
                               ),
                             );

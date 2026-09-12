@@ -12,7 +12,7 @@ class TenantContextModel {
   factory TenantContextModel.fromJson(Map<String, dynamic> json) {
     return TenantContextModel(
       tenantId: json['tenantId'] as String? ?? '',
-      brandName: json['brandName'] as String? ?? 'آکادورا',
+      brandName: json['brandName'] as String? ?? '',
       primaryColorHex: json['primaryColorHex'] as String?,
     );
   }

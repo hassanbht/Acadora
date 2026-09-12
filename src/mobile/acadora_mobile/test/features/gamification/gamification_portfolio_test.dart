@@ -71,9 +71,13 @@ PortfolioRepository _createTestPortfolioRepo() {
 }
 
 void main() {
-  group('App Phase 8 — Gamification, Badges, Portfolio & Certificates Tests', () {
-    testWidgets('GamificationBadgesScreen renders skill level, coins, badges and reward store', (tester) async {
-      final repo = GamificationRepository(ApiClient(), _createTestGamificationProfile());
+  group('App Phase 8 — Gamification, Badges, Portfolio & Certificates Tests',
+      () {
+    testWidgets(
+        'GamificationBadgesScreen renders skill level, coins, badges and reward store',
+        (tester) async {
+      final repo =
+          GamificationRepository(ApiClient(), _createTestGamificationProfile());
 
       await tester.pumpWidget(
         ProviderScope(
@@ -88,7 +92,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('باشگاه مهارت و جوایز — آکادورا'), findsOneWidget);
+      expect(find.text('باشگاه مهارت و جوایز '), findsOneWidget);
       expect(find.text('سطح ۵: هنرمند خلاق و طراح دیجیتال'), findsOneWidget);
       expect(find.text('۴۵۰ سکه'), findsOneWidget);
       expect(find.text('نخستین شاهکار دیجیتال'), findsOneWidget);
@@ -99,8 +103,11 @@ void main() {
       expect(find.text('دفترچه اسکچینگ حرفه‌ای آکادمی'), findsOneWidget);
     });
 
-    test('GamificationController purchases reward item and deducts coins correctly', () async {
-      final repository = GamificationRepository(ApiClient(), _createTestGamificationProfile());
+    test(
+        'GamificationController purchases reward item and deducts coins correctly',
+        () async {
+      final repository =
+          GamificationRepository(ApiClient(), _createTestGamificationProfile());
       final controller = GamificationController(repository);
 
       await controller.loadProfile();
@@ -116,7 +123,9 @@ void main() {
       expect(controller.state.profile!.totalSkillCoins, 300);
     });
 
-    testWidgets('ArtPortfolioScreen renders gallery and bilingual certificate with QR verification', (tester) async {
+    testWidgets(
+        'ArtPortfolioScreen renders gallery and bilingual certificate with QR verification',
+        (tester) async {
       final repo = _createTestPortfolioRepo();
 
       await tester.pumpWidget(
@@ -142,7 +151,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('گواهی‌نامه رسمی پایان دوره آموزشی'), findsOneWidget);
-      expect(find.text('Official Certificate of Course Completion'), findsOneWidget);
+      expect(find.text('Official Certificate of Course Completion'),
+          findsOneWidget);
       expect(find.text('استعلام آنلاین QR'), findsOneWidget);
     });
   });

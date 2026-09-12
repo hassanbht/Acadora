@@ -40,7 +40,8 @@ class _AssignmentSubmissionsSheetState
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             decoration: BoxDecoration(
               color: Colors.grey.shade50,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
               border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
             ),
             child: Row(
@@ -48,7 +49,8 @@ class _AssignmentSubmissionsSheetState
                 CircleAvatar(
                   radius: 18,
                   backgroundColor: const Color(0xFF0D9488).withOpacity(0.12),
-                  child: const Icon(Icons.assignment_turned_in, color: Color(0xFF0D9488), size: 20),
+                  child: const Icon(Icons.assignment_turned_in,
+                      color: Color(0xFF0D9488), size: 20),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -57,25 +59,31 @@ class _AssignmentSubmissionsSheetState
                     children: [
                       Text(
                         widget.assignment.title,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 14),
                         overflow: TextOverflow.ellipsis,
                       ),
                       Text(
                         'جلسه ${JalaliUtils.toPersianDigits(widget.assignment.sessionNumber.toString())} • مهلت: ${widget.assignment.dueDateJalali}',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                        style: TextStyle(
+                            fontSize: 11, color: Colors.grey.shade600),
                       ),
                     ],
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: const Color(0xFF0D9488).withOpacity(0.1),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     '${JalaliUtils.toPersianDigits(submissions.length.toString())} ارسال شاگردان',
-                    style: const TextStyle(color: Color(0xFF0F766E), fontSize: 11, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                        color: Color(0xFF0F766E),
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -94,9 +102,11 @@ class _AssignmentSubmissionsSheetState
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.inbox_outlined, size: 48, color: Colors.grey.shade400),
+                        Icon(Icons.inbox_outlined,
+                            size: 48, color: Colors.grey.shade400),
                         const SizedBox(height: 12),
-                        const Text('هنوز پاسخی برای این تکلیف ارسال نشده است', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                        const Text('هنوز پاسخی برای این تکلیف ارسال نشده است',
+                            style: TextStyle(color: Colors.grey, fontSize: 13)),
                       ],
                     ),
                   )
@@ -114,7 +124,9 @@ class _AssignmentSubmissionsSheetState
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: isGraded ? const Color(0xFF10B981).withOpacity(0.3) : Colors.grey.shade200,
+                            color: isGraded
+                                ? const Color(0xFF10B981).withOpacity(0.3)
+                                : Colors.grey.shade200,
                             width: 1.2,
                           ),
                           boxShadow: [
@@ -133,44 +145,65 @@ class _AssignmentSubmissionsSheetState
                               children: [
                                 CircleAvatar(
                                   radius: 16,
-                                  backgroundColor: const Color(0xFF0D9488).withOpacity(0.1),
+                                  backgroundColor:
+                                      const Color(0xFF0D9488).withOpacity(0.1),
                                   child: Text(
-                                    sub.studentName.isNotEmpty ? sub.studentName[0] : 'هـ',
-                                    style: const TextStyle(color: Color(0xFF0D9488), fontWeight: FontWeight.bold, fontSize: 12),
+                                    sub.studentName.isNotEmpty
+                                        ? sub.studentName[0]
+                                        : 'هـ',
+                                    style: const TextStyle(
+                                        color: Color(0xFF0D9488),
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12),
                                   ),
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      Text(sub.studentName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                      Text(sub.submittedAtJalali, style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
+                                      Text(sub.studentName,
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 13)),
+                                      Text(sub.submittedAtJalali,
+                                          style: TextStyle(
+                                              fontSize: 10,
+                                              color: Colors.grey.shade600)),
                                     ],
                                   ),
                                 ),
                                 if (isGraded)
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 3),
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFF10B981).withOpacity(0.12),
+                                      color: const Color(0xFF10B981)
+                                          .withOpacity(0.12),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
                                       'نمره: ${JalaliUtils.toPersianDigits(sub.score.toString())} از ۱۰۰',
-                                      style: const TextStyle(color: Color(0xFF065F46), fontWeight: FontWeight.bold, fontSize: 11),
+                                      style: const TextStyle(
+                                          color: Color(0xFF065F46),
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11),
                                     ),
                                   )
                                 else
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 3),
                                     decoration: BoxDecoration(
                                       color: Colors.amber.shade50,
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
                                       'در انتظار نمره استاد',
-                                      style: TextStyle(color: Colors.amber.shade900, fontSize: 11),
+                                      style: TextStyle(
+                                          color: Colors.amber.shade900,
+                                          fontSize: 11),
                                     ),
                                   ),
                               ],
@@ -184,50 +217,65 @@ class _AssignmentSubmissionsSheetState
                               },
                               borderRadius: BorderRadius.circular(10),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 8),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF0D9488).withOpacity(0.06),
+                                  color:
+                                      const Color(0xFF0D9488).withOpacity(0.06),
                                   borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.2)),
+                                  border: Border.all(
+                                      color: const Color(0xFF0D9488)
+                                          .withOpacity(0.2)),
                                 ),
                                 child: Row(
                                   children: [
                                     Container(
                                       padding: const EdgeInsets.all(6),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFF0D9488).withOpacity(0.12),
+                                        color: const Color(0xFF0D9488)
+                                            .withOpacity(0.12),
                                         borderRadius: BorderRadius.circular(6),
                                       ),
-                                      child: const Icon(Icons.file_present, size: 16, color: Color(0xFF0D9488)),
+                                      child: const Icon(Icons.file_present,
+                                          size: 16, color: Color(0xFF0D9488)),
                                     ),
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
                                           Text(
                                             sub.submittedFileName,
-                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F766E)),
+                                            style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.bold,
+                                                color: Color(0xFF0F766E)),
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                           const Text(
                                             'جهت مشاهده و دانلود فایل تمرین ضربه بزنید',
-                                            style: TextStyle(fontSize: 9, color: Colors.grey),
+                                            style: TextStyle(
+                                                fontSize: 9,
+                                                color: Colors.grey),
                                           ),
                                         ],
                                       ),
                                     ),
-                                    const Icon(Icons.download, size: 18, color: Color(0xFF0D9488)),
+                                    const Icon(Icons.download,
+                                        size: 18, color: Color(0xFF0D9488)),
                                   ],
                                 ),
                               ),
                             ),
 
-                            if (sub.studentNotes != null && sub.studentNotes!.isNotEmpty) ...[
+                            if (sub.studentNotes != null &&
+                                sub.studentNotes!.isNotEmpty) ...[
                               const SizedBox(height: 8),
                               Text(
                                 'یادداشت هنرجو: ${sub.studentNotes}',
-                                style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                                style: TextStyle(
+                                    fontSize: 11, color: Colors.grey.shade700),
                               ),
                             ],
 
@@ -236,18 +284,22 @@ class _AssignmentSubmissionsSheetState
                               Container(
                                 padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF0D9488).withOpacity(0.06),
+                                  color:
+                                      const Color(0xFF0D9488).withOpacity(0.06),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Icon(Icons.rate_review, size: 14, color: Color(0xFF0D9488)),
+                                    const Icon(Icons.rate_review,
+                                        size: 14, color: Color(0xFF0D9488)),
                                     const SizedBox(width: 6),
                                     Expanded(
                                       child: Text(
                                         'بازخورد استاد: ${sub.teacherFeedback}',
-                                        style: const TextStyle(fontSize: 11, color: Color(0xFF0F766E)),
+                                        style: const TextStyle(
+                                            fontSize: 11,
+                                            color: Color(0xFF0F766E)),
                                       ),
                                     ),
                                   ],
@@ -262,13 +314,20 @@ class _AssignmentSubmissionsSheetState
                               alignment: Alignment.centerLeft,
                               child: ElevatedButton.icon(
                                 onPressed: () => _openGradingDialog(sub),
-                                icon: Icon(isGraded ? Icons.edit : Icons.grade, size: 15),
-                                label: Text(isGraded ? 'ویرایش نمره و بازخورد' : 'ثبت نمره و بازخورد', style: const TextStyle(fontSize: 11)),
+                                icon: Icon(isGraded ? Icons.edit : Icons.grade,
+                                    size: 15),
+                                label: Text(
+                                    isGraded
+                                        ? 'ویرایش نمره و بازخورد'
+                                        : 'ثبت نمره و بازخورد',
+                                    style: const TextStyle(fontSize: 11)),
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: const Color(0xFF0D9488),
                                   foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 6),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8)),
                                 ),
                               ),
                             ),
@@ -284,8 +343,10 @@ class _AssignmentSubmissionsSheetState
   }
 
   void _openGradingDialog(AssignmentSubmissionModel sub) {
-    final scoreCtrl = TextEditingController(text: sub.score?.toString() ?? '95');
-    final feedbackCtrl = TextEditingController(text: sub.teacherFeedback ?? 'آفرین، اجرای بسیار خلاقانه و باکیفیت.');
+    final scoreCtrl =
+        TextEditingController(text: sub.score?.toString() ?? '95');
+    final feedbackCtrl = TextEditingController(
+        text: sub.teacherFeedback ?? 'آفرین، اجرای بسیار خلاقانه و باکیفیت.');
 
     showDialog(
       context: context,
@@ -316,11 +377,14 @@ class _AssignmentSubmissionsSheetState
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
           ElevatedButton(
             onPressed: () async {
               final score = int.tryParse(scoreCtrl.text.trim()) ?? 100;
-              await ref.read(assignmentsControllerProvider.notifier).gradeSubmission(
+              await ref
+                  .read(assignmentsControllerProvider.notifier)
+                  .gradeSubmission(
                     assignmentId: widget.assignment.id,
                     submissionId: sub.submissionId,
                     score: score,
@@ -336,7 +400,9 @@ class _AssignmentSubmissionsSheetState
                 );
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488), foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0D9488),
+                foregroundColor: Colors.white),
             child: const Text('ثبت نمره'),
           ),
         ],
@@ -344,7 +410,8 @@ class _AssignmentSubmissionsSheetState
     );
   }
 
-  void _openSubmissionPreviewDialog(BuildContext context, WidgetRef ref, AssignmentSubmissionModel sub) {
+  void _openSubmissionPreviewDialog(
+      BuildContext context, WidgetRef ref, AssignmentSubmissionModel sub) {
     showDialog(
       context: context,
       builder: (dialogCtx) => AlertDialog(
@@ -357,15 +424,19 @@ class _AssignmentSubmissionsSheetState
                 color: const Color(0xFF0D9488).withOpacity(0.12),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(Icons.file_present, color: Color(0xFF0D9488), size: 22),
+              child: const Icon(Icons.file_present,
+                  color: Color(0xFF0D9488), size: 22),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('مشاهده فایل تمرین هنرجو', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                  Text(sub.studentName, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                  const Text('مشاهده فایل تمرین هنرجو',
+                      style:
+                          TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                  Text(sub.studentName,
+                      style: const TextStyle(fontSize: 11, color: Colors.grey)),
                 ],
               ),
             ),
@@ -389,12 +460,14 @@ class _AssignmentSubmissionsSheetState
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.insert_drive_file, size: 18, color: Color(0xFF0D9488)),
+                        const Icon(Icons.insert_drive_file,
+                            size: 18, color: Color(0xFF0D9488)),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             sub.submittedFileName,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 13),
                           ),
                         ),
                       ],
@@ -402,13 +475,16 @@ class _AssignmentSubmissionsSheetState
                     const SizedBox(height: 8),
                     Text(
                       'زمان تحویل: ${sub.submittedAtJalali}',
-                      style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                      style:
+                          TextStyle(fontSize: 11, color: Colors.grey.shade600),
                     ),
-                    if (sub.studentNotes != null && sub.studentNotes!.isNotEmpty) ...[
+                    if (sub.studentNotes != null &&
+                        sub.studentNotes!.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       Text(
                         'یادداشت هنرجو: ${sub.studentNotes}',
-                        style: const TextStyle(fontSize: 12, color: Colors.black87),
+                        style: const TextStyle(
+                            fontSize: 12, color: Colors.black87),
                       ),
                     ],
                   ],
@@ -428,7 +504,7 @@ class _AssignmentSubmissionsSheetState
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'فایل توسط آنتی‌ویروس سرور آکادورا اسکن و تایید شده است.',
+                        'فایل توسط آنتی‌ویروس سرور  اسکن و تایید شده است.',
                         style: TextStyle(fontSize: 11, color: Colors.blue),
                       ),
                     ),
@@ -445,14 +521,17 @@ class _AssignmentSubmissionsSheetState
           ),
           ElevatedButton.icon(
             onPressed: () async {
-              await ref.read(assignmentsControllerProvider.notifier).downloadSubmission(sub.submissionId);
+              await ref
+                  .read(assignmentsControllerProvider.notifier)
+                  .downloadSubmission(sub.submissionId);
               if (dialogCtx.mounted) {
                 Navigator.pop(dialogCtx);
               }
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('فایل تمرین «${sub.submittedFileName}» با موفقیت دانلود و ذخیره شد.'),
+                    content: Text(
+                        'فایل تمرین «${sub.submittedFileName}» با موفقیت دانلود و ذخیره شد.'),
                     backgroundColor: const Color(0xFF0D9488),
                   ),
                 );

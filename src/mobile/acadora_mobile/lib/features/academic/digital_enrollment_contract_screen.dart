@@ -4,7 +4,8 @@ import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 
 final contractRevisionProvider = StateProvider.autoDispose<int>((ref) => 0);
-final contractAcceptedTermsProvider = StateProvider.autoDispose<bool>((ref) => false);
+final contractAcceptedTermsProvider =
+    StateProvider.autoDispose<bool>((ref) => false);
 
 class EnrollmentContractModel {
   final String id;
@@ -39,10 +40,12 @@ class DigitalEnrollmentContractScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<DigitalEnrollmentContractScreen> createState() => _DigitalEnrollmentContractScreenState();
+  ConsumerState<DigitalEnrollmentContractScreen> createState() =>
+      _DigitalEnrollmentContractScreenState();
 }
 
-class _DigitalEnrollmentContractScreenState extends ConsumerState<DigitalEnrollmentContractScreen> {
+class _DigitalEnrollmentContractScreenState
+    extends ConsumerState<DigitalEnrollmentContractScreen> {
   late EnrollmentContractModel _contract;
   final _nationalCodeController = TextEditingController(text: '0010345671');
 
@@ -55,7 +58,8 @@ class _DigitalEnrollmentContractScreenState extends ConsumerState<DigitalEnrollm
           trackingCode: 'CTR-1405-9B2A41',
           studentName: 'آرتین بهتویی',
           courseTitle: 'دوره جامع تصویرسازی دیجیتال سطح پیشرفته',
-          termsText: '''مفاد و شرایط ثبت‌نام و مقررات انضباطی آکادمی هنر و فناوری آکادورا:
+          termsText:
+              '''مفاد و شرایط ثبت‌نام و مقررات انضباطی آکادمی هنر و فناوری :
 
 ۱. ولی قانونی هنرجو متعهد می‌گردد فرزند خود را ۱۰ دقیقه پیش از شروع کلاس به آموزشگاه تحویل داده و بلافاصله پس از اتمام جلسه، از طریق شخص مجاز ثبت‌شده در سیستم ترخیص نماید.
 ۲. حفظ اموال کارگاه‌ها، قلم‌های نوری و رایانه‌ها بر عهده هنرجو بوده و هرگونه خسارت عمدی مشمول جبران خسارت خواهد بود.
@@ -70,7 +74,8 @@ class _DigitalEnrollmentContractScreenState extends ConsumerState<DigitalEnrollm
     final nc = _nationalCodeController.text.trim();
     if (nc.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('لطفاً کد ملی ولی امضاکننده را وارد فرمایید.')),
+        const SnackBar(
+            content: Text('لطفاً کد ملی ولی امضاکننده را وارد فرمایید.')),
       );
       return;
     }
@@ -78,7 +83,8 @@ class _DigitalEnrollmentContractScreenState extends ConsumerState<DigitalEnrollm
     if (!JalaliUtils.isValidIranianNationalCode(nc)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('کد ملی ۱۰ رقمی وارد شده نامعتبر است (الگوریتم ثبت احوال).'),
+          content:
+              Text('کد ملی ۱۰ رقمی وارد شده نامعتبر است (الگوریتم ثبت احوال).'),
           backgroundColor: Colors.red,
         ),
       );
@@ -127,21 +133,30 @@ class _DigitalEnrollmentContractScreenState extends ConsumerState<DigitalEnrollm
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('هنرجو: ${_contract.studentName}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      Text('هنرجو: ${_contract.studentName}',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 13)),
                       const SizedBox(height: 4),
-                      Text(_contract.courseTitle, style: const TextStyle(fontSize: 11, color: AcadoraTheme.primary)),
+                      Text(_contract.courseTitle,
+                          style: const TextStyle(
+                              fontSize: 11, color: AcadoraTheme.primary)),
                     ],
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: _contract.isSigned ? AcadoraTheme.successColor.withAlpha(25) : AcadoraTheme.accent.withAlpha(25),
+                      color: _contract.isSigned
+                          ? AcadoraTheme.successColor.withAlpha(25)
+                          : AcadoraTheme.accent.withAlpha(25),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       _contract.isSigned ? 'امضا شده ✅' : 'در انتظار امضا',
                       style: TextStyle(
-                        color: _contract.isSigned ? AcadoraTheme.successColor : AcadoraTheme.accent,
+                        color: _contract.isSigned
+                            ? AcadoraTheme.successColor
+                            : AcadoraTheme.accent,
                         fontWeight: FontWeight.bold,
                         fontSize: 11,
                       ),
@@ -169,20 +184,25 @@ class _DigitalEnrollmentContractScreenState extends ConsumerState<DigitalEnrollm
                       const Expanded(
                         child: Text(
                           'متن رسمی توافق‌نامه و قوانین آموزشگاه:',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 13),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Text(
                         'کد رهگیری: ${_contract.trackingCode}',
-                        style: const TextStyle(fontSize: 10, fontFamily: 'monospace', color: Colors.grey),
+                        style: const TextStyle(
+                            fontSize: 10,
+                            fontFamily: 'monospace',
+                            color: Colors.grey),
                       ),
                     ],
                   ),
                   const Divider(height: 20),
                   Text(
                     _contract.termsText,
-                    style: TextStyle(fontSize: 12, color: Colors.grey[800], height: 1.6),
+                    style: TextStyle(
+                        fontSize: 12, color: Colors.grey[800], height: 1.6),
                   ),
                 ],
               ),
@@ -208,7 +228,9 @@ class _DigitalEnrollmentContractScreenState extends ConsumerState<DigitalEnrollm
                       const SizedBox(height: 12),
                       CheckboxListTile(
                         value: acceptedTerms,
-                        onChanged: (val) => ref.read(contractAcceptedTermsProvider.notifier).state = val ?? false,
+                        onChanged: (val) => ref
+                            .read(contractAcceptedTermsProvider.notifier)
+                            .state = val ?? false,
                         title: const Text(
                           'تمام مفاد، مقررات انضباطی و تعهدات مالی فوق را مطالعه نموده و می‌پذیرم.',
                           style: TextStyle(fontSize: 12),
@@ -221,7 +243,8 @@ class _DigitalEnrollmentContractScreenState extends ConsumerState<DigitalEnrollm
                         onPressed: acceptedTerms ? _signContract : null,
                         icon: const Icon(Icons.draw),
                         label: const Text('ثبت امضای دیجیتال و تایید قرارداد'),
-                        style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                        style: ElevatedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(44)),
                       ),
                     ],
                   ),
@@ -241,11 +264,15 @@ class _DigitalEnrollmentContractScreenState extends ConsumerState<DigitalEnrollm
                     const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.verified, color: AcadoraTheme.successColor, size: 22),
+                        Icon(Icons.verified,
+                            color: AcadoraTheme.successColor, size: 22),
                         SizedBox(width: 8),
                         Text(
                           'این سند با موفقیت به صورت الکترونیکی امضا شد',
-                          style: TextStyle(color: AcadoraTheme.successColor, fontWeight: FontWeight.bold, fontSize: 13),
+                          style: TextStyle(
+                              color: AcadoraTheme.successColor,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13),
                         ),
                       ],
                     ),

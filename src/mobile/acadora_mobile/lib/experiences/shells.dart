@@ -136,7 +136,7 @@ class _StudentShellState extends ConsumerState<StudentShell> {
             Expanded(
               child: Scaffold(
                 appBar: AppBar(
-                  title: const Text('پرتال هنرجو — آکادورا'),
+                  title: const Text('پرتال هنرجو '),
                   actions: [
                     IconButton(
                       icon: const Icon(Icons.event_seat_outlined),
@@ -163,7 +163,7 @@ class _StudentShellState extends ConsumerState<StudentShell> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('پرتال هنرجو — آکادورا'),
+        title: const Text('پرتال هنرجو '),
         actions: [
           IconButton(
             icon: const Icon(Icons.event_seat_outlined),
@@ -707,7 +707,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                     IconButton(
                       icon: const Icon(Icons.grid_view_rounded),
                       tooltip: 'منوی ماژول‌ها و ابزارها',
-                      onPressed: () => ref.read(staffNavIndexProvider.notifier).state = 3,
+                      onPressed: () =>
+                          ref.read(staffNavIndexProvider.notifier).state = 3,
                     ),
                     IconButton(
                       icon: const Icon(Icons.bug_report_outlined),
@@ -734,7 +735,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
     // -------------------------------------------------------------
     return Scaffold(
       appBar: AppBar(
-        title: const Text('کنسول منشی و پذیرش — آکادورا'),
+        title: const Text('کنسول منشی و پذیرش '),
         actions: [
           // 1. Omnisearch Trigger
           IconButton(
@@ -816,7 +817,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
   String _getTabTitle(int index) {
     switch (index) {
       case 0:
-        return 'کنسول منشی و پذیرش — آکادورا';
+        return 'کنسول منشی و پذیرش ';
       case 1:
         return 'ثبت‌نام جامع هنرجو و پذیرش';
       case 2:
@@ -1042,8 +1043,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) =>
-                        const RegisteredEnrollmentsScreen(),
+                    builder: (context) => const RegisteredEnrollmentsScreen(),
                   ),
                 );
               },
@@ -1103,7 +1103,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
       padding: const EdgeInsets.all(16),
       children: [
         // Section 1: Base Infrastructure & Definitions (پیش‌نیازهای اولیه سیستم)
-        _buildSectionTitle('اطلاعات پایه، شعب و زیرساخت', Icons.settings_outlined),
+        _buildSectionTitle(
+            'اطلاعات پایه، شعب و زیرساخت', Icons.settings_outlined),
         const SizedBox(height: 8),
         _buildModuleGrid(context, [
           if (canManageBranches)
@@ -1178,8 +1179,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (_) =>
-                          const OnlineClassroomSettingsScreen())),
+                      builder: (_) => const OnlineClassroomSettingsScreen())),
             ),
         ]),
 

@@ -27,7 +27,8 @@ class CopilotState {
   }) : messages = messages ??
             [
               CopilotMessageModel(
-                text: 'سلام! من کوپایلوت هوشمند مدیریت آکادورا هستم. می‌توانید سوالات تحلیلی، آماری و مدیریتی خود را درباره آموزشگاه بپرسید.',
+                text:
+                    'سلام! من کوپایلوت هوشمند مدیریت  هستم. می‌توانید سوالات تحلیلی، آماری و مدیریتی خود را درباره آموزشگاه بپرسید.',
                 isUser: false,
                 timestamp: DateTime.now(),
               ),
@@ -47,7 +48,8 @@ class CopilotState {
   }
 }
 
-final aiCopilotControllerProvider = StateNotifierProvider<AiCopilotController, CopilotState>((ref) {
+final aiCopilotControllerProvider =
+    StateNotifierProvider<AiCopilotController, CopilotState>((ref) {
   final repository = ref.watch(aiCopilotRepositoryProvider);
   return AiCopilotController(repository);
 });
@@ -64,7 +66,8 @@ class AiCopilotController extends StateNotifier<CopilotState> {
     state = state.copyWith(
       messages: [
         ...state.messages,
-        CopilotMessageModel(text: trimmed, isUser: true, timestamp: DateTime.now()),
+        CopilotMessageModel(
+            text: trimmed, isUser: true, timestamp: DateTime.now()),
       ],
       isLoading: true,
       clearError: true,
@@ -87,7 +90,8 @@ class AiCopilotController extends StateNotifier<CopilotState> {
         ],
       );
     } else {
-      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+      state =
+          state.copyWith(isLoading: false, errorMessage: result.error.message);
     }
   }
 }

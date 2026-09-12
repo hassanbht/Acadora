@@ -13,7 +13,9 @@ import 'package:acadora_mobile/features/forms/presentation/widgets/registration_
 import 'package:acadora_mobile/features/academic/data/academic_repository.dart';
 
 void main() {
-  group('App Phase 9 — Staff Console, Omnisearch & Comprehensive Registration Tests', () {
+  group(
+      'App Phase 9 — Staff Console, Omnisearch & Comprehensive Registration Tests',
+      () {
     setUp(() {
       AcademicRepository.instance.resetForTesting();
       AcademicRepository.instance.addClassGroup(
@@ -89,7 +91,9 @@ void main() {
       StaffRepository.resetForTesting();
     });
 
-    testWidgets('StaffShell renders omnisearch bar and quick action cards on mobile', (tester) async {
+    testWidgets(
+        'StaffShell renders omnisearch bar and quick action cards on mobile',
+        (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -100,7 +104,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('کنسول منشی و پذیرش — آکادورا'), findsOneWidget);
+      expect(find.text('کنسول منشی و پذیرش '), findsOneWidget);
       expect(find.text('Ctrl + K'), findsOneWidget);
       expect(find.text('ثبت‌نام جامع (تب‌ویو)'), findsOneWidget);
       expect(find.text('پرونده ۳۶۰ درجه'), findsOneWidget);
@@ -113,7 +117,8 @@ void main() {
       expect(find.text('داشبورد عملیاتی امروز'), findsOneWidget);
     });
 
-    testWidgets('StaffShell renders responsive sidebar on large screens', (tester) async {
+    testWidgets('StaffShell renders responsive sidebar on large screens',
+        (tester) async {
       tester.view.physicalSize = const Size(1200, 900);
       tester.view.devicePixelRatio = 1.0;
 
@@ -137,7 +142,8 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
 
-    testWidgets('ComprehensiveEnrollmentScreen renders 5 tabs and navigates', (tester) async {
+    testWidgets('ComprehensiveEnrollmentScreen renders 5 tabs and navigates',
+        (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;
 
@@ -170,7 +176,8 @@ void main() {
         parentSignatureBase64: 'data:image/png;base64,mock',
         rulesAccepted: true,
         conductAccepted: true,
-        sha256IntegrityHash: 'c4ca4238a0b923820dcc509a6f75849b29e083ee3026e10757a3e7a9b0c1d2e3',
+        sha256IntegrityHash:
+            'c4ca4238a0b923820dcc509a6f75849b29e083ee3026e10757a3e7a9b0c1d2e3',
         isSigned: true,
         signedAtJalali: '۱۴۰۵/۰۱/۱۵',
       );
@@ -178,7 +185,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp(
-            home: ComprehensiveEnrollmentScreen(existingRegistration: sampleRegistration),
+            home: ComprehensiveEnrollmentScreen(
+                existingRegistration: sampleRegistration),
           ),
         ),
       );
@@ -200,15 +208,19 @@ void main() {
       await tester.tap(find.text('مرحله بعد'));
       await tester.pumpAndSettle();
 
-      expect(find.text('۳. نحوه آشنایی با آموزشگاه (پاسخ الزامی)'), findsOneWidget);
-      expect(find.text('۴. انگیزه از فراگیری هنر (پاسخ الزامی)'), findsOneWidget);
-      expect(find.text('۵. اطلاعات سلامت هنرجو (ویژه کودکان و نوجوانان)'), findsOneWidget);
+      expect(find.text('۳. نحوه آشنایی با آموزشگاه (پاسخ الزامی)'),
+          findsOneWidget);
+      expect(
+          find.text('۴. انگیزه از فراگیری هنر (پاسخ الزامی)'), findsOneWidget);
+      expect(find.text('۵. اطلاعات سلامت هنرجو (ویژه کودکان و نوجوانان)'),
+          findsOneWidget);
 
       // Tap Next to Tab 3
       await tester.tap(find.text('مرحله بعد'));
       await tester.pumpAndSettle();
 
-      expect(find.text('۱۰. اطلاعات کلاس و استاد (انتخاب از دوره‌های فعال)'), findsOneWidget);
+      expect(find.text('۱۰. اطلاعات کلاس و استاد (انتخاب از دوره‌های فعال)'),
+          findsOneWidget);
       expect(find.text('کارگاه انیمیشن دو بعدی و طراحی حرکت'), findsOneWidget);
 
       // Tap Next to Tab 4
@@ -216,7 +228,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('۷. تعهدات و قوانین آموزشگاه'), findsOneWidget);
-      expect(find.text('۸. رضایت‌نامه دیجیتال اولیا (ویژه کودکان و نوجوانان)'), findsOneWidget);
+      expect(find.text('۸. رضایت‌نامه دیجیتال اولیا (ویژه کودکان و نوجوانان)'),
+          findsOneWidget);
       expect(find.text('امضای دیجیتال لمسی ولی:'), findsOneWidget);
 
       // Tap Next to Tab 5
@@ -238,7 +251,9 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
 
-    testWidgets('RegistrationFormDetailsSheet renders all sections of the 1405 registration form', (tester) async {
+    testWidgets(
+        'RegistrationFormDetailsSheet renders all sections of the 1405 registration form',
+        (tester) async {
       final sampleRegistration = ComprehensiveRegistrationModel(
         id: 'reg-test-1',
         trackingCode: 'REG-1405-TEST99',
@@ -268,42 +283,49 @@ void main() {
         parentSignatureBase64: 'data:image/png;base64,mock',
         rulesAccepted: true,
         conductAccepted: true,
-        sha256IntegrityHash: 'c4ca4238a0b923820dcc509a6f75849b29e083ee3026e10757a3e7a9b0c1d2e3',
+        sha256IntegrityHash:
+            'c4ca4238a0b923820dcc509a6f75849b29e083ee3026e10757a3e7a9b0c1d2e3',
         isSigned: true,
         signedAtJalali: '۱۴۰۵/۰۱/۱۵',
       );
 
       await tester.pumpWidget(
         ProviderScope(
-                child: MaterialApp(
-          home: MediaQuery(
-            data: const MediaQueryData(size: Size(1080, 2400)),
-            child: Scaffold(
-              body: RegistrationFormDetailsSheet(registration: sampleRegistration),
+          child: MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(size: Size(1080, 2400)),
+              child: Scaffold(
+                body: RegistrationFormDetailsSheet(
+                    registration: sampleRegistration),
+              ),
             ),
           ),
         ),
-      
-              ),
-            );
+      );
 
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('پرونده و فرم ثبت‌نام — آوا کاظمی'), findsOneWidget);
+      expect(find.textContaining('پرونده و فرم ثبت‌نام — آوا کاظمی'),
+          findsOneWidget);
       expect(find.text('۱. اطلاعات فردی هنرجو'), findsOneWidget);
       expect(find.text('۲. اطلاعات تماس و سکونت'), findsOneWidget);
 
-      await tester.scrollUntilVisible(find.text('۱۰. کلاس و استاد مربوطه'), 100);
+      await tester.scrollUntilVisible(
+          find.text('۱۰. کلاس و استاد مربوطه'), 100);
       expect(find.text('۱۰. کلاس و استاد مربوطه'), findsOneWidget);
 
-      await tester.scrollUntilVisible(find.text('۷ و ۸. رضایت‌نامه دیجیتال اولیا و قوانین'), 100);
-      expect(find.text('۷ و ۸. رضایت‌نامه دیجیتال اولیا و قوانین'), findsOneWidget);
+      await tester.scrollUntilVisible(
+          find.text('۷ و ۸. رضایت‌نامه دیجیتال اولیا و قوانین'), 100);
+      expect(find.text('۷ و ۸. رضایت‌نامه دیجیتال اولیا و قوانین'),
+          findsOneWidget);
 
-      await tester.scrollUntilVisible(find.text('۱۱. اطلاعات پرداخت شهریه'), 100);
+      await tester.scrollUntilVisible(
+          find.text('۱۱. اطلاعات پرداخت شهریه'), 100);
       expect(find.text('۱۱. اطلاعات پرداخت شهریه'), findsOneWidget);
     });
 
-    testWidgets('OmnisearchDialog searches items and filters by keyword', (tester) async {
+    testWidgets('OmnisearchDialog searches items and filters by keyword',
+        (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -327,7 +349,8 @@ void main() {
       expect(find.text('آوا کاظمی'), findsOneWidget);
     });
 
-    test('StaffController loads 360 profile and executes full registration', () async {
+    test('StaffController loads 360 profile and executes full registration',
+        () async {
       final client = ApiClient();
       final repository = StaffRepository(client);
       final controller = StaffController(repository);
@@ -337,7 +360,8 @@ void main() {
       expect(controller.state.selectedStudent360, isNotNull);
       expect(controller.state.selectedStudent360!.fullName, 'آوا کاظمی');
       expect(controller.state.selectedStudent360!.nationalCode, '۰۰۱۲۳۴۵۶۷۸');
-      expect(controller.state.selectedStudent360!.financialBalanceTomans, -1200000);
+      expect(controller.state.selectedStudent360!.financialBalanceTomans,
+          -1200000);
 
       // Execute full registration
       final regModel = ComprehensiveRegistrationModel(
@@ -369,7 +393,8 @@ void main() {
         parentSignatureBase64: 'data:image/png;base64,signature',
         rulesAccepted: true,
         conductAccepted: true,
-        sha256IntegrityHash: 'e7b8a9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8',
+        sha256IntegrityHash:
+            'e7b8a9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8',
         isSigned: true,
         signedAtJalali: '۱۴۰۵/۰۱/۱۵',
       );
@@ -377,7 +402,8 @@ void main() {
       final fullRegResult = await controller.submitFullRegistration(regModel);
       expect(fullRegResult.isSuccess, true);
       expect(controller.state.isEnrollmentSuccess, true);
-      expect(controller.state.registeredForms.any((f) => f.id == 'reg-new-1'), true);
+      expect(controller.state.registeredForms.any((f) => f.id == 'reg-new-1'),
+          true);
     });
   });
 }

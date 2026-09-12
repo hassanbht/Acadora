@@ -9,9 +9,12 @@ import 'course_management_screen.dart';
 import '../../../core/widgets/rich_text_editor.dart';
 import '../../../core/widgets/rich_text_viewer.dart';
 
-final weeklyScheduleSearchProvider = StateProvider.autoDispose<String>((ref) => '');
-final weeklyScheduleCourseFilterProvider = StateProvider.autoDispose<String?>((ref) => null);
-final weeklyScheduleTeacherFilterProvider = StateProvider.autoDispose<String?>((ref) => null);
+final weeklyScheduleSearchProvider =
+    StateProvider.autoDispose<String>((ref) => '');
+final weeklyScheduleCourseFilterProvider =
+    StateProvider.autoDispose<String?>((ref) => null);
+final weeklyScheduleTeacherFilterProvider =
+    StateProvider.autoDispose<String?>((ref) => null);
 
 class WeeklyScheduleReportScreen extends ConsumerStatefulWidget {
   const WeeklyScheduleReportScreen({super.key});
@@ -21,7 +24,8 @@ class WeeklyScheduleReportScreen extends ConsumerStatefulWidget {
       _WeeklyScheduleReportScreenState();
 }
 
-class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleReportScreen>
+class _WeeklyScheduleReportScreenState
+    extends ConsumerState<WeeklyScheduleReportScreen>
     with SingleTickerProviderStateMixin {
   AcademicRepository get _repo => ref.read(academicRepositoryProvider);
   late TabController _tabController;
@@ -82,8 +86,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
 
     // اتاق انتخابی (از لیست اتاق‌های شعبه جاری)
     // برای ویرایش: مقدار ذخیره‌شده در classToEdit.roomName
-    String? selectedRoomName =
-        isEditing ? classToEdit.roomName : null;
+    String? selectedRoomName = isEditing ? classToEdit.roomName : null;
 
     final titleController =
         TextEditingController(text: isEditing ? classToEdit.title : '');
@@ -202,10 +205,15 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                         // Course Dropdown
                         Builder(
                           builder: (context) {
-                            final uniqueCourses = {for (final c in courses) c.id: c}.values.toList();
-                            final effectiveCourseId = uniqueCourses.any((c) => c.id == selectedCourseId)
+                            final uniqueCourses = {
+                              for (final c in courses) c.id: c
+                            }.values.toList();
+                            final effectiveCourseId = uniqueCourses
+                                    .any((c) => c.id == selectedCourseId)
                                 ? selectedCourseId
-                                : (uniqueCourses.isNotEmpty ? uniqueCourses.first.id : null);
+                                : (uniqueCourses.isNotEmpty
+                                    ? uniqueCourses.first.id
+                                    : null);
 
                             return Row(
                               children: [
@@ -218,9 +226,11 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                           ? 'ابتدا دوره را تعریف کنید'
                                           : 'انتخاب دوره',
                                       border: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(12)),
-                                      contentPadding: const EdgeInsets.symmetric(
-                                          horizontal: 14, vertical: 12),
+                                          borderRadius:
+                                              BorderRadius.circular(12)),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                              horizontal: 14, vertical: 12),
                                     ),
                                     items: uniqueCourses.map((c) {
                                       return DropdownMenuItem<String>(
@@ -244,12 +254,13 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                               setDialogState(() {
                                                 selectedCourseId = val;
                                                 // فراخوانی خودکار سرفصل از جزئیات اجرایی دوره
-                                                final syllabus =
-                                                    _repo.getSyllabusByCourseId(val);
+                                                final syllabus = _repo
+                                                    .getSyllabusByCourseId(val);
                                                 if (syllabus != null &&
                                                     syllabus.isNotEmpty) {
                                                   currentSyllabus = syllabus;
-                                                  syllabusRichTextKey.currentState
+                                                  syllabusRichTextKey
+                                                      .currentState
                                                       ?.setContent(syllabus);
                                                 }
                                               });
@@ -263,11 +274,13 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                       color: Color(0xFF0D9488)),
                                   tooltip: 'مدیریت دوره‌ها',
                                   onPressed: () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                          builder: (_) =>
-                                              const CourseManagementScreen()),
-                                    ).then((_) => setDialogState(() {}));
+                                    Navigator.of(context)
+                                        .push(
+                                          MaterialPageRoute(
+                                              builder: (_) =>
+                                                  const CourseManagementScreen()),
+                                        )
+                                        .then((_) => setDialogState(() {}));
                                   },
                                 ),
                               ],
@@ -279,29 +292,41 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                         // نمایش خودکار اطلاعات ظرفیت و هزینه مصوب دوره
                         Builder(
                           builder: (context) {
-                            final courseCap = _repo.getCapacityByCourseId(selectedCourseId);
-                            final courseFee = _repo.getTuitionFeeByCourseId(selectedCourseId);
+                            final courseCap =
+                                _repo.getCapacityByCourseId(selectedCourseId);
+                            final courseFee =
+                                _repo.getTuitionFeeByCourseId(selectedCourseId);
                             return Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 8),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF0D9488).withOpacity(0.08),
+                                color:
+                                    const Color(0xFF0D9488).withOpacity(0.08),
                                 borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.2)),
+                                border: Border.all(
+                                    color: const Color(0xFF0D9488)
+                                        .withOpacity(0.2)),
                               ),
                               child: Row(
                                 children: [
-                                  const Icon(Icons.people_alt_outlined, size: 18, color: Color(0xFF0D9488)),
+                                  const Icon(Icons.people_alt_outlined,
+                                      size: 18, color: Color(0xFF0D9488)),
                                   const SizedBox(width: 8),
                                   Text(
                                     'ظرفیت کلاس: ${JalaliUtils.toPersianDigits(courseCap.toString())} نفر (برگرفته از دوره)',
-                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0D9488)),
+                                    style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF0D9488)),
                                   ),
                                   const Spacer(),
                                   Text(
                                     courseFee > 0
                                         ? 'شهریه دوره: ${JalaliUtils.formatPrice(courseFee)} تومان'
                                         : 'شهریه دوره: تعیین‌نشده',
-                                    style: TextStyle(fontSize: 12, color: Colors.teal.shade900),
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.teal.shade900),
                                   ),
                                 ],
                               ),
@@ -364,13 +389,17 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                   Expanded(
                                     child: Builder(
                                       builder: (context) {
-                                        final uniqueTeachers = {for (final t in currentTeachersList) t.id: t}.values.toList();
-                                        final effectiveTeacherId = uniqueTeachers.any(
-                                                (t) => t.id == selectedTeacherId)
-                                            ? selectedTeacherId
-                                            : (uniqueTeachers.isNotEmpty
-                                                ? uniqueTeachers.first.id
-                                                : null);
+                                        final uniqueTeachers = {
+                                          for (final t in currentTeachersList)
+                                            t.id: t
+                                        }.values.toList();
+                                        final effectiveTeacherId =
+                                            uniqueTeachers.any((t) =>
+                                                    t.id == selectedTeacherId)
+                                                ? selectedTeacherId
+                                                : (uniqueTeachers.isNotEmpty
+                                                    ? uniqueTeachers.first.id
+                                                    : null);
 
                                         return DropdownButtonFormField<String>(
                                           value: effectiveTeacherId,
@@ -384,7 +413,8 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                                     BorderRadius.circular(12)),
                                             contentPadding:
                                                 const EdgeInsets.symmetric(
-                                                    horizontal: 14, vertical: 12),
+                                                    horizontal: 14,
+                                                    vertical: 12),
                                           ),
                                           items: uniqueTeachers.map((t) {
                                             return DropdownMenuItem<String>(
@@ -406,8 +436,8 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                           },
                                           onChanged: (val) {
                                             if (val != null) {
-                                              setDialogState(
-                                                  () => selectedTeacherId = val);
+                                              setDialogState(() =>
+                                                  selectedTeacherId = val);
                                             }
                                           },
                                         );
@@ -541,14 +571,15 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                         r.branchId ==
                                         (currentBranch?.branchId ?? ''))
                                     .toList();
-                                final uniqueRooms = {for (final r in filteredRooms) r.roomName: r}.values.toList();
+                                final uniqueRooms = {
+                                  for (final r in filteredRooms) r.roomName: r
+                                }.values.toList();
 
                                 // اگر اتاق انتخاب‌شده در لیست نباشد، null می‌شود
-                                final dropdownValue =
-                                    uniqueRooms.any((r) =>
-                                            r.roomName == selectedRoomName)
-                                        ? selectedRoomName
-                                        : null;
+                                final dropdownValue = uniqueRooms.any(
+                                        (r) => r.roomName == selectedRoomName)
+                                    ? selectedRoomName
+                                    : null;
 
                                 return Row(
                                   children: [
@@ -566,8 +597,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                                   BorderRadius.circular(12)),
                                           contentPadding:
                                               const EdgeInsets.symmetric(
-                                                  horizontal: 12,
-                                                  vertical: 12),
+                                                  horizontal: 12, vertical: 12),
                                         ),
                                         items: uniqueRooms
                                             .map((r) => DropdownMenuItem(
@@ -618,8 +648,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                           context,
                                           branchId: branch.branchId,
                                           branchName: branch.name,
-                                        ).then((_) =>
-                                            setDialogState(() {}));
+                                        ).then((_) => setDialogState(() {}));
                                       },
                                     ),
                                   ],
@@ -693,17 +722,21 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                     onPressed: () {
                                       setDialogState(() {
                                         // ساعت شروع/پایان از آخرین پترن کپی می‌شود
-                                        final lastPat = currentPatterns.isNotEmpty
-                                            ? currentPatterns.last
-                                            : null;
+                                        final lastPat =
+                                            currentPatterns.isNotEmpty
+                                                ? currentPatterns.last
+                                                : null;
                                         currentPatterns.add(
                                           ClassSchedulePatternModel(
                                             id: 'pat-${DateTime.now().millisecondsSinceEpoch}',
                                             dayOfWeek: lastPat?.dayOfWeek ?? 0,
                                             dayName: lastPat?.dayName ?? 'شنبه',
-                                            startTime: lastPat?.startTime ?? '16:00',
-                                            endTime: lastPat?.endTime ?? '18:00',
-                                            roomName: lastPat?.roomName ?? (selectedRoomName ?? ''),
+                                            startTime:
+                                                lastPat?.startTime ?? '16:00',
+                                            endTime:
+                                                lastPat?.endTime ?? '18:00',
+                                            roomName: lastPat?.roomName ??
+                                                (selectedRoomName ?? ''),
                                           ),
                                         );
                                       });
@@ -731,15 +764,16 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                     .where((r) =>
                                         r.branchId ==
                                         (ref
-                                            .read(branchesControllerProvider)
-                                            .currentBranch
-                                            ?.branchId ?? ''))
+                                                .read(
+                                                    branchesControllerProvider)
+                                                .currentBranch
+                                                ?.branchId ??
+                                            ''))
                                     .toList();
-                                final patRoomValue =
-                                    branchRoomsForPattern.any(
-                                            (r) => r.roomName == item.roomName)
-                                        ? item.roomName
-                                        : null;
+                                final patRoomValue = branchRoomsForPattern
+                                        .any((r) => r.roomName == item.roomName)
+                                    ? item.roomName
+                                    : null;
 
                                 return Card(
                                   margin: const EdgeInsets.only(bottom: 8),
@@ -868,16 +902,16 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                               isExpanded: true,
                                               underline: const SizedBox(),
                                               hint: const Text('اتاق',
-                                                  style: TextStyle(
-                                                      fontSize: 11)),
+                                                  style:
+                                                      TextStyle(fontSize: 11)),
                                               items: branchRoomsForPattern
-                                                  .map((r) =>
-                                                      DropdownMenuItem(
+                                                  .map((r) => DropdownMenuItem(
                                                         value: r.roomName,
                                                         child: Text(
                                                           r.roomName,
-                                                          style: const TextStyle(
-                                                              fontSize: 11),
+                                                          style:
+                                                              const TextStyle(
+                                                                  fontSize: 11),
                                                           overflow: TextOverflow
                                                               .ellipsis,
                                                         ),
@@ -940,14 +974,22 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                                     orElse: () => currentTeachersList.first,
                                   );
 
-                                  final syllabusToSave =
-                                      syllabusRichTextKey.currentState?.deltaJson ??
-                                          currentSyllabus;
+                                  final syllabusToSave = syllabusRichTextKey
+                                          .currentState?.deltaJson ??
+                                      currentSyllabus;
 
-                                  final currentBranch = ref.read(branchesControllerProvider).currentBranch;
-                                  final branchRooms = ref.read(branchesControllerProvider).roomSchedules;
-                                  final selectedRoomObj = branchRooms.where((r) => r.roomName == selectedRoomName).firstOrNull;
-                                  final courseCapacity = _repo.getCapacityByCourseId(selectedCourseId);
+                                  final currentBranch = ref
+                                      .read(branchesControllerProvider)
+                                      .currentBranch;
+                                  final branchRooms = ref
+                                      .read(branchesControllerProvider)
+                                      .roomSchedules;
+                                  final selectedRoomObj = branchRooms
+                                      .where(
+                                          (r) => r.roomName == selectedRoomName)
+                                      .firstOrNull;
+                                  final courseCapacity = _repo
+                                      .getCapacityByCourseId(selectedCourseId);
 
                                   if (isEditing) {
                                     _repo.updateClassGroup(
@@ -1139,7 +1181,7 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'تاریخ تنظیم: $nowJalali • سامانه ابری مدیریت آکادورا',
+                            'تاریخ تنظیم: $nowJalali • سامانه ابری مدیریت ',
                             style: const TextStyle(
                                 color: Colors.grey, fontSize: 12),
                           ),
@@ -1283,20 +1325,25 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
     ref.watch(academicRepositoryProvider);
     final searchQuery = ref.watch(weeklyScheduleSearchProvider);
     final selectedCourseFilter = ref.watch(weeklyScheduleCourseFilterProvider);
-    final selectedTeacherFilter = ref.watch(weeklyScheduleTeacherFilterProvider);
+    final selectedTeacherFilter =
+        ref.watch(weeklyScheduleTeacherFilterProvider);
     final classesList = _repo.classGroups;
     final coursesList = _repo.courses;
     final teachersList = _repo.teachers;
 
-    final uniqueFilterCourses = {for (final c in coursesList) c.id: c}.values.toList();
-    final effectiveCourseFilter = uniqueFilterCourses.any((c) => c.id == selectedCourseFilter)
-        ? selectedCourseFilter
-        : null;
+    final uniqueFilterCourses =
+        {for (final c in coursesList) c.id: c}.values.toList();
+    final effectiveCourseFilter =
+        uniqueFilterCourses.any((c) => c.id == selectedCourseFilter)
+            ? selectedCourseFilter
+            : null;
 
-    final uniqueFilterTeachers = {for (final t in teachersList) t.id: t}.values.toList();
-    final effectiveTeacherFilter = uniqueFilterTeachers.any((t) => t.id == selectedTeacherFilter)
-        ? selectedTeacherFilter
-        : null;
+    final uniqueFilterTeachers =
+        {for (final t in teachersList) t.id: t}.values.toList();
+    final effectiveTeacherFilter =
+        uniqueFilterTeachers.any((t) => t.id == selectedTeacherFilter)
+            ? selectedTeacherFilter
+            : null;
 
     // Calculate metrics
     final totalClasses = classesList.length;
@@ -1435,8 +1482,9 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                       contentPadding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 10),
                     ),
-                    onChanged: (val) =>
-                        ref.read(weeklyScheduleSearchProvider.notifier).state = val.trim(),
+                    onChanged: (val) => ref
+                        .read(weeklyScheduleSearchProvider.notifier)
+                        .state = val.trim(),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1461,14 +1509,16 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                           child: Text('همه دوره‌ها',
                               style: TextStyle(fontSize: 12),
                               overflow: TextOverflow.ellipsis)),
-                      ...uniqueFilterCourses.map((c) => DropdownMenuItem<String?>(
-                          value: c.id,
-                          child: Text(c.title,
-                              style: const TextStyle(fontSize: 12),
-                              overflow: TextOverflow.ellipsis))),
+                      ...uniqueFilterCourses.map((c) =>
+                          DropdownMenuItem<String?>(
+                              value: c.id,
+                              child: Text(c.title,
+                                  style: const TextStyle(fontSize: 12),
+                                  overflow: TextOverflow.ellipsis))),
                     ],
-                    onChanged: (val) =>
-                        ref.read(weeklyScheduleCourseFilterProvider.notifier).state = val,
+                    onChanged: (val) => ref
+                        .read(weeklyScheduleCourseFilterProvider.notifier)
+                        .state = val,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1493,14 +1543,16 @@ class _WeeklyScheduleReportScreenState extends ConsumerState<WeeklyScheduleRepor
                           child: Text('همه اساتید',
                               style: TextStyle(fontSize: 12),
                               overflow: TextOverflow.ellipsis)),
-                      ...uniqueFilterTeachers.map((t) => DropdownMenuItem<String?>(
-                          value: t.id,
-                          child: Text(t.fullName,
-                              style: const TextStyle(fontSize: 12),
-                              overflow: TextOverflow.ellipsis))),
+                      ...uniqueFilterTeachers.map((t) =>
+                          DropdownMenuItem<String?>(
+                              value: t.id,
+                              child: Text(t.fullName,
+                                  style: const TextStyle(fontSize: 12),
+                                  overflow: TextOverflow.ellipsis))),
                     ],
-                    onChanged: (val) =>
-                        ref.read(weeklyScheduleTeacherFilterProvider.notifier).state = val,
+                    onChanged: (val) => ref
+                        .read(weeklyScheduleTeacherFilterProvider.notifier)
+                        .state = val,
                   ),
                 ),
               ],

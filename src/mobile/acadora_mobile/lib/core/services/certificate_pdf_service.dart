@@ -26,14 +26,16 @@ class CertificatePdfService {
   CertificatePdfService._();
 
   /// ایجاد محتوای سند مدرک رسمی به صورت ساختار یافته و آماده چاپ / اشتراک
-  static CertificateExportResult generateCertificateDocument(CertificateModel cert) {
-    final jalaliDateStr = JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(cert.issueDate));
+  static CertificateExportResult generateCertificateDocument(
+      CertificateModel cert) {
+    final jalaliDateStr =
+        JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(cert.issueDate));
     final scoreStr = JalaliUtils.toPersianDigits(cert.scorePercent.toString());
     final fileName = 'Acadora_Certificate_${cert.certificateNumber}.pdf';
 
     final textLayout = '''
 ================================================================================
-                    آکادمی هنر، خلاقیت و فناوری آکادورا
+                    آکادمی هنر، خلاقیت و فناوری 
                   گواهی‌نامه رسمی پایان دوره آموزشی
 ================================================================================
 
@@ -52,11 +54,11 @@ class CertificatePdfService {
 با میانگین نمره: $scoreStr ٪ گردیده است.
 
 --------------------------------------------------------------------------------
-اصالت این گواهی‌نامه با شناسه یکتای ملی آکادورا تضمین شده و از طریق نشانی:
+اصالت این گواهی‌نامه با شناسه یکتای ملی  تضمین شده و از طریق نشانی:
 ${cert.verificationUrl}
 قابل استعلام و راستی‌آزمایی برخط می‌باشد.
 --------------------------------------------------------------------------------
-مهر و امضای دیجیتال ریاست آکادمی هنر و فناوری آکادورا
+مهر و امضای دیجیتال ریاست آکادمی هنر و فناوری 
 ================================================================================
 ''';
 
@@ -73,7 +75,8 @@ ${cert.verificationUrl}
   }
 
   /// نمایش دیالوگ رسمی اشتراک‌گذاری و دریافت خروجی گواهی‌نامه
-  static void showExportAndShareSheet(BuildContext context, CertificateModel cert) {
+  static void showExportAndShareSheet(
+      BuildContext context, CertificateModel cert) {
     final result = generateCertificateDocument(cert);
 
     showModalBottomSheet(
@@ -107,7 +110,8 @@ ${cert.verificationUrl}
                     color: const Color(0xFFD97706).withOpacity(0.15),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(Icons.picture_as_pdf, color: Color(0xFFD97706), size: 28),
+                  child: const Icon(Icons.picture_as_pdf,
+                      color: Color(0xFFD97706), size: 28),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -116,11 +120,15 @@ ${cert.verificationUrl}
                     children: [
                       const Text(
                         'دریافت و اشتراک‌گذاری گواهی‌نامه رسمی',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 14),
                       ),
                       Text(
                         result.fileName,
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600, fontFamily: 'monospace'),
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey.shade600,
+                            fontFamily: 'monospace'),
                       ),
                     ],
                   ),
@@ -145,11 +153,15 @@ ${cert.verificationUrl}
                     children: [
                       Text(
                         'هنرجو: ${cert.studentFullName}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 13),
                       ),
                       Text(
                         'رتبه: ${cert.grade}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFFD97706)),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                            color: Color(0xFFD97706)),
                       ),
                     ],
                   ),
@@ -161,7 +173,8 @@ ${cert.verificationUrl}
                   const Divider(height: 16),
                   Row(
                     children: [
-                      const Icon(Icons.qr_code_2, size: 36, color: Color(0xFF0F766E)),
+                      const Icon(Icons.qr_code_2,
+                          size: 36, color: Color(0xFF0F766E)),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -169,11 +182,15 @@ ${cert.verificationUrl}
                           children: [
                             const Text(
                               'لینک راستی‌آزمایی و بارکد اصالت:',
-                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                  fontSize: 10, fontWeight: FontWeight.bold),
                             ),
                             Text(
                               cert.verificationUrl,
-                              style: const TextStyle(fontSize: 10, color: Color(0xFF0D9488), fontFamily: 'monospace'),
+                              style: const TextStyle(
+                                  fontSize: 10,
+                                  color: Color(0xFF0D9488),
+                                  fontFamily: 'monospace'),
                             ),
                           ],
                         ),
@@ -199,7 +216,8 @@ ${cert.verificationUrl}
                       );
                     },
                     icon: const Icon(Icons.copy, size: 16),
-                    label: const Text('کپی لینک استعلام', style: TextStyle(fontSize: 12)),
+                    label: const Text('کپی لینک استعلام',
+                        style: TextStyle(fontSize: 12)),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -209,13 +227,15 @@ ${cert.verificationUrl}
                       Navigator.pop(ctx);
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('سند رسمی PDF با نام ${result.fileName} با موفقیت آماده و ذخیره گردید.'),
+                          content: Text(
+                              'سند رسمی PDF با نام ${result.fileName} با موفقیت آماده و ذخیره گردید.'),
                           backgroundColor: const Color(0xFF059669),
                         ),
                       );
                     },
                     icon: const Icon(Icons.download, size: 16),
-                    label: const Text('دانلود فایل PDF', style: TextStyle(fontSize: 12)),
+                    label: const Text('دانلود فایل PDF',
+                        style: TextStyle(fontSize: 12)),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFFD97706),
                       foregroundColor: Colors.white,

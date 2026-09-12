@@ -29,7 +29,9 @@ class _ParentShellState extends ConsumerState<ParentShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final user = ref.read(authControllerProvider).session?.user;
       if (user != null) {
-        ref.read(parentControllerProvider.notifier).loadChildren(guardianId: user.userId);
+        ref
+            .read(parentControllerProvider.notifier)
+            .loadChildren(guardianId: user.userId);
       }
     });
   }
@@ -41,7 +43,7 @@ class _ParentShellState extends ConsumerState<ParentShell> {
       appBar: selectedNavIndex == 2
           ? null // ParentRequestsScreen has its own rich AppBar with Tabs
           : AppBar(
-              title: const Text('پرتال اولیا و خانواده — آکادورا'),
+              title: const Text('پرتال اولیا و خانواده '),
               actions: [
                 IconButton(
                   icon: const Icon(Icons.event_seat_outlined),
@@ -49,7 +51,8 @@ class _ParentShellState extends ConsumerState<ParentShell> {
                   onPressed: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (context) => const EventsCatalogScreen()),
+                      MaterialPageRoute(
+                          builder: (context) => const EventsCatalogScreen()),
                     );
                   },
                 ),
@@ -64,7 +67,8 @@ class _ParentShellState extends ConsumerState<ParentShell> {
       },
       bottomNavigationBar: NavigationBar(
         selectedIndex: selectedNavIndex,
-        onDestinationSelected: (index) => ref.read(parentNavIndexProvider.notifier).state = index,
+        onDestinationSelected: (index) =>
+            ref.read(parentNavIndexProvider.notifier).state = index,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
@@ -103,7 +107,8 @@ class _ParentShellState extends ConsumerState<ParentShell> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.family_restroom_outlined, size: 64, color: Colors.grey.shade400),
+              Icon(Icons.family_restroom_outlined,
+                  size: 64, color: Colors.grey.shade400),
               const SizedBox(height: 16),
               const Text(
                 'هنوز هنرجویی برای این حساب اولیا ثبت نشده است',
@@ -168,25 +173,33 @@ class _ParentShellState extends ConsumerState<ParentShell> {
                     children: [
                       Text(
                         'وضعیت تردد امروز: ${activeChild.todayAttendanceStatus}',
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         activeChild.todayAttendanceDetail,
-                        style: const TextStyle(color: Colors.white70, fontSize: 11),
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 11),
                       ),
                     ],
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: Colors.white10,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     'اعتبار جبرانی: ${JalaliUtils.toPersianDigits(activeChild.makeupCreditsCount.toString())}',
-                    style: const TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                        color: Colors.amber,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
@@ -198,7 +211,8 @@ class _ParentShellState extends ConsumerState<ParentShell> {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Text(
             'کلاس‌های ترم جاری',
-            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+            style: theme.textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.bold),
           ),
         ),
         const SizedBox(height: 8),
@@ -207,7 +221,8 @@ class _ParentShellState extends ConsumerState<ParentShell> {
         ...parentState.activeChildSchedule.map((course) {
           return Card(
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -219,18 +234,23 @@ class _ParentShellState extends ConsumerState<ParentShell> {
                       Expanded(
                         child: Text(
                           course.title,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 14),
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
                           color: const Color(0xFF0D9488).withOpacity(0.1),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           'جلسه ${course.nextSessionNumber}',
-                          style: const TextStyle(color: Color(0xFF0D9488), fontSize: 11, fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                              color: Color(0xFF0D9488),
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold),
                         ),
                       ),
                     ],
@@ -238,9 +258,12 @@ class _ParentShellState extends ConsumerState<ParentShell> {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      const Icon(Icons.person_outline, size: 16, color: Colors.grey),
+                      const Icon(Icons.person_outline,
+                          size: 16, color: Colors.grey),
                       const SizedBox(width: 6),
-                      Text(course.teacherName, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                      Text(course.teacherName,
+                          style: TextStyle(
+                              fontSize: 12, color: Colors.grey.shade700)),
                     ],
                   ),
                   const SizedBox(height: 4),
@@ -248,7 +271,9 @@ class _ParentShellState extends ConsumerState<ParentShell> {
                     children: [
                       const Icon(Icons.schedule, size: 16, color: Colors.grey),
                       const SizedBox(width: 6),
-                      Text(course.weeklyTime, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                      Text(course.weeklyTime,
+                          style: TextStyle(
+                              fontSize: 12, color: Colors.grey.shade700)),
                     ],
                   ),
                 ],

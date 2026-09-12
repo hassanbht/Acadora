@@ -7,7 +7,9 @@ import 'package:acadora_mobile/features/academic/data/academic_repository.dart';
 
 void main() {
   group('Course, Class & Offering Management Tests', () {
-    testWidgets('CourseManagementScreen renders empty state or courses list and add button', (tester) async {
+    testWidgets(
+        'CourseManagementScreen renders empty state or courses list and add button',
+        (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -18,7 +20,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('تعریف و مدیریت دوره‌ها — آکادورا'), findsOneWidget);
+      expect(find.text('تعریف و مدیریت دوره‌ها '), findsOneWidget);
       expect(find.text('تعریف دوره جدید'), findsOneWidget);
 
       // Now add a course and verify it renders
@@ -41,7 +43,9 @@ void main() {
       expect(find.text('دوره جامع تصویرسازی دیجیتال و نقاشی'), findsOneWidget);
     });
 
-    testWidgets('CourseDetailsScreen renders class groups, teachers, and offering details', (tester) async {
+    testWidgets(
+        'CourseDetailsScreen renders class groups, teachers, and offering details',
+        (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -52,7 +56,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('جزئیات و مشخصات دوره — آکادورا'), findsOneWidget);
+      expect(find.text('جزئیات و مشخصات دوره '), findsOneWidget);
       expect(find.text('جزئیات اجرایی دوره‌ها'), findsOneWidget);
     });
 

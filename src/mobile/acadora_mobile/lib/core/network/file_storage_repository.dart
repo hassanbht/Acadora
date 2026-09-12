@@ -40,25 +40,26 @@ class StoredFileModel {
       sha256Hash: json['sha256Hash'] as String? ?? '',
       downloadUrl: json['downloadUrl'] as String? ?? '',
       createdAtUtc: json['createdAtUtc'] != null
-          ? DateTime.tryParse(json['createdAtUtc'] as String) ?? DateTime.now().toUtc()
+          ? DateTime.tryParse(json['createdAtUtc'] as String) ??
+              DateTime.now().toUtc()
           : DateTime.now().toUtc(),
     );
   }
 
   Map<String, dynamic> toJson() => {
-    'fileId': fileId,
-    'category': category,
-    'storageKey': storageKey,
-    'fileName': fileName,
-    'contentType': contentType,
-    'sizeBytes': sizeBytes,
-    'sha256Hash': sha256Hash,
-    'downloadUrl': downloadUrl,
-    'createdAtUtc': createdAtUtc.toIso8601String(),
-  };
+        'fileId': fileId,
+        'category': category,
+        'storageKey': storageKey,
+        'fileName': fileName,
+        'contentType': contentType,
+        'sizeBytes': sizeBytes,
+        'sha256Hash': sha256Hash,
+        'downloadUrl': downloadUrl,
+        'createdAtUtc': createdAtUtc.toIso8601String(),
+      };
 }
 
-/// ریپازیتوری مدیریت آپلود و دانلود فایل‌ها از طریق سرور آکادورا
+/// ریپازیتوری مدیریت آپلود و دانلود فایل‌ها از طریق سرور
 class FileStorageRepository {
   final ApiClient _apiClient;
 
@@ -94,7 +95,8 @@ class FileStorageRepository {
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        return Result.success(StoredFileModel.fromJson(response.data as Map<String, dynamic>));
+        return Result.success(
+            StoredFileModel.fromJson(response.data as Map<String, dynamic>));
       }
 
       return Result.failure(AppError(
@@ -104,7 +106,8 @@ class FileStorageRepository {
     } on DioException catch (e) {
       return Result.failure(_mapDioError(e));
     } catch (e) {
-      return Result.failure(AppError(code: 'unknown_upload_error', message: e.toString()));
+      return Result.failure(
+          AppError(code: 'unknown_upload_error', message: e.toString()));
     }
   }
 
@@ -131,7 +134,8 @@ class FileStorageRepository {
     } on DioException catch (e) {
       return Result.failure(_mapDioError(e));
     } catch (e) {
-      return Result.failure(AppError(code: 'download_error', message: e.toString()));
+      return Result.failure(
+          AppError(code: 'download_error', message: e.toString()));
     }
   }
 
@@ -139,22 +143,26 @@ class FileStorageRepository {
   Future<Result<StoredFileModel>> getFileMetadata(String fileId) async {
     return _apiClient.get(
       ApiEndpoints.storageMetadata(fileId),
-      fromJson: (json) => StoredFileModel.fromJson(json as Map<String, dynamic>),
+      fromJson: (json) =>
+          StoredFileModel.fromJson(json as Map<String, dynamic>),
     );
   }
 
   /// حذف فایل از حافظه ابری
   Future<Result<void>> deleteFile(String fileId) async {
     try {
-      final response = await _apiClient.dio.delete('/api/v1/storage/files/$fileId');
+      final response =
+          await _apiClient.dio.delete('/api/v1/storage/files/$fileId');
       if (response.statusCode == 200 || response.statusCode == 204) {
         return Result.success(null);
       }
-      return Result.failure(AppError(code: 'delete_failed', message: 'خطا در حذف فایل'));
+      return Result.failure(
+          AppError(code: 'delete_failed', message: 'خطا در حذف فایل'));
     } on DioException catch (e) {
       return Result.failure(_mapDioError(e));
     } catch (e) {
-      return Result.failure(AppError(code: 'delete_error', message: e.toString()));
+      return Result.failure(
+          AppError(code: 'delete_error', message: e.toString()));
     }
   }
 
@@ -171,7 +179,8 @@ class FileStorageRepository {
     final data = error.response?.data;
     if (data is Map<String, dynamic>) {
       final errorCode = data['error']?.toString() ?? 'server_error';
-      final message = data['message']?.toString() ?? ErrorMapper.mapToMessage(errorCode);
+      final message =
+          data['message']?.toString() ?? ErrorMapper.mapToMessage(errorCode);
       return AppError(code: errorCode, message: message);
     }
 

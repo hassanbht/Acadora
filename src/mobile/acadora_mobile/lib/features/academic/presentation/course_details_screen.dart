@@ -16,13 +16,15 @@ class CourseDetailsScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<CourseDetailsScreen> createState() => _CourseDetailsScreenState();
+  ConsumerState<CourseDetailsScreen> createState() =>
+      _CourseDetailsScreenState();
 }
 
 class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
   AcademicRepository get _repo => ref.read(academicRepositoryProvider);
 
-  void _showAddOrEditOfferingDialog({CourseOfferingDetailItem? offeringToEdit}) {
+  void _showAddOrEditOfferingDialog(
+      {CourseOfferingDetailItem? offeringToEdit}) {
     final formKey = GlobalKey<FormState>();
     final courses = _repo.courses;
     final teachers = _repo.teachers;
@@ -35,16 +37,21 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
       return;
     }
 
-    String selectedCourseId = isEditing ? offeringToEdit.courseId : (widget.preselectedCourseId ?? courses.first.id);
+    String selectedCourseId = isEditing
+        ? offeringToEdit.courseId
+        : (widget.preselectedCourseId ?? courses.first.id);
     String selectedTeacherId = isEditing
         ? offeringToEdit.teacherId
         : (teachers.isNotEmpty ? teachers.first.id : '');
 
-    final durationController = TextEditingController(text: isEditing ? offeringToEdit.durationHours.toString() : '36');
+    final durationController = TextEditingController(
+        text: isEditing ? offeringToEdit.durationHours.toString() : '36');
     String currentSyllabus = isEditing ? offeringToEdit.syllabus : '';
     final richTextKey = GlobalKey<AppRichTextEditorState>();
-    final startDateController = TextEditingController(text: isEditing ? offeringToEdit.startDateJalali : '۱۴۰۳/۰۶/۱۵');
-    final capacityController = TextEditingController(text: isEditing ? offeringToEdit.capacity.toString() : '12');
+    final startDateController = TextEditingController(
+        text: isEditing ? offeringToEdit.startDateJalali : '۱۴۰۳/۰۶/۱۵');
+    final capacityController = TextEditingController(
+        text: isEditing ? offeringToEdit.capacity.toString() : '12');
 
     showDialog(
       context: context,
@@ -54,7 +61,8 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
             final currentTeachers = _repo.teachers;
 
             return Dialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20)),
               child: Container(
                 width: 540,
                 padding: const EdgeInsets.all(20),
@@ -70,11 +78,14 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF0D9488).withOpacity(0.12),
+                                color:
+                                    const Color(0xFF0D9488).withOpacity(0.12),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Icon(
-                                isEditing ? Icons.edit_note : Icons.assignment_turned_in,
+                                isEditing
+                                    ? Icons.edit_note
+                                    : Icons.assignment_turned_in,
                                 color: const Color(0xFF0D9488),
                                 size: 24,
                               ),
@@ -82,8 +93,11 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text(
-                                isEditing ? 'ویرایش جزئیات اجرایی دوره' : 'مشخص کردن جزئیات اجرایی دوره',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                isEditing
+                                    ? 'ویرایش جزئیات اجرایی دوره'
+                                    : 'مشخص کردن جزئیات اجرایی دوره',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 16),
                               ),
                             ),
                             IconButton(
@@ -96,18 +110,27 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
 
                         Builder(
                           builder: (context) {
-                            final uniqueCourses = {for (final c in courses) c.id: c}.values.toList();
-                            final effectiveCourseId = uniqueCourses.any((c) => c.id == selectedCourseId)
+                            final uniqueCourses = {
+                              for (final c in courses) c.id: c
+                            }.values.toList();
+                            final effectiveCourseId = uniqueCourses
+                                    .any((c) => c.id == selectedCourseId)
                                 ? selectedCourseId
-                                : (uniqueCourses.isNotEmpty ? uniqueCourses.first.id : null);
+                                : (uniqueCourses.isNotEmpty
+                                    ? uniqueCourses.first.id
+                                    : null);
 
                             return DropdownButtonFormField<String>(
                               value: effectiveCourseId,
                               decoration: InputDecoration(
                                 labelText: 'انتخاب دوره *',
-                                hintText: uniqueCourses.isEmpty ? 'ابتدا دوره را تعریف کنید' : 'انتخاب دوره',
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                hintText: uniqueCourses.isEmpty
+                                    ? 'ابتدا دوره را تعریف کنید'
+                                    : 'انتخاب دوره',
+                                border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12)),
+                                contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 12),
                               ),
                               items: uniqueCourses.map((c) {
                                 return DropdownMenuItem<String>(
@@ -128,7 +151,8 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                                   ? null
                                   : (val) {
                                       if (val != null) {
-                                        setDialogState(() => selectedCourseId = val);
+                                        setDialogState(
+                                            () => selectedCourseId = val);
                                       }
                                     },
                             );
@@ -143,18 +167,30 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                             Expanded(
                               child: Builder(
                                 builder: (context) {
-                                  final uniqueTeachers = {for (final t in currentTeachers) t.id: t}.values.toList();
-                                  final effectiveTeacherId = uniqueTeachers.any((t) => t.id == selectedTeacherId)
+                                  final uniqueTeachers = {
+                                    for (final t in currentTeachers) t.id: t
+                                  }.values.toList();
+                                  final effectiveTeacherId = uniqueTeachers
+                                          .any((t) => t.id == selectedTeacherId)
                                       ? selectedTeacherId
-                                      : (uniqueTeachers.isNotEmpty ? uniqueTeachers.first.id : null);
+                                      : (uniqueTeachers.isNotEmpty
+                                          ? uniqueTeachers.first.id
+                                          : null);
 
                                   return DropdownButtonFormField<String>(
                                     value: effectiveTeacherId,
                                     decoration: InputDecoration(
-                                      labelText: 'انتخاب استاد (توسط چه استادی؟) *',
-                                      hintText: uniqueTeachers.isEmpty ? 'ابتدا استاد را تعریف کنید' : 'انتخاب استاد',
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                      labelText:
+                                          'انتخاب استاد (توسط چه استادی؟) *',
+                                      hintText: uniqueTeachers.isEmpty
+                                          ? 'ابتدا استاد را تعریف کنید'
+                                          : 'انتخاب استاد',
+                                      border: OutlineInputBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12)),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                              horizontal: 14, vertical: 12),
                                     ),
                                     items: uniqueTeachers.map((t) {
                                       return DropdownMenuItem<String>(
@@ -173,7 +209,8 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                                     },
                                     onChanged: (val) {
                                       if (val != null) {
-                                        setDialogState(() => selectedTeacherId = val);
+                                        setDialogState(
+                                            () => selectedTeacherId = val);
                                       }
                                     },
                                   );
@@ -187,7 +224,8 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                                 onPressed: () {
                                   showDialog(
                                     context: context,
-                                    builder: (context) => TeacherManagementDialog(
+                                    builder: (context) =>
+                                        TeacherManagementDialog(
                                       onTeacherCreated: (newTeacher) {
                                         setDialogState(() {
                                           selectedTeacherId = newTeacher.id;
@@ -197,12 +235,16 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                                   );
                                 },
                                 icon: const Icon(Icons.person_add, size: 18),
-                                label: const Text('استاد جدید', style: TextStyle(fontSize: 12)),
+                                label: const Text('استاد جدید',
+                                    style: TextStyle(fontSize: 12)),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: const Color(0xFF0D9488),
-                                  side: const BorderSide(color: Color(0xFF0D9488)),
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 16),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  side: const BorderSide(
+                                      color: Color(0xFF0D9488)),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 16),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12)),
                                 ),
                               ),
                             ),
@@ -219,10 +261,15 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                                 decoration: InputDecoration(
                                   labelText: 'چند ساعت؟ (مدت دوره) *',
                                   suffixText: 'ساعت',
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                  border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12)),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 12),
                                 ),
-                                validator: (v) => (v == null || int.tryParse(v) == null) ? 'تعداد ساعت معتبر وارد کنید' : null,
+                                validator: (v) =>
+                                    (v == null || int.tryParse(v) == null)
+                                        ? 'تعداد ساعت معتبر وارد کنید'
+                                        : null,
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -233,10 +280,15 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                                 decoration: InputDecoration(
                                   labelText: 'ظرفیت دوره *',
                                   suffixText: 'نفر',
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                  border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12)),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 12),
                                 ),
-                                validator: (v) => (v == null || int.tryParse(v) == null) ? 'ظرفیت معتبر وارد کنید' : null,
+                                validator: (v) =>
+                                    (v == null || int.tryParse(v) == null)
+                                        ? 'ظرفیت معتبر وارد کنید'
+                                        : null,
                               ),
                             ),
                           ],
@@ -248,12 +300,15 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                           decoration: InputDecoration(
                             labelText: 'تاریخ شروع *',
                             hintText: 'مثال: ۱۴۰۳/۰۶/۱۵',
-                            prefixIcon: const Icon(Icons.calendar_today, size: 20),
+                            prefixIcon:
+                                const Icon(Icons.calendar_today, size: 20),
                             suffixIcon: IconButton(
-                              icon: const Icon(Icons.calendar_month, color: Color(0xFF0D9488)),
+                              icon: const Icon(Icons.calendar_month,
+                                  color: Color(0xFF0D9488)),
                               tooltip: 'انتخاب از تقویم شمسی',
                               onPressed: () async {
-                                final picked = await JalaliUtils.showJalaliDatePicker(
+                                final picked =
+                                    await JalaliUtils.showJalaliDatePicker(
                                   context,
                                   initialDate: startDateController.text,
                                 );
@@ -262,10 +317,14 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                                 }
                               },
                             ),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 12),
                           ),
-                          validator: (v) => (v == null || v.trim().isEmpty) ? 'تاریخ شروع الزامی است' : null,
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? 'تاریخ شروع الزامی است'
+                              : null,
                         ),
                         const SizedBox(height: 12),
 
@@ -273,9 +332,12 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                           key: richTextKey,
                           initialContent: currentSyllabus,
                           labelText: 'چه سرفصل‌هایی دارد؟ (سرفصل‌های آموزشی) *',
-                          hintText: 'مثال: لایه‌ها، ترکیب‌بندی، رنگ‌شناسی، طراحی کاراکتر و ساخت پورتفولیو...',
+                          hintText:
+                              'مثال: لایه‌ها، ترکیب‌بندی، رنگ‌شناسی، طراحی کاراکتر و ساخت پورتفولیو...',
                           onChanged: (val) => currentSyllabus = val,
-                          validator: (v) => (v == null || v.trim().isEmpty) ? 'سرفصل‌ها الزامی است' : null,
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? 'سرفصل‌ها الزامی است'
+                              : null,
                         ),
                         const SizedBox(height: 20),
 
@@ -289,9 +351,14 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                             const SizedBox(width: 8),
                             ElevatedButton.icon(
                               onPressed: () {
-                                final isRichTextValid = richTextKey.currentState?.validate() ?? true;
-                                if (formKey.currentState!.validate() && isRichTextValid) {
-                                  final syllabusToSave = richTextKey.currentState?.deltaJson ?? currentSyllabus;
+                                final isRichTextValid =
+                                    richTextKey.currentState?.validate() ??
+                                        true;
+                                if (formKey.currentState!.validate() &&
+                                    isRichTextValid) {
+                                  final syllabusToSave =
+                                      richTextKey.currentState?.deltaJson ??
+                                          currentSyllabus;
                                   final teacherObj = currentTeachers.firstWhere(
                                     (t) => t.id == selectedTeacherId,
                                     orElse: () => currentTeachers.first,
@@ -302,38 +369,48 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                                       offeringId: offeringToEdit.id,
                                       teacherId: teacherObj.id,
                                       teacherName: teacherObj.fullName,
-                                      durationHours: int.parse(durationController.text),
+                                      durationHours:
+                                          int.parse(durationController.text),
                                       syllabus: syllabusToSave,
                                       startDateJalali: startDateController.text,
-                                      capacity: int.parse(capacityController.text),
+                                      capacity:
+                                          int.parse(capacityController.text),
                                     );
                                   } else {
                                     _repo.addOfferingDetail(
                                       courseId: selectedCourseId,
                                       teacherId: teacherObj.id,
                                       teacherName: teacherObj.fullName,
-                                      durationHours: int.parse(durationController.text),
+                                      durationHours:
+                                          int.parse(durationController.text),
                                       syllabus: syllabusToSave,
                                       startDateJalali: startDateController.text,
-                                      capacity: int.parse(capacityController.text),
+                                      capacity:
+                                          int.parse(capacityController.text),
                                     );
                                   }
                                   Navigator.pop(context);
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
-                                      content: Text(isEditing ? 'جزئیات دوره به روزرسانی شد' : 'جزئیات دوره با موفقیت ثبت شد'),
+                                      content: Text(isEditing
+                                          ? 'جزئیات دوره به روزرسانی شد'
+                                          : 'جزئیات دوره با موفقیت ثبت شد'),
                                       backgroundColor: const Color(0xFF0D9488),
                                     ),
                                   );
                                 }
                               },
                               icon: const Icon(Icons.check, size: 18),
-                              label: Text(isEditing ? 'ذخیره تغییرات' : 'ذخیره جزئیات دوره'),
+                              label: Text(isEditing
+                                  ? 'ذخیره تغییرات'
+                                  : 'ذخیره جزئیات دوره'),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: const Color(0xFF0D9488),
                                 foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 16, vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12)),
                               ),
                             ),
                           ],
@@ -355,15 +432,18 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Row(
             children: [
               const Icon(Icons.warning_amber_rounded, color: Colors.red),
               const SizedBox(width: 8),
-              Text('حذف جزئیات دوره «${item.courseTitle}»', style: const TextStyle(fontSize: 16)),
+              Text('حذف جزئیات دوره «${item.courseTitle}»',
+                  style: const TextStyle(fontSize: 16)),
             ],
           ),
-          content: Text('آیا از حذف این کلاس/دوره اجرایی (استاد: ${item.teacherName}) اطمینان دارید؟\nدر صورت وجود هنرجوی ثبت‌نام‌شده، سیستم از حذف آن جلوگیری خواهد کرد.'),
+          content: Text(
+              'آیا از حذف این کلاس/دوره اجرایی (استاد: ${item.teacherName}) اطمینان دارید؟\nدر صورت وجود هنرجوی ثبت‌نام‌شده، سیستم از حذف آن جلوگیری خواهد کرد.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
@@ -377,15 +457,19 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                   showDialog(
                     context: context,
                     builder: (context) => AlertDialog(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16)),
                       title: const Row(
                         children: [
                           Icon(Icons.block, color: Colors.red),
                           SizedBox(width: 8),
-                          Text('عدم امکان حذف جزئیات دوره', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                          Text('عدم امکان حذف جزئیات دوره',
+                              style: TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.bold)),
                         ],
                       ),
-                      content: Text(error, style: const TextStyle(fontSize: 14)),
+                      content:
+                          Text(error, style: const TextStyle(fontSize: 14)),
                       actions: [
                         ElevatedButton(
                           onPressed: () => Navigator.pop(context),
@@ -403,7 +487,8 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                   );
                 }
               },
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red, foregroundColor: Colors.white),
               child: const Text('حذف جزئیات'),
             ),
           ],
@@ -418,7 +503,7 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('جزئیات و مشخصات دوره — آکادورا'),
+        title: const Text('جزئیات و مشخصات دوره '),
         actions: [
           IconButton(
             icon: const Icon(Icons.calendar_month),
@@ -426,7 +511,8 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const WeeklyScheduleReportScreen()),
+                MaterialPageRoute(
+                    builder: (context) => const WeeklyScheduleReportScreen()),
               );
             },
           ),
@@ -477,7 +563,10 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                     children: [
                       Text(
                         'جزئیات اجرایی دوره‌ها',
-                        style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold),
                       ),
                       SizedBox(height: 4),
                       Text(
@@ -490,12 +579,15 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                 ElevatedButton.icon(
                   onPressed: () => _showAddOrEditOfferingDialog(),
                   icon: const Icon(Icons.add, size: 20),
-                  label: const Text('ثبت جزئیات جدید', style: TextStyle(fontWeight: FontWeight.bold)),
+                  label: const Text('ثبت جزئیات جدید',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.white,
                     foregroundColor: Colors.indigo.shade900,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
               ],
@@ -507,13 +599,15 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
             child: offerings.isEmpty
                 ? const Center(child: Text('هیچ جزئیاتی ثبت نشده است'))
                 : ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     itemCount: offerings.length,
                     itemBuilder: (context, index) {
                       final item = offerings[index];
                       return Card(
                         margin: const EdgeInsets.only(bottom: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16)),
                         elevation: 2,
                         child: Padding(
                           padding: const EdgeInsets.all(16),
@@ -523,7 +617,8 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                               Row(
                                 children: [
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 4),
                                     decoration: BoxDecoration(
                                       color: Colors.indigo.shade50,
                                       borderRadius: BorderRadius.circular(8),
@@ -541,51 +636,73 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                                   Expanded(
                                     child: Text(
                                       item.courseTitle,
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15),
                                     ),
                                   ),
                                   IconButton(
-                                    icon: const Icon(Icons.edit_outlined, color: Colors.indigo, size: 20),
+                                    icon: const Icon(Icons.edit_outlined,
+                                        color: Colors.indigo, size: 20),
                                     tooltip: 'ویرایش جزئیات',
-                                    onPressed: () => _showAddOrEditOfferingDialog(offeringToEdit: item),
+                                    onPressed: () =>
+                                        _showAddOrEditOfferingDialog(
+                                            offeringToEdit: item),
                                   ),
                                   IconButton(
-                                    icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                                    icon: const Icon(Icons.delete_outline,
+                                        color: Colors.red, size: 20),
                                     tooltip: 'حذف جزئیات',
-                                    onPressed: () => _confirmDeleteOffering(item),
+                                    onPressed: () =>
+                                        _confirmDeleteOffering(item),
                                   ),
                                 ],
                               ),
                               const Divider(height: 20),
-
                               Wrap(
                                 spacing: 16,
                                 runSpacing: 8,
                                 children: [
-                                  _buildInfoChip(Icons.person, 'استاد: ${item.teacherName}', Colors.purple),
-                                  _buildInfoChip(Icons.access_time, 'مدت: ${item.durationHours} ساعت', Colors.blue),
-                                  _buildInfoChip(Icons.calendar_today, 'تاریخ شروع: ${item.startDateJalali}', Colors.amber.shade900),
-                                  _buildInfoChip(Icons.groups, 'ظرفیت: ${item.capacity} نفر', Colors.teal),
+                                  _buildInfoChip(
+                                      Icons.person,
+                                      'استاد: ${item.teacherName}',
+                                      Colors.purple),
+                                  _buildInfoChip(
+                                      Icons.access_time,
+                                      'مدت: ${item.durationHours} ساعت',
+                                      Colors.blue),
+                                  _buildInfoChip(
+                                      Icons.calendar_today,
+                                      'تاریخ شروع: ${item.startDateJalali}',
+                                      Colors.amber.shade900),
+                                  _buildInfoChip(
+                                      Icons.groups,
+                                      'ظرفیت: ${item.capacity} نفر',
+                                      Colors.teal),
                                 ],
                               ),
                               const SizedBox(height: 12),
-
                               Container(
                                 width: double.infinity,
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
                                   color: Colors.grey.shade50,
                                   borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: Colors.grey.shade200),
+                                  border:
+                                      Border.all(color: Colors.grey.shade200),
                                 ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     const Row(
                                       children: [
-                                        Icon(Icons.format_list_bulleted, size: 16, color: Color(0xFF0D9488)),
+                                        Icon(Icons.format_list_bulleted,
+                                            size: 16, color: Color(0xFF0D9488)),
                                         SizedBox(width: 6),
-                                        Text('سرفصل‌های آموزشی دوره:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                        Text('سرفصل‌های آموزشی دوره:',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 12)),
                                       ],
                                     ),
                                     const SizedBox(height: 6),
@@ -615,7 +732,10 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
         const SizedBox(width: 4),
         Text(
           label,
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey.shade800),
+          style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey.shade800),
         ),
       ],
     );
