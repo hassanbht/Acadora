@@ -144,4 +144,72 @@ public class AuthAndTenantIsolationIntegrationTests : IClassFixture<AcadoraApiTe
         Assert.Contains("سپهری", studentsBJson);
         Assert.DoesNotContain("کاظمی", studentsBJson);
     }
+
+    [Fact]
+    public async Task GetUsers_AutoProvisionsAndReturnsExistingPersonsFromPersonTable()
+    {
+        // 1. Authenticate as Admin
+        var loginPayload = new { username = "admin", password = "Admin@123456", role = "AcademyOwner" };
+        var loginRes = await _client.PostAsJsonAsync("/api/v1/auth/login", loginPayload);
+        var token = (await loginRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString();
+
+        // 2. Query /api/v1/users
+        using var req = new HttpRequestMessage(HttpMethod.Get, "/api/v1/users");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var res = await _client.SendAsync(req);
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var users = await res.Content.ReadFromJsonAsync<List<JsonElement>>();
+        Assert.NotNull(users);
+        Assert.True(users.Count > 0, "Users list should contain users and provisioned persons from person table");
+
+        // Verify users contain both admin and persons from db.Persons (like teachers/students)
+        Assert.Contains(users, u => u.GetProperty("role").GetString() == "admin");
+        Assert.Contains(users, u => u.TryGetProperty("fullName", out var fn) && !string.IsNullOrWhiteSpace(fn.GetString()));
+    }
+
+    [Fact]
+    public async Task CreateTeacher_AutomaticallyCreatesAppUser_VisibleInUsersEndpoint()
+    {
+        // 1. Authenticate as Admin
+        var loginPayload = new { username = "admin", password = "Admin@123456", role = "AcademyOwner" };
+        var loginRes = await _client.PostAsJsonAsync("/api/v1/auth/login", loginPayload);
+        var token = (await loginRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString();
+
+        // 2. Create a new teacher via /api/v1/people/teachers
+        var uniqueMobile = "0912" + Random.Shared.Next(1000000, 9999999);
+        var teacherPayload = new
+        {
+            firstName = "سروش",
+            lastName = "صحت",
+            mobile = uniqueMobile,
+            paymentModel = "PerSession",
+            baseSalaryRials = 0,
+            perSessionRateRials = 4500000,
+            revenueSharePercentage = 0,
+            skills = "فیلم‌نامه‌نویسی و کارگردانی",
+            contractNumber = "TCH-" + Guid.NewGuid().ToString("N")[..6].ToUpper()
+        };
+
+        using var createTeacherReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/people/teachers");
+        createTeacherReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        createTeacherReq.Content = JsonContent.Create(teacherPayload);
+        var createTeacherRes = await _client.SendAsync(createTeacherReq);
+
+        Assert.Equal(HttpStatusCode.Created, createTeacherRes.StatusCode);
+
+        // 3. Query /api/v1/users?role=teacher
+        using var getUsersReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/users?role=teacher");
+        getUsersReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var getUsersRes = await _client.SendAsync(getUsersReq);
+
+        Assert.Equal(HttpStatusCode.OK, getUsersRes.StatusCode);
+        var teachers = await getUsersRes.Content.ReadFromJsonAsync<List<JsonElement>>();
+        Assert.NotNull(teachers);
+
+        var matchedTeacher = teachers.FirstOrDefault(t => t.GetProperty("fullName").GetString()?.Contains("سروش") == true);
+        Assert.NotNull(matchedTeacher);
+        Assert.Equal("teacher", matchedTeacher.GetProperty("role").GetString());
+        Assert.Equal(uniqueMobile, matchedTeacher.GetProperty("phoneNumber").GetString());
+    }
 }

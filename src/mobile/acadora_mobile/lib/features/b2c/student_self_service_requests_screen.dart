@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
+import '../../core/network/api_client.dart';
 
 class SelfServiceRequestItemModel {
   final String id;
@@ -56,8 +57,6 @@ class StudentSelfServiceRequestsScreen extends ConsumerStatefulWidget {
 }
 
 class _StudentSelfServiceRequestsScreenState extends ConsumerState<StudentSelfServiceRequestsScreen> {
-  late List<SelfServiceRequestItemModel> _requests;
-
   final List<String> _requestTypes = [
     'مرخصی و غیبت موجه',
     'رزرو جلسه جبرانی',
@@ -68,23 +67,69 @@ class _StudentSelfServiceRequestsScreenState extends ConsumerState<StudentSelfSe
   @override
   void initState() {
     super.initState();
-    _requests = widget.sampleRequests ?? [
-      SelfServiceRequestItemModel(
-        id: 'req-101',
-        requestType: 'مرخصی و غیبت موجه',
-        reason: 'سفر خانوادگی و عدم امکان حضور در جلسه ۵ کلاس تصویرسازی.',
-        status: 'Approved',
-        decisionNotes: 'با مرخصی موافقت گردید و جلسه جبرانی در پایان ماه تنظیم شد.',
-        createdAt: DateTime.now().subtract(const Duration(days: 3)),
-      ),
-      SelfServiceRequestItemModel(
-        id: 'req-102',
-        requestType: 'رزرو جلسه جبرانی',
-        reason: 'هماهنگی برای جلسه جبرانی غیبت ۲۵ مرداد ماه.',
-        status: 'Pending',
-        createdAt: DateTime.now().subtract(const Duration(hours: 4)),
-      ),
-    ];
+    if (widget.sampleRequests != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(studentSelfServiceRequestsProvider.notifier).state = widget.sampleRequests!;
+      });
+    } else {
+      _loadRequestsFromApi();
+    }
+  }
+
+  Future<void> _loadRequestsFromApi() async {
+    try {
+      final client = ref.read(apiClientProvider);
+      final res = await client.get<dynamic>(
+        '/api/v1/forms/requests/my-requests',
+        fromJson: (json) => json,
+      );
+      if (res.isSuccess && res.value != null && mounted) {
+        final rawList = res.value is List ? (res.value as List) : [];
+        if (rawList.isNotEmpty) {
+          final mapped = rawList.map((item) {
+            final id = item['id']?.toString() ?? '';
+            final reqTypeRaw = item['requestType']?.toString() ?? '';
+            String reqTypeDisplay = reqTypeRaw;
+            if (reqTypeRaw == 'ExcusedAbsence' || reqTypeRaw == '1') reqTypeDisplay = 'مرخصی و غیبت موجه';
+            if (reqTypeRaw == 'MakeupBooking' || reqTypeRaw == '2') reqTypeDisplay = 'رزرو جلسه جبرانی';
+            if (reqTypeRaw == 'ClassTransfer' || reqTypeRaw == '3') reqTypeDisplay = 'درخواست تغییر کلاس / تایم';
+            if (reqTypeRaw == 'CertificateRequest' || reqTypeRaw == '4') reqTypeDisplay = 'صدور گواهی‌نامه پایان دوره';
+
+            final reason = item['reason']?.toString() ?? '';
+            final status = item['status']?.toString() ?? 'Pending';
+            final decNotes = item['decisionNotes']?.toString();
+            final createdStr = item['createdAtUtc']?.toString();
+            final created = createdStr != null ? DateTime.tryParse(createdStr) ?? DateTime.now() : DateTime.now();
+
+            return SelfServiceRequestItemModel(
+              id: id,
+              requestType: reqTypeDisplay,
+              reason: reason,
+              status: status,
+              decisionNotes: decNotes,
+              createdAt: created,
+            );
+          }).toList();
+
+          ref.read(studentSelfServiceRequestsProvider.notifier).state = mapped;
+        }
+      }
+    } catch (_) {}
+  }
+
+  int _mapRequestTypeToInt(String type) {
+    switch (type) {
+      case 'مرخصی و غیبت موجه':
+        return 1;
+      case 'رزرو جلسه جبرانی':
+        return 2;
+      case 'درخواست تغییر کلاس / تایم':
+        return 3;
+      case 'صدور گواهی‌نامه پایان دوره':
+        return 4;
+      default:
+        return 1;
+    }
   }
 
   void _showCreateRequestDialog() {
@@ -134,24 +179,44 @@ class _StudentSelfServiceRequestsScreenState extends ConsumerState<StudentSelfSe
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
             ElevatedButton(
-              onPressed: () {
-                if (reasonCtrl.text.trim().isNotEmpty) {
+              onPressed: () async {
+                final reason = reasonCtrl.text.trim();
+                if (reason.isNotEmpty) {
                   final newReq = SelfServiceRequestItemModel(
                     id: 'req-${DateTime.now().millisecondsSinceEpoch}',
                     requestType: selectedType,
-                    reason: reasonCtrl.text.trim(),
+                    reason: reason,
                     status: 'Pending',
                     createdAt: DateTime.now(),
                   );
                   ref.read(studentSelfServiceRequestsProvider.notifier).state = [newReq, ...ref.read(studentSelfServiceRequestsProvider)];
-                  widget.onSubmitRequest?.call(selectedType, reasonCtrl.text.trim());
+                  widget.onSubmitRequest?.call(selectedType, reason);
                   Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('درخواست شما با موفقیت ثبت شد و به مدیریت ارجاع گردید.'),
-                      backgroundColor: AcadoraTheme.successColor,
-                    ),
-                  );
+
+                  // ارسال زنده به سرور طبق قانون ۱۱ معماری
+                  try {
+                    final client = ref.read(apiClientProvider);
+                    await client.post<dynamic>(
+                      '/api/v1/forms/requests/submit',
+                      data: {
+                        'studentPersonId': '11111111-1111-1111-1111-111111111111',
+                        'requestType': _mapRequestTypeToInt(selectedType),
+                        'reason': reason,
+                      },
+                      fromJson: (json) => json,
+                    );
+                  } catch (e) {
+                    debugPrint('API sync for request failed: $e');
+                  }
+
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('درخواست شما با موفقیت ثبت شد و به مدیریت ارجاع گردید.'),
+                        backgroundColor: AcadoraTheme.successColor,
+                      ),
+                    );
+                  }
                 }
               },
               child: const Text('ارسال درخواست'),

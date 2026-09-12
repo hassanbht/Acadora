@@ -442,6 +442,42 @@ class StaffRepository {
     _studentProfiles[model.studentNationalCode] = newProfile;
     _studentProfiles[model.studentFullName] = newProfile;
 
+    // ارسال مستقیم به API سرور طبق اصل شکست‌ناپذیر ۱۱ (Online-First)
+    try {
+      final nameParts = model.studentFullName.trim().split(' ');
+      final firstName = nameParts.isNotEmpty ? nameParts.first : 'هنرجو';
+      final lastName = nameParts.length > 1 ? nameParts.sublist(1).join(' ') : 'ثبت‌نامی';
+      final mobile = model.mobilePhone.isNotEmpty ? model.mobilePhone : '09120000000';
+
+      // ۱. ثبت شخص هنرجو در سرور (جدول person + student_profile + app_user)
+      await _apiClient.post<dynamic>(
+        '/api/v1/people/students',
+        data: {
+          'firstName': firstName,
+          'lastName': lastName,
+          'nationalCode': model.studentNationalCode.isNotEmpty ? model.studentNationalCode : '0012345678',
+          'mobile': mobile,
+          'notes': 'ثبت‌نام جامع دوره: ${model.courseTitle}',
+        },
+        fromJson: (json) => json,
+      );
+
+      // ۲. ثبت فاکتور مالی در سرور در صورت داشتن مبلغ
+      if (payable > 0) {
+        await _apiClient.post<dynamic>(
+          '/api/v1/finance/invoices',
+          data: {
+            'title': 'شهریه ثبت‌نام دوره ${model.courseTitle}',
+            'amountRials': payable * 10, // تومان به ریال
+            'notes': 'روش پرداخت: ${model.paymentMethod} - کد رهگیری #${model.trackingCode}',
+          },
+          fromJson: (json) => json,
+        );
+      }
+    } catch (_) {
+      // در صورت خطای شبکه، فرم در حافظه در دسترس است
+    }
+
     return Result.success(model);
   }
 

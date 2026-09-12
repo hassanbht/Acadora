@@ -254,6 +254,8 @@ class AvailableMakeupSlotModel {
 
 // ─── مخزن مرکزی درخواست‌های مرخصی و جلسات جبرانی ─────────────────────────────
 final requestsRepositoryProvider = Provider<RequestsRepository>((ref) {
+  final client = ref.watch(apiClientProvider);
+  RequestsRepository.instance.setApiClient(client);
   return RequestsRepository.instance;
 });
 
@@ -261,11 +263,76 @@ class RequestsRepository extends ChangeNotifier {
   static final RequestsRepository instance = RequestsRepository._();
   RequestsRepository._();
 
+  ApiClient? _apiClient;
   final List<LeaveRequestModel> _leaveRequests = [];
   final List<MakeupBookingModel> _makeupBookings = [];
 
   List<LeaveRequestModel> get leaveRequests => List.unmodifiable(_leaveRequests);
   List<MakeupBookingModel> get makeupBookings => List.unmodifiable(_makeupBookings);
+
+  void setApiClient(ApiClient client) {
+    _apiClient = client;
+  }
+
+  static String _ensureValidGuid(String? val) {
+    if (val == null || val.isEmpty) return '00000000-0000-0000-0000-000000000000';
+    final uuidRegex = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+    if (uuidRegex.hasMatch(val)) return val;
+    return '11111111-1111-1111-1111-111111111111';
+  }
+
+  Future<void> fetchRequestsFromApi() async {
+    if (_apiClient == null) return;
+    try {
+      final res = await _apiClient!.get<dynamic>(
+        '/api/v1/forms/requests/my-requests',
+        fromJson: (json) => json,
+      );
+      if (res.isSuccess && res.value != null) {
+        final rawList = res.value is List ? (res.value as List) : [];
+        if (rawList.isNotEmpty) {
+          _leaveRequests.clear();
+          for (final item in rawList) {
+            final id = item['id']?.toString() ?? '';
+            final reqType = item['requestType']?.toString() ?? 'درخواست';
+            final reason = item['reason']?.toString() ?? '';
+            final statusStr = item['status']?.toString() ?? 'Pending';
+            final decNotes = item['decisionNotes']?.toString();
+            final createdStr = item['createdAtUtc']?.toString();
+            final created = createdStr != null ? DateTime.tryParse(createdStr) ?? DateTime.now() : DateTime.now();
+
+            RequestStatus status = RequestStatus.pending;
+            if (statusStr.toLowerCase() == 'approved') status = RequestStatus.approved;
+            if (statusStr.toLowerCase() == 'rejected') status = RequestStatus.rejected;
+            if (statusStr.toLowerCase() == 'cancelled') status = RequestStatus.cancelled;
+
+            final jalali = '${created.year}/${created.month}/${created.day}';
+
+            _leaveRequests.add(LeaveRequestModel(
+              id: id,
+              studentId: item['studentPersonId']?.toString() ?? '',
+              studentName: 'هنرجو',
+              parentId: item['guardianPersonId']?.toString() ?? '',
+              parentName: 'اولیا',
+              classId: item['classGroupId']?.toString() ?? '',
+              courseTitle: reqType,
+              teacherName: 'آموزشگاه',
+              sessionDateJalali: jalali,
+              sessionTime: 'مشخص‌شده در سامانه',
+              sessionNumber: 1,
+              reasonCategory: reqType,
+              description: reason,
+              status: status,
+              reviewerNotes: decNotes,
+              createdAt: created,
+              updatedAt: created,
+            ));
+          }
+          notifyListeners();
+        }
+      }
+    } catch (_) {}
+  }
 
   void resetForTesting() {
     _leaveRequests.clear();
@@ -309,6 +376,26 @@ class RequestsRepository extends ChangeNotifier {
   Future<Result<LeaveRequestModel>> createLeaveRequest(LeaveRequestModel request) async {
     _leaveRequests.insert(0, request);
     notifyListeners();
+
+    if (_apiClient != null) {
+      try {
+        final payload = {
+          'studentPersonId': _ensureValidGuid(request.studentId),
+          'guardianPersonId': _ensureValidGuid(request.parentId),
+          'requestType': 1, // ExcusedAbsence
+          'reason': '${request.reasonCategory}: ${request.description}',
+          'classGroupId': _ensureValidGuid(request.classId),
+        };
+        await _apiClient!.post<dynamic>(
+          '/api/v1/forms/requests/submit',
+          data: payload,
+          fromJson: (json) => json,
+        );
+      } catch (e) {
+        debugPrint('Failed to sync leave request to API: $e');
+      }
+    }
+
     return Result.success(request);
   }
 
@@ -366,6 +453,22 @@ class RequestsRepository extends ChangeNotifier {
     );
     _leaveRequests[idx] = updated;
     notifyListeners();
+
+    if (_apiClient != null && id.contains('-')) {
+      try {
+        await _apiClient!.post<dynamic>(
+          '/api/v1/forms/requests/$id/approve',
+          data: {
+            'staffPersonId': '11111111-1111-1111-1111-111111111111',
+            'notes': reviewerNotes ?? 'تایید شد',
+          },
+          fromJson: (json) => json,
+        );
+      } catch (e) {
+        debugPrint('Failed to sync approve to API: $e');
+      }
+    }
+
     return Result.success(updated);
   }
 
@@ -386,6 +489,22 @@ class RequestsRepository extends ChangeNotifier {
     );
     _leaveRequests[idx] = updated;
     notifyListeners();
+
+    if (_apiClient != null && id.contains('-')) {
+      try {
+        await _apiClient!.post<dynamic>(
+          '/api/v1/forms/requests/$id/reject',
+          data: {
+            'staffPersonId': '11111111-1111-1111-1111-111111111111',
+            'rejectionReason': reason,
+          },
+          fromJson: (json) => json,
+        );
+      } catch (e) {
+        debugPrint('Failed to sync reject to API: $e');
+      }
+    }
+
     return Result.success(updated);
   }
 
@@ -393,6 +512,26 @@ class RequestsRepository extends ChangeNotifier {
   Future<Result<MakeupBookingModel>> createMakeupBooking(MakeupBookingModel booking) async {
     _makeupBookings.insert(0, booking);
     notifyListeners();
+
+    if (_apiClient != null) {
+      try {
+        final payload = {
+          'studentPersonId': _ensureValidGuid(booking.studentId),
+          'guardianPersonId': _ensureValidGuid(booking.parentId),
+          'requestType': 2, // MakeupBooking
+          'reason': 'رزرو جبرانی: ${booking.targetCourseTitle} - ${booking.targetDateJalali} ${booking.targetTime} - ${booking.notes}',
+          'classGroupId': _ensureValidGuid(booking.targetClassId),
+        };
+        await _apiClient!.post<dynamic>(
+          '/api/v1/forms/requests/submit',
+          data: payload,
+          fromJson: (json) => json,
+        );
+      } catch (e) {
+        debugPrint('Failed to sync makeup booking to API: $e');
+      }
+    }
+
     return Result.success(booking);
   }
 
@@ -448,6 +587,22 @@ class RequestsRepository extends ChangeNotifier {
     );
     _makeupBookings[idx] = updated;
     notifyListeners();
+
+    if (_apiClient != null && id.contains('-')) {
+      try {
+        await _apiClient!.post<dynamic>(
+          '/api/v1/forms/requests/$id/approve',
+          data: {
+            'staffPersonId': '11111111-1111-1111-1111-111111111111',
+            'notes': 'جلسه جبرانی تایید شد',
+          },
+          fromJson: (json) => json,
+        );
+      } catch (e) {
+        debugPrint('Failed to sync approve to API: $e');
+      }
+    }
+
     return Result.success(updated);
   }
 
@@ -468,6 +623,22 @@ class RequestsRepository extends ChangeNotifier {
     );
     _makeupBookings[idx] = updated;
     notifyListeners();
+
+    if (_apiClient != null && id.contains('-')) {
+      try {
+        await _apiClient!.post<dynamic>(
+          '/api/v1/forms/requests/$id/reject',
+          data: {
+            'staffPersonId': '11111111-1111-1111-1111-111111111111',
+            'rejectionReason': reason,
+          },
+          fromJson: (json) => json,
+        );
+      } catch (e) {
+        debugPrint('Failed to sync reject to API: $e');
+      }
+    }
+
     return Result.success(updated);
   }
 }

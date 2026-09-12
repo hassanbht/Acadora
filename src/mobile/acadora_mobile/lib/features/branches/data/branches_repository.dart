@@ -421,9 +421,9 @@ class BranchesRepository {
     required int capacity,
     String code = '',
   }) async {
-    final effectiveCode = code.isEmpty
-        ? roomName.replaceAll(' ', '').toUpperCase()
-        : code.toUpperCase();
+    final effectiveCode = code.trim().isNotEmpty
+        ? (code.trim().length > 32 ? code.trim().substring(0, 32) : code.trim().toUpperCase())
+        : 'RM-${DateTime.now().millisecondsSinceEpoch % 1000000}';
     final payload = {
       'name': roomName,
       'code': effectiveCode,

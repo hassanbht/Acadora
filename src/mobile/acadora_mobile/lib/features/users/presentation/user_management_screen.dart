@@ -32,7 +32,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) {
+        builder: (dialogCtx, setDialogState) {
           return AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             title: const Row(
@@ -127,6 +127,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
               ElevatedButton(
                 onPressed: () async {
                   if (!formKey.currentState!.validate()) return;
+                  final messenger = ScaffoldMessenger.of(context);
                   Navigator.pop(ctx);
 
                   final result = await ref.read(userManagementControllerProvider.notifier).createUser(
@@ -139,14 +140,14 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
 
                   if (mounted) {
                     if (result.isSuccess) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      messenger.showSnackBar(
                         SnackBar(
                           content: Text('کاربر «${nameCtrl.text.trim()}» با موفقیت تعریف شد.'),
                           backgroundColor: const Color(0xFF0D9488),
                         ),
                       );
                     } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      messenger.showSnackBar(
                         SnackBar(
                           content: Text(result.error.message),
                           backgroundColor: Colors.red.shade700,
@@ -207,6 +208,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
             onPressed: () async {
               final newPass = passCtrl.text.trim();
               if (newPass.isEmpty) return;
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(ctx);
 
               final result = await ref
@@ -215,14 +217,14 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
 
               if (mounted) {
                 if (result.isSuccess) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  messenger.showSnackBar(
                     SnackBar(
                       content: Text('رمز عبور کاربر «${user.fullName}» به «$newPass» بازنشانی شد.'),
                       backgroundColor: const Color(0xFF0D9488),
                     ),
                   );
                 } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  messenger.showSnackBar(
                     SnackBar(
                       content: Text(result.error.message),
                       backgroundColor: Colors.red.shade700,
@@ -248,7 +250,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) {
+        builder: (dialogCtx, setDialogState) {
           return AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             title: Row(
@@ -334,6 +336,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
               ElevatedButton(
                 onPressed: () async {
                   if (!formKey.currentState!.validate()) return;
+                  final messenger = ScaffoldMessenger.of(context);
                   Navigator.pop(ctx);
 
                   final result = await ref.read(userManagementControllerProvider.notifier).updateUser(
@@ -346,14 +349,14 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
 
                   if (mounted) {
                     if (result.isSuccess) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      messenger.showSnackBar(
                         SnackBar(
                           content: Text('اطلاعات کاربر «${nameCtrl.text.trim()}» با موفقیت بروزرسانی شد.'),
                           backgroundColor: const Color(0xFF0D9488),
                         ),
                       );
                     } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      messenger.showSnackBar(
                         SnackBar(
                           content: Text(result.error.message),
                           backgroundColor: Colors.red.shade700,
@@ -425,6 +428,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(ctx);
 
               final result = await ref
@@ -433,14 +437,14 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
 
               if (mounted) {
                 if (result.isSuccess) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  messenger.showSnackBar(
                     SnackBar(
                       content: Text('کاربر «${user.fullName}» با موفقیت حذف شد.'),
                       backgroundColor: Colors.green.shade700,
                     ),
                   );
                 } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  messenger.showSnackBar(
                     SnackBar(
                       content: Text(result.error.message),
                       backgroundColor: Colors.red.shade700,

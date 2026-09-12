@@ -10,8 +10,22 @@ import 'package:acadora_mobile/features/auth/presentation/change_password_screen
 import 'package:acadora_mobile/features/users/data/users_repository.dart';
 import 'package:acadora_mobile/features/users/application/user_management_controller.dart';
 import 'package:acadora_mobile/features/users/presentation/user_management_screen.dart';
+import 'package:acadora_mobile/core/result.dart';
 import 'package:drift/native.dart';
 import 'package:drift/drift.dart';
+
+class _TestAuthRepository extends AuthRepository {
+  _TestAuthRepository(super.apiClient, super.database);
+
+  @override
+  Future<Result<KioskQrModel>> getMyKioskQr() async {
+    return Result.success(KioskQrModel(
+      qrContent: 'kiosk-qr-test-content',
+      secondsRemaining: 300,
+      expiresAtUtc: DateTime.now().add(const Duration(minutes: 5)),
+    ));
+  }
+}
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -31,7 +45,7 @@ void main() {
       await database.seedInitialUsersIfNeeded();
 
       apiClient = ApiClient();
-      authRepository = AuthRepository(apiClient, database);
+      authRepository = _TestAuthRepository(apiClient, database);
       authController = AuthController(authRepository);
       usersRepository = UsersRepository(apiClient, database);
       userManagementController = UserManagementController(usersRepository);
@@ -146,6 +160,7 @@ void main() {
         ProviderScope(
           overrides: [
             authControllerProvider.overrideWith((ref) => authController),
+            authRepositoryProvider.overrideWith((ref) => authRepository),
           ],
           child: const MaterialApp(
             home: Directionality(
@@ -162,6 +177,7 @@ void main() {
       expect(find.text('رمز عبور جدید'), findsOneWidget);
       expect(find.text('تکرار رمز عبور جدید'), findsOneWidget);
       expect(find.text('ثبت و ذخیره رمز جدید'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('UserManagementScreen renders user listing and filter chips', (tester) async {

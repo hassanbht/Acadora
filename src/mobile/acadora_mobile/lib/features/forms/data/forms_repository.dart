@@ -504,6 +504,43 @@ class FormsRepository {
     return List.from(_registrationFields);
   }
 
+  Future<void> fetchCustomFieldsFromApi() async {
+    try {
+      final res = await _apiClient.get<dynamic>(
+        '/api/v1/custom-fields/definitions?entityType=student',
+        fromJson: (json) => json,
+      );
+      if (res.isSuccess && res.value != null && res.value is List) {
+        final list = res.value as List;
+        for (final item in list) {
+          final fieldKey = item['fieldKey']?.toString() ?? '';
+          final labelFa = item['labelFa']?.toString() ?? '';
+          final req = item['isRequired'] == true;
+          final active = item['isActive'] != false;
+          final order = item['displayOrder'] is int ? item['displayOrder'] as int : 1;
+
+          final existingIdx = _registrationFields.indexWhere((f) => f.fieldId == 'custom.$fieldKey' || f.fieldId == fieldKey);
+          if (existingIdx != -1) {
+            _registrationFields[existingIdx].label = labelFa;
+            _registrationFields[existingIdx].isRequired = req;
+            _registrationFields[existingIdx].isEnabled = active;
+          } else {
+            _registrationFields.add(RegistrationFieldConfigModel(
+              fieldId: 'custom.$fieldKey',
+              label: labelFa,
+              type: FormFieldType.text,
+              sectionKey: 'custom',
+              isStandard: false,
+              isEnabled: active,
+              isRequired: req,
+              sortOrder: order,
+            ));
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<Result<bool>> updateRegistrationFieldConfig({
     required String fieldId,
     required bool isEnabled,
@@ -539,7 +576,8 @@ class FormsRepository {
     List<String>? options,
     String? placeholder,
   }) async {
-    final fieldId = 'custom.${DateTime.now().millisecondsSinceEpoch}';
+    final keySuffix = DateTime.now().millisecondsSinceEpoch.toString();
+    final fieldId = 'custom.field_$keySuffix';
     final newField = RegistrationFieldConfigModel(
       fieldId: fieldId,
       label: label,
@@ -553,6 +591,33 @@ class FormsRepository {
       sortOrder: _registrationFields.length + 1,
     );
     _registrationFields.add(newField);
+
+    // ارسال برخط به سرور بر اساس قانون ۱۱
+    try {
+      await _apiClient.post<dynamic>(
+        '/api/v1/custom-fields/definitions',
+        data: {
+          'entityType': 'student',
+          'fieldKey': 'field_$keySuffix',
+          'labelFa': label,
+          'labelEn': 'field_$keySuffix',
+          'dataType': type == FormFieldType.number
+              ? 2
+              : (type == FormFieldType.checkbox
+                  ? 3
+                  : (type == FormFieldType.jalaliDate
+                      ? 4
+                      : (type == FormFieldType.dropdown ? 5 : 1))),
+          'isRequired': isRequired,
+          'optionsJson': options != null ? jsonEncode(options) : null,
+          'defaultValue': null,
+          'displayOrder': newField.sortOrder,
+          'isActive': true,
+        },
+        fromJson: (json) => json,
+      );
+    } catch (_) {}
+
     return Result.success(newField);
   }
 

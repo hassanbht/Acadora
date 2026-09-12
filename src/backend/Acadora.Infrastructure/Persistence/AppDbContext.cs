@@ -1,4 +1,4 @@
-using Acadora.Modules.Academic.Domain;
+﻿using Acadora.Modules.Academic.Domain;
 using Acadora.Modules.Core.Domain;
 using Acadora.Modules.Finance.Domain;
 using Acadora.SharedKernel;
@@ -1501,6 +1501,11 @@ public sealed class AppDbContext : DbContext
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        if (_tenantContext.TenantId != Guid.Empty && !Database.IsInMemory())
+        {
+            await Database.ExecuteSqlRawAsync($"SET app.tenant_id = '{_tenantContext.TenantId}';", cancellationToken);
+        }
+
         var aggregates = ChangeTracker.Entries<AggregateRoot<Guid>>()
             .Where(e => e.Entity.DomainEvents.Any())
             .Select(e => e.Entity)
@@ -1524,4 +1529,5 @@ public sealed class AppDbContext : DbContext
         return await base.SaveChangesAsync(cancellationToken);
     }
 }
+
 

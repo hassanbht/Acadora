@@ -268,6 +268,7 @@ class _KioskQrSectionState extends ConsumerState<_KioskQrSection> {
   KioskQrModel? _qr;
   String? _error;
   Timer? _timer;
+  bool _isDisposed = false;
 
   @override
   void initState() {
@@ -277,25 +278,33 @@ class _KioskQrSectionState extends ConsumerState<_KioskQrSection> {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _timer?.cancel();
+    _timer = null;
     super.dispose();
   }
 
   Future<void> _load() async {
     final result = await ref.read(authRepositoryProvider).getMyKioskQr();
-    if (!mounted) return;
+    if (!mounted || _isDisposed) return;
 
     _timer?.cancel();
+    if (_isDisposed) return;
+
     if (result.isSuccess) {
       setState(() {
         _qr = result.value;
         _error = null;
       });
       final refreshIn = result.value.secondsRemaining > 0 ? result.value.secondsRemaining : 1;
-      _timer = Timer(Duration(seconds: refreshIn), _load);
+      if (!_isDisposed) {
+        _timer = Timer(Duration(seconds: refreshIn), _load);
+      }
     } else {
       setState(() => _error = result.error.message);
-      _timer = Timer(const Duration(seconds: 10), _load);
+      if (!_isDisposed) {
+        _timer = Timer(const Duration(seconds: 10), _load);
+      }
     }
   }
 

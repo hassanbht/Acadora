@@ -495,110 +495,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                                   fontWeight: FontWeight.bold,
                                   color: Colors.grey)),
                         ),
-                        if (canManageCourses)
-                          _buildSidebarDirectLink(
-                            icon: Icons.school_outlined,
-                            title: 'دوره‌ها و کلاس‌ها',
-                            onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                    builder: (_) =>
-                                        const CourseManagementScreen())),
-                          ),
-                        _buildSidebarDirectLink(
-                          icon: Icons.rule_folder_outlined,
-                          title: 'کارتابل مرخصی و جبرانی',
-                          onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) =>
-                                      const RequestsApprovalCenterScreen())),
-                        ),
-                        _buildSidebarDirectLink(
-                          icon: Icons.workspace_premium_outlined,
-                          title: 'کارنامه توصیفی و نمرات',
-                          onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) =>
-                                      const TeacherReportCardsManagementScreen())),
-                        ),
-                        _buildSidebarDirectLink(
-                          icon: Icons.assignment_outlined,
-                          title: 'تکالیف و تمرین‌های کلاسی',
-                          onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) =>
-                                      const TeacherAssignmentsScreen())),
-                        ),
-                        _buildSidebarDirectLink(
-                          icon: Icons.workspace_premium,
-                          title: 'گواهی‌نامه‌های پایان دوره',
-                          onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) =>
-                                      const CourseCertificatesManagementScreen())),
-                        ),
-                        if (canManageEvents)
-                          _buildSidebarDirectLink(
-                            icon: Icons.celebration_outlined,
-                            title: 'رویدادها و کارگاه‌ها',
-                            onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                    builder: (_) =>
-                                        const EventsManagementScreen())),
-                          ),
-                        if (canManageForms)
-                          _buildSidebarDirectLink(
-                            icon: Icons.dynamic_form_outlined,
-                            title: 'فرم‌های ثبت‌نام دیجیتال',
-                            onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                    builder: (_) => const DynamicFormScreen())),
-                          ),
-                        if (canManagePOS)
-                          _buildSidebarDirectLink(
-                            icon: Icons.point_of_sale_outlined,
-                            title: 'کارت‌خوان و پایانه‌های POS',
-                            onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                    builder: (_) =>
-                                        const PosTerminalManagementScreen())),
-                          ),
-                        if (canManagePOS)
-                          _buildSidebarDirectLink(
-                            icon: Icons.receipt_long_outlined,
-                            title: 'تسویه شیفت صندوق',
-                            onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                    builder: (_) =>
-                                        const CashierSettlementReportScreen())),
-                          ),
-                        _buildSidebarDirectLink(
-                          icon: Icons.discount_outlined,
-                          title: 'مدیریت کدهای تخفیف',
-                          onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) =>
-                                      const DiscountManagementScreen())),
-                        ),
-                        if (canViewFinancialReports)
-                          _buildSidebarDirectLink(
-                            icon: Icons.analytics_outlined,
-                            title: 'داشبورد مدیریتی و مالی',
-                            onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                    builder: (_) =>
-                                        const ManagerDashboardScreen())),
-                          ),
+                        // ۱. اطلاعات پایه و زیرساختی (پیش‌نیاز سایر تعاریف)
                         if (canManageBranches)
                           _buildSidebarDirectLink(
                             icon: Icons.domain_outlined,
@@ -619,15 +516,43 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                                     builder: (_) =>
                                         const UserManagementScreen())),
                           ),
-                        if (canManageBranding)
+                        if (canManageCourses)
                           _buildSidebarDirectLink(
-                            icon: Icons.palette_outlined,
-                            title: 'هویت بصری و وایت‌لیبل',
+                            icon: Icons.school_outlined,
+                            title: 'دوره‌ها و کلاس‌ها',
                             onTap: () => Navigator.push(
                                 context,
                                 MaterialPageRoute(
                                     builder: (_) =>
-                                        const AcademyBrandingScreen())),
+                                        const CourseManagementScreen())),
+                          ),
+                        if (canManageForms)
+                          _buildSidebarDirectLink(
+                            icon: Icons.dynamic_form_outlined,
+                            title: 'فرم‌های ثبت‌نام دیجیتال',
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => const DynamicFormScreen())),
+                          ),
+                        _buildSidebarDirectLink(
+                          icon: Icons.discount_outlined,
+                          title: 'مدیریت کدهای تخفیف',
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      const DiscountManagementScreen())),
+                        ),
+                        if (canManagePOS)
+                          _buildSidebarDirectLink(
+                            icon: Icons.point_of_sale_outlined,
+                            title: 'کارت‌خوان و پایانه‌های POS',
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const PosTerminalManagementScreen())),
                           ),
                         if (canManageOnlineClassroom)
                           _buildSidebarDirectLink(
@@ -638,6 +563,86 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                                 MaterialPageRoute(
                                     builder: (_) =>
                                         const OnlineClassroomSettingsScreen())),
+                          ),
+                        if (canManageBranding)
+                          _buildSidebarDirectLink(
+                            icon: Icons.palette_outlined,
+                            title: 'هویت بصری و وایت‌لیبل',
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const AcademyBrandingScreen())),
+                          ),
+
+                        // ۲. امور آموزشی و فرآیندهای کلاسی
+                        _buildSidebarDirectLink(
+                          icon: Icons.rule_folder_outlined,
+                          title: 'کارتابل مرخصی و جبرانی',
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      const RequestsApprovalCenterScreen())),
+                        ),
+                        _buildSidebarDirectLink(
+                          icon: Icons.assignment_outlined,
+                          title: 'تکالیف و تمرین‌های کلاسی',
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      const TeacherAssignmentsScreen())),
+                        ),
+                        _buildSidebarDirectLink(
+                          icon: Icons.workspace_premium_outlined,
+                          title: 'کارنامه توصیفی و نمرات',
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      const TeacherReportCardsManagementScreen())),
+                        ),
+                        _buildSidebarDirectLink(
+                          icon: Icons.workspace_premium,
+                          title: 'گواهی‌نامه‌های پایان دوره',
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      const CourseCertificatesManagementScreen())),
+                        ),
+                        if (canManageEvents)
+                          _buildSidebarDirectLink(
+                            icon: Icons.celebration_outlined,
+                            title: 'رویدادها و کارگاه‌ها',
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const EventsManagementScreen())),
+                          ),
+
+                        // ۳. امور مالی و گزارش‌های مدیریتی
+                        if (canManagePOS)
+                          _buildSidebarDirectLink(
+                            icon: Icons.receipt_long_outlined,
+                            title: 'تسویه شیفت صندوق',
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const CashierSettlementReportScreen())),
+                          ),
+                        if (canViewFinancialReports)
+                          _buildSidebarDirectLink(
+                            icon: Icons.analytics_outlined,
+                            title: 'داشبورد مدیریتی و مالی',
+                            onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const ManagerDashboardScreen())),
                           ),
                       ],
                     ),
@@ -1097,179 +1102,13 @@ class _StaffShellState extends ConsumerState<StaffShell> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Section 1: Academic & Offerings
-        _buildSectionTitle('آموزش، دوره‌ها و کارگاه‌ها', Icons.school),
-        const SizedBox(height: 8),
-        _buildModuleGrid(context, [
-          if (canManageCourses)
-            _ModuleItem(
-              title: 'دوره‌ها و کلاس‌ها',
-              subtitle: 'تعریف دروس، ظرفیت و برنامه کلاسی',
-              icon: Icons.auto_stories_outlined,
-              color: const Color(0xFF0D9488),
-              onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const CourseManagementScreen())),
-            ),
-          _ModuleItem(
-            title: 'کارتابل مرخصی و جبرانی',
-            subtitle: 'بررسی و تایید درخواست‌های اولیا',
-            icon: Icons.rule_folder_outlined,
-            color: const Color(0xFF0F766E),
-            onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const RequestsApprovalCenterScreen())),
-          ),
-          _ModuleItem(
-            title: 'کارنامه توصیفی و نمرات',
-            subtitle: 'نمره‌دهی مهارت‌ها و صدور کارنامه',
-            icon: Icons.workspace_premium_outlined,
-            color: const Color(0xFFD97706),
-            onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) =>
-                        const TeacherReportCardsManagementScreen())),
-          ),
-          _ModuleItem(
-            title: 'تکالیف و تمرین‌های کلاسی',
-            subtitle: 'تعریف تمرین، مهلت و ثبت بازخورد',
-            icon: Icons.assignment_outlined,
-            color: const Color(0xFF0D9488),
-            onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const TeacherAssignmentsScreen())),
-          ),
-          _ModuleItem(
-            title: 'گواهی‌نامه‌های پایان دوره',
-            subtitle: 'صدور، مهر اصالت و استعلام مدرک',
-            icon: Icons.workspace_premium,
-            color: const Color(0xFFB45309),
-            onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) =>
-                        const CourseCertificatesManagementScreen())),
-          ),
-          if (canManageEvents)
-            _ModuleItem(
-              title: 'رویدادها و کارگاه‌ها',
-              subtitle: 'مسترکلاس‌ها، وبینارها و بلیت‌فروشی',
-              icon: Icons.celebration_outlined,
-              color: Colors.purple,
-              onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const EventsManagementScreen())),
-            ),
-          if (canManageForms)
-            _ModuleItem(
-              title: 'فرم‌های ثبت‌نام دیجیتال',
-              subtitle: 'طراحی فرم، فیلدها و کارتابل امضا',
-              icon: Icons.dynamic_form_outlined,
-              color: Colors.blue.shade700,
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const DynamicFormScreen())),
-            ),
-          if (canDispatchTeachers)
-            _ModuleItem(
-              title: 'استقرار و اعزام اساتید',
-              subtitle: 'تقسیم کار و اعزام به شعب',
-              icon: Icons.badge_outlined,
-              color: Colors.indigo,
-              onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const TeacherDispatchManagementScreen())),
-            ),
-          _ModuleItem(
-            title: 'پرونده‌ها و فرم‌های ثبت‌نام',
-            subtitle: 'مشاهده، ویرایش و حذف ثبت‌نام‌های هنرجویان',
-            icon: Icons.folder_shared_outlined,
-            color: Colors.deepOrange.shade800,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const RegisteredEnrollmentsScreen(),
-              ),
-            ),
-          ),
-        ]),
-
-        const SizedBox(height: 20),
-
-        // Section 2: Finance & Cashier
-        _buildSectionTitle(
-            'مالی، صندوق و انبارداری', Icons.account_balance_wallet_outlined),
-        const SizedBox(height: 8),
-        _buildModuleGrid(context, [
-          if (canManagePOS)
-            _ModuleItem(
-              title: 'کارت‌خوان و POS',
-              subtitle: 'پیکربندی پایانه‌ها و دستگاه‌ها',
-              icon: Icons.point_of_sale_outlined,
-              color: Colors.green.shade700,
-              onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const PosTerminalManagementScreen())),
-            ),
-          if (canManagePOS)
-            _ModuleItem(
-              title: 'تسویه شیفت صندوق',
-              subtitle: 'گزارش پایان شیفت و بستن صندوق',
-              icon: Icons.receipt_long_outlined,
-              color: Colors.amber.shade800,
-              onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const CashierSettlementReportScreen())),
-            ),
-          _ModuleItem(
-            title: 'انبار اموال و تجهیزات',
-            subtitle: 'اموال اتاق‌ها، تجهیزات و استهلاک',
-            icon: Icons.inventory_2_outlined,
-            color: Colors.blueGrey,
-            onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const EquipmentInventoryScreen())),
-          ),
-          _ModuleItem(
-            title: 'تخفیف‌ها و جشنواره‌ها',
-            subtitle: 'تعریف، ویرایش و حذف کوپن تخفیف',
-            icon: Icons.discount_outlined,
-            color: Colors.purple.shade700,
-            onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const DiscountManagementScreen())),
-          ),
-          if (canViewFinancialReports)
-            _ModuleItem(
-              title: 'داشبورد مدیریتی و مالی',
-              subtitle: 'شاخص‌های کلیدی، درآمد و وصولی',
-              icon: Icons.analytics_outlined,
-              color: const Color(0xFF0F766E),
-              onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const ManagerDashboardScreen())),
-            ),
-        ]),
-
-        const SizedBox(height: 20),
-
-        // Section 3: Settings & Multi-tenancy
-        _buildSectionTitle('مدیریت، شعب و زیرساخت', Icons.settings_outlined),
+        // Section 1: Base Infrastructure & Definitions (پیش‌نیازهای اولیه سیستم)
+        _buildSectionTitle('اطلاعات پایه، شعب و زیرساخت', Icons.settings_outlined),
         const SizedBox(height: 8),
         _buildModuleGrid(context, [
           if (canManageBranches)
             _ModuleItem(
-              title: 'مدیریت شعب و اتاق ',
+              title: 'مدیریت شعب و اتاق‌ها',
               subtitle: 'تعریف شعب، اتاق‌ها و ظرفیت‌ها',
               icon: Icons.domain_outlined,
               color: Colors.teal.shade800,
@@ -1288,6 +1127,26 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                   context,
                   MaterialPageRoute(
                       builder: (_) => const UserManagementScreen())),
+            ),
+          if (canManageCourses)
+            _ModuleItem(
+              title: 'دوره‌ها و کلاس‌ها',
+              subtitle: 'تعریف دروس، ظرفیت و برنامه کلاسی',
+              icon: Icons.auto_stories_outlined,
+              color: const Color(0xFF0D9488),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const CourseManagementScreen())),
+            ),
+          if (canManageForms)
+            _ModuleItem(
+              title: 'فرم‌های ثبت‌نام دیجیتال',
+              subtitle: 'طراحی فرم، فیلدها و کارتابل امضا',
+              icon: Icons.dynamic_form_outlined,
+              color: Colors.blue.shade700,
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const DynamicFormScreen())),
             ),
           if (canManageBranding)
             _ModuleItem(
@@ -1321,6 +1180,152 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                   MaterialPageRoute(
                       builder: (_) =>
                           const OnlineClassroomSettingsScreen())),
+            ),
+        ]),
+
+        const SizedBox(height: 20),
+
+        // Section 2: Academic & Operations
+        _buildSectionTitle('آموزش، کلاس‌ها و کارگاه‌ها', Icons.school),
+        const SizedBox(height: 8),
+        _buildModuleGrid(context, [
+          _ModuleItem(
+            title: 'پرونده‌ها و فرم‌های ثبت‌نام',
+            subtitle: 'مشاهده، ویرایش و حذف ثبت‌نام‌های هنرجویان',
+            icon: Icons.folder_shared_outlined,
+            color: Colors.deepOrange.shade800,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const RegisteredEnrollmentsScreen(),
+              ),
+            ),
+          ),
+          if (canDispatchTeachers)
+            _ModuleItem(
+              title: 'استقرار و اعزام اساتید',
+              subtitle: 'تقسیم کار و اعزام به شعب',
+              icon: Icons.badge_outlined,
+              color: Colors.indigo,
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const TeacherDispatchManagementScreen())),
+            ),
+          _ModuleItem(
+            title: 'کارتابل مرخصی و جبرانی',
+            subtitle: 'بررسی و تایید درخواست‌های اولیا',
+            icon: Icons.rule_folder_outlined,
+            color: const Color(0xFF0F766E),
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const RequestsApprovalCenterScreen())),
+          ),
+          _ModuleItem(
+            title: 'تکالیف و تمرین‌های کلاسی',
+            subtitle: 'تعریف تمرین، مهلت و ثبت بازخورد',
+            icon: Icons.assignment_outlined,
+            color: const Color(0xFF0D9488),
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const TeacherAssignmentsScreen())),
+          ),
+          _ModuleItem(
+            title: 'کارنامه توصیفی و نمرات',
+            subtitle: 'نمره‌دهی مهارت‌ها و صدور کارنامه',
+            icon: Icons.workspace_premium_outlined,
+            color: const Color(0xFFD97706),
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) =>
+                        const TeacherReportCardsManagementScreen())),
+          ),
+          _ModuleItem(
+            title: 'گواهی‌نامه‌های پایان دوره',
+            subtitle: 'صدور، مهر اصالت و استعلام مدرک',
+            icon: Icons.workspace_premium,
+            color: const Color(0xFFB45309),
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) =>
+                        const CourseCertificatesManagementScreen())),
+          ),
+          if (canManageEvents)
+            _ModuleItem(
+              title: 'رویدادها و کارگاه‌ها',
+              subtitle: 'مسترکلاس‌ها، وبینارها و بلیت‌فروشی',
+              icon: Icons.celebration_outlined,
+              color: Colors.purple,
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const EventsManagementScreen())),
+            ),
+        ]),
+
+        const SizedBox(height: 20),
+
+        // Section 3: Finance, Inventory & Reports
+        _buildSectionTitle(
+            'مالی، صندوق و گزارش‌ها', Icons.account_balance_wallet_outlined),
+        const SizedBox(height: 8),
+        _buildModuleGrid(context, [
+          if (canManagePOS)
+            _ModuleItem(
+              title: 'کارت‌خوان و POS',
+              subtitle: 'پیکربندی پایانه‌ها و دستگاه‌ها',
+              icon: Icons.point_of_sale_outlined,
+              color: Colors.green.shade700,
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const PosTerminalManagementScreen())),
+            ),
+          _ModuleItem(
+            title: 'تخفیف‌ها و جشنواره‌ها',
+            subtitle: 'تعریف، ویرایش و حذف کوپن تخفیف',
+            icon: Icons.discount_outlined,
+            color: Colors.purple.shade700,
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const DiscountManagementScreen())),
+          ),
+          if (canManagePOS)
+            _ModuleItem(
+              title: 'تسویه شیفت صندوق',
+              subtitle: 'گزارش پایان شیفت و بستن صندوق',
+              icon: Icons.receipt_long_outlined,
+              color: Colors.amber.shade800,
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const CashierSettlementReportScreen())),
+            ),
+          _ModuleItem(
+            title: 'انبار اموال و تجهیزات',
+            subtitle: 'اموال اتاق‌ها، تجهیزات و استهلاک',
+            icon: Icons.inventory_2_outlined,
+            color: Colors.blueGrey,
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const EquipmentInventoryScreen())),
+          ),
+          if (canViewFinancialReports)
+            _ModuleItem(
+              title: 'داشبورد مدیریتی و مالی',
+              subtitle: 'شاخص‌های کلیدی، درآمد و وصولی',
+              icon: Icons.analytics_outlined,
+              color: const Color(0xFF0F766E),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const ManagerDashboardScreen())),
             ),
           _ModuleItem(
             title: 'کنسول لاگ و دیباگ سیستم',

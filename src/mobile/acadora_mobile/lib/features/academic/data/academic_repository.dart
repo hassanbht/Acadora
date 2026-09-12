@@ -268,6 +268,58 @@ class AcademicRepository extends ChangeNotifier {
     return newTeacher;
   }
 
+  Future<TeacherItem> addTeacherAsync({
+    required String fullName,
+    required String mobile,
+    String? skills,
+  }) async {
+    final localId = _nextId('tch');
+    var teacher = TeacherItem(
+      id: localId,
+      fullName: fullName.trim(),
+      mobile: mobile.trim(),
+      skills: skills?.trim(),
+    );
+    _teachers.add(teacher);
+    notifyListeners();
+
+    if (_apiClient != null) {
+      final parts = fullName.trim().split(' ');
+      final firstName = parts.isNotEmpty ? parts.first : fullName.trim();
+      final lastName = parts.length > 1 ? parts.sublist(1).join(' ') : 'مدرس';
+      try {
+        final res = await _apiClient!.post<dynamic>(
+          '/api/v1/people/teachers',
+          data: {
+            'firstName': firstName,
+            'lastName': lastName,
+            'mobile': mobile.trim(),
+            'skills': skills?.trim(),
+          },
+          fromJson: (json) => json,
+        );
+        if (res.isSuccess && res.value is Map<String, dynamic>) {
+          final serverId = (res.value['teacherProfileId'] ?? res.value['personId'] ?? res.value['id'])?.toString();
+          if (serverId != null && serverId.isNotEmpty) {
+            final idx = _teachers.indexWhere((t) => t.id == localId);
+            teacher = TeacherItem(
+              id: serverId,
+              fullName: teacher.fullName,
+              mobile: teacher.mobile,
+              skills: teacher.skills,
+            );
+            if (idx != -1) {
+              _teachers[idx] = teacher;
+            }
+            notifyListeners();
+          }
+        }
+      } catch (_) {}
+    }
+
+    return teacher;
+  }
+
   CourseItem addCourse({
     required String title,
     required String code,

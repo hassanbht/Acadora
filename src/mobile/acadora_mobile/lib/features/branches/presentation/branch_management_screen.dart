@@ -541,7 +541,7 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
   void _showAddRoomDialog(BuildContext context, String branchId) {
     final roomNameCtrl = TextEditingController();
     final capacityCtrl = TextEditingController(text: '12');
-    String selectedType = 'art_studio';
+    const selectedType = 'general_class';
 
     showDialog(
       context: context,
@@ -560,29 +560,6 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                     decoration: const InputDecoration(
                         labelText: 'نام اتاق / کارگاه *',
                         prefixIcon: Icon(Icons.meeting_room))),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  value: selectedType,
-                  decoration: const InputDecoration(
-                      labelText: 'کاربری اتاق',
-                      prefixIcon: Icon(Icons.category)),
-                  items: const [
-                    DropdownMenuItem(
-                        value: 'art_studio', child: Text('اتاق طراحی و نقاشی')),
-                    DropdownMenuItem(
-                        value: 'digital_lab',
-                        child: Text('سایت دیجیتال و کامپیوتر')),
-                    DropdownMenuItem(
-                        value: 'pottery_workshop',
-                        child: Text('کارگاه سفال و مجسمه‌سازی')),
-                    DropdownMenuItem(
-                        value: 'voice_studio',
-                        child: Text('استودیو دوبلاژ و صدا')),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) setDState(() => selectedType = val);
-                  },
-                ),
                 const SizedBox(height: 10),
                 TextField(
                     controller: capacityCtrl,

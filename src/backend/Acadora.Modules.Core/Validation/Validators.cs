@@ -2,6 +2,8 @@ using Acadora.SharedKernel;
 using Acadora.SharedKernel.IranLocale;
 using Acadora.Modules.Core.Domain;
 using FluentValidation;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Acadora.Modules.Core.Validation;
 
@@ -124,12 +126,68 @@ public sealed record TransitionStudentStatusDto(
     StudentStatus TargetStatus,
     string? Reason);
 
+public sealed class SingleOrListStringJsonConverter : JsonConverter<List<string>?>
+{
+    public override List<string>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null)
+            return null;
+
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            var str = reader.GetString();
+            if (string.IsNullOrWhiteSpace(str))
+                return new List<string>();
+
+            return str.Split(new[] { ',', '،', ';' }, StringSplitOptions.RemoveEmptyEntries)
+                      .Select(s => s.Trim())
+                      .Where(s => !string.IsNullOrEmpty(s))
+                      .ToList();
+        }
+
+        if (reader.TokenType == JsonTokenType.StartArray)
+        {
+            var list = new List<string>();
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndArray)
+                    break;
+                if (reader.TokenType == JsonTokenType.String)
+                {
+                    var val = reader.GetString();
+                    if (!string.IsNullOrWhiteSpace(val))
+                        list.Add(val.Trim());
+                }
+            }
+            return list;
+        }
+
+        return null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, List<string>? value, JsonSerializerOptions options)
+    {
+        if (value == null)
+        {
+            writer.WriteNullValue();
+            return;
+        }
+        writer.WriteStartArray();
+        foreach (var item in value)
+        {
+            writer.WriteStringValue(item);
+        }
+        writer.WriteEndArray();
+    }
+}
+
 public sealed record CreateTeacherDto(
     string FirstName,
     string LastName,
     string? Mobile,
     string? Email,
     string? Bio,
+    [property: JsonConverter(typeof(SingleOrListStringJsonConverter))]
     List<string>? Skills,
     List<Guid>? AssignedBranchIds,
     string? ContractNumber,

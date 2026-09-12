@@ -6,6 +6,8 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/local_database.dart';
 import '../../../../core/jalali_utils.dart';
 import '../../data/academic_repository.dart';
+import '../../../users/data/users_repository.dart';
+import '../../../users/application/user_management_controller.dart';
 
 class TeacherManagementDialog extends ConsumerStatefulWidget {
   final Function(TeacherItem createdTeacher)? onTeacherCreated;
@@ -24,6 +26,7 @@ class _TeacherManagementDialogState extends ConsumerState<TeacherManagementDialo
   final _nameController = TextEditingController();
   final _mobileController = TextEditingController();
   final _skillsController = TextEditingController();
+  bool _isSaving = false;
 
   @override
   void dispose() {
@@ -112,65 +115,69 @@ class _TeacherManagementDialogState extends ConsumerState<TeacherManagementDialo
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     TextButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: _isSaving ? null : () => Navigator.pop(context),
                       child: const Text('انصراف'),
                     ),
                     const SizedBox(width: 8),
                     ElevatedButton.icon(
-                      onPressed: () async {
-                        if (_formKey.currentState!.validate()) {
-                          final name = _nameController.text.trim();
-                          final phone = _mobileController.text.trim();
+                      onPressed: _isSaving
+                          ? null
+                          : () async {
+                              if (!_formKey.currentState!.validate()) return;
+                              setState(() => _isSaving = true);
 
-                          final teacher = AcademicRepository.instance.addTeacher(
-                            fullName: name,
-                            mobile: phone,
-                            skills: _skillsController.text.isNotEmpty ? _skillsController.text : null,
-                          );
+                              final name = _nameController.text.trim();
+                              final phone = _mobileController.text.trim();
+                              final cleanPhoneEng = JalaliUtils.toEnglishDigits(phone);
+                              final username = 'tch_${cleanPhoneEng.length >= 4 ? cleanPhoneEng.substring(cleanPhoneEng.length - 4) : cleanPhoneEng}';
 
-                          // Register in LocalAppDatabase as user with role 'teacher'
-                          final cleanPhoneEng = JalaliUtils.toEnglishDigits(phone);
-                          final username = 'tch_${cleanPhoneEng.length >= 4 ? cleanPhoneEng.substring(cleanPhoneEng.length - 4) : cleanPhoneEng}';
-                          final userId = 'usr-tch-${DateTime.now().millisecondsSinceEpoch}';
+                              // ۱. ثبت استاد در AcademicRepository و ارسال به سرور
+                              final teacher = await AcademicRepository.instance.addTeacherAsync(
+                                fullName: name,
+                                mobile: phone,
+                                skills: _skillsController.text.isNotEmpty ? _skillsController.text : null,
+                              );
 
-                          final db = ref.read(localDatabaseProvider);
-                          await db.upsertUser(
-                            LocalUsersCompanion.insert(
-                              userId: userId,
-                              username: username,
-                              password: '123456',
-                              fullName: name,
-                              phoneNumber: phone,
-                              role: const Value('teacher'),
-                              capabilitiesJson: Value(jsonEncode([
-                                'attendance.mark',
-                                'attendance.finalize',
-                                'course.manage',
-                              ])),
-                              isInitialPassword: const Value(true),
-                              createdAtUtc: DateTime.now().toUtc(),
-                              updatedAtUtc: DateTime.now().toUtc(),
-                            ),
-                          );
+                              // ۲. ثبت قطعی در مدیریت کاربران با نقش استاد و رمز اولیه ۱۲۳۴۵۶
+                              await ref.read(usersRepositoryProvider).createUser(
+                                    username: username,
+                                    fullName: name,
+                                    phoneNumber: phone,
+                                    role: 'teacher',
+                                    initialPassword: '123456',
+                                    capabilities: [
+                                      'attendance.mark',
+                                      'attendance.finalize',
+                                      'course.manage',
+                                    ],
+                                  );
 
-                          if (widget.onTeacherCreated != null) {
-                            widget.onTeacherCreated!(teacher);
-                          }
+                              // ۳. به‌روزرسانی زنده لیست کاربران
+                              ref.read(userManagementControllerProvider.notifier).loadUsers();
 
-                          if (context.mounted) {
-                            Navigator.pop(context);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('استاد «$name» با موفقیت تعریف و در مدیریت کاربران ایجاد شد (رمز اولیه: ۱۲۳۴۵۶).'),
-                                backgroundColor: const Color(0xFF0D9488),
-                                duration: const Duration(seconds: 4),
-                              ),
-                            );
-                          }
-                        }
-                      },
-                      icon: const Icon(Icons.check, size: 18),
-                      label: const Text('ثبت پرونده استاد'),
+                              if (widget.onTeacherCreated != null) {
+                                widget.onTeacherCreated!(teacher);
+                              }
+
+                              if (context.mounted) {
+                                Navigator.pop(context);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('استاد «$name» با موفقیت تعریف و در مدیریت کاربران ایجاد شد (رمز اولیه: ۱۲۳۴۵۶).'),
+                                    backgroundColor: const Color(0xFF0D9488),
+                                    duration: const Duration(seconds: 4),
+                                  ),
+                                );
+                              }
+                            },
+                      icon: _isSaving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.check, size: 18),
+                      label: Text(_isSaving ? 'در حال ثبت...' : 'ثبت پرونده استاد'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF0D9488),
                         foregroundColor: Colors.white,
