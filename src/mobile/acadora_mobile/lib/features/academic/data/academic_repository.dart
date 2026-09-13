@@ -155,6 +155,7 @@ class AcademicRepository extends ChangeNotifier {
 
   ApiClient? _apiClient;
   bool _isInitialized = false;
+  bool _syncing = false;
 
   void setApiClient(ApiClient client) {
     _apiClient = client;
@@ -504,6 +505,50 @@ class AcademicRepository extends ChangeNotifier {
 
     _offerings.insert(0, newOffering);
     notifyListeners();
+
+    // جزئیات دوره از طریق موجودیت ClassGroup روی سرور پایدار می‌شود تا پس از
+    // restart قابل بازیابی باشد (نگاشت انتخابی به /academic/classes)
+    if (_apiClient != null) {
+      _apiClient!.post<dynamic>(
+        ApiEndpoints.classes,
+        data: {
+          'branchId': '00000000-0000-0000-0000-000000000000',
+          'courseLevelId': courseId,
+          'teacherPersonId': teacherId,
+          'title': course?.title ?? 'دوره تخصصی',
+          'code': course?.code ?? 'CRS-00',
+          'minCapacity': 1,
+          'maxCapacity': capacity,
+          'startDateUtc': DateTime.now().toUtc().toIso8601String(),
+          'totalPlannedSessions': 12,
+          'durationHours': durationHours,
+          'syllabus': syllabus.trim(),
+        },
+        fromJson: (json) => json,
+      ).then((res) {
+        if (res.isSuccess && res.value is Map<String, dynamic>) {
+          final serverId = res.value['id']?.toString();
+          if (serverId != null && serverId.isNotEmpty) {
+            final idx = _offerings.indexWhere((o) => o.id == newOffering.id);
+            if (idx != -1) {
+              _offerings[idx] = CourseOfferingDetailItem(
+                id: serverId,
+                courseId: newOffering.courseId,
+                courseTitle: newOffering.courseTitle,
+                courseCode: newOffering.courseCode,
+                teacherId: teacherId,
+                teacherName: teacherName.trim(),
+                durationHours: durationHours,
+                syllabus: syllabus.trim(),
+                startDateJalali: newOffering.startDateJalali,
+                capacity: capacity,
+              );
+              notifyListeners();
+            }
+          }
+        }
+      }).catchError((_) {});
+    }
   }
 
   void updateOfferingDetail({
@@ -516,14 +561,29 @@ class AcademicRepository extends ChangeNotifier {
     required int capacity,
   }) {
     final index = _offerings.indexWhere((o) => o.id == offeringId);
-    if (index != -1) {
-      _offerings[index].teacherId = teacherId;
-      _offerings[index].teacherName = teacherName.trim();
-      _offerings[index].durationHours = durationHours;
-      _offerings[index].syllabus = syllabus.trim();
-      _offerings[index].startDateJalali = startDateJalali.trim();
-      _offerings[index].capacity = capacity;
-      notifyListeners();
+    if (index == -1) return;
+    _offerings[index].teacherId = teacherId;
+    _offerings[index].teacherName = teacherName.trim();
+    _offerings[index].durationHours = durationHours;
+    _offerings[index].syllabus = syllabus.trim();
+    _offerings[index].startDateJalali = startDateJalali.trim();
+    _offerings[index].capacity = capacity;
+    notifyListeners();
+
+    if (_apiClient != null) {
+      _apiClient!.put<dynamic>(
+        '${ApiEndpoints.classes}/$offeringId',
+        data: {
+          'teacherPersonId': teacherId,
+          'title': _offerings[index].courseTitle,
+          'code': _offerings[index].courseCode,
+          'maxCapacity': capacity,
+          'startDateUtc': DateTime.now().toUtc().toIso8601String(),
+          'durationHours': durationHours,
+          'syllabus': syllabus.trim(),
+        },
+        fromJson: (json) => json,
+      ).catchError((_) => Result.failure<dynamic>(const AppError(code: 'API_ERROR', message: '')));
     }
   }
 
@@ -535,6 +595,14 @@ class AcademicRepository extends ChangeNotifier {
 
     _offerings.removeWhere((o) => o.id == offeringId);
     notifyListeners();
+
+    if (_apiClient != null) {
+      _apiClient!.delete<dynamic>(
+        '${ApiEndpoints.classes}/$offeringId',
+        fromJson: (json) => json,
+      ).catchError((_) => Result.failure<dynamic>(const AppError(code: 'API_ERROR', message: '')));
+    }
+
     return null;
   }
 
@@ -724,110 +792,163 @@ class AcademicRepository extends ChangeNotifier {
     return null; // Success
   }
 
-  /// همگام‌سازی و دریافت دوره‌ها، اساتید و کلاس‌های واقعی از API سرور
+  /// همگام‌سازی و دریافت دوره‌ها، اساتید و کلاس‌ها (و جزئیات اجرایی دوره)
+  /// از API سرور. هر اندپوینتی که موفق باشد، لیست مربوطه کاملاً از روی دادهٔ
+  /// سرور بازسازی می‌شود (حذف اقلام منسوخ). در صورت خطای شبکه، دادهٔ محلی حفظ می‌شود.
   Future<void> syncFromApi(ApiClient apiClient) async {
+    if (_syncing) return;
+    _syncing = true;
     try {
-      // 1. واکشی اساتید
-      final teachersRes = await apiClient.get<List<dynamic>>(
-        '/api/v1/people/teachers',
-        fromJson: (json) => json is List ? json : [],
-      );
-      if (teachersRes.isSuccess && teachersRes.value.isNotEmpty) {
-        for (final item in teachersRes.value) {
-          if (item is Map<String, dynamic>) {
-            final id = item['id']?.toString() ?? item['personId']?.toString() ?? '';
-            final fullName = item['fullName'] as String? ?? '';
-            final mobile = item['mobile'] as String? ?? '';
-            final skills = item['skills'] as String?;
-            if (id.isNotEmpty && fullName.isNotEmpty) {
-              final exists = _teachers.any((t) => t.id == id);
-              if (!exists) {
-                _teachers.add(TeacherItem(
-                  id: id,
-                  fullName: fullName,
-                  mobile: mobile,
-                  skills: skills,
-                ));
-              }
-            }
-          }
-        }
-      }
+      await _doSyncFromApi(apiClient);
+    } finally {
+      _syncing = false;
+    }
+  }
 
-      // 2. واکشی دوره‌ها
-      final coursesRes = await apiClient.get<List<dynamic>>(
-        ApiEndpoints.courses,
-        fromJson: (json) => json is List ? json : [],
-      );
-      if (coursesRes.isSuccess && coursesRes.value.isNotEmpty) {
-        for (final item in coursesRes.value) {
-          if (item is Map<String, dynamic>) {
-            final id = item['id']?.toString() ?? '';
-            final title =
-                item['title'] as String? ?? item['name'] as String? ?? '';
-            final code = item['code'] as String? ?? 'CRS-100';
-            if (id.isNotEmpty && title.isNotEmpty) {
-              final exists = _courses.any((c) => c.id == id);
-              if (!exists) {
-                _courses.add(CourseItem(
-                  id: id,
-                  title: title,
-                  code: code,
-                  description: item['description'] as String?,
-                  syllabus: item['syllabus'] as String?,
-                  capacity: (item['capacity'] as num?)?.toInt() ??
-                      (item['defaultCapacity'] as num?)?.toInt() ??
-                      12,
-                  tuitionFeeTomans: (item['tuitionFeeTomans'] as num?)?.toInt() ??
-                      (item['price'] as num?)?.toInt() ??
-                      (item['tuitionFee'] as num?)?.toInt() ??
-                      0,
-                ));
-              }
-            }
-          }
-        }
-      }
-
-      // 3. واکشی کلاس‌ها
-      final classesRes = await apiClient.get<List<dynamic>>(
-        ApiEndpoints.classes,
-        fromJson: (json) => json is List ? json : [],
-      );
-      if (classesRes.isSuccess && classesRes.value.isNotEmpty) {
-        for (final item in classesRes.value) {
-          if (item is Map<String, dynamic>) {
-            final id = item['id']?.toString() ?? '';
-            final title = item['title'] as String? ?? '';
-            final code = item['code'] as String? ?? 'CLS-100';
-            if (id.isNotEmpty && title.isNotEmpty) {
-              final exists = _classGroups.any((c) => c.id == id);
-              if (!exists) {
-                _classGroups.add(ClassGroupItem(
-                  id: id,
-                  courseId: item['courseId']?.toString() ?? '',
-                  courseTitle: item['courseTitle'] as String? ?? title,
-                  courseCode: code,
-                  teacherId: item['teacherPersonId']?.toString() ?? '',
-                  teacherName: item['teacherName'] as String? ?? 'استاد دوره',
-                  title: title,
-                  code: code,
-                  capacity: (item['capacity'] as num?)?.toInt() ?? 12,
-                  startDateJalali:
-                      item['startDateJalali'] as String? ?? '۱۴۰۵/۰۱/۱۵',
-                  durationHours: (item['durationHours'] as num?)?.toInt() ?? 36,
-                  roomName: item['roomName'] as String? ?? 'اتاق اصلی',
-                  syllabus: item['syllabus'] as String? ?? '',
-                  schedulePatterns: [],
-                ));
-              }
-            }
-          }
-        }
-      }
-      notifyListeners();
+  Future<void> _doSyncFromApi(ApiClient apiClient) async {
+    try {
+      await _loadTeachers(apiClient);
+      await _loadCourses(apiClient);
+      await _loadClasses(apiClient);
     } catch (_) {
-      // حفظ داده‌های محلی در صورت عدم دسترسی موقت به شبکه
+      // حفظ دادهٔ محلی در صورت بروز خطای غیرمنتظره شبکه/نگاشت
+    }
+    notifyListeners();
+  }
+
+  Future<void> _loadTeachers(ApiClient apiClient) async {
+    // 1. واکشی اساتید
+    final teachersRes = await apiClient.get<List<dynamic>>(
+      '/api/v1/people/teachers',
+      fromJson: (json) => json is List ? json : [],
+    );
+    if (teachersRes.isSuccess) {
+      final fresh = <TeacherItem>[];
+      for (final item in teachersRes.value) {
+        if (item is Map<String, dynamic>) {
+          final id = item['id']?.toString() ?? item['personId']?.toString() ?? '';
+          final fullName = item['fullName'] as String? ?? '';
+          final mobile = item['mobile'] as String? ?? '';
+          final skills = item['skills'] as String?;
+          if (id.isNotEmpty && fullName.isNotEmpty) {
+            fresh.add(TeacherItem(
+              id: id,
+              fullName: fullName,
+              mobile: mobile,
+              skills: skills,
+            ));
+          }
+        }
+      }
+      _teachers
+        ..clear()
+        ..addAll(fresh);
+    }
+  }
+
+  Future<void> _loadCourses(ApiClient apiClient) async {
+    // 2. واکشی دوره‌ها
+    final coursesRes = await apiClient.get<List<dynamic>>(
+      ApiEndpoints.courses,
+      fromJson: (json) => json is List ? json : [],
+    );
+    if (coursesRes.isSuccess) {
+      final fresh = <CourseItem>[];
+      for (final item in coursesRes.value) {
+        if (item is Map<String, dynamic>) {
+          final id = item['id']?.toString() ?? '';
+          final title =
+              item['title'] as String? ?? item['name'] as String? ?? '';
+          final code = item['code'] as String? ?? 'CRS-100';
+          if (id.isNotEmpty && title.isNotEmpty) {
+            fresh.add(CourseItem(
+              id: id,
+              title: title,
+              code: code,
+              description: item['description'] as String?,
+              syllabus: item['syllabus'] as String?,
+              capacity: (item['capacity'] as num?)?.toInt() ??
+                  (item['defaultCapacity'] as num?)?.toInt() ??
+                  12,
+              tuitionFeeTomans: (item['tuitionFeeTomans'] as num?)?.toInt() ??
+                  (item['price'] as num?)?.toInt() ??
+                  (item['tuitionFee'] as num?)?.toInt() ??
+                  0,
+            ));
+          }
+        }
+      }
+      _courses
+        ..clear()
+        ..addAll(fresh);
+    }
+  }
+
+  Future<void> _loadClasses(ApiClient apiClient) async {
+    // 3. واکشی کلاس‌ها؛ هر کلاسِ سرور هم نشان‌دهندهٔ جزئیات اجرایی دوره (offering)
+    //    است، پس لیست classGroups و offerings از همین داده بازسازی می‌شود.
+    final classesRes = await apiClient.get<List<dynamic>>(
+      ApiEndpoints.classes,
+      fromJson: (json) => json is List ? json : [],
+    );
+    if (classesRes.isSuccess) {
+      final freshClasses = <ClassGroupItem>[];
+      final freshOfferings = <CourseOfferingDetailItem>[];
+      for (final item in classesRes.value) {
+        if (item is! Map<String, dynamic>) continue;
+        final id = item['id']?.toString() ?? '';
+        final title = item['title'] as String? ?? '';
+        final code = item['code'] as String? ?? 'CLS-100';
+        if (id.isEmpty || title.isEmpty) continue;
+
+        final courseId = item['courseId']?.toString() ?? '';
+        final courseTitle = item['courseTitle'] as String? ?? title;
+        final teacherId = item['teacherPersonId']?.toString() ?? '';
+        final teacherName = item['teacherName'] as String? ?? 'استاد دوره';
+        final durationHours = (item['durationHours'] as num?)?.toInt() ?? 36;
+        final syllabus = item['syllabus'] as String? ?? '';
+        final startDateJalali =
+            item['startDateJalali'] as String? ?? '۱۴۰۵/۰۱/۱۵';
+        final capacity =
+            (item['maxCapacity'] as num?)?.toInt() ??
+                (item['capacity'] as num?)?.toInt() ??
+                12;
+
+        freshClasses.add(ClassGroupItem(
+          id: id,
+          courseId: courseId,
+          courseTitle: courseTitle,
+          courseCode: item['courseCode'] as String? ?? code,
+          teacherId: teacherId,
+          teacherName: teacherName,
+          title: title,
+          code: code,
+          capacity: capacity,
+          startDateJalali: startDateJalali,
+          durationHours: durationHours,
+          roomName: item['roomName'] as String? ?? 'اتاق اصلی',
+          syllabus: syllabus,
+          schedulePatterns: [],
+        ));
+        freshOfferings.add(CourseOfferingDetailItem(
+          id: id,
+          courseId: courseId,
+          courseTitle: courseTitle,
+          courseCode: item['courseCode'] as String? ?? code,
+          teacherId: teacherId,
+          teacherName: teacherName,
+          durationHours: durationHours,
+          syllabus: syllabus,
+          startDateJalali: startDateJalali,
+          capacity: capacity,
+        ));
+      }
+      _classGroups
+        ..clear()
+        ..addAll(freshClasses);
+      _offerings
+        ..clear()
+        ..addAll(freshOfferings);
     }
   }
 }

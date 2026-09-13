@@ -5,7 +5,9 @@ using System.Text.Json;
 using Acadora.Infrastructure.Persistence;
 using Acadora.Modules.Core.Domain;
 using Acadora.SharedKernel;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -169,4 +171,75 @@ public class EducationalHierarchyApiTests : IClassFixture<AcadoraApiTestFactory>
         var deleteRes = await _client.DeleteAsync($"/api/v1/academic/course-offerings/{offeringId}");
         Assert.Equal(HttpStatusCode.OK, deleteRes.StatusCode);
     }
+
+    [Fact]
+    public async Task Course_GetAll_ReturnsOk()
+    {
+        var adminToken = await LoginAsync("admin", "Admin@123456");
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var res = await _client.GetAsync("/api/v1/academic/courses");
+        var content = await res.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Course_Create_ReturnsCreated()
+    {
+        var adminToken = await LoginAsync("admin", "Admin@123456");
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var res = await _client.PostAsJsonAsync("/api/v1/academic/courses", new
+        {
+            title = "دوره تست انیمیشن",
+            code = "ANIM-" + Guid.NewGuid().ToString("N")[..4],
+            description = "توضیحات تست",
+            syllabus = "سرفصل تست",
+            defaultDurationMinutes = 90,
+            defaultSessionsCount = 12,
+            certificateEnabled = true
+        });
+        var content = await res.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task CheckLocalCourseTable()
+    {
+        var connStr = "Host=localhost;Port=5432;Database=acadora_db;Username=postgres;Password=matrix1983";
+        using var customFactory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["UseInMemoryDatabase"] = "false",
+                    ["ConnectionStrings:DefaultConnection"] = connStr
+                });
+            });
+        });
+
+        var client = customFactory.CreateClient();
+        var loginRes = await client.PostAsJsonAsync("/api/v1/auth/login", new { username = "admin", password = "Admin@123456" });
+        var loginBody = await loginRes.Content.ReadFromJsonAsync<JsonElement>();
+        var token = loginBody.GetProperty("accessToken").GetString()!;
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        // Send duplicate course with existing code
+        var dupRes = await client.PostAsJsonAsync("/api/v1/academic/courses", new
+        {
+            title = "دوره با کد تکراری",
+            code = "ART-101", // This code already exists in DB!
+            description = "توضیحات",
+            defaultDurationMinutes = 90,
+            defaultSessionsCount = 12,
+            certificateEnabled = true
+        });
+
+        var dupContent = await dupRes.Content.ReadAsStringAsync();
+        throw new Exception($"DUPLICATE CODE RESPONSE: Status={dupRes.StatusCode}, Body={dupContent}");
+    }
 }
+

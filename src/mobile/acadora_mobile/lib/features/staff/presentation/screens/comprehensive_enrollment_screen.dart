@@ -8,6 +8,7 @@ import '../../../../core/jalali_utils.dart';
 import '../../../../core/result.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'package:flutter/services.dart';
+import '../../../../core/widgets/thousands_separator_input_formatter.dart';
 import '../../../forms/presentation/widgets/signature_pad_canvas.dart';
 import '../../../events/presentation/events_catalog_screen.dart';
 import '../../../users/data/users_repository.dart';
@@ -987,10 +988,8 @@ class _ComprehensiveEnrollmentScreenState
   }
 
   void _applyManualDiscount(int tuitionFee) {
-    final rawAmount =
-        _discountAmountController.text.replaceAll(RegExp(r'[^0-9۰-۹]'), '');
-    final englishDigits = JalaliUtils.toEnglishDigits(rawAmount);
-    final amount = int.tryParse(englishDigits) ?? 0;
+    final amount =
+        ThousandsSeparatorInputFormatter.toInt(_discountAmountController.text);
     final reason = _discountReasonController.text.trim();
 
     if (amount <= 0) {
@@ -1252,9 +1251,10 @@ class _ComprehensiveEnrollmentScreenState
                   child: TextFormField(
                     controller: _discountAmountController,
                     keyboardType: TextInputType.number,
+                    inputFormatters: [ThousandsSeparatorInputFormatter()],
                     decoration: InputDecoration(
                       labelText: 'مبلغ تخفیف (تومان)',
-                      hintText: 'مثال: ۲۵۰۰۰۰',
+                      hintText: 'مثال: ۲۵۰,۰۰۰',
                       prefixIcon: const Icon(Icons.price_change_outlined),
                       border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12)),

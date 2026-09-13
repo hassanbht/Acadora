@@ -89,7 +89,7 @@ class _ParentFamilyDashboardScreenState extends ConsumerState<ParentFamilyDashbo
                             children: [
                               const Text('مجموع شهریه معوقه:', style: TextStyle(color: Colors.white70, fontSize: 11)),
                               Text(
-                                '${JalaliUtils.toPersianDigits(totalFamilyDebt.toString())} تومان',
+                                JalaliUtils.formatPrice(totalFamilyDebt, unit: 'تومان'),
                                 style: const TextStyle(color: AcadoraTheme.accent, fontWeight: FontWeight.bold, fontSize: 16),
                               ),
                             ],
@@ -207,7 +207,7 @@ class _ParentFamilyDashboardScreenState extends ConsumerState<ParentFamilyDashbo
                             'مانده شهریه این فرزند:',
                             currentChild.outstandingDebtTomans == 0
                                 ? 'تسویه شده'
-                                : '${JalaliUtils.toPersianDigits(currentChild.outstandingDebtTomans.toString())} تومان',
+                                : JalaliUtils.formatPrice(currentChild.outstandingDebtTomans, unit: 'تومان'),
                           ),
                         ],
                       ),

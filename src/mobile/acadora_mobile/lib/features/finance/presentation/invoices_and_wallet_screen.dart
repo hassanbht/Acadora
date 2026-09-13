@@ -4,6 +4,7 @@ import '../../../../core/jalali_utils.dart';
 import '../../../../core/network/api_client.dart';
 import '../data/payment_repository.dart';
 import 'widgets/payping_payment_sheet.dart';
+import '../../../../core/widgets/thousands_separator_input_formatter.dart';
 
 final invoicesLoadingProvider = StateProvider.autoDispose<bool>((ref) => false);
 
@@ -483,7 +484,7 @@ class _InvoicesAndWalletScreenState
   }
 
   void _showTopUpDialog(BuildContext context) {
-    final amountController = TextEditingController(text: '1000000');
+    final amountController = TextEditingController(text: '1,000,000');
     showDialog(
       context: context,
       builder: (dialogCtx) {
@@ -493,6 +494,7 @@ class _InvoicesAndWalletScreenState
             controller: amountController,
             keyboardType: TextInputType.number,
             textDirection: TextDirection.ltr,
+            inputFormatters: [ThousandsSeparatorInputFormatter()],
             decoration: const InputDecoration(
               labelText: 'مبلغ به تومان',
               suffixText: 'تومان',
@@ -504,7 +506,7 @@ class _InvoicesAndWalletScreenState
                 child: const Text('انصراف')),
             ElevatedButton(
               onPressed: () {
-                final topUp = int.tryParse(amountController.text) ?? 0;
+                final topUp = ThousandsSeparatorInputFormatter.toInt(amountController.text);
                 if (topUp > 0) {
                   Navigator.pop(dialogCtx);
                   PayPingPaymentSheet.show(

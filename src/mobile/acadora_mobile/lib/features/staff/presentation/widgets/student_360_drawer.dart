@@ -104,7 +104,7 @@ class Student360Drawer extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         hasDebt
-                            ? '${JalaliUtils.toPersianDigits((-profile.financialBalanceTomans).toString())} تومان بدهی'
+                            ? '${JalaliUtils.formatPrice(-profile.financialBalanceTomans, unit: 'تومان')} بدهی'
                             : 'تراز تسویه شده',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/jalali_utils.dart';
+import '../../../core/widgets/thousands_separator_input_formatter.dart';
 import '../data/academic_repository.dart';
 import 'course_details_screen.dart';
 import 'weekly_schedule_report_screen.dart';
@@ -17,6 +18,14 @@ class _CourseManagementScreenState
     extends ConsumerState<CourseManagementScreen> {
   AcademicRepository get _repo => ref.read(academicRepositoryProvider);
 
+  @override
+  void initState() {
+    super.initState();
+    // همگام‌سازی از سرور هنگام باز شدن صفحه تا دادهٔ ذخیره‌شده در API
+    // (پس از لاگین و حتی بعد از restart) همیشه نمایش داده شود.
+    _repo.reload();
+  }
+
   void _showAddOrEditCourseDialog({CourseItem? courseToEdit}) {
     final formKey = GlobalKey<FormState>();
     final isEditing = courseToEdit != null;
@@ -25,10 +34,14 @@ class _CourseManagementScreenState
     final codeController =
         TextEditingController(text: isEditing ? courseToEdit.code : '');
     final capacityController = TextEditingController(
-        text: isEditing ? courseToEdit.capacity.toString() : '12');
+        text: isEditing
+            ? JalaliUtils.formatNumber(courseToEdit.capacity,
+                persianDigits: false)
+            : '12');
     final feeController = TextEditingController(
         text: isEditing && courseToEdit.tuitionFeeTomans > 0
-            ? courseToEdit.tuitionFeeTomans.toString()
+            ? JalaliUtils.formatNumber(courseToEdit.tuitionFeeTomans,
+                persianDigits: false)
             : '');
     final descController =
         TextEditingController(text: isEditing ? courseToEdit.description : '');
@@ -120,6 +133,9 @@ class _CourseManagementScreenState
                           child: TextFormField(
                             controller: capacityController,
                             keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              ThousandsSeparatorInputFormatter()
+                            ],
                             decoration: InputDecoration(
                               labelText: 'ظرفیت استاندارد (نفر) *',
                               hintText: '۱۲',
@@ -129,12 +145,14 @@ class _CourseManagementScreenState
                                   horizontal: 14, vertical: 12),
                             ),
                             validator: (v) {
-                              if (v == null || v.trim().isEmpty)
+                              if (v == null || v.trim().isEmpty) {
                                 return 'ظرفیت الزامی است';
-                              final val = int.tryParse(
-                                  JalaliUtils.toEnglishDigits(v.trim()));
-                              if (val == null || val <= 0)
+                              }
+                              final val =
+                                  ThousandsSeparatorInputFormatter.toInt(v);
+                              if (val <= 0) {
                                 return 'عدد معتبر وارد کنید';
+                              }
                               return null;
                             },
                           ),
@@ -145,6 +163,7 @@ class _CourseManagementScreenState
                     TextFormField(
                       controller: feeController,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [ThousandsSeparatorInputFormatter()],
                       decoration: InputDecoration(
                         labelText: 'هزینه دوره / شهریه مصوب (تومان) *',
                         hintText: 'مثال: ۳,۵۰۰,۰۰۰',
@@ -158,12 +177,13 @@ class _CourseManagementScreenState
                             horizontal: 14, vertical: 12),
                       ),
                       validator: (v) {
-                        if (v == null || v.trim().isEmpty)
+                        if (v == null || v.trim().isEmpty) {
                           return 'شهریه دوره الزامی است';
-                        final clean = JalaliUtils.toEnglishDigits(
-                            v.replaceAll(',', '').trim());
-                        if (int.tryParse(clean) == null)
+                        }
+                        final clean = JalaliUtils.cleanNumber(v);
+                        if (clean.isEmpty || int.tryParse(clean) == null) {
                           return 'مبلغ معتبر وارد کنید';
+                        }
                         return null;
                       },
                     ),
@@ -191,16 +211,12 @@ class _CourseManagementScreenState
                         ElevatedButton.icon(
                           onPressed: () {
                             if (formKey.currentState!.validate()) {
-                              final parsedCapacity = int.tryParse(
-                                      JalaliUtils.toEnglishDigits(
-                                          capacityController.text.trim())) ??
-                                  12;
-                              final parsedFee = int.tryParse(
-                                      JalaliUtils.toEnglishDigits(feeController
-                                          .text
-                                          .replaceAll(',', '')
-                                          .trim())) ??
-                                  0;
+                              final parsedCapacity =
+                                  ThousandsSeparatorInputFormatter.toInt(
+                                      capacityController.text, 12);
+                              final parsedFee =
+                                  ThousandsSeparatorInputFormatter.toInt(
+                                      feeController.text, 0);
 
                               if (isEditing) {
                                 _repo.updateCourse(
@@ -543,8 +559,8 @@ class _CourseManagementScreenState
                                             size: 14,
                                             color: Colors.blueGrey.shade700),
                                         const SizedBox(width: 4),
-                                        Text(
-                                          'ظرفیت: ${JalaliUtils.toPersianDigits(item.capacity.toString())} نفر',
+                                         Text(
+                                           'ظرفیت: ${JalaliUtils.formatNumber(item.capacity)} نفر',
                                           style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w600,

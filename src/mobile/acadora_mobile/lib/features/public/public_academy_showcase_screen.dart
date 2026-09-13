@@ -72,9 +72,9 @@ class PublicAcademyShowcaseScreen extends StatelessWidget {
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      _buildPill('${JalaliUtils.toPersianDigits(branchesCount.toString())} شعبه فعال در تهران'),
+                      _buildPill('${JalaliUtils.formatNumber(branchesCount)} شعبه فعال در تهران'),
                       const SizedBox(width: 8),
-                      _buildPill('${JalaliUtils.toPersianDigits(totalStudents.toString())}+ هنرجوی فعال'),
+                      _buildPill('${JalaliUtils.formatNumber(totalStudents)}+ هنرجوی فعال'),
                     ],
                   ),
                 ],
@@ -99,7 +99,7 @@ class PublicAcademyShowcaseScreen extends StatelessWidget {
                           children: [
                             Text('رده سنی: ${c.ageGroup}', style: const TextStyle(fontSize: 11, color: Colors.grey)),
                             Text(
-                              '${JalaliUtils.toPersianDigits(c.tuitionTomans.toString())} تومان',
+                              JalaliUtils.formatPrice(c.tuitionTomans, unit: 'تومان'),
                               style: const TextStyle(fontWeight: FontWeight.bold, color: AcadoraTheme.primaryDark, fontSize: 13),
                             ),
                           ],

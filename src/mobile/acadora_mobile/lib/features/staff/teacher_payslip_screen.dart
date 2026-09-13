@@ -256,7 +256,7 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
                   const Text('مبلغ خالص قابل دریافت:',
                       style: TextStyle(color: Colors.white, fontSize: 13)),
                   Text(
-                    '${JalaliUtils.toPersianDigits(payslip.netAmountTomans.toString())} تومان',
+                    JalaliUtils.formatPrice(payslip.netAmountTomans, unit: 'تومان'),
                     style: const TextStyle(
                         color: Color(0xFF34D399),
                         fontWeight: FontWeight.bold,
@@ -286,20 +286,20 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
                 _buildRow('مدل حقوقی:', payslip.payrollModel),
                 _buildRow(
                     'جلسات تأییدشده (Rule 12):',
-                    '${JalaliUtils.toPersianDigits(payslip.confirmedSessions.toString())} جلسه'),
+                    '${JalaliUtils.formatNumber(payslip.confirmedSessions)} جلسه'),
                 if (payslip.pendingUnconfirmedSessions > 0)
                   _buildRow(
                     'جلسات بدون تاییدیه (محاسبه‌نشده):',
-                    '${JalaliUtils.toPersianDigits(payslip.pendingUnconfirmedSessions.toString())} جلسه',
+                    '${JalaliUtils.formatNumber(payslip.pendingUnconfirmedSessions)} جلسه',
                     color: Colors.orange.shade700,
                   ),
                 _buildRow(
                     'کارکرد ناخالص:',
-                    '${JalaliUtils.toPersianDigits(payslip.grossAmountTomans.toString())} تومان'),
+                    JalaliUtils.formatPrice(payslip.grossAmountTomans, unit: 'تومان')),
                 const Divider(height: 20),
                 _buildRow(
                   'خالص واریزی:',
-                  '${JalaliUtils.toPersianDigits(payslip.netAmountTomans.toString())} تومان',
+                  JalaliUtils.formatPrice(payslip.netAmountTomans, unit: 'تومان'),
                   isBold: true,
                   color: const Color(0xFF0F766E),
                 ),
@@ -420,7 +420,7 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
                 children: [
                   _payaRow('دوره کارکرد:', slip.periodTitle),
                   _payaRow('شماره شبا مقصد:', 'IR650120000000001234567890'),
-                  _payaRow('مبلغ خالص پرداختی:', '${JalaliUtils.toPersianDigits(slip.netAmountTomans.toString())} تومان (${JalaliUtils.toPersianDigits((slip.netAmountTomans * 10).toString())} ریال)'),
+                  _payaRow('مبلغ خالص پرداختی:', '${JalaliUtils.formatPrice(slip.netAmountTomans, unit: 'تومان')} (${JalaliUtils.formatPrice(slip.netAmountTomans * 10, unit: 'ریال')})'),
                   _payaRow('شناسه پرداخت پایا:', 'PAYA-1405-${slip.id.length >= 8 ? slip.id.substring(0, 8).toUpperCase() : slip.id}'),
                   _payaRow('شرح تراکنش:', 'حق‌التدریس و کارکرد دوره آموزشگاه آکادورا'),
                 ],
@@ -530,7 +530,7 @@ class _SessionLineItemTile extends StatelessWidget {
             ),
           ),
           Text(
-            '${JalaliUtils.toPersianDigits(item.calculatedAmountTomans.toString())} ت',
+            JalaliUtils.formatPrice(item.calculatedAmountTomans, unit: 'ت'),
             style: const TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 13,

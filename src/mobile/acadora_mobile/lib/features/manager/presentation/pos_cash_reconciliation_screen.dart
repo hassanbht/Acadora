@@ -4,6 +4,7 @@ import '../application/manager_controller.dart';
 import '../data/manager_repository.dart';
 import '../../finance/presentation/cashier_settlement_report_screen.dart';
 import '../../../../core/jalali_utils.dart';
+import '../../../../core/widgets/thousands_separator_input_formatter.dart';
 
 class PosCashReconciliationScreen extends ConsumerWidget {
   const PosCashReconciliationScreen({super.key});
@@ -279,8 +280,8 @@ class PosCashReconciliationScreen extends ConsumerWidget {
   }
 
   void _showShiftSettlementDialog(BuildContext context, WidgetRef ref, PosReconciliationModel recon) {
-    final posRollController = TextEditingController(text: recon.totalPosAmountTomans.toString());
-    final cashCountController = TextEditingController(text: recon.totalCashAmountTomans.toString());
+    final posRollController = TextEditingController(text: JalaliUtils.formatNumber(recon.totalPosAmountTomans, persianDigits: false));
+    final cashCountController = TextEditingController(text: JalaliUtils.formatNumber(recon.totalCashAmountTomans, persianDigits: false));
     final notesController = TextEditingController();
     final supervisorController = TextEditingController(text: 'مدیریت کشیک آموزشگاه');
 
@@ -288,8 +289,8 @@ class PosCashReconciliationScreen extends ConsumerWidget {
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (context, setDialogState) {
-          final enteredPos = int.tryParse(posRollController.text.trim()) ?? 0;
-          final enteredCash = int.tryParse(cashCountController.text.trim()) ?? 0;
+          final enteredPos = ThousandsSeparatorInputFormatter.toInt(posRollController.text);
+          final enteredCash = ThousandsSeparatorInputFormatter.toInt(cashCountController.text);
           final totalEntered = enteredPos + enteredCash;
           final systemTotal = recon.systemTotalAmountTomans;
           final discrepancy = totalEntered - systemTotal;
@@ -351,6 +352,7 @@ class PosCashReconciliationScreen extends ConsumerWidget {
                       controller: posRollController,
                       keyboardType: TextInputType.number,
                       textDirection: TextDirection.ltr,
+                      inputFormatters: [ThousandsSeparatorInputFormatter()],
                       onChanged: (_) => setDialogState(() {}),
                       decoration: const InputDecoration(
                         labelText: 'مجموع فیزیکی رول پایانه POS (تومان) *',
@@ -363,6 +365,7 @@ class PosCashReconciliationScreen extends ConsumerWidget {
                       controller: cashCountController,
                       keyboardType: TextInputType.number,
                       textDirection: TextDirection.ltr,
+                      inputFormatters: [ThousandsSeparatorInputFormatter()],
                       onChanged: (_) => setDialogState(() {}),
                       decoration: const InputDecoration(
                         labelText: 'موجودی نقد شمارش‌شده در کشوی صندوق (تومان) *',

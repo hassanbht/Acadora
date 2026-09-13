@@ -211,7 +211,7 @@ class _SmsCampaignManagerScreenState extends ConsumerState<SmsCampaignManagerScr
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text('تعرفه هر پیامک خدماتی:', style: TextStyle(fontSize: 13)),
-                      Text('${JalaliUtils.toPersianDigits(_costPerSmsTomans.toString())} تومان', style: const TextStyle(fontSize: 13)),
+                      Text(JalaliUtils.formatPrice(_costPerSmsTomans, unit: 'تومان'), style: const TextStyle(fontSize: 13)),
                     ],
                   ),
                   const Divider(height: 20),
@@ -220,7 +220,7 @@ class _SmsCampaignManagerScreenState extends ConsumerState<SmsCampaignManagerScr
                     children: [
                       const Text('مجموع هزینه ارسال کمپین:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                       Text(
-                        '${JalaliUtils.toPersianDigits(totalCostTomans.toString())} تومان',
+                        JalaliUtils.formatPrice(totalCostTomans, unit: 'تومان'),
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AcadoraTheme.primaryDark),
                       ),
                     ],

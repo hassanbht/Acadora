@@ -49,13 +49,64 @@ class JalaliUtils {
   }
 
   /// فرمت‌بندی ۳ رقم ۳ رقم مبالغ تومانی و ریالی با ارقام فارسی
-  static String formatPrice(num amount) {
-    final intVal = amount.toInt();
-    final formatted = intVal.toString().replaceAllMapped(
-      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-      (m) => '${m[1]},',
-    );
-    return toPersianDigits(formatted);
+  static String formatPrice(num? amount, {bool persianDigits = true, String unit = ''}) {
+    if (amount == null) {
+      final zero = persianDigits ? toPersianDigits('0') : '0';
+      return unit.isEmpty ? zero : '$zero $unit';
+    }
+    final formatted = formatNumber(amount.toInt(), persianDigits: persianDigits);
+    return unit.isEmpty ? formatted : '$formatted $unit';
+  }
+
+  /// فرمت‌بندی ۳ رقم ۳ رقم اعداد و مقادیر شمارشی (مانند ظرفیت، تعداد جلسات، فاکتور)
+  static String formatNumber(num? number, {bool persianDigits = true, String separator = ','}) {
+    if (number == null) return persianDigits ? toPersianDigits('0') : '0';
+    final isNegative = number < 0;
+    final absVal = number.abs();
+    final isInteger = absVal % 1 == 0;
+    final strVal = isInteger ? absVal.toInt().toString() : absVal.toString();
+
+    String formatted;
+    if (isInteger) {
+      formatted = strVal.replaceAllMapped(
+        RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+        (m) => '${m[1]}$separator',
+      );
+    } else {
+      final parts = strVal.split('.');
+      final intPart = parts[0].replaceAllMapped(
+        RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+        (m) => '${m[1]}$separator',
+      );
+      formatted = '$intPart.${parts[1]}';
+    }
+
+    final withSign = isNegative ? '-$formatted' : formatted;
+    return persianDigits ? toPersianDigits(withSign) : withSign;
+  }
+
+  /// پاک‌سازی کامل رشته‌های عددی (حذف کاما، ویرگول فارسی، فاصله و تبدیل ارقام فارسی و عربی به انگلیسی)
+  static String cleanNumber(String? input, {bool allowDecimal = false}) {
+    if (input == null || input.trim().isEmpty) return '';
+    final english = toEnglishDigits(input.trim());
+    if (!allowDecimal) {
+      return english.replaceAll(RegExp(r'[^0-9\-]'), '');
+    }
+    return english.replaceAll(RegExp(r'[^0-9\.\-]'), '');
+  }
+
+  /// پارس امن رشته فرمت‌شده به عدد صحیح (int)
+  static int parseFormattedInt(String? input, [int defaultValue = 0]) {
+    final clean = cleanNumber(input);
+    if (clean.isEmpty) return defaultValue;
+    return int.tryParse(clean) ?? defaultValue;
+  }
+
+  /// پارس امن رشته فرمت‌شده به عدد اعشاری (double)
+  static double parseFormattedDouble(String? input, [double defaultValue = 0.0]) {
+    final clean = cleanNumber(input, allowDecimal: true);
+    if (clean.isEmpty) return defaultValue;
+    return double.tryParse(clean) ?? defaultValue;
   }
 
   /// بررسی معتبر بودن شماره همراه ایران (مثال: 09123456789، +989123456789، 989123456789)

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/manager_controller.dart';
 import '../../../../core/jalali_utils.dart';
+import '../../../../core/widgets/thousands_separator_input_formatter.dart';
 
 final customExpenseCategoriesProvider =
     StateProvider.autoDispose<List<String>>((ref) => []);
@@ -335,6 +336,7 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
                       TextFormField(
                         controller: _amountController,
                         keyboardType: TextInputType.number,
+                        inputFormatters: [ThousandsSeparatorInputFormatter()],
                         decoration: InputDecoration(
                           labelText: 'مبلغ هزینه (تومان) *',
                           hintText: 'مثال: ۵۰۰،۰۰۰',
@@ -435,11 +437,9 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
                         child: ElevatedButton.icon(
                           onPressed: () async {
                             if (_formKey.currentState!.validate()) {
-                              final raw = _amountController.text
-                                  .replaceAll('،', '')
-                                  .replaceAll(',', '')
-                                  .trim();
-                              final amount = int.tryParse(raw) ?? 0;
+                              final amount =
+                                  ThousandsSeparatorInputFormatter.toInt(
+                                      _amountController.text);
 
                               final res = await ref
                                   .read(managerControllerProvider.notifier)

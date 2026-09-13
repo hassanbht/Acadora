@@ -9,6 +9,7 @@ import '../../branches/data/branches_repository.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../../core/theme.dart';
 import '../../../core/jalali_utils.dart';
+import '../../../core/widgets/thousands_separator_input_formatter.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
 final eventsCategoryFilterProvider =
@@ -246,17 +247,17 @@ class _EventsManagementScreenState
                 _buildInfoBadge(
                   icon: Icons.people_alt_outlined,
                   text:
-                      'ظرفیت: ${ev.registeredCount} از ${ev.capacity} نفر (مانده: ${ev.remainingCapacity})',
+                      'ظرفیت: ${JalaliUtils.formatNumber(ev.registeredCount)} از ${JalaliUtils.formatNumber(ev.capacity)} نفر (مانده: ${JalaliUtils.formatNumber(ev.remainingCapacity)})',
                   color: ev.remainingCapacity <= 3 ? Colors.red : Colors.teal,
                 ),
                 _buildInfoBadge(
                   icon: Icons.access_time,
-                  text: 'مدت: ${ev.durationHours.toStringAsFixed(1)} ساعت',
+                  text: 'مدت: ${JalaliUtils.toPersianDigits(ev.durationHours.toStringAsFixed(1))} ساعت',
                   color: Colors.blue[700]!,
                 ),
                 _buildInfoBadge(
                   icon: Icons.payments_outlined,
-                  text: 'شهریه: ${_formatNumber(ev.ticketPriceTomans)} تومان',
+                  text: 'شهریه: ${JalaliUtils.formatPrice(ev.ticketPriceTomans, unit: 'تومان')}',
                   color: Colors.purple[700]!,
                 ),
               ],
@@ -377,12 +378,14 @@ class _EventsManagementScreenState
         TextEditingController(text: eventToEdit?.instructorNames ?? '');
     final locationController =
         TextEditingController(text: eventToEdit?.locationDetails ?? '');
-    final capacityController =
-        TextEditingController(text: (eventToEdit?.capacity ?? 20).toString());
+    final capacityController = TextEditingController(
+        text: JalaliUtils.formatNumber(eventToEdit?.capacity ?? 20,
+            persianDigits: false));
     final durationController = TextEditingController(
         text: (eventToEdit?.durationHours ?? 4.0).toString());
     final priceController = TextEditingController(
-        text: (eventToEdit?.ticketPriceTomans ?? 450000).toString());
+        text: JalaliUtils.formatNumber(eventToEdit?.ticketPriceTomans ?? 450000,
+            persianDigits: false));
     final dateController = TextEditingController(
       text: eventToEdit != null
           ? JalaliUtils.toPersianDigits(
@@ -491,6 +494,9 @@ class _EventsManagementScreenState
                             child: TextField(
                               controller: capacityController,
                               keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                ThousandsSeparatorInputFormatter()
+                              ],
                               decoration: const InputDecoration(
                                 labelText: 'تعداد نفرات (ظرفیت) *',
                                 prefixIcon: Icon(Icons.people_outline),
@@ -516,6 +522,7 @@ class _EventsManagementScreenState
                       TextField(
                         controller: priceController,
                         keyboardType: TextInputType.number,
+                        inputFormatters: [ThousandsSeparatorInputFormatter()],
                         decoration: const InputDecoration(
                           labelText: 'شهریه / قیمت بلیت (تومان) *',
                           prefixIcon: Icon(Icons.monetization_on_outlined),
@@ -666,11 +673,13 @@ class _EventsManagementScreenState
                     }
 
                     final capacity =
-                        int.tryParse(capacityController.text.trim()) ?? 20;
+                        ThousandsSeparatorInputFormatter.toInt(
+                            capacityController.text, 20);
                     final durationHours =
-                        double.tryParse(durationController.text.trim()) ?? 4.0;
+                        double.tryParse(durationController.text.trim()) ?? 3.0;
                     final priceTomans =
-                        int.tryParse(priceController.text.trim()) ?? 0;
+                        ThousandsSeparatorInputFormatter.toInt(
+                            priceController.text, 0);
                     final instructors = instructorController.text.trim();
                     final location = locationController.text.trim();
                     final description = descriptionController.text.trim();

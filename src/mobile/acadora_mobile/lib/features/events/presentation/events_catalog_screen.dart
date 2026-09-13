@@ -8,6 +8,7 @@ import 'events_management_screen.dart';
 import 'event_types_management_screen.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../../core/jalali_utils.dart';
+import '../../../core/widgets/thousands_separator_input_formatter.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
 class EventsCatalogScreen extends ConsumerStatefulWidget {
@@ -300,7 +301,7 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                                         fontWeight: FontWeight.bold,
                                         fontSize: 13)),
                                 Text(
-                                    'ظرفیت باقیمانده: ${event.capacityRemaining} صندلی',
+                                    'ظرفیت باقیمانده: ${JalaliUtils.formatNumber(event.capacityRemaining)} صندلی',
                                     style: TextStyle(
                                         fontSize: 11,
                                         color: Colors.grey.shade600)),
@@ -325,7 +326,7 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                                         Border.all(color: Colors.grey.shade300),
                                   ),
                                   child: Text(
-                                    '$seats',
+                                    JalaliUtils.formatNumber(seats),
                                     style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 16),
@@ -362,7 +363,7 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13)),
                               Text(
-                                '${_formatNumber(total)} تومان',
+                                JalaliUtils.formatPrice(total, unit: 'تومان'),
                                 style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 16,
@@ -446,12 +447,14 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
         TextEditingController(text: eventToEdit?.instructorNames ?? '');
     final locationController =
         TextEditingController(text: eventToEdit?.locationDetails ?? '');
-    final capacityController =
-        TextEditingController(text: (eventToEdit?.capacity ?? 20).toString());
+    final capacityController = TextEditingController(
+        text: JalaliUtils.formatNumber(eventToEdit?.capacity ?? 20,
+            persianDigits: false));
     final durationController = TextEditingController(
         text: (eventToEdit?.durationHours ?? 4.0).toString());
     final priceController = TextEditingController(
-        text: (eventToEdit?.ticketPriceTomans ?? 450000).toString());
+        text: JalaliUtils.formatNumber(eventToEdit?.ticketPriceTomans ?? 450000,
+            persianDigits: false));
     final dateController = TextEditingController(
       text: eventToEdit != null
           ? JalaliUtils.toPersianDigits(
@@ -575,6 +578,9 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                             child: TextField(
                               controller: capacityController,
                               keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                ThousandsSeparatorInputFormatter()
+                              ],
                               decoration: const InputDecoration(
                                 labelText: 'تعداد نفرات (ظرفیت) *',
                                 prefixIcon: Icon(Icons.people_outline),
@@ -600,6 +606,7 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                       TextField(
                         controller: priceController,
                         keyboardType: TextInputType.number,
+                        inputFormatters: [ThousandsSeparatorInputFormatter()],
                         decoration: const InputDecoration(
                           labelText: 'شهریه / قیمت بلیت (تومان) *',
                           prefixIcon: Icon(Icons.monetization_on_outlined),
@@ -683,11 +690,13 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                     }
 
                     final capacity =
-                        int.tryParse(capacityController.text.trim()) ?? 20;
+                        ThousandsSeparatorInputFormatter.toInt(
+                            capacityController.text, 20);
                     final durationHours =
                         double.tryParse(durationController.text.trim()) ?? 4.0;
                     final priceTomans =
-                        int.tryParse(priceController.text.trim()) ?? 0;
+                        ThousandsSeparatorInputFormatter.toInt(
+                            priceController.text, 0);
                     final instructors = instructorController.text.trim();
                     final location = locationController.text.trim();
                     final description = descriptionController.text.trim();
@@ -837,12 +846,5 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
         ],
       ),
     );
-  }
-
-  String _formatNumber(num number) {
-    return number.toString().replaceAllMapped(
-          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-          (Match m) => '${m[1]}،',
-        );
   }
 }

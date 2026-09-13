@@ -73,7 +73,7 @@ class _WorkshopsAndEventsScreenState extends State<WorkshopsAndEventsScreen> {
                 style: const TextStyle(fontSize: 12, color: Colors.grey)),
             const SizedBox(height: 12),
             Text(
-              'شهریه قابل پرداخت: ${JalaliUtils.toPersianDigits(ev.ticketPriceTomans.toString())} تومان',
+              'شهریه قابل پرداخت: ${JalaliUtils.formatPrice(ev.ticketPriceTomans, unit: 'تومان')}',
               style: const TextStyle(
                   fontWeight: FontWeight.bold, color: AcadoraTheme.primaryDark),
             ),
@@ -194,7 +194,7 @@ class _WorkshopsAndEventsScreenState extends State<WorkshopsAndEventsScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        '${JalaliUtils.toPersianDigits(ev.ticketPriceTomans.toString())} تومان',
+                        JalaliUtils.formatPrice(ev.ticketPriceTomans, unit: 'تومان'),
                         style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 15,

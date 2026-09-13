@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/thousands_separator_input_formatter.dart';
 
 List<ExpenseItemModel> get _defaultExpenses => [
   ExpenseItemModel(
@@ -106,7 +107,12 @@ class _ExpenseManagementScreenState extends ConsumerState<ExpenseManagementScree
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'عنوان هزینه (مثلاً خرید قلم نوری)')),
-                  TextField(controller: amountCtrl, decoration: const InputDecoration(labelText: 'مبلغ (تومان)'), keyboardType: TextInputType.number),
+                  TextField(
+                    controller: amountCtrl,
+                    decoration: const InputDecoration(labelText: 'مبلغ (تومان)'),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [ThousandsSeparatorInputFormatter()],
+                  ),
                   const SizedBox(height: 12),
                   Builder(
                     builder: (context) {
@@ -133,7 +139,7 @@ class _ExpenseManagementScreenState extends ConsumerState<ExpenseManagementScree
               TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
               ElevatedButton(
                 onPressed: () {
-                  final amount = int.tryParse(amountCtrl.text) ?? 0;
+                  final amount = ThousandsSeparatorInputFormatter.toInt(amountCtrl.text);
                   if (titleCtrl.text.isNotEmpty && amount > 0) {
                     final newExp = ExpenseItemModel(
                       id: 'exp-${DateTime.now().millisecondsSinceEpoch}',
@@ -297,7 +303,7 @@ class _ExpenseManagementScreenState extends ConsumerState<ExpenseManagementScree
                       ],
                     ),
                     trailing: Text(
-                      '- ${JalaliUtils.toPersianDigits(exp.amountTomans.toString())} تومان',
+                      '- ${JalaliUtils.formatPrice(exp.amountTomans, unit: 'تومان')}',
                       style: const TextStyle(fontWeight: FontWeight.bold, color: AcadoraTheme.errorColor, fontSize: 13),
                     ),
                   ),
@@ -315,7 +321,7 @@ class _ExpenseManagementScreenState extends ConsumerState<ExpenseManagementScree
         Text(title, style: const TextStyle(fontSize: 11, color: Colors.grey)),
         const SizedBox(height: 4),
         Text(
-          '${JalaliUtils.toPersianDigits(amountTomans.toString())} تومان',
+          JalaliUtils.formatPrice(amountTomans, unit: 'تومان'),
           style: TextStyle(fontWeight: FontWeight.bold, color: color, fontSize: 13),
         ),
       ],

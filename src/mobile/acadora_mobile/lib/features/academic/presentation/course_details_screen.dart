@@ -23,6 +23,14 @@ class CourseDetailsScreen extends ConsumerStatefulWidget {
 class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
   AcademicRepository get _repo => ref.read(academicRepositoryProvider);
 
+  @override
+  void initState() {
+    super.initState();
+    // همگام‌سازی از سرور هنگام باز شدن صفحه تا جزئیات اجرایی (offerings)
+    // که به صورت کلاس روی سرور ذخیره شده‌اند دوباره بارگذاری شوند.
+    _repo.reload();
+  }
+
   void _showAddOrEditOfferingDialog(
       {CourseOfferingDetailItem? offeringToEdit}) {
     final formKey = GlobalKey<FormState>();
