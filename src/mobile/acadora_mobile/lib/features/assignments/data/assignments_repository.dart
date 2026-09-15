@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/jalali_utils.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/file_storage_repository.dart';
 import '../../../core/result.dart';
 
 final assignmentsRepositoryProvider = Provider<AssignmentsRepository>((ref) {
   final apiClient = ref.watch(apiClientProvider);
-  return AssignmentsRepository(apiClient);
+  final fileStorage = ref.watch(fileStorageRepositoryProvider);
+  return AssignmentsRepository(apiClient, fileStorage);
 });
 
 enum SubmissionStatus {
@@ -246,10 +248,12 @@ class AssignmentModel {
 
 class AssignmentsRepository extends ChangeNotifier {
   final ApiClient _apiClient;
+  final FileStorageRepository _fileStorage;
   final List<AssignmentModel> _assignments = [];
   final Map<String, List<AssignmentSubmissionModel>> _submissionsByAssignment = {};
 
-  AssignmentsRepository(this._apiClient);
+  AssignmentsRepository(this._apiClient, [FileStorageRepository? fileStorage])
+      : _fileStorage = fileStorage ?? FileStorageRepository(_apiClient);
 
   List<AssignmentModel> getAssignments({String? classId, String? teacherName}) {
     return _assignments.where((a) {
@@ -342,7 +346,28 @@ class AssignmentsRepository extends ChangeNotifier {
   Future<Result<Map<String, dynamic>>> uploadAssignmentAttachment({
     required String fileName,
     required int fileSizeBytes,
+    List<int>? bytes,
+    void Function(int sent, int total)? onProgress,
   }) async {
+    if (bytes != null && bytes.isNotEmpty) {
+      final uploadRes = await _fileStorage.uploadBytes(
+        bytes: bytes,
+        fileName: fileName,
+        category: 'assignments',
+        onProgress: onProgress,
+      );
+      if (uploadRes.isSuccess) {
+        final stored = uploadRes.value;
+        return Result.success({
+          'fileId': stored.fileId,
+          'fileName': stored.fileName,
+          'fileUrl': stored.downloadUrl,
+          'fileSizeBytes': stored.sizeBytes,
+          'uploadedAt': stored.createdAtUtc.toIso8601String(),
+        });
+      }
+    }
+
     final fileUrl = 'https://storage.acadora.ir/assignments/$fileName';
     return Result.success({
       'fileName': fileName,

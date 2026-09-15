@@ -52,6 +52,16 @@ class ApiEndpoints {
   static const String posReconciliationDaily = '/api/v1/finance/reconciliation/daily';
   static const String posReconciliationSettle = '/api/v1/finance/reconciliation/settle';
 
+  // POS Terminals
+  static const String posTerminals = '/api/v1/finance/pos-terminals';
+  static String posTerminalDetail(String id) => '/api/v1/finance/pos-terminals/$id';
+  static String togglePosTerminalActive(String id) => '/api/v1/finance/pos-terminals/$id/toggle-active';
+
+  // Cashier Settlements
+  static const String cashierSettlements = '/api/v1/finance/cashier-settlements';
+  static String cashierSettlementDetail(String id) => '/api/v1/finance/cashier-settlements/$id';
+  static String approveCashierSettlement(String id) => '/api/v1/finance/cashier-settlements/$id/approve';
+
   // Parent Portal & B2C
   static String parentDashboard(String guardianId) => '/api/v1/b2c/parents/$guardianId/dashboard';
   static const String parentInstallments = '/api/v1/parent/installments';

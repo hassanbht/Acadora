@@ -294,11 +294,22 @@ class EvaluationsRepository extends ChangeNotifier {
     _reportCards.insert(0, newCard);
     notifyListeners();
 
-    _apiClient.post<ReportCardModel>(
-      ApiEndpoints.evaluations,
-      data: newCard.toJson(),
-      fromJson: (json) => ReportCardModel.fromJson(json as Map<String, dynamic>),
-    ).catchError((_) => Result.failure<ReportCardModel>(const AppError(code: 'network', message: 'offline')));
+    try {
+      final res = await _apiClient.post<ReportCardModel>(
+        ApiEndpoints.evaluations,
+        data: newCard.toJson(),
+        fromJson: (json) => ReportCardModel.fromJson(json as Map<String, dynamic>),
+      );
+      if (res.isSuccess) {
+        final serverCard = res.value;
+        final idx = _reportCards.indexWhere((rc) => rc.reportCardId == newCard.reportCardId);
+        if (idx != -1) {
+          _reportCards[idx] = serverCard;
+          notifyListeners();
+        }
+        return Result.success(serverCard);
+      }
+    } catch (_) {}
 
     return Result.success(newCard);
   }

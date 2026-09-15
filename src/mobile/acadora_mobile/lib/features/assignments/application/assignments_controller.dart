@@ -112,8 +112,18 @@ class AssignmentsController extends StateNotifier<AssignmentsState> {
     return result;
   }
 
-  Future<Result<Map<String, dynamic>>> uploadAttachment(String fileName, int sizeBytes) async {
-    return _repository.uploadAssignmentAttachment(fileName: fileName, fileSizeBytes: sizeBytes);
+  Future<Result<Map<String, dynamic>>> uploadAttachment({
+    required String fileName,
+    required int sizeBytes,
+    List<int>? bytes,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    return _repository.uploadAssignmentAttachment(
+      fileName: fileName,
+      fileSizeBytes: sizeBytes,
+      bytes: bytes,
+      onProgress: onProgress,
+    );
   }
 
   Future<Result<String>> downloadAttachment(String assignmentId) async {

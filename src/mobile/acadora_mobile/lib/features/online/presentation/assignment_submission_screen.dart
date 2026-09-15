@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../application/online_classroom_controller.dart';
 import '../data/online_classroom_repository.dart';
 import '../../../../core/jalali_utils.dart';
+import '../../../../core/widgets/rich_text_viewer.dart';
 
 class AssignmentSubmissionScreen extends ConsumerWidget {
   const AssignmentSubmissionScreen({super.key});
@@ -68,10 +71,36 @@ class AssignmentSubmissionScreen extends ConsumerWidget {
                   ),
 
                   if (asg.description != null && asg.description!.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      asg.description!,
-                      style: const TextStyle(fontSize: 12, color: Colors.black87),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.grey.shade200),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: const [
+                              Icon(Icons.format_list_bulleted,
+                                  size: 16, color: Color(0xFF0D9488)),
+                              SizedBox(width: 6),
+                              Text('شرح و انتظارات استاد:',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                      color: Color(0xFF0F766E))),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          AppRichTextViewer(
+                            content: asg.description,
+                          ),
+                        ],
+                      ),
                     ),
                   ],
 
@@ -117,10 +146,19 @@ class AssignmentSubmissionScreen extends ConsumerWidget {
                               final res = await ref
                                   .read(onlineClassroomControllerProvider.notifier)
                                   .downloadAttachment(asg.assignmentId);
+                              final fileUrl = asg.attachmentUrl ?? (res.isSuccess ? res.value : null);
+                              if (fileUrl != null && fileUrl.isNotEmpty) {
+                                final uri = Uri.tryParse(fileUrl);
+                                if (uri != null) {
+                                  try {
+                                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                                  } catch (_) {}
+                                }
+                              }
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
-                                    content: Text('فایل «${asg.attachmentFileName}» با موفقیت دانلود شد و در پوشه دریافت‌ها ذخیره گردید.'),
+                                    content: Text('دریافت فایل «${asg.attachmentFileName}» آغاز شد.'),
                                     backgroundColor: const Color(0xFF0D9488),
                                   ),
                                 );
@@ -271,7 +309,33 @@ class AssignmentSubmissionScreen extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('نام فایل پاسخ تمرین:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    const Text('انتخاب فایل پاسخ یا پروژه:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6),
+                    OutlinedButton.icon(
+                      onPressed: isSubmitting
+                          ? null
+                          : () async {
+                              try {
+                                final result = await FilePicker.pickFiles(withData: true);
+                                if (result != null && result.files.isNotEmpty) {
+                                  final picked = result.files.first;
+                                  setDialogState(() {
+                                    fileNameCtrl.text = picked.name;
+                                  });
+                                }
+                              } catch (_) {}
+                            },
+                      icon: const Icon(Icons.attach_file, size: 18),
+                      label: const Text('انتخاب فایل از دستگاه'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF0D9488),
+                        side: const BorderSide(color: Color(0xFF0D9488)),
+                        minimumSize: const Size.fromHeight(40),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text('نام فایل:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
                     TextField(
                       controller: fileNameCtrl,

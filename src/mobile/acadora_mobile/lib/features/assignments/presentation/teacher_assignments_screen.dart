@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/jalali_utils.dart';
+import '../../../core/widgets/rich_text_viewer.dart';
 import '../../auth/application/auth_controller.dart';
 import '../data/assignments_repository.dart';
 import '../application/assignments_controller.dart';
@@ -391,36 +393,56 @@ class _TeacherAssignmentsScreenState
             const SizedBox(height: 6),
 
             // Description
-            Text(
-              asg.description,
-              style: TextStyle(
-                  fontSize: 12, height: 1.4, color: Colors.grey.shade800),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
+            AppRichTextViewer(
+              content: asg.description,
             ),
             const SizedBox(height: 10),
 
-            // Attachment badge
+            // Attachment badge with direct download
             if (asg.attachmentFileName != null)
-              Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade100,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.attach_file,
-                        size: 14, color: Color(0xFF0D9488)),
-                    const SizedBox(width: 4),
-                    Text(
-                      asg.attachmentFileName!,
-                      style:
-                          TextStyle(fontSize: 10, color: Colors.grey.shade800),
-                    ),
-                  ],
+              InkWell(
+                onTap: () async {
+                  if (asg.attachmentUrl != null && asg.attachmentUrl!.isNotEmpty) {
+                    final uri = Uri.tryParse(asg.attachmentUrl!);
+                    if (uri != null) {
+                      try {
+                        await launchUrl(uri, mode: LaunchMode.externalApplication);
+                      } catch (_) {}
+                    }
+                  }
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('دریافت فایل پیوست «${asg.attachmentFileName}» آغاز شد.'),
+                        backgroundColor: const Color(0xFF0D9488),
+                      ),
+                    );
+                  }
+                },
+                borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0D9488).withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.2)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.attach_file,
+                          size: 14, color: Color(0xFF0D9488)),
+                      const SizedBox(width: 4),
+                      Text(
+                        asg.attachmentFileName!,
+                        style:
+                            const TextStyle(fontSize: 10, color: Color(0xFF0F766E), fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.download, size: 12, color: Color(0xFF0D9488)),
+                    ],
+                  ),
                 ),
               ),
 

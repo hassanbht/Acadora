@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/jalali_utils.dart';
 import '../../data/assignments_repository.dart';
 import '../../application/assignments_controller.dart';
@@ -521,9 +522,18 @@ class _AssignmentSubmissionsSheetState
           ),
           ElevatedButton.icon(
             onPressed: () async {
-              await ref
+              final res = await ref
                   .read(assignmentsControllerProvider.notifier)
                   .downloadSubmission(sub.submissionId);
+              final fileUrl = sub.submittedFileUrl ?? (res.isSuccess ? res.value : null);
+              if (fileUrl != null && fileUrl.isNotEmpty) {
+                final uri = Uri.tryParse(fileUrl);
+                if (uri != null) {
+                  try {
+                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  } catch (_) {}
+                }
+              }
               if (dialogCtx.mounted) {
                 Navigator.pop(dialogCtx);
               }
@@ -531,7 +541,7 @@ class _AssignmentSubmissionsSheetState
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                        'فایل تمرین «${sub.submittedFileName}» با موفقیت دانلود و ذخیره شد.'),
+                        'دریافت فایل تمرین «${sub.submittedFileName}» آغاز شد.'),
                     backgroundColor: const Color(0xFF0D9488),
                   ),
                 );

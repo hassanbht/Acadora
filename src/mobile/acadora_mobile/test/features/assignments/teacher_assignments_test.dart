@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 import 'package:acadora_mobile/features/assignments/presentation/teacher_assignments_screen.dart';
 import 'package:acadora_mobile/features/assignments/presentation/widgets/create_edit_assignment_dialog.dart';
 import 'package:acadora_mobile/features/assignments/presentation/widgets/assignment_submissions_sheet.dart';
@@ -11,6 +13,22 @@ import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
 import 'package:acadora_mobile/data/models/api_response.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 import 'package:acadora_mobile/core/database/local_database.dart';
+
+Widget _wrapWithApp(Widget child, [List<Override> overrides = const []]) {
+  return ProviderScope(
+    overrides: overrides,
+    child: MaterialApp(
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        FlutterQuillLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('fa'), Locale('en')],
+      home: child,
+    ),
+  );
+}
 
 class _MockTeacherAuthController extends AuthController {
   _MockTeacherAuthController()
@@ -59,14 +77,12 @@ void main() {
       addTearDown(() => tester.view.resetPhysicalSize());
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
+        _wrapWithApp(
+          const TeacherAssignmentsScreen(),
+          [
             authControllerProvider.overrideWith((ref) => _MockTeacherAuthController()),
             assignmentsRepositoryProvider.overrideWithValue(_createSeededRepo()),
           ],
-          child: const MaterialApp(
-            home: TeacherAssignmentsScreen(),
-          ),
         ),
       );
 
@@ -85,13 +101,11 @@ void main() {
       addTearDown(() => tester.view.resetPhysicalSize());
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
+        _wrapWithApp(
+          const TeacherAssignmentsScreen(),
+          [
             authControllerProvider.overrideWith((ref) => _MockTeacherAuthController()),
           ],
-          child: const MaterialApp(
-            home: TeacherAssignmentsScreen(),
-          ),
         ),
       );
 
@@ -127,14 +141,12 @@ void main() {
       addTearDown(() => tester.view.resetPhysicalSize());
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
+        _wrapWithApp(
+          const TeacherAssignmentsScreen(),
+          [
             authControllerProvider.overrideWith((ref) => _MockTeacherAuthController()),
             assignmentsRepositoryProvider.overrideWithValue(_createSeededRepo()),
           ],
-          child: const MaterialApp(
-            home: TeacherAssignmentsScreen(),
-          ),
         ),
       );
 
@@ -164,14 +176,12 @@ void main() {
       addTearDown(() => tester.view.resetPhysicalSize());
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
+        _wrapWithApp(
+          const TeacherAssignmentsScreen(),
+          [
             authControllerProvider.overrideWith((ref) => _MockTeacherAuthController()),
             assignmentsRepositoryProvider.overrideWithValue(_createSeededRepo()),
           ],
-          child: const MaterialApp(
-            home: TeacherAssignmentsScreen(),
-          ),
         ),
       );
 
@@ -215,14 +225,12 @@ void main() {
       );
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
+        _wrapWithApp(
+          const TeacherAssignmentsScreen(),
+          [
             authControllerProvider.overrideWith((ref) => _MockTeacherAuthController()),
             assignmentsRepositoryProvider.overrideWithValue(submissionsRepo),
           ],
-          child: const MaterialApp(
-            home: TeacherAssignmentsScreen(),
-          ),
         ),
       );
 

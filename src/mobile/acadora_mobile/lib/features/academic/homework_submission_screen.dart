@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/rich_text_viewer.dart';
 
 List<HomeworkItemModel> get _defaultHomeworks => [
   HomeworkItemModel(
@@ -9,6 +12,7 @@ List<HomeworkItemModel> get _defaultHomeworks => [
     title: 'طراحی کاراکتر فانتزی با سایه‌زنی ملایم',
     description: 'یک کاراکتر حیوان دلخواه را با رعایت نسبت‌های آناتومی کارتونی در فتوشاپ طراحی کنید و لایه‌های رنگ و سایه را جدا بگذارید.',
     dueDate: DateTime.now().add(const Duration(days: 4)),
+    attachmentUrl: 'https://storage.acadora.ir/assignments/character_model_sheet_guide.pdf',
     isSubmitted: false,
   ),
   HomeworkItemModel(
@@ -107,12 +111,19 @@ class _HomeworkSubmissionScreenState extends ConsumerState<HomeworkSubmissionScr
                   OutlinedButton.icon(
                     onPressed: isSubmitting
                         ? null
-                        : () {
-                            ref.read(homeworkDialogFileProvider.notifier).state =
-                                'artin_character_v2.psd (4.8 MB)';
+                        : () async {
+                            try {
+                              final result = await FilePicker.pickFiles(withData: true);
+                              if (result != null && result.files.isNotEmpty) {
+                                final file = result.files.first;
+                                final sizeMb = (file.size / (1024 * 1024)).toStringAsFixed(1);
+                                ref.read(homeworkDialogFileProvider.notifier).state =
+                                    '${file.name} ($sizeMb MB)';
+                              }
+                            } catch (_) {}
                           },
                     icon: const Icon(Icons.attach_file),
-                    label: Text(selectedFileName ?? 'انتخاب فایل تمرین (PSD, PNG, PDF)'),
+                    label: Text(selectedFileName ?? 'انتخاب فایل تمرین از دستگاه (PSD, PNG, PDF)'),
                   ),
                   const SizedBox(height: 12),
                   TextField(
@@ -247,10 +258,56 @@ class _HomeworkSubmissionScreenState extends ConsumerState<HomeworkSubmissionScr
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    hw.description,
-                    style: const TextStyle(fontSize: 13, height: 1.4),
+                  AppRichTextViewer(
+                    content: hw.description,
                   ),
+                  if (hw.attachmentUrl != null && hw.attachmentUrl!.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AcadoraTheme.primary.withAlpha(15),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.attachment, size: 16, color: AcadoraTheme.primary),
+                          const SizedBox(width: 6),
+                          const Expanded(
+                            child: Text(
+                              'فایل پیوست و راهنمای تمرین',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AcadoraTheme.primary),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: () async {
+                              final uri = Uri.tryParse(hw.attachmentUrl!);
+                              if (uri != null) {
+                                try {
+                                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                                } catch (_) {}
+                              }
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('دریافت فایل پیوست آغاز شد.'),
+                                    backgroundColor: AcadoraTheme.primary,
+                                  ),
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.download, size: 14),
+                            label: const Text('دانلود', style: TextStyle(fontSize: 11)),
+                            style: TextButton.styleFrom(
+                              foregroundColor: AcadoraTheme.primary,
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   Row(
                     children: [

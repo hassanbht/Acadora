@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 import '../../../core/jalali_utils.dart';
 import '../data/discounts_repository.dart';
 import '../application/discounts_controller.dart';
@@ -637,17 +638,11 @@ class _CreateEditDiscountDialogState
                       ),
                       const SizedBox(height: 14),
 
-                      // مهلت انقضا (جلالی)
-                      TextFormField(
+                      // مهلت انقضا (جلالی) — انتخاب از تقویم
+                      _JalaliDateField(
                         controller: _expiresAtCtrl,
-                        decoration: InputDecoration(
-                          labelText: 'تاریخ انقضا (شمسی - اختیاری)',
-                          hintText: 'مثال: ۱۴۰۵/۱۲/۲۹',
-                          prefixIcon: const Icon(Icons.calendar_today, size: 18),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
+                        label: 'تاریخ انقضا (شمسی - اختیاری)',
+                        hint: 'انتخاب تاریخ از تقویم',
                       ),
                       const SizedBox(height: 14),
 
@@ -763,6 +758,61 @@ class _CreateEditDiscountDialogState
             : 'کد تخفیف جدید با موفقیت ایجاد شد'),
         backgroundColor: const Color(0xFF0D9488),
       ),
+    );
+  }
+}
+
+/// یک فیلد read-only که با کلیک، تقویم شمسی داخلی را باز می‌کند.
+class _JalaliDateField extends StatelessWidget {
+  final TextEditingController controller;
+  final String label;
+  final String hint;
+
+  const _JalaliDateField({
+    required this.controller,
+    required this.label,
+    required this.hint,
+  });
+
+  Future<void> _pickDate(BuildContext context) async {
+    final picked = await JalaliUtils.showJalaliDatePicker(
+      context,
+      initialDate: controller.text.isNotEmpty ? controller.text : null,
+      minYear: Jalali.now().year,
+      maxYear: Jalali.now().year + 5,
+    );
+    if (picked != null) {
+      controller.text = picked;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final hasDate = controller.text.isNotEmpty;
+        return TextFormField(
+          controller: controller,
+          readOnly: true,
+          onTap: () => _pickDate(context),
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: hint,
+            prefixIcon: const Icon(Icons.calendar_today, size: 18),
+            suffixIcon: hasDate
+                ? GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => controller.clear(),
+                    child: const Icon(Icons.clear, size: 18),
+                  )
+                : const Icon(Icons.arrow_drop_down, size: 22, color: Colors.grey),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        );
+      },
     );
   }
 }

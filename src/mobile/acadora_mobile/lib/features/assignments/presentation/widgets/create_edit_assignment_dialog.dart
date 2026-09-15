@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:file_picker/file_picker.dart';
 import '../../../../core/jalali_utils.dart';
+import '../../../../core/network/file_storage_repository.dart';
+import '../../../../core/widgets/rich_text_editor.dart';
 import '../../data/assignments_repository.dart';
 import '../../application/assignments_controller.dart';
 import '../../../academic/data/academic_repository.dart';
@@ -125,13 +128,11 @@ class CreateEditAssignmentDialog extends ConsumerStatefulWidget {
 class _CreateEditAssignmentDialogState
     extends ConsumerState<CreateEditAssignmentDialog> {
   late TextEditingController _titleCtrl;
-  late TextEditingController _descCtrl;
+  late String _currentDescription;
   late TextEditingController _dateCtrl;
   late TextEditingController _timeCtrl;
   late TextEditingController _maxScoreCtrl;
   late TextEditingController _sessionNumCtrl;
-
-
 
   @override
   void initState() {
@@ -139,7 +140,7 @@ class _CreateEditAssignmentDialogState
     final asg = widget.existingAssignment;
 
     _titleCtrl = TextEditingController(text: asg?.title ?? '');
-    _descCtrl = TextEditingController(text: asg?.description ?? '');
+    _currentDescription = asg?.description ?? '';
     _dateCtrl = TextEditingController(text: asg?.dueDateJalali ?? '۱۴۰۵/۰۷/۰۵');
     _timeCtrl = TextEditingController(text: asg?.dueTime ?? '۲۳:۵۹');
     _maxScoreCtrl =
@@ -162,7 +163,6 @@ class _CreateEditAssignmentDialogState
   @override
   void dispose() {
     _titleCtrl.dispose();
-    _descCtrl.dispose();
     _dateCtrl.dispose();
     _timeCtrl.dispose();
     _maxScoreCtrl.dispose();
@@ -421,17 +421,19 @@ class _CreateEditAssignmentDialogState
                     ),
                     const SizedBox(height: 14),
 
-                    // شرح و صورت تمرین
-                    TextField(
-                      controller: _descCtrl,
-                      maxLines: 4,
-                      decoration: InputDecoration(
-                        labelText: 'شرح کامل تمرین و انتظارات استاد',
-                        hintText:
-                            'توضیحات دقیق مراحل انجام پروژه، معیارهای ارزیابی و نکات فنی...',
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12)),
-                      ),
+                    // شرح و صورت تمرین با ویرایشگر پیشرفته Rich Text
+                    AppRichTextEditor(
+                      initialContent: _currentDescription,
+                      labelText: 'شرح کامل تمرین و انتظارات استاد *',
+                      hintText:
+                          'توضیحات دقیق مراحل انجام پروژه، معیارهای ارزیابی و نکات فنی...',
+                      minHeight: 150,
+                      onChanged: (val) {
+                        _currentDescription = val;
+                      },
+                      validator: (v) => (v == null || isQuillContentEmpty(v))
+                          ? 'شرح کامل تمرین الزامی است'
+                          : null,
                     ),
                     const SizedBox(height: 14),
 
@@ -529,9 +531,13 @@ class _CreateEditAssignmentDialogState
     );
     String selectedType = 'pdf';
     int selectedSize = 3145728; // 3 MB
+    PlatformFile? pickedPlatformFile;
+    bool isUploading = false;
+    double uploadProgress = 0.0;
 
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (context, setModalState) => AlertDialog(
           shape:
@@ -540,7 +546,7 @@ class _CreateEditAssignmentDialogState
             children: [
               Icon(Icons.cloud_upload, color: Color(0xFF0D9488)),
               SizedBox(width: 8),
-              Text('بارگذاری فایل پیوست تکلیف',
+              Text('بارگذاری و پیوست فایل تکلیف',
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
             ],
           ),
@@ -549,7 +555,140 @@ class _CreateEditAssignmentDialogState
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('انتخاب نوع فایل یا قالب آماده:',
+                // دکمه انتخاب فایل واقعی از حافظه دستگاه
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0D9488).withOpacity(0.06),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: const Color(0xFF0D9488).withOpacity(0.25)),
+                  ),
+                  child: Column(
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: isUploading
+                            ? null
+                            : () async {
+                                try {
+                                  final result =
+                                      await FilePicker.pickFiles(
+                                    type: FileType.custom,
+                                    allowedExtensions: [
+                                      'pdf',
+                                      'png',
+                                      'jpg',
+                                      'jpeg',
+                                      'zip',
+                                      'rar',
+                                      'psd',
+                                      'py',
+                                      'doc',
+                                      'docx'
+                                    ],
+                                    withData: true,
+                                  );
+                                  if (result != null &&
+                                      result.files.isNotEmpty) {
+                                    final f = result.files.first;
+                                    setModalState(() {
+                                      pickedPlatformFile = f;
+                                      customNameCtrl.text = f.name;
+                                      selectedSize = f.size;
+                                    });
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                          content:
+                                              Text('خطا در انتخاب فایل: $e')),
+                                    );
+                                  }
+                                }
+                              },
+                        icon: const Icon(Icons.folder_open, size: 18),
+                        label: Text(
+                          pickedPlatformFile != null
+                              ? 'تغییر فایل انتخاب‌شده'
+                              : 'انتخاب فایل از حافظه دستگاه',
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0D9488),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 10),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                      if (pickedPlatformFile != null) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            const Icon(Icons.check_circle,
+                                color: Color(0xFF10B981), size: 18),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                pickedPlatformFile!.name,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 12),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Text(
+                              _formatFileSize(pickedPlatformFile!.size),
+                              style: const TextStyle(
+                                  fontSize: 11, color: Colors.grey),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+
+                if (isUploading) ...[
+                  const SizedBox(height: 16),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('در حال ارسال فایل به سرور...',
+                              style: TextStyle(
+                                  fontSize: 11, color: Color(0xFF0D9488))),
+                          Text('${(uploadProgress * 100).toInt()}٪',
+                              style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF0D9488))),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: uploadProgress > 0 ? uploadProgress : null,
+                          backgroundColor: Colors.grey.shade200,
+                          color: const Color(0xFF0D9488),
+                          minHeight: 6,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+
+                const SizedBox(height: 16),
+                const Divider(),
+                const SizedBox(height: 8),
+
+                const Text('یا انتخاب قالب آماده و سریع:',
                     style:
                         TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
@@ -558,49 +697,62 @@ class _CreateEditAssignmentDialogState
                   children: [
                     ChoiceChip(
                       label: const Text('PDF راهنما'),
-                      selected: selectedType == 'pdf',
-                      onSelected: (val) {
-                        if (val) {
-                          setModalState(() {
-                            selectedType = 'pdf';
-                            customNameCtrl.text =
-                                'exercise_guide_session_${_sessionNumCtrl.text.trim()}.pdf';
-                            selectedSize = 3145728;
-                          });
-                        }
-                      },
+                      selected:
+                          selectedType == 'pdf' && pickedPlatformFile == null,
+                      onSelected: isUploading
+                          ? null
+                          : (val) {
+                              if (val) {
+                                setModalState(() {
+                                  selectedType = 'pdf';
+                                  pickedPlatformFile = null;
+                                  customNameCtrl.text =
+                                      'exercise_guide_session_${_sessionNumCtrl.text.trim()}.pdf';
+                                  selectedSize = 3145728;
+                                });
+                              }
+                            },
                     ),
                     ChoiceChip(
                       label: const Text('پروژه ZIP'),
-                      selected: selectedType == 'zip',
-                      onSelected: (val) {
-                        if (val) {
-                          setModalState(() {
-                            selectedType = 'zip';
-                            customNameCtrl.text = '';
-                            selectedSize = 8388608;
-                          });
-                        }
-                      },
+                      selected:
+                          selectedType == 'zip' && pickedPlatformFile == null,
+                      onSelected: isUploading
+                          ? null
+                          : (val) {
+                              if (val) {
+                                setModalState(() {
+                                  selectedType = 'zip';
+                                  pickedPlatformFile = null;
+                                  customNameCtrl.text = 'project_template.zip';
+                                  selectedSize = 8388608;
+                                });
+                              }
+                            },
                     ),
                     ChoiceChip(
                       label: const Text('تصویر رفرنس'),
-                      selected: selectedType == 'image',
-                      onSelected: (val) {
-                        if (val) {
-                          setModalState(() {
-                            selectedType = 'image';
-                            customNameCtrl.text = '';
-                            selectedSize = 2097152;
-                          });
-                        }
-                      },
+                      selected:
+                          selectedType == 'image' && pickedPlatformFile == null,
+                      onSelected: isUploading
+                          ? null
+                          : (val) {
+                              if (val) {
+                                setModalState(() {
+                                  selectedType = 'image';
+                                  pickedPlatformFile = null;
+                                  customNameCtrl.text = 'reference_sample.png';
+                                  selectedSize = 2097152;
+                                });
+                              }
+                            },
                     ),
                   ],
                 ),
                 const SizedBox(height: 14),
                 TextField(
                   controller: customNameCtrl,
+                  enabled: !isUploading,
                   decoration: InputDecoration(
                     labelText: 'نام فایل پیوست',
                     hintText: 'مثال: guide_v1.pdf',
@@ -610,7 +762,7 @@ class _CreateEditAssignmentDialogState
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'حجم تخمینی: ${_formatFileSize(selectedSize)}',
+                  'حجم فایل: ${_formatFileSize(selectedSize)}',
                   style: const TextStyle(fontSize: 11, color: Colors.grey),
                 ),
               ],
@@ -618,29 +770,101 @@ class _CreateEditAssignmentDialogState
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogCtx),
+              onPressed: isUploading ? null : () => Navigator.pop(dialogCtx),
               child: const Text('انصراف'),
             ),
             ElevatedButton.icon(
-              onPressed: () {
-                final chosenName = customNameCtrl.text.trim();
-                if (chosenName.isNotEmpty) {
-                  ref.read(createAssignmentFormProvider.notifier).setAttachment(
-                        name: chosenName,
-                        url: 'https://storage.acadora.ir/assignments/$chosenName',
-                        size: selectedSize,
-                      );
-                  Navigator.pop(dialogCtx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('فایل «$chosenName» با موفقیت ضمیمه شد'),
-                      backgroundColor: const Color(0xFF0D9488),
-                    ),
-                  );
-                }
-              },
-              icon: const Icon(Icons.check, size: 18),
-              label: const Text('تایید و ضمیمه'),
+              onPressed: isUploading
+                  ? null
+                  : () async {
+                      final chosenName = customNameCtrl.text.trim();
+                      if (chosenName.isEmpty) return;
+
+                      setModalState(() {
+                        isUploading = true;
+                        uploadProgress = 0.05;
+                      });
+
+                      try {
+                        final fileBytes = pickedPlatformFile?.bytes;
+                        final uploadRes = await ref
+                            .read(assignmentsControllerProvider.notifier)
+                            .uploadAttachment(
+                              fileName: chosenName,
+                              sizeBytes: selectedSize,
+                              bytes: fileBytes,
+                              onProgress: (sent, total) {
+                                if (total > 0) {
+                                  setModalState(() {
+                                    uploadProgress = sent / total;
+                                  });
+                                }
+                              },
+                            );
+
+                        if (uploadRes.isSuccess) {
+                          final data = uploadRes.value;
+                          final finalUrl = data['fileUrl']?.toString() ??
+                              'https://storage.acadora.ir/assignments/$chosenName';
+                          final finalSize =
+                              (data['fileSizeBytes'] as num?)?.toInt() ??
+                                  selectedSize;
+
+                          ref
+                              .read(createAssignmentFormProvider.notifier)
+                              .setAttachment(
+                                name: chosenName,
+                                url: finalUrl,
+                                size: finalSize,
+                              );
+
+                          if (dialogCtx.mounted) {
+                            Navigator.pop(dialogCtx);
+                          }
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                    'فایل «$chosenName» با موفقیت در سرور ذخیره و ضمیمه شد'),
+                                backgroundColor: const Color(0xFF0D9488),
+                              ),
+                            );
+                          }
+                        } else {
+                          setModalState(() {
+                            isUploading = false;
+                          });
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                    'خطا در آپلود: ${uploadRes.error.message}'),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                          }
+                        }
+                      } catch (e) {
+                        setModalState(() {
+                          isUploading = false;
+                        });
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('خطا در بارگذاری فایل: $e')),
+                          );
+                        }
+                      }
+                    },
+              icon: isUploading
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(Icons.cloud_upload, size: 18),
+              label: Text(
+                  isUploading ? 'در حال آپلود...' : 'آپلود و ضمیمه فایل'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF0D9488),
                 foregroundColor: Colors.white,
@@ -664,6 +888,10 @@ class _CreateEditAssignmentDialogState
       return;
     }
 
+    final descriptionToSave = isQuillContentEmpty(_currentDescription)
+        ? 'توضیحات و انتظارات تمرین: ${_titleCtrl.text.trim()}'
+        : _currentDescription.trim();
+
     formNotifier.setIsSaving(true);
 
     try {
@@ -679,7 +907,7 @@ class _CreateEditAssignmentDialogState
           instructorName: instructor,
           sessionNumber: sessionNum,
           title: _titleCtrl.text.trim(),
-          description: _descCtrl.text.trim(),
+          description: descriptionToSave,
           dueDateJalali: _dateCtrl.text.trim(),
           dueTime: _timeCtrl.text.trim(),
           maxScore: maxScore,
@@ -696,7 +924,7 @@ class _CreateEditAssignmentDialogState
           instructorName: instructor,
           sessionNumber: sessionNum,
           title: _titleCtrl.text.trim(),
-          description: _descCtrl.text.trim(),
+          description: descriptionToSave,
           dueDateJalali: _dateCtrl.text.trim(),
           dueTime: _timeCtrl.text.trim(),
           maxScore: maxScore,
