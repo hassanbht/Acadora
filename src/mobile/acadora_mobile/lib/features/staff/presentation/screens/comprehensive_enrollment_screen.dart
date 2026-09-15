@@ -2013,7 +2013,7 @@ class _ComprehensiveEnrollmentScreenState
               : (mobile.isNotEmpty
                   ? JalaliUtils.toEnglishDigits(mobile)
                   : 'std_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}');
-          final initialPass = nationalCode.isNotEmpty
+          final studentPass = nationalCode.isNotEmpty
               ? JalaliUtils.toEnglishDigits(nationalCode)
               : '123456';
 
@@ -2025,13 +2025,52 @@ class _ComprehensiveEnrollmentScreenState
                 fullName: studentFullName,
                 phoneNumber: mobile.isNotEmpty ? mobile : '۰۹۱۲۰۰۰۰۰۰۰',
                 role: 'student',
-                initialPassword: initialPass,
+                initialPassword: studentPass,
                 capabilities: const [
                   'student.view_courses',
                   'student.submit_assignment',
                   'student.view_portfolio',
                   'student.online_classroom',
                   'student.view_invoices',
+                ],
+              ).then((_) {
+                ref.read(userManagementControllerProvider.notifier).loadUsers();
+              }).catchError((_) {}),
+            );
+          } catch (_) {}
+
+          // Auto-create parent/guardian user account so guardian can also log in to the app
+          final parentName = _parentNameController.text.trim().isNotEmpty
+              ? _parentNameController.text.trim()
+              : 'ولی $studentFullName';
+          final parentNatCode = _parentNationalCodeController.text.trim();
+          final cleanParentNatCode = JalaliUtils.toEnglishDigits(parentNatCode);
+          final parentPhone = _mobilePhoneController.text.trim().isNotEmpty
+              ? _mobilePhoneController.text.trim()
+              : _landlinePhoneController.text.trim();
+          final parentUsername = cleanParentNatCode.isNotEmpty
+              ? cleanParentNatCode
+              : (parentPhone.isNotEmpty
+                  ? JalaliUtils.toEnglishDigits(parentPhone)
+                  : 'prn_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}');
+          final parentPass = cleanParentNatCode.isNotEmpty
+              ? cleanParentNatCode
+              : '123456';
+
+          try {
+            unawaited(
+              ref.read(usersRepositoryProvider).createUser(
+                username: parentUsername,
+                fullName: parentName,
+                phoneNumber: parentPhone.isNotEmpty ? parentPhone : '۰۹۱۲۰۰۰۰۰۰۰',
+                role: 'parent',
+                initialPassword: parentPass,
+                capabilities: const [
+                  'parent.view_children',
+                  'parent.view_attendance',
+                  'parent.view_invoices',
+                  'parent.pay_online',
+                  'parent.chat_teacher',
                 ],
               ).then((_) {
                 ref.read(userManagementControllerProvider.notifier).loadUsers();
@@ -2053,49 +2092,89 @@ class _ComprehensiveEnrollmentScreenState
                           TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 ],
               ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                      'ثبت‌نام سال ۱۴۰۵ هنرجو «$studentFullName» با موفقیت ثبت گردید و سند ممهور صادر شد.'),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0D9488).withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                          color: const Color(0xFF0D9488).withOpacity(0.2)),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        'ثبت‌نام سال ۱۴۰۵ هنرجو «$studentFullName» با موفقیت ثبت گردید و سند ممهور صادر شد.'),
+                    const SizedBox(height: 12),
+                    // Student credentials box
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0D9488).withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: const Color(0xFF0D9488).withOpacity(0.2)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(Icons.badge_outlined,
+                                  size: 16, color: Color(0xFF0D9488)),
+                              SizedBox(width: 6),
+                              Text('اطلاعات ورود هنرجو به اپلیکیشن:',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                      color: Color(0xFF0D9488))),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text('• نام کاربری (شناسه): $studentUsername',
+                              style: const TextStyle(fontSize: 12)),
+                          Text('• کلمه عبور اولیه: $studentPass',
+                              style: const TextStyle(fontSize: 12)),
+                          const SizedBox(height: 4),
+                          const Text(
+                              'حساب کاربری هنرجو فعال شد و می‌تواند با این اطلاعات لاگین کند.',
+                              style: TextStyle(fontSize: 11, color: Colors.grey)),
+                        ],
+                      ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Row(
-                          children: [
-                            Icon(Icons.badge_outlined,
-                                size: 16, color: Color(0xFF0D9488)),
-                            SizedBox(width: 6),
-                            Text('اطلاعات ورود هنرجو به اپلیکیشن:',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                    color: Color(0xFF0D9488))),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text('• نام کاربری (شناسه): $studentUsername',
-                            style: const TextStyle(fontSize: 12)),
-                        Text('• کلمه عبور اولیه: $initialPass',
-                            style: const TextStyle(fontSize: 12)),
-                        const SizedBox(height: 4),
-                        const Text(
-                            'حساب کاربری در بخش «مدیریت کاربران» فعال شد و هنرجو می‌تواند وارد برنامه شود.',
-                            style: TextStyle(fontSize: 11, color: Colors.grey)),
-                      ],
+                    const SizedBox(height: 10),
+                    // Parent credentials box
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.indigo.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: Colors.indigo.withOpacity(0.2)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.family_restroom_outlined,
+                                  size: 16, color: Colors.indigo.shade700),
+                              const SizedBox(width: 6),
+                              Text('اطلاعات ورود ولی قانونی ($parentName):',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                      color: Colors.indigo.shade700)),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text('• نام کاربری (شناسه): $parentUsername',
+                              style: const TextStyle(fontSize: 12)),
+                          Text('• کلمه عبور اولیه: $parentPass',
+                              style: const TextStyle(fontSize: 12)),
+                          const SizedBox(height: 4),
+                          const Text(
+                              'حساب کاربری اولیا در جدول کاربران ثبت شد و جهت پیگیری وضعیت هنرجو می‌تواند لاگین کند.',
+                              style: TextStyle(fontSize: 11, color: Colors.grey)),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               actions: [
                 ElevatedButton(

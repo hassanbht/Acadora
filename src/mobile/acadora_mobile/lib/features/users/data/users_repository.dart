@@ -101,8 +101,9 @@ class UsersRepository {
 
   /// دریافت لیست تمام کاربران به تفکیک یا فیلتر نقش
   Future<Result<List<UserModel>>> getUsers({String? role}) async {
-    // 1. Try online API
     final queryParams = role != null && role != 'all' ? {'role': role} : null;
+
+    // 1. Try online API /api/v1/users
     final result = await _apiClient.get<List<UserModel>>(
       ApiEndpoints.users,
       queryParameters: queryParams,
@@ -113,10 +114,91 @@ class UsersRepository {
     );
 
     if (result.isSuccess) {
+      for (final u in result.value) {
+        await _database.upsertUser(LocalUsersCompanion.insert(
+          userId: u.userId,
+          username: u.username,
+          password: '••••••',
+          fullName: u.fullName,
+          phoneNumber: u.phoneNumber,
+          role: Value(u.role),
+          capabilitiesJson: Value(jsonEncode(u.capabilities)),
+          isInitialPassword: Value(u.isInitialPassword),
+          createdAtUtc: u.createdAtUtc,
+          updatedAtUtc: u.updatedAtUtc,
+        ));
+      }
       return result;
     }
 
-    // 2. Offline / Local fallback with Drift Database
+    // 2. Try online fallback /api/v1/admin/users
+    try {
+      final adminResult = await _apiClient.get<List<UserModel>>(
+        '/api/v1/admin/users',
+        queryParameters: queryParams,
+        fromJson: (json) {
+          final list = (json as List<dynamic>?) ?? [];
+          return list.map((item) => UserModel.fromJson(item as Map<String, dynamic>)).toList();
+        },
+      );
+      if (adminResult.isSuccess) {
+        for (final u in adminResult.value) {
+          await _database.upsertUser(LocalUsersCompanion.insert(
+            userId: u.userId,
+            username: u.username,
+            password: '••••••',
+            fullName: u.fullName,
+            phoneNumber: u.phoneNumber,
+            role: Value(u.role),
+            capabilitiesJson: Value(jsonEncode(u.capabilities)),
+            isInitialPassword: Value(u.isInitialPassword),
+            createdAtUtc: u.createdAtUtc,
+            updatedAtUtc: u.updatedAtUtc,
+          ));
+        }
+        return adminResult;
+      }
+    } catch (_) {}
+
+    // 3. If users endpoint failed (e.g. 500), synthesize online teachers from people API so they are not lost
+    try {
+      if (role == null || role == 'all' || role == 'teacher') {
+        final tRes = await _apiClient.get<List<dynamic>>(
+          '/api/v1/people/teachers',
+          fromJson: (j) => j is List ? j : [],
+        );
+        if (tRes.isSuccess) {
+          for (final item in tRes.value) {
+            if (item is Map<String, dynamic>) {
+              final id = (item['personId'] ?? item['id'])?.toString() ?? '';
+              final name = item['fullName'] as String? ?? '';
+              final phone = item['mobile'] as String? ?? '';
+              if (id.isNotEmpty && name.isNotEmpty) {
+                final uname = phone.isNotEmpty ? phone : 'tch_${id.substring(0, id.length >= 4 ? 4 : id.length)}';
+                await _database.upsertUser(LocalUsersCompanion.insert(
+                  userId: id,
+                  username: uname,
+                  password: '••••••',
+                  fullName: name,
+                  phoneNumber: phone,
+                  role: const Value('teacher'),
+                  capabilitiesJson: Value(jsonEncode(const [
+                    'attendance.mark',
+                    'attendance.finalize',
+                    'course.manage'
+                  ])),
+                  isInitialPassword: const Value(false),
+                  createdAtUtc: DateTime.now().toUtc(),
+                  updatedAtUtc: DateTime.now().toUtc(),
+                ));
+              }
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 4. Offline / Local fallback with Drift Database
     await _database.seedInitialUsersIfNeeded();
     final localRows = await _database.getAllUsers(role: role);
     final users = localRows.map((r) => UserModel.fromLocalData(r)).toList();

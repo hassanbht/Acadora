@@ -1,4 +1,4 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -2495,49 +2495,56 @@ academic.MapDelete("/holidays/{id:guid}", async (Guid id, AppDbContext db, ICloc
 // Courses & Levels (ACD-3002)
 academic.MapGet("/courses", async (Guid? categoryId, string? search, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
+    async Task<List<object>> LoadCoursesAsync()
+    {
+        var query = db.Courses.AsNoTracking().Where(c => c.DeletedAtUtc == null);
+        if (categoryId.HasValue)
+            query = query.Where(c => c.CategoryId == categoryId.Value);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var norm = PersianTextNormalizer.NormalizeForSearch(search);
+            query = query.Where(c => c.Title.Contains(norm) || c.Code.Contains(norm));
+        }
+
+        var coursesList = await query.OrderBy(c => c.Title).ToListAsync();
+        var courseIds = coursesList.Select(c => c.Id).ToList();
+
+        var levels = await db.CourseLevels.AsNoTracking()
+            .Where(l => courseIds.Contains(l.CourseId) && l.DeletedAtUtc == null)
+            .ToListAsync();
+        var levelsByCourse = levels.GroupBy(l => l.CourseId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(l => l.LevelOrder).First());
+
+        return coursesList.Select(c =>
+        {
+            levelsByCourse.TryGetValue(c.Id, out var lvl);
+            return (object)new
+            {
+                id = c.Id,
+                title = c.Title,
+                code = c.Code,
+                description = c.Description,
+                syllabus = c.Syllabus,
+                categoryId = c.CategoryId,
+                defaultSessions = c.DefaultSessionsCount,
+                defaultDurationMinutes = c.DefaultDurationMinutes,
+                certificateEnabled = c.CertificateEnabled,
+                tuitionFeeTomans = lvl != null ? (long)lvl.Tuition.ToTomans() : 0,
+                capacity = 12
+            };
+        }).ToList();
+    }
+
     // کشینگ تنها برای لیست بدون فیلتر — فیلتر شده مستقیم از DB می‌آید
     if (!categoryId.HasValue && string.IsNullOrWhiteSpace(search))
     {
         var cached = await cache.GetOrCreateAsync("catalog:courses:all", async () =>
-            await db.Courses.AsNoTracking()
-                .OrderBy(c => c.Title)
-                .Select(c => new
-                {
-                    id = c.Id,
-                    title = c.Title,
-                    code = c.Code,
-                    categoryId = c.CategoryId,
-                    defaultSessions = c.DefaultSessionsCount,
-                    certificateEnabled = c.CertificateEnabled
-                })
-                .ToListAsync(),
+            await LoadCoursesAsync(),
             TimeSpan.FromMinutes(10));
         return Results.Ok(cached);
     }
 
-    var query = db.Courses.AsNoTracking().Where(c => c.DeletedAtUtc == null);
-    if (categoryId.HasValue)
-        query = query.Where(c => c.CategoryId == categoryId.Value);
-    if (!string.IsNullOrWhiteSpace(search))
-    {
-        var norm = PersianTextNormalizer.NormalizeForSearch(search);
-        query = query.Where(c => c.Title.Contains(norm) || c.Code.Contains(norm));
-    }
-
-    var list = await query
-        .OrderBy(c => c.Title)
-        .Select(c => new
-        {
-            id = c.Id,
-            title = c.Title,
-            code = c.Code,
-            description = c.Description,
-            syllabus = c.Syllabus,
-            categoryId = c.CategoryId,
-            defaultSessions = c.DefaultSessionsCount,
-            certificateEnabled = c.CertificateEnabled
-        })
-        .ToListAsync();
+    var list = await LoadCoursesAsync();
     return Results.Ok(list);
 }).RequireCapability(AppPermissions.CoursesRead);
 
@@ -2562,12 +2569,15 @@ academic.MapPost("/courses", async (CreateCourseDto dto, IValidator<CreateCourse
         return Results.BadRequest(new { error = course.Error });
 
     db.Courses.Add(course.Value);
+    var tuition = dto.TuitionFeeTomans.HasValue && dto.TuitionFeeTomans.Value > 0
+        ? Money.FromTomans(dto.TuitionFeeTomans.Value)
+        : Money.FromRials(0);
     var defaultLevel = course.Value.AddLevel(
         "سطح عمومی",
         $"{course.Value.Code}-LVL1",
         1,
         course.Value.DefaultSessionsCount,
-        Money.FromRials(0),
+        tuition,
         0,
         99,
         course.Value.DefaultDurationMinutes);
@@ -2586,6 +2596,8 @@ academic.MapPost("/courses", async (CreateCourseDto dto, IValidator<CreateCourse
         code = course.Value.Code,
         description = course.Value.Description,
         syllabus = course.Value.Syllabus,
+        tuitionFeeTomans = tuition.ToTomans(),
+        capacity = dto.Capacity ?? 12,
         message = "دوره آموزشی با موفقیت ایجاد گردید"
     });
 }).RequireCapability(AppPermissions.CoursesManage);
@@ -2608,6 +2620,23 @@ academic.MapPut("/courses/{id:guid}", async (Guid id, UpdateCourseDto dto, AppDb
 
     if (updateResult.IsFailure)
         return Results.BadRequest(new { error = updateResult.Error });
+
+    if (dto.TuitionFeeTomans.HasValue)
+    {
+        var defaultLevel = await db.CourseLevels.FirstOrDefaultAsync(l => l.CourseId == id && l.DeletedAtUtc == null);
+        if (defaultLevel != null)
+        {
+            defaultLevel.Update(
+                defaultLevel.Title,
+                defaultLevel.Code,
+                defaultLevel.LevelOrder,
+                defaultLevel.SessionsCount,
+                Money.FromTomans(dto.TuitionFeeTomans.Value),
+                defaultLevel.MinAgeYears,
+                defaultLevel.MaxAgeYears,
+                defaultLevel.DurationMinutes);
+        }
+    }
 
     await db.SaveChangesAsync();
     await cache.RemoveByPrefixAsync("catalog:courses:");

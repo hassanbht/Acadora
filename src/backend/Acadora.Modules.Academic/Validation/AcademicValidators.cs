@@ -72,7 +72,9 @@ public sealed record CreateCourseDto(
     bool AllowInstallment = true,
     bool AllowDiscount = true,
     bool RequirePlacement = false,
-    bool RequireApproval = false);
+    bool RequireApproval = false,
+    int? Capacity = null,
+    long? TuitionFeeTomans = null);
 
 public sealed record UpdateCourseDto(
     string Title,
@@ -91,7 +93,9 @@ public sealed record UpdateCourseDto(
     bool AllowInstallment = true,
     bool AllowDiscount = true,
     bool RequirePlacement = false,
-    bool RequireApproval = false);
+    bool RequireApproval = false,
+    int? Capacity = null,
+    long? TuitionFeeTomans = null);
 
 public sealed record CreateCourseOfferingDto(
     Guid CourseId,

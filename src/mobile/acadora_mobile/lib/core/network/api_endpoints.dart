@@ -6,7 +6,7 @@ class ApiEndpoints {
   static const String changePassword = '/api/v1/auth/change-password';
   static const String sendOtp = '/api/v1/auth/send-otp';
   static const String verifyOtp = '/api/v1/auth/verify-otp';
-  static const String refreshToken = '/api/v1/auth/refresh-token';
+  static const String refreshToken = '/api/v1/auth/refresh';
   static const String webAuthnChallenge = '/api/v1/auth/webauthn/challenge';
   static const String webAuthnRegister = '/api/v1/auth/webauthn/register-credential';
 
@@ -25,7 +25,7 @@ class ApiEndpoints {
   static String confirmSession(String id) => '/api/v1/academic/sessions/$id/confirm';
   static String quickMarkAllAttendance(String id) => '/api/v1/academic/attendance/sessions/$id/quick-mark-all';
   static const String courses = '/api/v1/academic/courses';
-  static const String classes = '/api/v1/academic/classes';
+  static const String classes = '/api/v1/academic/classes/';
 
   // Holidays
   static const String holidays = '/api/v1/academic/holidays';
@@ -139,7 +139,7 @@ class ApiEndpoints {
   static const String storagePresignedUrl = '/api/v1/storage/presigned-url';
 
   // Branches & Rooms
-  static const String branches = '/api/v1/branches';
+  static const String branches = '/api/v1/branches/';
   static const String adminBranches = '/api/v1/admin/branches';
   static String branchDetail(String branchId) => '/api/v1/admin/branches/$branchId';
   static String branchRooms(String branchId) => '/api/v1/admin/branches/$branchId/rooms';

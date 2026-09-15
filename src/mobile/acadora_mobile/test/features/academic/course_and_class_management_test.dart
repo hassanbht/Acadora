@@ -57,7 +57,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('جزئیات و مشخصات دوره '), findsOneWidget);
-      expect(find.text('جزئیات اجرایی دوره‌ها'), findsOneWidget);
+      expect(find.textContaining('جزئیات اجرایی دوره‌ها'), findsOneWidget);
     });
 
     test('AcademicRepository full CRUD for courses and teachers', () {

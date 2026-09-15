@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
@@ -50,34 +51,6 @@ class CourseItem {
   });
 }
 
-class CourseOfferingDetailItem {
-  final String id;
-  final String courseId;
-  String courseTitle;
-  String courseCode;
-  String teacherId;
-  String teacherName;
-  int durationHours;
-  String syllabus;
-  String startDateJalali;
-  int capacity;
-  bool hasEnrollments; // if true, deletion is blocked
-
-  CourseOfferingDetailItem({
-    required this.id,
-    required this.courseId,
-    required this.courseTitle,
-    required this.courseCode,
-    required this.teacherId,
-    required this.teacherName,
-    required this.durationHours,
-    required this.syllabus,
-    required this.startDateJalali,
-    required this.capacity,
-    this.hasEnrollments = false,
-  });
-}
-
 class ClassSchedulePatternModel {
   final String id;
   int dayOfWeek; // 0 = Saturday (شنبه), 1 = Sunday (یکشنبه), ..., 6 = Friday (جمعه)
@@ -93,6 +66,40 @@ class ClassSchedulePatternModel {
     required this.startTime,
     required this.endTime,
     required this.roomName,
+  });
+}
+
+class CourseOfferingDetailItem {
+  final String id;
+  final String courseId;
+  String courseTitle;
+  String courseCode;
+  String teacherId;
+  String teacherName;
+  String? assistantTeacherName;
+  int durationHours;
+  String syllabus;
+  String startDateJalali;
+  int capacity;
+  String? roomName;
+  List<ClassSchedulePatternModel>? schedulePatterns;
+  bool hasEnrollments; // if true, deletion is blocked
+
+  CourseOfferingDetailItem({
+    required this.id,
+    required this.courseId,
+    required this.courseTitle,
+    required this.courseCode,
+    required this.teacherId,
+    required this.teacherName,
+    this.assistantTeacherName,
+    required this.durationHours,
+    required this.syllabus,
+    required this.startDateJalali,
+    required this.capacity,
+    this.roomName,
+    this.schedulePatterns,
+    this.hasEnrollments = false,
   });
 }
 
@@ -161,7 +168,10 @@ class AcademicRepository extends ChangeNotifier {
     _apiClient = client;
     if (!_isInitialized) {
       _isInitialized = true;
-      syncFromApi(client);
+      // Defer API sync to next microtask so it never triggers notifyListeners while a provider/widget is building
+      Future.microtask(() {
+        syncFromApi(client);
+      });
     }
   }
 
@@ -172,15 +182,41 @@ class AcademicRepository extends ChangeNotifier {
   }
 
   @override
+  void notifyListeners() {
+    final binding = WidgetsBinding.instance;
+    // If the widget tree is currently building, defer notifyListeners to post-frame
+    if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      binding.addPostFrameCallback((_) {
+        super.notifyListeners();
+      });
+    } else {
+      super.notifyListeners();
+    }
+  }
+
+  @override
   // ignore: must_call_super
   void dispose() {
     // Singleton remains reusable across widget and test lifecycles
   }
 
+  bool _isLoadingCourses = false;
+  bool get isLoadingCourses => _isLoadingCourses;
+  String? _coursesLoadError;
+  String? get coursesLoadError => _coursesLoadError;
+
   final List<TeacherItem> _teachers = [];
   final List<CourseItem> _courses = [];
   final List<CourseOfferingDetailItem> _offerings = [];
   final List<ClassGroupItem> _classGroups = [];
+
+  String? _activeBranchId;
+  String? get activeBranchId => _activeBranchId;
+  void setActiveBranchId(String? id) {
+    if (id != null && id.isNotEmpty && id != '00000000-0000-0000-0000-000000000000') {
+      _activeBranchId = id;
+    }
+  }
 
   List<TeacherItem> get teachers => List.unmodifiable(_teachers);
   List<CourseItem> get courses => List.unmodifiable(_courses);
@@ -366,6 +402,8 @@ class AcademicRepository extends ChangeNotifier {
           'code': newCourse.code,
           'description': newCourse.description,
           'syllabus': newCourse.syllabus,
+          'capacity': newCourse.capacity,
+          'tuitionFeeTomans': newCourse.tuitionFeeTomans,
           'defaultDurationMinutes': 90,
           'defaultSessionsCount': 12,
           'certificateEnabled': true,
@@ -394,6 +432,70 @@ class AcademicRepository extends ChangeNotifier {
     }
 
     return newCourse;
+  }
+
+  Future<Result<CourseItem>> addCourseAsync({
+    required String title,
+    required String code,
+    String? description,
+    String? syllabus,
+    int capacity = 12,
+    int tuitionFeeTomans = 0,
+  }) async {
+    final localId = _nextId('crs');
+    final newCourse = CourseItem(
+      id: localId,
+      title: title.trim(),
+      code: code.trim().toUpperCase(),
+      description: description?.trim(),
+      syllabus: syllabus?.trim(),
+      capacity: capacity,
+      tuitionFeeTomans: tuitionFeeTomans,
+    );
+
+    if (_apiClient != null) {
+      try {
+        final res = await _apiClient!.post<dynamic>(
+          ApiEndpoints.courses,
+          data: {
+            'title': newCourse.title,
+            'code': newCourse.code,
+            'description': newCourse.description,
+            'syllabus': newCourse.syllabus,
+            'capacity': capacity,
+            'tuitionFeeTomans': tuitionFeeTomans,
+            'defaultDurationMinutes': 90,
+            'defaultSessionsCount': 12,
+            'certificateEnabled': true,
+          },
+          fromJson: (json) => json,
+        );
+
+        if (res.isSuccess && res.value is Map<String, dynamic>) {
+          final serverId = res.value['id']?.toString();
+          final persistedCourse = CourseItem(
+            id: (serverId != null && serverId.isNotEmpty) ? serverId : localId,
+            title: newCourse.title,
+            code: newCourse.code,
+            description: newCourse.description,
+            syllabus: newCourse.syllabus,
+            capacity: newCourse.capacity,
+            tuitionFeeTomans: newCourse.tuitionFeeTomans,
+          );
+          _courses.insert(0, persistedCourse);
+          notifyListeners();
+          return Result.success(persistedCourse);
+        } else if (res.isFailure) {
+          return Result.failure(res.error);
+        }
+      } catch (e) {
+        return Result.failure(AppError(code: 'API_ERROR', message: e.toString()));
+      }
+    }
+
+    _courses.insert(0, newCourse);
+    notifyListeners();
+    return Result.success(newCourse);
   }
 
   void updateCourse({
@@ -443,6 +545,8 @@ class AcademicRepository extends ChangeNotifier {
             'code': code.trim().toUpperCase(),
             'description': description?.trim(),
             'syllabus': syllabus?.trim(),
+            if (capacity != null) 'capacity': capacity,
+            if (tuitionFeeTomans != null) 'tuitionFeeTomans': tuitionFeeTomans,
             'defaultDurationMinutes': 90,
             'defaultSessionsCount': 12,
             'certificateEnabled': true,
@@ -451,6 +555,57 @@ class AcademicRepository extends ChangeNotifier {
         ).catchError((_) => Result.failure<dynamic>(const AppError(code: 'API_ERROR', message: '')));
       }
     }
+  }
+
+  Future<Result<void>> updateCourseAsync({
+    required String courseId,
+    required String title,
+    required String code,
+    String? description,
+    String? syllabus,
+    int? capacity,
+    int? tuitionFeeTomans,
+  }) async {
+    final index = _courses.indexWhere((c) => c.id == courseId);
+    if (index == -1) {
+      return Result.failure(const AppError(code: 'not_found', message: 'دوره یافت نشد'));
+    }
+
+    if (_apiClient != null) {
+      try {
+        final res = await _apiClient!.put<dynamic>(
+          '${ApiEndpoints.courses}/$courseId',
+          data: {
+            'title': title.trim(),
+            'code': code.trim().toUpperCase(),
+            'description': description?.trim(),
+            'syllabus': syllabus?.trim(),
+            if (capacity != null) 'capacity': capacity,
+            if (tuitionFeeTomans != null) 'tuitionFeeTomans': tuitionFeeTomans,
+            'defaultDurationMinutes': 90,
+            'defaultSessionsCount': 12,
+            'certificateEnabled': true,
+          },
+          fromJson: (json) => json,
+        );
+        if (res.isFailure) {
+          return Result.failure(res.error);
+        }
+      } catch (e) {
+        return Result.failure(AppError(code: 'API_ERROR', message: e.toString()));
+      }
+    }
+
+    updateCourse(
+      courseId: courseId,
+      title: title,
+      code: code,
+      description: description,
+      syllabus: syllabus,
+      capacity: capacity,
+      tuitionFeeTomans: tuitionFeeTomans,
+    );
+    return Result.success(null);
   }
 
   String? deleteCourse(String courseId) {
@@ -479,6 +634,45 @@ class AcademicRepository extends ChangeNotifier {
     return null;
   }
 
+  Future<Result<void>> deleteCourseAsync(String courseId) async {
+    final course = _courses.where((c) => c.id == courseId).firstOrNull;
+    if (course == null) return Result.success(null);
+
+    final hasOfferingDetails = _offerings.any((o) => o.courseId == courseId);
+    final hasClasses = _classGroups.any((c) => c.courseId == courseId);
+    if (hasOfferingDetails || hasClasses) {
+      return Result.failure(const AppError(
+        code: 'has_offerings',
+        message: 'امکان حذف دوره‌ای که دارای جزئیات اجرایی یا کلاس‌های فعال تعریف‌شده است وجود ندارد.',
+      ));
+    }
+
+    if (course.hasEnrollments) {
+      return Result.failure(const AppError(
+        code: 'has_enrollments',
+        message: 'امکان حذف دوره‌ای که دارای هنرجوی ثبت‌نام‌شده است وجود ندارد.',
+      ));
+    }
+
+    if (_apiClient != null) {
+      try {
+        final res = await _apiClient!.delete<dynamic>(
+          '${ApiEndpoints.courses}/$courseId',
+          fromJson: (json) => json,
+        );
+        if (res.isFailure) {
+          return Result.failure(res.error);
+        }
+      } catch (e) {
+        return Result.failure(AppError(code: 'API_ERROR', message: e.toString()));
+      }
+    }
+
+    _courses.removeWhere((c) => c.id == courseId);
+    notifyListeners();
+    return Result.success(null);
+  }
+
   void addOfferingDetail({
     required String courseId,
     required String teacherId,
@@ -487,6 +681,7 @@ class AcademicRepository extends ChangeNotifier {
     required String syllabus,
     required String startDateJalali,
     required int capacity,
+    String? branchId,
   }) {
     final course = _courses.where((c) => c.id == courseId).firstOrNull;
 
@@ -509,10 +704,38 @@ class AcademicRepository extends ChangeNotifier {
     // جزئیات دوره از طریق موجودیت ClassGroup روی سرور پایدار می‌شود تا پس از
     // restart قابل بازیابی باشد (نگاشت انتخابی به /academic/classes)
     if (_apiClient != null) {
-      _apiClient!.post<dynamic>(
-        ApiEndpoints.classes,
-        data: {
-          'branchId': '00000000-0000-0000-0000-000000000000',
+      Future<void> postToApi() async {
+        String? targetBranchId = (branchId != null &&
+                branchId.isNotEmpty &&
+                branchId != '00000000-0000-0000-0000-000000000000')
+            ? branchId
+            : (_activeBranchId != null &&
+                    _activeBranchId!.isNotEmpty &&
+                    _activeBranchId != '00000000-0000-0000-0000-000000000000'
+                ? _activeBranchId
+                : null);
+
+        if (targetBranchId == null || targetBranchId.isEmpty) {
+          try {
+            final bRes = await _apiClient!.get<List<dynamic>>(
+              ApiEndpoints.branches,
+              fromJson: (json) => json is List ? json : [],
+            );
+            if (bRes.isSuccess && bRes.value.isNotEmpty) {
+              final first = bRes.value.first;
+              if (first is Map<String, dynamic>) {
+                final bId = (first['id'] ?? first['branchId'])?.toString();
+                if (bId != null && bId.isNotEmpty && bId != '00000000-0000-0000-0000-000000000000') {
+                  targetBranchId = bId;
+                  _activeBranchId = bId;
+                }
+              }
+            }
+          } catch (_) {}
+        }
+
+        final postData = <String, dynamic>{
+          if (targetBranchId != null && targetBranchId.isNotEmpty) 'branchId': targetBranchId,
           'courseLevelId': courseId,
           'teacherPersonId': teacherId,
           'title': course?.title ?? 'دوره تخصصی',
@@ -523,9 +746,14 @@ class AcademicRepository extends ChangeNotifier {
           'totalPlannedSessions': 12,
           'durationHours': durationHours,
           'syllabus': syllabus.trim(),
-        },
-        fromJson: (json) => json,
-      ).then((res) {
+        };
+
+        final res = await _apiClient!.post<dynamic>(
+          ApiEndpoints.classes,
+          data: postData,
+          fromJson: (json) => json,
+        );
+
         if (res.isSuccess && res.value is Map<String, dynamic>) {
           final serverId = res.value['id']?.toString();
           if (serverId != null && serverId.isNotEmpty) {
@@ -547,7 +775,9 @@ class AcademicRepository extends ChangeNotifier {
             }
           }
         }
-      }).catchError((_) {});
+      }
+
+      postToApi().catchError((_) {});
     }
   }
 
@@ -649,28 +879,86 @@ class AcademicRepository extends ChangeNotifier {
     );
 
     _classGroups.insert(0, newClass);
+
+    // همگام‌سازی مستقیم با لیست جزئیات دوره‌ها (Offerings)
+    final offIdx = _offerings.indexWhere((o) => o.id == localId || o.courseId == (course?.id ?? courseId));
+    final synchedOffering = CourseOfferingDetailItem(
+      id: localId,
+      courseId: course?.id ?? courseId,
+      courseTitle: course?.title ?? title.trim(),
+      courseCode: course?.code ?? code.trim().toUpperCase(),
+      teacherId: teacherId,
+      teacherName: teacherName.trim(),
+      assistantTeacherName: assistantTeacherName?.trim(),
+      durationHours: durationHours,
+      syllabus: syllabus.trim(),
+      startDateJalali: startDateJalali.trim(),
+      capacity: capacity,
+      roomName: roomName.trim(),
+      schedulePatterns: schedulePatterns,
+    );
+    if (offIdx != -1) {
+      _offerings[offIdx] = synchedOffering;
+    } else {
+      _offerings.insert(0, synchedOffering);
+    }
+
     notifyListeners();
 
     if (_apiClient != null) {
       final patternCount = schedulePatterns.isNotEmpty ? schedulePatterns.length * 4 : 12;
-      _apiClient!.post<dynamic>(
-        ApiEndpoints.classes,
-        data: {
-          'branchId': (branchId != null && branchId.isNotEmpty) ? branchId : '00000000-0000-0000-0000-000000000000',
+      Future<void> postClassGroupToApi() async {
+        String? targetBranchId = (branchId != null &&
+                branchId.isNotEmpty &&
+                branchId != '00000000-0000-0000-0000-000000000000')
+            ? branchId
+            : (_activeBranchId != null &&
+                    _activeBranchId!.isNotEmpty &&
+                    _activeBranchId != '00000000-0000-0000-0000-000000000000'
+                ? _activeBranchId
+                : null);
+
+        if (targetBranchId == null || targetBranchId.isEmpty) {
+          try {
+            final bRes = await _apiClient!.get<List<dynamic>>(
+              ApiEndpoints.branches,
+              fromJson: (json) => json is List ? json : [],
+            );
+            if (bRes.isSuccess && bRes.value.isNotEmpty) {
+              final first = bRes.value.first;
+              if (first is Map<String, dynamic>) {
+                final bId = (first['id'] ?? first['branchId'])?.toString();
+                if (bId != null && bId.isNotEmpty && bId != '00000000-0000-0000-0000-000000000000') {
+                  targetBranchId = bId;
+                  _activeBranchId = bId;
+                }
+              }
+            }
+          } catch (_) {}
+        }
+
+        final postData = <String, dynamic>{
+          if (targetBranchId != null && targetBranchId.isNotEmpty) 'branchId': targetBranchId,
+          if (roomId != null && roomId.isNotEmpty) 'roomId': roomId,
           'courseLevelId': courseId,
           'teacherPersonId': teacherId,
-          'title': newClass.title,
-          'code': newClass.code,
+          if (assistantTeacherName != null && assistantTeacherName.isNotEmpty) 'assistantTeacherName': assistantTeacherName.trim(),
+          'title': title.trim(),
+          'code': code.trim().toUpperCase(),
           'minCapacity': 1,
           'maxCapacity': capacity,
           'startDateUtc': DateTime.now().toUtc().toIso8601String(),
-          if (roomId != null && roomId.isNotEmpty) 'roomId': roomId,
           'totalPlannedSessions': patternCount,
           'durationHours': durationHours,
           'syllabus': syllabus.trim(),
-        },
-        fromJson: (json) => json,
-      ).then((res) {
+        };
+
+        final res = await _apiClient!.post<dynamic>(
+          ApiEndpoints.classes,
+          data: postData,
+          fromJson: (json) => json,
+        );
+
         if (res.isSuccess && res.value is Map<String, dynamic>) {
           final serverId = res.value['id']?.toString();
           if (serverId != null && serverId.isNotEmpty) {
@@ -696,6 +984,25 @@ class AcademicRepository extends ChangeNotifier {
                 schedulePatterns: newClass.schedulePatterns,
                 hasEnrollments: false,
               );
+
+              final offIndex = _offerings.indexWhere((o) => o.id == localId);
+              if (offIndex != -1) {
+                _offerings[offIndex] = CourseOfferingDetailItem(
+                  id: serverId,
+                  courseId: newClass.courseId,
+                  courseTitle: newClass.courseTitle,
+                  courseCode: newClass.courseCode,
+                  teacherId: newClass.teacherId,
+                  teacherName: newClass.teacherName,
+                  assistantTeacherName: newClass.assistantTeacherName,
+                  durationHours: newClass.durationHours,
+                  syllabus: newClass.syllabus,
+                  startDateJalali: newClass.startDateJalali,
+                  capacity: newClass.capacity,
+                  roomName: newClass.roomName,
+                  schedulePatterns: newClass.schedulePatterns,
+                );
+              }
               notifyListeners();
 
               // Add schedule patterns to backend
@@ -714,7 +1021,9 @@ class AcademicRepository extends ChangeNotifier {
             }
           }
         }
-      }).catchError((_) {});
+      }
+
+      postClassGroupToApi().catchError((_) {});
     }
 
     return newClass;
@@ -751,6 +1060,19 @@ class AcademicRepository extends ChangeNotifier {
       _classGroups[index].roomName = roomName.trim();
       _classGroups[index].syllabus = syllabus.trim();
       _classGroups[index].schedulePatterns = schedulePatterns;
+
+      final offIdx = _offerings.indexWhere((o) => o.id == classId || o.courseId == _classGroups[index].courseId);
+      if (offIdx != -1) {
+        _offerings[offIdx].teacherId = teacherId;
+        _offerings[offIdx].teacherName = teacherName.trim();
+        _offerings[offIdx].assistantTeacherName = assistantTeacherName?.trim();
+        _offerings[offIdx].durationHours = durationHours;
+        _offerings[offIdx].startDateJalali = startDateJalali.trim();
+        _offerings[offIdx].capacity = capacity;
+        _offerings[offIdx].roomName = roomName.trim();
+        _offerings[offIdx].syllabus = syllabus.trim();
+        _offerings[offIdx].schedulePatterns = schedulePatterns;
+      }
       notifyListeners();
 
       if (_apiClient != null) {
@@ -760,6 +1082,7 @@ class AcademicRepository extends ChangeNotifier {
             if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
             if (roomId != null && roomId.isNotEmpty) 'roomId': roomId,
             'teacherPersonId': teacherId,
+            if (assistantTeacherName != null && assistantTeacherName.isNotEmpty) 'assistantTeacherName': assistantTeacherName.trim(),
             'title': title.trim(),
             'code': code.trim().toUpperCase(),
             'maxCapacity': capacity,
@@ -780,6 +1103,7 @@ class AcademicRepository extends ChangeNotifier {
     }
 
     _classGroups.removeWhere((c) => c.id == classId);
+    _offerings.removeWhere((o) => o.id == classId || o.courseId == classItem.courseId);
     notifyListeners();
 
     if (_apiClient != null) {
@@ -806,24 +1130,63 @@ class AcademicRepository extends ChangeNotifier {
   }
 
   Future<void> _doSyncFromApi(ApiClient apiClient) async {
+    // 1. اگر هنوز شناسه شعبه فعال ست نشده، از سرور دریافت و ست کن
+    try {
+      if (_activeBranchId == null || _activeBranchId!.isEmpty) {
+        final bRes = await apiClient.get<List<dynamic>>(
+          ApiEndpoints.branches,
+          fromJson: (json) => json is List ? json : [],
+        );
+        if (bRes.isSuccess && bRes.value.isNotEmpty) {
+          final first = bRes.value.first;
+          if (first is Map<String, dynamic>) {
+            final bId = (first['id'] ?? first['branchId'])?.toString();
+            if (bId != null && bId.isNotEmpty && bId != '00000000-0000-0000-0000-000000000000') {
+              _activeBranchId = bId;
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 2. ابتدا دوره‌ها واکشی می‌شوند تا خطای سایر ماژول‌ها مانع لود دوره‌ها نشود
+    try {
+      await loadCoursesFromApi();
+    } catch (_) {}
+
+    // 3. واکشی اساتید
     try {
       await _loadTeachers(apiClient);
-      await _loadCourses(apiClient);
+    } catch (_) {}
+
+    // 4. واکشی کلاس‌ها و جزئیات دوره
+    try {
       await _loadClasses(apiClient);
-    } catch (_) {
-      // حفظ دادهٔ محلی در صورت بروز خطای غیرمنتظره شبکه/نگاشت
-    }
+    } catch (_) {}
+
     notifyListeners();
   }
 
   Future<void> _loadTeachers(ApiClient apiClient) async {
-    // 1. واکشی اساتید
+    final fresh = <TeacherItem>[];
+    final seenIds = <String>{};
+    final seenNames = <String>{};
+
+    void addTeacherSafe(TeacherItem t) {
+      final cleanName = t.fullName.trim().toLowerCase();
+      if (t.id.isNotEmpty && !seenIds.contains(t.id) && !seenNames.contains(cleanName)) {
+        seenIds.add(t.id);
+        seenNames.add(cleanName);
+        fresh.add(t);
+      }
+    }
+
+    // 1. واکشی اساتید از پروفایل‌های آموزشی (/api/v1/people/teachers)
     final teachersRes = await apiClient.get<List<dynamic>>(
       '/api/v1/people/teachers',
       fromJson: (json) => json is List ? json : [],
     );
     if (teachersRes.isSuccess) {
-      final fresh = <TeacherItem>[];
       for (final item in teachersRes.value) {
         if (item is Map<String, dynamic>) {
           final id = item['id']?.toString() ?? item['personId']?.toString() ?? '';
@@ -831,7 +1194,7 @@ class AcademicRepository extends ChangeNotifier {
           final mobile = item['mobile'] as String? ?? '';
           final skills = item['skills'] as String?;
           if (id.isNotEmpty && fullName.isNotEmpty) {
-            fresh.add(TeacherItem(
+            addTeacherSafe(TeacherItem(
               id: id,
               fullName: fullName,
               mobile: mobile,
@@ -840,47 +1203,100 @@ class AcademicRepository extends ChangeNotifier {
           }
         }
       }
+    }
+
+    // 2. واکشی اساتید تعریف‌شده در مدیریت کاربران (/api/v1/users?role=teacher)
+    try {
+      final usersRes = await apiClient.get<List<dynamic>>(
+        ApiEndpoints.users,
+        queryParameters: {'role': 'teacher'},
+        fromJson: (json) => json is List ? json : [],
+      );
+      if (usersRes.isSuccess) {
+        for (final item in usersRes.value) {
+          if (item is Map<String, dynamic>) {
+            final id = (item['personId'] ?? item['userId'] ?? item['id'])?.toString() ?? '';
+            final fullName = (item['fullName'] ?? item['username']) as String? ?? '';
+            final mobile = item['phoneNumber'] as String? ?? '';
+            if (id.isNotEmpty && fullName.isNotEmpty) {
+              addTeacherSafe(TeacherItem(
+                id: id,
+                fullName: fullName,
+                mobile: mobile,
+                skills: 'عمومی',
+              ));
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    if (fresh.isNotEmpty) {
       _teachers
         ..clear()
         ..addAll(fresh);
     }
   }
 
-  Future<void> _loadCourses(ApiClient apiClient) async {
-    // 2. واکشی دوره‌ها
-    final coursesRes = await apiClient.get<List<dynamic>>(
-      ApiEndpoints.courses,
-      fromJson: (json) => json is List ? json : [],
-    );
-    if (coursesRes.isSuccess) {
-      final fresh = <CourseItem>[];
-      for (final item in coursesRes.value) {
-        if (item is Map<String, dynamic>) {
-          final id = item['id']?.toString() ?? '';
-          final title =
-              item['title'] as String? ?? item['name'] as String? ?? '';
-          final code = item['code'] as String? ?? 'CRS-100';
-          if (id.isNotEmpty && title.isNotEmpty) {
-            fresh.add(CourseItem(
-              id: id,
-              title: title,
-              code: code,
-              description: item['description'] as String?,
-              syllabus: item['syllabus'] as String?,
-              capacity: (item['capacity'] as num?)?.toInt() ??
-                  (item['defaultCapacity'] as num?)?.toInt() ??
-                  12,
-              tuitionFeeTomans: (item['tuitionFeeTomans'] as num?)?.toInt() ??
-                  (item['price'] as num?)?.toInt() ??
-                  (item['tuitionFee'] as num?)?.toInt() ??
-                  0,
-            ));
+  /// واکشی مستقیم و ایزوله دوره‌ها از API سرور
+  Future<Result<List<CourseItem>>> loadCoursesFromApi() async {
+    if (_apiClient == null) {
+      return Result.success(_courses);
+    }
+    _isLoadingCourses = true;
+    _coursesLoadError = null;
+    notifyListeners();
+
+    try {
+      final coursesRes = await _apiClient!.get<List<dynamic>>(
+        ApiEndpoints.courses,
+        fromJson: (json) => json is List ? json : [],
+      );
+
+      if (coursesRes.isSuccess) {
+        final fresh = <CourseItem>[];
+        for (final item in coursesRes.value) {
+          if (item is Map<String, dynamic>) {
+            final id = item['id']?.toString() ?? '';
+            final title =
+                item['title'] as String? ?? item['name'] as String? ?? '';
+            final code = item['code'] as String? ?? 'CRS-100';
+            if (id.isNotEmpty && title.isNotEmpty) {
+              fresh.add(CourseItem(
+                id: id,
+                title: title,
+                code: code,
+                description: item['description'] as String?,
+                syllabus: item['syllabus'] as String?,
+                capacity: (item['capacity'] as num?)?.toInt() ??
+                    (item['defaultCapacity'] as num?)?.toInt() ??
+                    12,
+                tuitionFeeTomans: (item['tuitionFeeTomans'] as num?)?.toInt() ??
+                    (item['price'] as num?)?.toInt() ??
+                    (item['tuitionFee'] as num?)?.toInt() ??
+                    0,
+              ));
+            }
           }
         }
+        _courses
+          ..clear()
+          ..addAll(fresh);
+        _isLoadingCourses = false;
+        _coursesLoadError = null;
+        notifyListeners();
+        return Result.success(_courses);
+      } else {
+        _isLoadingCourses = false;
+        _coursesLoadError = coursesRes.error.message;
+        notifyListeners();
+        return Result.failure(coursesRes.error);
       }
-      _courses
-        ..clear()
-        ..addAll(fresh);
+    } catch (e) {
+      _isLoadingCourses = false;
+      _coursesLoadError = e.toString();
+      notifyListeners();
+      return Result.failure(AppError(code: 'API_ERROR', message: e.toString()));
     }
   }
 
@@ -905,6 +1321,8 @@ class AcademicRepository extends ChangeNotifier {
         final courseTitle = item['courseTitle'] as String? ?? title;
         final teacherId = item['teacherPersonId']?.toString() ?? '';
         final teacherName = item['teacherName'] as String? ?? 'استاد دوره';
+        final assistantTeacherName = item['assistantTeacherName'] as String?;
+        final roomName = item['roomName'] as String? ?? 'اتاق اصلی';
         final durationHours = (item['durationHours'] as num?)?.toInt() ?? 36;
         final syllabus = item['syllabus'] as String? ?? '';
         final startDateJalali =
@@ -921,12 +1339,13 @@ class AcademicRepository extends ChangeNotifier {
           courseCode: item['courseCode'] as String? ?? code,
           teacherId: teacherId,
           teacherName: teacherName,
+          assistantTeacherName: assistantTeacherName,
           title: title,
           code: code,
           capacity: capacity,
           startDateJalali: startDateJalali,
           durationHours: durationHours,
-          roomName: item['roomName'] as String? ?? 'اتاق اصلی',
+          roomName: roomName,
           syllabus: syllabus,
           schedulePatterns: [],
         ));
@@ -937,10 +1356,12 @@ class AcademicRepository extends ChangeNotifier {
           courseCode: item['courseCode'] as String? ?? code,
           teacherId: teacherId,
           teacherName: teacherName,
+          assistantTeacherName: assistantTeacherName,
           durationHours: durationHours,
           syllabus: syllabus,
           startDateJalali: startDateJalali,
           capacity: capacity,
+          roomName: roomName,
         ));
       }
       _classGroups

@@ -13,6 +13,7 @@ import '../flavor_config.dart';
 // اصلاح M3: توکن در flutter_secure_storage ذخیره می‌شود (نه in-memory)
 // با restart اپ توکن پاک نمی‌شود.
 const _kTokenKey = 'acadora_auth_token';
+const _kRefreshTokenKey = 'acadora_refresh_token';
 const _kTenantKey = 'acadora_tenant_id';
 
 class SecureTokenStorage {
@@ -23,6 +24,14 @@ class SecureTokenStorage {
   static Future<String?> getToken() async {
     try {
       return await _storage.read(key: _kTokenKey);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<String?> getRefreshToken() async {
+    try {
+      return await _storage.read(key: _kRefreshTokenKey);
     } catch (_) {
       return null;
     }
@@ -42,6 +51,12 @@ class SecureTokenStorage {
     } catch (_) {}
   }
 
+  static Future<void> saveRefreshToken(String refreshToken) async {
+    try {
+      await _storage.write(key: _kRefreshTokenKey, value: refreshToken);
+    } catch (_) {}
+  }
+
   static Future<void> saveTenantId(String tenantId) async {
     try {
       await _storage.write(key: _kTenantKey, value: tenantId);
@@ -51,6 +66,7 @@ class SecureTokenStorage {
   static Future<void> clear() async {
     try {
       await _storage.delete(key: _kTokenKey);
+      await _storage.delete(key: _kRefreshTokenKey);
       await _storage.delete(key: _kTenantKey);
     } catch (_) {}
   }
@@ -67,6 +83,13 @@ class ApiClient {
 
   String? _cachedToken;
   String? _cachedTenantId;
+  bool _isRefreshing = false;
+
+  static bool _looksLikeJwt(String token) {
+    if (token.startsWith('local-')) return false;
+    final parts = token.split('.');
+    return parts.length == 3;
+  }
 
   ApiClient({String? baseUrl}) {
     final effectiveBaseUrl = baseUrl ?? FlavorConfig.current.baseUrl;
@@ -85,17 +108,26 @@ class ApiClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          // Normalize duplicate slashes in path (e.g. //classes -> /classes)
+          options.path = options.path.replaceAll(RegExp(r'(?<!:)/{2,}'), '/');
+
           final isAuthEndpoint = options.path.contains('/auth/login') ||
               options.path.contains('/auth/send-otp') ||
-              options.path.contains('/auth/verify-otp');
+              options.path.contains('/auth/verify-otp') ||
+              options.path.contains('/auth/refresh');
 
           if (!isAuthEndpoint) {
             _cachedToken ??= await SecureTokenStorage.getToken();
             _cachedTenantId ??= await SecureTokenStorage.getTenantId();
 
-            if (_cachedToken != null && _cachedToken!.isNotEmpty) {
+            if (_cachedToken != null &&
+                _cachedToken!.isNotEmpty &&
+                _looksLikeJwt(_cachedToken!)) {
               options.headers['Authorization'] = 'Bearer $_cachedToken';
+            } else {
+              options.headers.remove('Authorization');
             }
+
             if (_cachedTenantId != null && _cachedTenantId!.isNotEmpty) {
               options.headers['X-Tenant-ID'] = _cachedTenantId;
             }
@@ -117,6 +149,29 @@ class ApiClient {
           final uri = error.requestOptions.uri;
           final method = error.requestOptions.method;
           AppLogger.error('HTTP', '<-- ERROR $statusCode $method $uri: ${error.message}', error);
+
+          // خودکارسازی بازیابی نشست کاربری (401 Refresh Token Recovery)
+          if (statusCode == 401 && !error.requestOptions.path.contains('/auth/')) {
+            final refreshToken = await SecureTokenStorage.getRefreshToken();
+            if (refreshToken != null && refreshToken.isNotEmpty && refreshToken.contains('.')) {
+              final refreshed = await _tryRefreshToken(refreshToken);
+              if (refreshed) {
+                final options = error.requestOptions;
+                if (_cachedToken != null && _looksLikeJwt(_cachedToken!)) {
+                  options.headers['Authorization'] = 'Bearer $_cachedToken';
+                }
+                try {
+                  final response = await _dio.fetch(options);
+                  return handler.resolve(response);
+                } on DioException catch (e) {
+                  return handler.next(e);
+                }
+              }
+            }
+
+            // در صورت عدم موفقیت رفرش یا نبود رفرش‌توکن، توکن منقضی شده را پاکسازی کن
+            clearSession();
+          }
 
           if (_shouldRetry(error)) {
             final retryCount = error.requestOptions.extra['retryCount'] as int? ?? 0;
@@ -140,6 +195,40 @@ class ApiClient {
         },
       ),
     );
+  }
+
+  Future<bool> _tryRefreshToken(String refreshToken) async {
+    if (_isRefreshing) return false;
+    _isRefreshing = true;
+    try {
+      AppLogger.info('HTTP', 'Token expired (401). Attempting automatic refresh with server...');
+      final refreshDio = Dio(BaseOptions(
+        baseUrl: _dio.options.baseUrl,
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 10),
+      ));
+      final res = await refreshDio.post(
+        ApiEndpoints.refreshToken,
+        data: {'refreshToken': refreshToken},
+      );
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        final newAccessToken = res.data['accessToken'] as String?;
+        final newRefreshToken = res.data['refreshToken'] as String?;
+        if (newAccessToken != null && newAccessToken.isNotEmpty) {
+          AppLogger.info('HTTP', 'Token refreshed successfully!');
+          setAuthToken(newAccessToken);
+          if (newRefreshToken != null && newRefreshToken.isNotEmpty) {
+            await SecureTokenStorage.saveRefreshToken(newRefreshToken);
+          }
+          return true;
+        }
+      }
+    } catch (e) {
+      AppLogger.warning('HTTP', 'Token refresh failed: $e');
+    } finally {
+      _isRefreshing = false;
+    }
+    return false;
   }
 
   bool _shouldRetry(DioException error) {
@@ -329,9 +418,27 @@ class ApiClient {
       }
     }
 
+    final statusCode = error.response?.statusCode;
+    if (statusCode == 401) {
+      final authErr = const AppError(
+        code: 'auth.unauthorized',
+        message: 'نشست کاربری شما منقضی شده است. لطفاً مجدداً وارد حساب کاربری خود شوید.',
+      );
+      AppLogger.error('API_CLIENT', 'Unauthorized (401): ${error.requestOptions.uri}', authErr.message);
+      return Result.failure(authErr);
+    }
+    if (statusCode == 403) {
+      final forbidErr = const AppError(
+        code: 'auth.forbidden',
+        message: 'شما دسترسی لازم برای انجام این عملیات را ندارید.',
+      );
+      AppLogger.error('API_CLIENT', 'Forbidden (403): ${error.requestOptions.uri}', forbidErr.message);
+      return Result.failure(forbidErr);
+    }
+
     final fallbackErr = AppError(
       code: 'server_error',
-      message: 'خطا در ارتباط با سرور (${error.response?.statusCode ?? 500})',
+      message: 'خطا در ارتباط با سرور (${statusCode ?? 500})',
     );
     AppLogger.error('API_CLIENT', 'Unhandled API server error: ${error.message}', fallbackErr.message);
     return Result.failure(fallbackErr);

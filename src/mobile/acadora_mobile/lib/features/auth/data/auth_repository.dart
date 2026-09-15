@@ -86,6 +86,9 @@ class AuthRepository {
     if (result.isSuccess) {
       _apiClient.setAuthToken(result.value.accessToken);
       _apiClient.setTenantId(result.value.tenant.tenantId);
+      if (result.value.refreshToken.isNotEmpty) {
+        await SecureTokenStorage.saveRefreshToken(result.value.refreshToken);
+      }
       return result;
     }
 
@@ -211,6 +214,9 @@ class AuthRepository {
     if (result.isSuccess) {
       _apiClient.setAuthToken(result.value.accessToken);
       _apiClient.setTenantId(result.value.tenant.tenantId);
+      if (result.value.refreshToken.isNotEmpty) {
+        await SecureTokenStorage.saveRefreshToken(result.value.refreshToken);
+      }
       return result;
     }
 
@@ -253,5 +259,10 @@ class AuthRepository {
     }
 
     return result;
+  }
+
+  Future<void> logout() async {
+    _apiClient.clearSession();
+    await SecureTokenStorage.clear();
   }
 }

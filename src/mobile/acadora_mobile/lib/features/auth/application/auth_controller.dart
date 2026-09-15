@@ -196,5 +196,6 @@ class AuthController extends StateNotifier<AuthState> {
 
   void logout() {
     state = const AuthState();
+    _repository.logout().catchError((_) {});
   }
 }
