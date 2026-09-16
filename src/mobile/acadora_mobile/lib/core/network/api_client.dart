@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
@@ -148,7 +149,8 @@ class ApiClient {
           final statusCode = error.response?.statusCode;
           final uri = error.requestOptions.uri;
           final method = error.requestOptions.method;
-          AppLogger.error('HTTP', '<-- ERROR $statusCode $method $uri: ${error.message}', error);
+          final payloadStr = _formatPayloadForLog(error.requestOptions.data);
+          AppLogger.error('HTTP', '<-- ERROR $statusCode $method $uri\n   ↳ Sent Payload: $payloadStr\n   ↳ Error: ${error.message}', error);
 
           // خودکارسازی بازیابی نشست کاربری (401 Refresh Token Recovery)
           if (statusCode == 401 && !error.requestOptions.path.contains('/auth/')) {
@@ -346,7 +348,67 @@ class ApiClient {
     }
   }
 
+  static dynamic _sanitizeValue(dynamic value, [String? keyName]) {
+    final lowerKey = keyName?.toLowerCase() ?? '';
+    const sensitiveKeys = {
+      'password',
+      'initialpassword',
+      'newpassword',
+      'currentpassword',
+      'token',
+      'accesstoken',
+      'refreshtoken',
+      'otp',
+      'code',
+      'nationalcode',
+      'national_code',
+      'cardnumber',
+      'card_number',
+      'cvv',
+      'cvv2',
+      'pin',
+      'secret',
+    };
+
+    if (sensitiveKeys.contains(lowerKey)) {
+      return '••••••';
+    }
+
+    if (value is Map) {
+      return value.map((k, v) => MapEntry(k.toString(), _sanitizeValue(v, k.toString())));
+    }
+    if (value is List) {
+      return value.map((item) => _sanitizeValue(item, keyName)).toList();
+    }
+    if (value is FormData) {
+      final map = <String, dynamic>{};
+      for (final field in value.fields) {
+        map[field.key] = _sanitizeValue(field.value, field.key);
+      }
+      for (final file in value.files) {
+        map[file.key] = '[File: ${file.value.filename} (${file.value.length} bytes)]';
+      }
+      return map;
+    }
+    return value;
+  }
+
+  static String _formatPayloadForLog(dynamic data) {
+    if (data == null) return 'null';
+    try {
+      final sanitized = _sanitizeValue(data);
+      if (sanitized is String) return sanitized;
+      return jsonEncode(sanitized);
+    } catch (_) {
+      return data.toString();
+    }
+  }
+
   Result<T> _handleDioError<T>(DioException error) {
+    final method = error.requestOptions.method;
+    final uri = error.requestOptions.uri;
+    final payloadStr = _formatPayloadForLog(error.requestOptions.data);
+
     if (error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.receiveTimeout ||
         error.type == DioExceptionType.connectionError) {
@@ -354,7 +416,7 @@ class ApiClient {
         code: 'network.timeout',
         message: ErrorMapper.mapToMessage('network.timeout'),
       );
-      AppLogger.error('API_CLIENT', 'Network timeout: ${error.requestOptions.uri}', appErr.message);
+      AppLogger.error('API_CLIENT', 'Network timeout: $method $uri\n   ↳ Sent Payload: $payloadStr', appErr.message);
       return Result.failure(appErr);
     }
 
@@ -368,7 +430,7 @@ class ApiClient {
           code: errorCode,
           message: ErrorMapper.mapToMessage(errorCode, customMsg),
         );
-        AppLogger.error('API_CLIENT', 'API Error response [$errorCode]: ${appErr.message}', data);
+        AppLogger.error('API_CLIENT', 'API Error response [$errorCode]: ${appErr.message}\n   ↳ Request: $method $uri\n   ↳ Sent Payload: $payloadStr', data);
         return Result.failure(appErr);
       }
 
@@ -380,7 +442,7 @@ class ApiClient {
           code: 'server.problem_details',
           message: '$detail ($status)',
         );
-        AppLogger.error('API_CLIENT', 'ProblemDetails from server: ${appErr.message}', data);
+        AppLogger.error('API_CLIENT', 'ProblemDetails from server: ${appErr.message}\n   ↳ Request: $method $uri\n   ↳ Sent Payload: $payloadStr', data);
         return Result.failure(appErr);
       }
 
@@ -398,7 +460,7 @@ class ApiClient {
         if (errorMessages.isNotEmpty) {
           final msg = errorMessages.join(' | ');
           final appErr = AppError(code: 'validation.error', message: msg);
-          AppLogger.error('API_CLIENT', 'Validation error from server: $msg', data);
+          AppLogger.error('API_CLIENT', 'Validation error from server: $msg\n   ↳ Request: $method $uri\n   ↳ Sent Payload: $payloadStr', data);
           return Result.failure(appErr);
         }
       }
@@ -413,7 +475,7 @@ class ApiClient {
       if (validationMsgs.isNotEmpty) {
         final msg = validationMsgs.join(' | ');
         final appErr = AppError(code: 'validation.error', message: msg);
-        AppLogger.error('API_CLIENT', 'Validation error from server: $msg', data);
+        AppLogger.error('API_CLIENT', 'Validation error from server: $msg\n   ↳ Request: $method $uri\n   ↳ Sent Payload: $payloadStr', data);
         return Result.failure(appErr);
       }
     }
@@ -424,7 +486,7 @@ class ApiClient {
         code: 'auth.unauthorized',
         message: 'نشست کاربری شما منقضی شده است. لطفاً مجدداً وارد حساب کاربری خود شوید.',
       );
-      AppLogger.error('API_CLIENT', 'Unauthorized (401): ${error.requestOptions.uri}', authErr.message);
+      AppLogger.error('API_CLIENT', 'Unauthorized (401): $method $uri\n   ↳ Sent Payload: $payloadStr', authErr.message);
       return Result.failure(authErr);
     }
     if (statusCode == 403) {
@@ -432,7 +494,7 @@ class ApiClient {
         code: 'auth.forbidden',
         message: 'شما دسترسی لازم برای انجام این عملیات را ندارید.',
       );
-      AppLogger.error('API_CLIENT', 'Forbidden (403): ${error.requestOptions.uri}', forbidErr.message);
+      AppLogger.error('API_CLIENT', 'Forbidden (403): $method $uri\n   ↳ Sent Payload: $payloadStr', forbidErr.message);
       return Result.failure(forbidErr);
     }
 
@@ -440,7 +502,7 @@ class ApiClient {
       code: 'server_error',
       message: 'خطا در ارتباط با سرور (${statusCode ?? 500})',
     );
-    AppLogger.error('API_CLIENT', 'Unhandled API server error: ${error.message}', fallbackErr.message);
+    AppLogger.error('API_CLIENT', 'Unhandled API server error: ${error.message}\n   ↳ Request: $method $uri\n   ↳ Sent Payload: $payloadStr', fallbackErr.message);
     return Result.failure(fallbackErr);
   }
 }

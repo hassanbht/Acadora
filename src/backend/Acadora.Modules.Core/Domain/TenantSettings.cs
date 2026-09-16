@@ -45,6 +45,9 @@ public sealed class TenantSettings
     // Academy Bank Card and Payment Account Details
     public TenantBankCardConfig BankCard { get; set; } = new();
 
+    // POS Terminals
+    public List<TenantPosTerminalConfig> PosTerminals { get; set; } = new();
+
     // SMS Notifications
     public bool NotifyParentsOnAbsence { get; set; } = true;
     public bool NotifyParentsOnLateCheckin { get; set; } = true;
@@ -98,3 +101,17 @@ public sealed class TenantOnlineClassroomConfig
     public bool WhiteboardRecordingEnabled { get; set; } = true;
 }
 
+
+
+public sealed class TenantPosTerminalConfig
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+    public string Title { get; set; } = string.Empty;
+    public string BankName { get; set; } = string.Empty;
+    public string MerchantId { get; set; } = string.Empty;
+    public string TerminalId { get; set; } = string.Empty;
+    public string BranchId { get; set; } = string.Empty;
+    public string BranchName { get; set; } = string.Empty;
+    public string AccountNumber { get; set; } = string.Empty;
+    public bool IsActive { get; set; } = true;
+}

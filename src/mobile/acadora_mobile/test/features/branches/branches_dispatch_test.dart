@@ -14,8 +14,8 @@ void main() {
         branches: [
           BranchModel(
             branchId: 'br-01',
-            name: 'شعبه مرکزی ونک',
-            address: 'تهران، میدان ونک، خیابان ملاصدرا، پلاک ۴۲',
+            name: 'شعبه مرکزی ',
+            address: 'تهران، میدان  خیابان ملاصدرا، پلاک ۴۲',
             phone: '۰۲۱-۸۸۸۸۱۰۰۰',
             roomsCount: 6,
             activeClassesCount: 14,
@@ -75,8 +75,9 @@ void main() {
             teacherId: 'tch-01',
             teacherName: 'استاد علیرضا کاظمی',
             specialty: 'انیمیشن و کانسپت آرت',
-            assignedBranches: ['شعبه مرکزی ونک', 'شعبه سعادت‌آباد'],
-            weeklyScheduleSummary: 'شنبه و دوشنبه: ونک • چهارشنبه: سعادت‌آباد',
+            assignedBranches: ['شعبه مرکزی', 'شعبه سعادت‌آباد'],
+            weeklyScheduleSummary:
+                'شنبه و دوشنبه: مرکزی • چهارشنبه: سعادت‌آباد',
           ),
         ],
       );
@@ -125,9 +126,9 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('شعبه مرکزی ونک'), findsOneWidget);
+      expect(find.text('شعبه مرکزی'), findsOneWidget);
 
-      await tester.tap(find.text('شعبه مرکزی ونک'));
+      await tester.tap(find.text('شعبه مرکزی'));
       await tester.pumpAndSettle();
 
       expect(find.text('شعبه سعادت‌آباد'), findsWidgets);

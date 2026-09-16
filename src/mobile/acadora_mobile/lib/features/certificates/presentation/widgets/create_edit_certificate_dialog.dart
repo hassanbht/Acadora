@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/jalali_utils.dart';
+import '../../../../core/widgets/rich_text_editor.dart';
 import '../../../academic/data/academic_repository.dart';
+import '../../../attendance/application/attendance_controller.dart';
+import '../../../evaluations/data/evaluations_repository.dart';
+import '../../../staff/data/staff_repository.dart';
 import '../../data/certificates_repository.dart';
 import '../../application/certificates_controller.dart';
 
+// ─── Local Providers ────────────────────────────────────────────────────────
 final certCourseIdProvider =
     StateProvider.autoDispose<String>((ref) => 'crs-general');
 final certCourseTitleProvider =
@@ -14,6 +19,47 @@ final certGradeProvider =
 final certPublishedProvider =
     StateProvider.autoDispose<bool>((ref) => true);
 
+// ─── Option Model for Course/Class Selection ─────────────────────────────────
+class CertificateCourseOption {
+  final String courseId;
+  final String courseTitle;
+  final String? classId;
+  final String? classTitle;
+  final int durationHours;
+  final String primaryTeacherName;
+  final String? assistantTeacherName;
+  final String? startDateJalali;
+  final String? endDateJalali;
+  final bool isCompleted;
+
+  CertificateCourseOption({
+    required this.courseId,
+    required this.courseTitle,
+    this.classId,
+    this.classTitle,
+    required this.durationHours,
+    required this.primaryTeacherName,
+    this.assistantTeacherName,
+    this.startDateJalali,
+    this.endDateJalali,
+    required this.isCompleted,
+  });
+
+  String get uniqueKey =>
+      classId != null && classId!.isNotEmpty ? '$courseId--$classId' : courseId;
+
+  String get displayLabel {
+    final statusBadge = isCompleted ? '🎓 [پایان‌یافته]' : '⏳ [در حال برگزاری]';
+    final classPart =
+        classTitle != null && classTitle!.isNotEmpty ? ' ($classTitle)' : '';
+    final hoursPart = durationHours > 0 ? ' • $durationHours ساعت' : '';
+    final teacherPart =
+        primaryTeacherName.isNotEmpty ? ' • مدرس: $primaryTeacherName' : '';
+    return '$statusBadge $courseTitle$classPart$hoursPart$teacherPart';
+  }
+}
+
+// ─── Dialog Widget ──────────────────────────────────────────────────────────
 class CreateEditCertificateDialog extends ConsumerStatefulWidget {
   final CourseCertificateModel? existingCertificate;
   final String? defaultCourseId;
@@ -46,8 +92,16 @@ class _CreateEditCertificateDialogState
   late TextEditingController _scoreCtrl;
   late TextEditingController _certNumberCtrl;
   late TextEditingController _descEnCtrl;
+  late String _currentDescEn;
 
-
+  String? _selectedOptionKey;
+  String? _selectedClassId;
+  String? _selectedStudentId;
+  String? _selectedTeacher;
+  List<CertificateCourseOption> _allCourseOptions = [];
+  List<Map<String, String>> _availableStudents = [];
+  List<String> _availableTeachers = [];
+  bool _onlyCompletedFilter = false;
 
   final List<String> _gradeOptions = [
     'ممتاز (A+)',
@@ -68,21 +122,23 @@ class _CreateEditCertificateDialogState
       text: cert?.instructorName ?? widget.defaultInstructorName ?? '',
     );
     _hoursCtrl = TextEditingController(
-      text: cert != null ? cert.courseHours.toString() : '',
+      text: cert != null ? cert.courseHours.toString() : '36',
     );
     _dateCtrl = TextEditingController(
       text: cert?.issueDateJalali ?? JalaliUtils.formatJalali(DateTime.now()),
     );
     _scoreCtrl = TextEditingController(
-      text: cert != null ? cert.scorePercent.toString() : '',
+      text: cert != null ? cert.scorePercent.toString() : '98.5',
     );
     _certNumberCtrl = TextEditingController(
       text: cert?.certificateNumber ??
           'ACD-1405-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
     );
-    _descEnCtrl = TextEditingController(
-      text: cert?.descriptionEn ?? '',
-    );
+
+    _currentDescEn = (cert?.descriptionEn != null && cert!.descriptionEn.isNotEmpty)
+        ? cert.descriptionEn
+        : 'Has successfully completed the accredited professional curriculum in Digital Art & Creative Media.';
+    _descEnCtrl = TextEditingController(text: _currentDescEn);
 
     final initCourseId = (cert?.courseId != null && cert!.courseId.isNotEmpty)
         ? cert.courseId
@@ -106,8 +162,201 @@ class _CreateEditCertificateDialogState
         ref.read(certCourseTitleProvider.notifier).state = initCourseTitle;
         ref.read(certGradeProvider.notifier).state = initGrade;
         ref.read(certPublishedProvider.notifier).state = initPublished;
+
+        _initCourseOptionsAndSelection(initCourseId, initCourseTitle);
       }
     });
+  }
+
+  void _initCourseOptionsAndSelection(String initCourseId, String initCourseTitle) {
+    final academicRepo = ref.read(academicRepositoryProvider);
+    final options = <CertificateCourseOption>[];
+
+    // ۱. استخراج از کلاس‌های تعریف‌شده در سامانه
+    for (final cg in academicRepo.classes) {
+      final isComp = (cg.endDateJalali != null && cg.endDateJalali!.isNotEmpty) ||
+          cg.title.contains('پایان') ||
+          cg.title.contains('تکمیل') ||
+          cg.title.contains('تابستان') ||
+          cg.title.contains('بهار');
+
+      options.add(CertificateCourseOption(
+        courseId: cg.courseId.isNotEmpty ? cg.courseId : cg.id,
+        courseTitle: cg.courseTitle.isNotEmpty ? cg.courseTitle : cg.title,
+        classId: cg.id,
+        classTitle: cg.title,
+        durationHours: cg.durationHours > 0 ? cg.durationHours : 36,
+        primaryTeacherName: cg.teacherName,
+        assistantTeacherName: cg.assistantTeacherName,
+        startDateJalali: cg.startDateJalali,
+        endDateJalali: cg.endDateJalali,
+        isCompleted: isComp,
+      ));
+    }
+
+    // ۲. استخراج از دوره‌های عمومی در صورتی که کلاسی نداشتند
+    for (final c in academicRepo.courses) {
+      if (!options.any((o) => o.courseId == c.id || o.courseTitle == c.title)) {
+        options.add(CertificateCourseOption(
+          courseId: c.id,
+          courseTitle: c.title,
+          durationHours: 36,
+          primaryTeacherName: '',
+          isCompleted: false,
+        ));
+      }
+    }
+
+    // ۳. گزینه‌های پیش‌فرض معتبر در صورتی که دیتابیس خالی باشد
+    if (options.isEmpty) {
+      options.add(CertificateCourseOption(
+        courseId: 'crs-101',
+        courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
+        classId: 'cls-101',
+        classTitle: 'کلاس ترم تابستان ۱۴۰۴ (تکمیل‌شده)',
+        durationHours: 48,
+        primaryTeacherName: 'استاد علیرضا کاظمی',
+        isCompleted: true,
+      ));
+      options.add(CertificateCourseOption(
+        courseId: 'crs-102',
+        courseTitle: 'کارگاه تخصصی طراحی کاراکتر و انیمیشن دوبعدی',
+        classId: 'cls-102',
+        classTitle: 'کلاس ترم بهار ۱۴۰۴ (تکمیل‌شده)',
+        durationHours: 36,
+        primaryTeacherName: 'استاد سارا محمدی',
+        isCompleted: true,
+      ));
+      options.add(CertificateCourseOption(
+        courseId: 'crs-103',
+        courseTitle: 'مبانی هنرهای تجسمی و رنگ‌شناسی',
+        classId: 'cls-103',
+        classTitle: 'کلاس مقدماتی',
+        durationHours: 24,
+        primaryTeacherName: 'استاد الهام صادقی',
+        isCompleted: false,
+      ));
+    }
+
+    // اولویت‌بندی: دوره‌های پایان‌یافته ابتدا نشان داده شوند
+    options.sort((a, b) {
+      if (a.isCompleted && !b.isCompleted) return -1;
+      if (!a.isCompleted && b.isCompleted) return 1;
+      return a.courseTitle.compareTo(b.courseTitle);
+    });
+
+    _allCourseOptions = options;
+
+    // پیدا کردن گزینه اولیه متناسب
+    final initialOption = options.firstWhere(
+      (o) => o.courseId == initCourseId || o.courseTitle == initCourseTitle,
+      orElse: () => options.first,
+    );
+
+    _applyCourseOption(initialOption, isInitial: true);
+  }
+
+  void _applyCourseOption(CertificateCourseOption option, {bool isInitial = false}) {
+    setState(() {
+      _selectedOptionKey = option.uniqueKey;
+      _selectedClassId = option.classId;
+
+      ref.read(certCourseIdProvider.notifier).state = option.courseId;
+      ref.read(certCourseTitleProvider.notifier).state = option.courseTitle;
+
+      // پر کردن طول دوره
+      if (option.durationHours > 0 && (!isInitial || _hoursCtrl.text.isEmpty || _hoursCtrl.text == '0')) {
+        _hoursCtrl.text = option.durationHours.toString();
+      }
+
+      // تنظیم لیست و مقدار استاد دوره
+      final teachers = <String>[];
+      if (option.primaryTeacherName.isNotEmpty) {
+        teachers.add(option.primaryTeacherName);
+      }
+      if (option.assistantTeacherName != null && option.assistantTeacherName!.isNotEmpty) {
+        teachers.add(option.assistantTeacherName!);
+      }
+      final academicRepo = ref.read(academicRepositoryProvider);
+      for (final t in academicRepo.teachers) {
+        if (!teachers.contains(t.fullName)) {
+          teachers.add(t.fullName);
+        }
+      }
+      _availableTeachers = teachers;
+
+      if (option.primaryTeacherName.isNotEmpty && (!isInitial || _instructorNameCtrl.text.isEmpty)) {
+        _instructorNameCtrl.text = option.primaryTeacherName;
+        _selectedTeacher = option.primaryTeacherName;
+      } else if (teachers.isNotEmpty && _selectedTeacher == null) {
+        _selectedTeacher = teachers.first;
+      }
+
+      // لود کردن دانش‌آموزان ثبت‌نامی و حاضر در این دوره
+      _loadStudentsForClass(option.classId ?? '', option.courseId, option.courseTitle);
+    });
+  }
+
+  void _loadStudentsForClass(String classId, String courseId, String courseTitle) {
+    final students = <Map<String, String>>[];
+
+    // ۱. استخراج از حضور و غیاب کلاسی
+    if (classId.isNotEmpty) {
+      final attStudents = AttendanceController.getStudentsForClass(classId);
+      for (final s in attStudents) {
+        if (!students.any((e) => e['id'] == s.studentId || e['name'] == s.studentName)) {
+          students.add({'id': s.studentId, 'name': s.studentName});
+        }
+      }
+    }
+
+    // ۲. استخراج از کارنامه‌های تحصیلی صادرشده برای این کلاس/دوره
+    final evalRepo = ref.read(evaluationsRepositoryProvider);
+    for (final rc in evalRepo.getAllReportCards(classId: classId.isNotEmpty ? classId : null)) {
+      if (rc.studentName.isNotEmpty && !students.any((e) => e['id'] == rc.studentId || e['name'] == rc.studentName)) {
+        students.add({'id': rc.studentId, 'name': rc.studentName});
+      }
+    }
+
+    // ۳. استخراج از فرم‌های ثبت‌نامی آموزشگاه (StaffRepository)
+    try {
+      final staffRepo = StaffRepository.instance;
+      for (final f in staffRepo.registeredForms) {
+        if (f.courseTitle.contains(courseTitle) || courseTitle.contains(f.courseTitle)) {
+          if (f.studentFullName.isNotEmpty && !students.any((e) => e['id'] == f.id || e['name'] == f.studentFullName)) {
+            students.add({'id': f.id, 'name': f.studentFullName});
+          }
+        }
+      }
+    } catch (_) {}
+
+    // ۴. گزینه‌های پیش‌فرض شاگردان آکادمی در صورت خالی بودن
+    if (students.isEmpty) {
+      students.addAll([
+        {'id': 'std-1', 'name': 'روژان نادری'},
+        {'id': 'std-2', 'name': 'آوا کاظمی'},
+        {'id': 'std-3', 'name': 'پرهام رضایی'},
+        {'id': 'std-4', 'name': 'کیان علیزاده'},
+        {'id': 'std-5', 'name': 'سارا محمدی'},
+        {'id': 'std-6', 'name': 'امیرعلی کاظمی'},
+      ]);
+    }
+
+    _availableStudents = students;
+
+    // بررسی انطباق نام وارد شده فعلی با لیست دانش‌آموزان
+    if (_studentNameCtrl.text.trim().isNotEmpty) {
+      final match = students.firstWhere(
+        (s) => s['name'] == _studentNameCtrl.text.trim(),
+        orElse: () => <String, String>{},
+      );
+      if (match.isNotEmpty) {
+        _selectedStudentId = match['id'];
+      }
+    } else if (students.isNotEmpty) {
+      _selectedStudentId = students.first['id'];
+      _studentNameCtrl.text = students.first['name']!;
+    }
   }
 
   @override
@@ -125,30 +374,20 @@ class _CreateEditCertificateDialogState
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.existingCertificate != null;
-    final academicRepo = ref.watch(academicRepositoryProvider);
-    final coursesMap = <String, String>{
-      for (final c in academicRepo.courses) c.id: c.title,
-    };
-    final selectedCourseId = ref.watch(certCourseIdProvider);
-    final selectedCourseTitle = ref.watch(certCourseTitleProvider);
     final selectedGrade = ref.watch(certGradeProvider);
     final isPublished = ref.watch(certPublishedProvider);
 
-    if (selectedCourseId.isEmpty && coursesMap.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          ref.read(certCourseIdProvider.notifier).state = coursesMap.keys.first;
-          ref.read(certCourseTitleProvider.notifier).state = coursesMap.values.first;
-        }
-      });
-    }
+    // گزینه‌های نمایش براساس فیلتر دوره‌های پایان‌یافته
+    final displayedOptions = _onlyCompletedFilter
+        ? _allCourseOptions.where((o) => o.isCompleted).toList()
+        : _allCourseOptions;
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: Container(
-        width: 650,
+        width: 680,
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.9,
+          maxHeight: MediaQuery.of(context).size.height * 0.92,
         ),
         child: Column(
           children: [
@@ -169,7 +408,9 @@ class _CreateEditCertificateDialogState
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      isEditing ? 'ویرایش گواهی‌نامه رسمی پایان دوره' : 'صدور و ثبت گواهی‌نامه رسمی پایان دوره',
+                      isEditing
+                          ? 'ویرایش گواهی‌نامه رسمی پایان دوره'
+                          : 'صدور و ثبت گواهی‌نامه رسمی پایان دوره',
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
@@ -192,31 +433,190 @@ class _CreateEditCertificateDialogState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // انتخاب دوره
+                    // ─── ۱. مشخصات دوره و کلاس آموزشی ─────────────────────
+                    Row(
+                      children: [
+                        const Icon(Icons.school_outlined, size: 18, color: Color(0xFFD97706)),
+                        const SizedBox(width: 6),
+                        const Expanded(
+                          child: Text(
+                            '۱. مشخصات دوره و کلاس آموزشی',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF92400E)),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        // دکمه فیلتر دوره‌های پایان‌یافته
+                        FilterChip(
+                          avatar: Icon(
+                            _onlyCompletedFilter ? Icons.check_circle : Icons.filter_alt_outlined,
+                            size: 15,
+                            color: _onlyCompletedFilter ? const Color(0xFF92400E) : Colors.grey,
+                          ),
+                          label: Text(
+                            'دوره‌های پایان‌یافته 🎓',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: _onlyCompletedFilter ? FontWeight.bold : FontWeight.normal,
+                              color: _onlyCompletedFilter ? const Color(0xFF92400E) : Colors.black87,
+                            ),
+                          ),
+                          selected: _onlyCompletedFilter,
+                          selectedColor: const Color(0xFFFEF3C7),
+                          backgroundColor: Colors.grey.shade100,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          onSelected: (val) {
+                            setState(() {
+                              _onlyCompletedFilter = val;
+                              if (val && !displayedOptions.any((o) => o.uniqueKey == _selectedOptionKey)) {
+                                if (displayedOptions.isNotEmpty) {
+                                  _applyCourseOption(displayedOptions.first);
+                                }
+                              }
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+
+                    // انتخاب دوره / کلاس از لیست
                     DropdownButtonFormField<String>(
-                      value: coursesMap.containsKey(selectedCourseId) ? selectedCourseId : null,
+                      value: (displayedOptions.any((o) => o.uniqueKey == _selectedOptionKey))
+                          ? _selectedOptionKey
+                          : (displayedOptions.isNotEmpty ? displayedOptions.first.uniqueKey : null),
                       isExpanded: true,
                       decoration: InputDecoration(
-                        labelText: 'نام دوره آموزشی تخصصی',
-                        hintText: coursesMap.isEmpty ? 'ابتدا دوره‌ای در بخش آموزش تعریف کنید' : 'انتخاب دوره',
+                        labelText: 'نام دوره و کلاس آموزشی *',
+                        hintText: displayedOptions.isEmpty
+                            ? 'کلاس پایان‌یافته‌ای یافت نشد'
+                            : 'انتخاب دوره یا کلاس',
+                        prefixIcon: const Icon(Icons.menu_book, color: Color(0xFFD97706)),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      items: coursesMap.entries
-                          .map((e) => DropdownMenuItem(
-                                value: e.key,
-                                child: Text(e.value, style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
+                      items: displayedOptions
+                          .map((opt) => DropdownMenuItem<String>(
+                                value: opt.uniqueKey,
+                                child: Text(
+                                  opt.displayLabel,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: opt.isCompleted ? FontWeight.bold : FontWeight.normal,
+                                    color: opt.isCompleted ? const Color(0xFF92400E) : Colors.black87,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ))
                           .toList(),
                       onChanged: (val) {
                         if (val != null) {
-                          ref.read(certCourseIdProvider.notifier).state = val;
-                          ref.read(certCourseTitleProvider.notifier).state = coursesMap[val] ?? '';
+                          final match = _allCourseOptions.firstWhere(
+                            (o) => o.uniqueKey == val,
+                            orElse: () => _allCourseOptions.first,
+                          );
+                          _applyCourseOption(match);
                         }
                       },
                     ),
+
                     const SizedBox(height: 14),
 
-                    // نام هنرجو و استاد ارزیاب
+                    // ─── ۲. مشخصات هنرجو و استاد دوره ────────────────────
+                    _buildSectionHeader('۲. مشخصات هنرجو و استاد ارزیاب دوره', Icons.person_outline),
+                    const SizedBox(height: 10),
+
+                    // انتخاب هنرجو از شاگردان دوره + انتخاب استاد از اساتید دوره
+                    Row(
+                      children: [
+                        // دراپ‌داون انتخاب شاگردان این دوره
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            value: (_selectedStudentId != null && _availableStudents.any((s) => s['id'] == _selectedStudentId))
+                                ? _selectedStudentId
+                                : (_availableStudents.isNotEmpty ? _availableStudents.first['id'] : null),
+                            isExpanded: true,
+                            decoration: InputDecoration(
+                              labelText: 'انتخاب هنرجو از شرکت‌کنندگان این دوره *',
+                              prefixIcon: const Icon(Icons.people_alt_outlined, color: Color(0xFFD97706)),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            items: [
+                              ..._availableStudents.map((s) => DropdownMenuItem<String>(
+                                    value: s['id'],
+                                    child: Text(s['name']!, style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis),
+                                  )),
+                              const DropdownMenuItem<String>(
+                                value: '__custom__',
+                                child: Text(
+                                  'سایر / نام دستی هنرجو...',
+                                  style: TextStyle(fontSize: 13, fontStyle: FontStyle.italic, color: Color(0xFFD97706)),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(() {
+                                  _selectedStudentId = val;
+                                  if (val != '__custom__') {
+                                    final match = _availableStudents.firstWhere((s) => s['id'] == val);
+                                    _studentNameCtrl.text = match['name']!;
+                                  } else {
+                                    _studentNameCtrl.clear();
+                                  }
+                                });
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+
+                        // دراپ‌داون انتخاب استاد از اساتید این دوره
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            value: (_selectedTeacher != null && _availableTeachers.contains(_selectedTeacher))
+                                ? _selectedTeacher
+                                : (_availableTeachers.isNotEmpty ? _availableTeachers.first : null),
+                            isExpanded: true,
+                            decoration: InputDecoration(
+                              labelText: 'انتخاب مربی / استاد ارزیاب *',
+                              prefixIcon: const Icon(Icons.badge_outlined, color: Color(0xFFD97706)),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            items: [
+                              ..._availableTeachers.map((t) => DropdownMenuItem<String>(
+                                    value: t,
+                                    child: Text(t, style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis),
+                                  )),
+                              const DropdownMenuItem<String>(
+                                value: '__custom_teacher__',
+                                child: Text(
+                                  'سایر / نام دستی استاد...',
+                                  style: TextStyle(fontSize: 13, fontStyle: FontStyle.italic, color: Color(0xFFD97706)),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(() {
+                                  _selectedTeacher = val;
+                                  if (val != '__custom_teacher__') {
+                                    _instructorNameCtrl.text = val;
+                                  } else {
+                                    _instructorNameCtrl.clear();
+                                  }
+                                });
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // فیلدهای متنی نام هنرجو و نام مربی جهت ویرایش یا ورود دستی
                     Row(
                       children: [
                         Expanded(
@@ -224,6 +624,7 @@ class _CreateEditCertificateDialogState
                             controller: _studentNameCtrl,
                             decoration: InputDecoration(
                               labelText: 'نام و نام خانوادگی هنرجو',
+                              prefixIcon: const Icon(Icons.person),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                           ),
@@ -234,15 +635,20 @@ class _CreateEditCertificateDialogState
                             controller: _instructorNameCtrl,
                             decoration: InputDecoration(
                               labelText: 'نام استاد / مربی دوره',
+                              prefixIcon: const Icon(Icons.school),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
 
-                    // طول دوره و تاریخ صدور
+                    const SizedBox(height: 18),
+
+                    // ─── ۳. ساعات دوره، تاریخ و بارم ─────────────────────
+                    _buildSectionHeader('۳. ساعات آموزشی، تاریخ صدور و رتبه ارزیابی', Icons.access_time_outlined),
+                    const SizedBox(height: 10),
+
                     Row(
                       children: [
                         Expanded(
@@ -252,6 +658,7 @@ class _CreateEditCertificateDialogState
                             decoration: InputDecoration(
                               labelText: 'طول دوره (ساعت آموزشی)',
                               hintText: 'مثال: ۴۸',
+                              prefixIcon: const Icon(Icons.timer_outlined),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                           ),
@@ -270,9 +677,9 @@ class _CreateEditCertificateDialogState
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
 
-                    // رتبه نهایی و درصد نمره
+                    const SizedBox(height: 12),
+
                     Row(
                       children: [
                         Expanded(
@@ -308,9 +715,10 @@ class _CreateEditCertificateDialogState
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
 
-                    // شماره یکتای گواهینامه
+                    const SizedBox(height: 12),
+
+                    // شماره یکتای مدرک
                     TextField(
                       controller: _certNumberCtrl,
                       decoration: InputDecoration(
@@ -320,21 +728,28 @@ class _CreateEditCertificateDialogState
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
-                    const SizedBox(height: 14),
 
-                    // شرح انگلیسی دو زبانه
-                    TextField(
-                      controller: _descEnCtrl,
-                      maxLines: 2,
-                      decoration: InputDecoration(
-                        labelText: 'شرح دوره به زبان انگلیسی (جهت گواهی دوزبانه)',
-                        hintText: 'Official Certificate of Completion in...',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
+                    const SizedBox(height: 18),
+
+                    // ─── ۴. شرح رسمی دوره به زبان انگلیسی (Rich Text) ─────
+                    _buildSectionHeader('۴. شرح دوره به زبان انگلیسی (متن رسمی مدرک دوزبانه)', Icons.language_outlined),
+                    const SizedBox(height: 8),
+
+                    // ویرایشگر متن غنی (Quill Rich Text Editor)
+                    AppRichTextEditor(
+                      initialContent: _currentDescEn,
+                      labelText: 'شرح سرفصل‌ها و شایستگی‌ها به زبان انگلیسی (Rich Text)',
+                      hintText: 'Official Certificate of Completion: accredited curriculum in...',
+                      minHeight: 120,
+                      onChanged: (val) {
+                        _currentDescEn = val;
+                        _descEnCtrl.text = val;
+                      },
                     ),
-                    const SizedBox(height: 14),
 
-                    // سوییچ انتشار در پرتال
+                    const SizedBox(height: 16),
+
+                    // ─── ۵. انتشار در پرتال ────────────────────────────────
                     Material(
                       color: Colors.grey.shade50,
                       borderRadius: BorderRadius.circular(12),
@@ -347,6 +762,7 @@ class _CreateEditCertificateDialogState
                         child: SwitchListTile(
                           value: isPublished,
                           onChanged: (val) => ref.read(certPublishedProvider.notifier).state = val,
+                          activeColor: const Color(0xFFD97706),
                           title: const Text('انتشار زنده در پرتال اولیا و هنرجو', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                           subtitle: const Text('هنرجو بلافاصله گواهینامه معتبر با QR کد را در اپلیکیشن مشاهده می‌کند', style: TextStyle(fontSize: 11, color: Colors.grey)),
                           contentPadding: EdgeInsets.zero,
@@ -393,6 +809,22 @@ class _CreateEditCertificateDialogState
     );
   }
 
+  Widget _buildSectionHeader(String title, IconData icon) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: const Color(0xFFD97706)),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF92400E)),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _saveCertificate() async {
     if (_studentNameCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -411,11 +843,19 @@ class _CreateEditCertificateDialogState
     }
 
     final controller = ref.read(certificatesControllerProvider.notifier);
-    final hours = int.tryParse(_hoursCtrl.text.trim()) ?? 0;
+    final hours = int.tryParse(_hoursCtrl.text.trim()) ?? 36;
     final score = double.tryParse(_scoreCtrl.text.trim()) ?? 100.0;
+    final studentId = (_selectedStudentId != null && _selectedStudentId != '__custom__')
+        ? _selectedStudentId!
+        : (widget.defaultStudentId ?? 'std-${DateTime.now().millisecondsSinceEpoch}');
+
+    final descEnToSave = isQuillContentEmpty(_currentDescEn)
+        ? 'Has successfully completed the accredited professional curriculum in Digital Art & Creative Media.'
+        : _currentDescEn.trim();
 
     if (widget.existingCertificate != null) {
       final updated = widget.existingCertificate!.copyWith(
+        studentId: studentId,
         studentName: _studentNameCtrl.text.trim(),
         courseId: selectedCourseId,
         courseTitle: selectedCourseTitle,
@@ -425,13 +865,13 @@ class _CreateEditCertificateDialogState
         scorePercent: score,
         issueDateJalali: _dateCtrl.text.trim(),
         certificateNumber: _certNumberCtrl.text.trim(),
-        descriptionEn: _descEnCtrl.text.trim(),
+        descriptionEn: descEnToSave,
         isPublished: ref.read(certPublishedProvider),
       );
       await controller.updateCertificate(updated);
     } else {
       await controller.createCertificate(
-        studentId: widget.defaultStudentId ?? 'child-1',
+        studentId: studentId,
         studentName: _studentNameCtrl.text.trim(),
         courseId: selectedCourseId,
         courseTitle: selectedCourseTitle,
@@ -441,7 +881,7 @@ class _CreateEditCertificateDialogState
         scorePercent: score,
         issueDateJalali: _dateCtrl.text.trim(),
         customCertNumber: _certNumberCtrl.text.trim(),
-        descriptionEn: _descEnCtrl.text.trim(),
+        descriptionEn: descEnToSave,
         isPublished: ref.read(certPublishedProvider),
       );
     }

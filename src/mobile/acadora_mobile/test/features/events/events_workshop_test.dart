@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:acadora_mobile/features/events/presentation/events_catalog_screen.dart';
@@ -9,6 +11,22 @@ import 'package:acadora_mobile/core/network/api_client.dart';
 import 'package:acadora_mobile/features/auth/application/auth_controller.dart';
 import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
 import 'package:acadora_mobile/core/database/local_database.dart';
+
+Widget _wrapWithApp(Widget child, [List<Override> overrides = const []]) {
+  return ProviderScope(
+    overrides: overrides,
+    child: MaterialApp(
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        FlutterQuillLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('fa'), Locale('en')],
+      home: child,
+    ),
+  );
+}
 
 class _MockStaffAuthController extends AuthController {
   _MockStaffAuthController()
@@ -69,13 +87,11 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
+        _wrapWithApp(
+          const EventsCatalogScreen(),
+          [
             eventsRepositoryProvider.overrideWithValue(_createTestEventsRepo()),
           ],
-          child: const MaterialApp(
-            home: EventsCatalogScreen(),
-          ),
         ),
       );
 
@@ -95,13 +111,11 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
+        _wrapWithApp(
+          const EventTicketWalletScreen(),
+          [
             eventsRepositoryProvider.overrideWithValue(_createTestEventsRepo()),
           ],
-          child: const MaterialApp(
-            home: EventTicketWalletScreen(),
-          ),
         ),
       );
 
@@ -137,16 +151,14 @@ void main() {
     testWidgets('EventsCatalogScreen hides admin button for parents/non-staff',
         (tester) async {
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
+        _wrapWithApp(
+          const EventsCatalogScreen(),
+          [
             eventsRepositoryProvider.overrideWithValue(_createTestEventsRepo()),
             authControllerProvider.overrideWith(
               (ref) => _MockParentAuthController(),
             ),
           ],
-          child: const MaterialApp(
-            home: EventsCatalogScreen(),
-          ),
         ),
       );
 
@@ -163,16 +175,14 @@ void main() {
         'EventsCatalogScreen allows staff to define, edit and delete events',
         (tester) async {
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
+        _wrapWithApp(
+          const EventsCatalogScreen(),
+          [
             eventsRepositoryProvider.overrideWithValue(_createTestEventsRepo()),
             authControllerProvider.overrideWith(
               (ref) => _MockStaffAuthController(),
             ),
           ],
-          child: const MaterialApp(
-            home: EventsCatalogScreen(),
-          ),
         ),
       );
 

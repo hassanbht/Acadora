@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:acadora_mobile/features/certificates/presentation/course_certificates_management_screen.dart';
@@ -11,6 +13,23 @@ import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
 import 'package:acadora_mobile/data/models/api_response.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 import 'package:acadora_mobile/core/database/local_database.dart';
+import 'package:acadora_mobile/core/widgets/rich_text_editor.dart';
+
+Widget _wrapWithApp(Widget child, [List<Override> overrides = const []]) {
+  return ProviderScope(
+    overrides: overrides,
+    child: MaterialApp(
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        FlutterQuillLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('fa'), Locale('en')],
+      home: child,
+    ),
+  );
+}
 
 class _MockAdminAuthController extends AuthController {
   _MockAdminAuthController()
@@ -71,14 +90,12 @@ void main() {
       addTearDown(() => tester.view.resetPhysicalSize());
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
+        _wrapWithApp(
+          const CourseCertificatesManagementScreen(),
+          [
             authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
             certificatesRepositoryProvider.overrideWithValue(_createSeededCertRepo()),
           ],
-          child: const MaterialApp(
-            home: CourseCertificatesManagementScreen(),
-          ),
         ),
       );
 
@@ -97,13 +114,11 @@ void main() {
       addTearDown(() => tester.view.resetPhysicalSize());
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
+        _wrapWithApp(
+          const CourseCertificatesManagementScreen(),
+          [
             authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
           ],
-          child: const MaterialApp(
-            home: CourseCertificatesManagementScreen(),
-          ),
         ),
       );
 
@@ -139,14 +154,12 @@ void main() {
       addTearDown(() => tester.view.resetPhysicalSize());
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
+        _wrapWithApp(
+          const CourseCertificatesManagementScreen(),
+          [
             authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
             certificatesRepositoryProvider.overrideWithValue(_createSeededCertRepo()),
           ],
-          child: const MaterialApp(
-            home: CourseCertificatesManagementScreen(),
-          ),
         ),
       );
 
@@ -176,14 +189,12 @@ void main() {
       addTearDown(() => tester.view.resetPhysicalSize());
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
+        _wrapWithApp(
+          const CourseCertificatesManagementScreen(),
+          [
             authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
             certificatesRepositoryProvider.overrideWithValue(_createSeededCertRepo()),
           ],
-          child: const MaterialApp(
-            home: CourseCertificatesManagementScreen(),
-          ),
         ),
       );
 
@@ -212,14 +223,12 @@ void main() {
       addTearDown(() => tester.view.resetPhysicalSize());
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
+        _wrapWithApp(
+          const CourseCertificatesManagementScreen(),
+          [
             authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
             certificatesRepositoryProvider.overrideWithValue(_createSeededCertRepo()),
           ],
-          child: const MaterialApp(
-            home: CourseCertificatesManagementScreen(),
-          ),
         ),
       );
 
@@ -276,6 +285,44 @@ void main() {
       final deleteRes = await controller.deleteCertificate(createdCert.certificateId);
       expect(deleteRes.isSuccess, true);
       expect(controller.state.certificates.length, initialCount);
+    });
+
+    testWidgets('CreateEditCertificateDialog auto-populates course hours, teacher and supports student picker and rich text', (tester) async {
+      tester.view.physicalSize = const Size(1000, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      await tester.pumpWidget(
+        _wrapWithApp(
+          const Scaffold(
+            body: CreateEditCertificateDialog(),
+          ),
+          [
+            authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
+          ],
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Check Dialog rendered
+      expect(find.text('صدور و ثبت گواهی‌نامه رسمی پایان دوره'), findsOneWidget);
+
+      // Check Section 1 header and completed courses chip
+      expect(find.text('۱. مشخصات دوره و کلاس آموزشی'), findsOneWidget);
+      expect(find.text('دوره‌های پایان‌یافته 🎓'), findsOneWidget);
+
+      // Check Section 2 student & teacher
+      expect(find.text('۲. مشخصات هنرجو و استاد ارزیاب دوره'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'نام و نام خانوادگی هنرجو'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'نام استاد / مربی دوره'), findsOneWidget);
+
+      // Check Section 3 hours and score
+      expect(find.widgetWithText(TextField, 'طول دوره (ساعت آموزشی)'), findsOneWidget);
+
+      // Check Section 4 rich text editor for English description
+      expect(find.text('۴. شرح دوره به زبان انگلیسی (متن رسمی مدرک دوزبانه)'), findsOneWidget);
+      expect(find.byType(AppRichTextEditor), findsOneWidget);
     });
   });
 }

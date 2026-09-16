@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/jalali_utils.dart';
 import '../../../../core/theme.dart';
+import '../../../academic/data/academic_repository.dart';
+import '../../../attendance/application/attendance_controller.dart';
 import '../../data/evaluations_repository.dart';
 import '../../application/evaluations_controller.dart';
 
@@ -50,7 +52,9 @@ class _CreateEditReportCardDialogState
   late TextEditingController _improvementsCtrl;
   late TextEditingController _feedbackCtrl;
 
-
+  String? _selectedClassId;
+  String? _selectedStudentId;
+  List<Map<String, String>> _classStudents = [];
 
   final List<String> _gradeOptions = [
     'عالی (رتبه ممتاز - ارتقا به سطح پیشرفته)',
@@ -63,6 +67,9 @@ class _CreateEditReportCardDialogState
   void initState() {
     super.initState();
     final card = widget.existingCard;
+
+    _selectedClassId = card?.classId ?? widget.defaultClassId;
+    _selectedStudentId = card?.studentId ?? widget.defaultStudentId;
 
     _studentNameCtrl = TextEditingController(
       text: card?.studentName ?? widget.defaultStudentName ?? '',
@@ -96,10 +103,93 @@ class _CreateEditReportCardDialogState
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        ref.read(_reportCardCourseProvider.notifier).state = initCourse;
+        final academicRepo = ref.read(academicRepositoryProvider);
+        final classes = academicRepo.classes;
+        if ((_selectedClassId == null || _selectedClassId!.isEmpty) && classes.isNotEmpty) {
+          _selectedClassId = classes.first.id;
+        }
+
+        final selectedC = classes.firstWhere(
+          (c) => c.id == _selectedClassId,
+          orElse: () => classes.isNotEmpty
+              ? classes.first
+              : ClassGroupItem(
+                  id: _selectedClassId ?? 'cls-101',
+                  courseId: 'crs-1',
+                  courseTitle: initCourse,
+                  courseCode: 'CRS-1',
+                  teacherId: '',
+                  teacherName: '',
+                  title: 'کلاس اصلی',
+                  code: 'CLS-1',
+                  capacity: 12,
+                  startDateJalali: '',
+                  durationHours: 20,
+                  roomName: '',
+                  syllabus: '',
+                  schedulePatterns: [],
+                ),
+        );
+
+        final effectiveCourse = selectedC.courseTitle.isNotEmpty ? selectedC.courseTitle : initCourse;
+        ref.read(_reportCardCourseProvider.notifier).state = effectiveCourse;
         ref.read(_reportCardGradeProvider.notifier).state = initGrade;
         ref.read(_reportCardPublishProvider.notifier).state = initPublish;
         ref.read(_reportCardSkillsProvider.notifier).state = initSkills;
+
+        _loadStudentsForClass(_selectedClassId ?? '');
+      }
+    });
+  }
+
+  void _loadStudentsForClass(String classId) {
+    final students = <Map<String, String>>[];
+
+    // ۱. استخراج از کارنامه‌های ثبت شده قبلی برای این کلاس
+    final evalRepo = ref.read(evaluationsRepositoryProvider);
+    for (final rc in evalRepo.getAllReportCards(classId: classId.isNotEmpty ? classId : null)) {
+      if (rc.studentName.isNotEmpty && !students.any((s) => s['id'] == rc.studentId || s['name'] == rc.studentName)) {
+        students.add({'id': rc.studentId, 'name': rc.studentName});
+      }
+    }
+
+    // ۲. استخراج از لیست شاگردان حضور و غیاب کلاسی
+    final attStudents = AttendanceController.getStudentsForClass(classId);
+    for (final std in attStudents) {
+      if (!students.any((s) => s['id'] == std.studentId || s['name'] == std.studentName)) {
+        students.add({'id': std.studentId, 'name': std.studentName});
+      }
+    }
+
+    // ۳. مقادیر پیش‌فرض شاگردان در صورت خالی بودن
+    if (students.isEmpty) {
+      students.addAll([
+        {'id': 'std-1', 'name': 'سارا محمدی'},
+        {'id': 'std-2', 'name': 'کیان علیزاده'},
+        {'id': 'std-3', 'name': 'روژان بهرامی'},
+        {'id': 'std-4', 'name': 'امیرعلی کاظمی'},
+        {'id': 'std-5', 'name': 'مهسا احمدی'},
+      ]);
+    }
+
+    setState(() {
+      _classStudents = students;
+      if (_selectedStudentId == null || !students.any((s) => s['id'] == _selectedStudentId)) {
+        if (_studentNameCtrl.text.trim().isNotEmpty) {
+          final matched = students.firstWhere(
+            (s) => s['name'] == _studentNameCtrl.text.trim(),
+            orElse: () => <String, String>{},
+          );
+          if (matched.isNotEmpty) {
+            _selectedStudentId = matched['id'];
+          } else {
+            _selectedStudentId = students.first['id'];
+            _studentNameCtrl.text = students.first['name']!;
+          }
+        } else if (students.isNotEmpty) {
+          _selectedStudentId = students.first['id'];
+          _studentNameCtrl.text = students.first['name']!;
+        }
       }
     });
   }
@@ -172,6 +262,12 @@ class _CreateEditReportCardDialogState
     final publishDirectly = ref.watch(_reportCardPublishProvider);
     final gpa = _calculateCurrentGpa(skills);
 
+    final academicRepo = ref.watch(academicRepositoryProvider);
+    final classes = academicRepo.classes;
+    if ((_selectedClassId == null || _selectedClassId!.isEmpty || !classes.any((c) => c.id == _selectedClassId)) && classes.isNotEmpty) {
+      _selectedClassId = classes.first.id;
+    }
+
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: Container(
@@ -225,24 +321,105 @@ class _CreateEditReportCardDialogState
                         '۱. مشخصات هنرجو و دوره تحصیلی', Icons.person_outline),
                     const SizedBox(height: 12),
 
+                    // انتخاب کلاس / دوره آموزشی از لیست کلاس‌های موجود
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      value: (_selectedClassId != null && classes.any((c) => c.id == _selectedClassId))
+                          ? _selectedClassId
+                          : (classes.isNotEmpty ? classes.first.id : null),
+                      decoration: InputDecoration(
+                        labelText: 'نام کلاس و دوره آموزشی *',
+                        prefixIcon: const Icon(Icons.school_outlined),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                      ),
+                      items: classes.isEmpty
+                          ? [
+                              DropdownMenuItem<String>(
+                                value: _selectedClassId ?? 'cls-101',
+                                child: Text(selectedCourse.isNotEmpty ? selectedCourse : 'دوره آموزشی فعال',
+                                    style: const TextStyle(fontSize: 13),
+                                    overflow: TextOverflow.ellipsis),
+                              ),
+                            ]
+                          : classes
+                              .map((c) => DropdownMenuItem<String>(
+                                    value: c.id,
+                                    child: Text('${c.courseTitle} (${c.title})',
+                                        style: const TextStyle(fontSize: 13),
+                                        overflow: TextOverflow.ellipsis),
+                                  ))
+                              .toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _selectedClassId = val;
+                            final selectedC = classes.firstWhere((c) => c.id == val);
+                            ref.read(_reportCardCourseProvider.notifier).state = selectedC.courseTitle;
+                            _loadStudentsForClass(val);
+                          });
+                        }
+                      },
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // انتخاب هنرجو از میان شاگردان کلاس انتخاب‌شده
                     Row(
                       children: [
                         Expanded(
-                          child: TextField(
-                            controller: _studentNameCtrl,
+                          flex: 3,
+                          child: DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            value: (_selectedStudentId != null && _classStudents.any((s) => s['id'] == _selectedStudentId))
+                                ? _selectedStudentId
+                                : (_classStudents.isNotEmpty ? _classStudents.first['id'] : null),
                             decoration: InputDecoration(
-                              labelText: 'نام و نام خانوادگی هنرجو',
+                              labelText: 'انتخاب هنرجو از شاگردان این کلاس *',
+                              prefixIcon: const Icon(Icons.person_outline),
                               border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12)),
                             ),
+                            items: [
+                              ..._classStudents.map((s) => DropdownMenuItem<String>(
+                                    value: s['id'],
+                                    child: Text(s['name']!,
+                                        style: const TextStyle(fontSize: 13),
+                                        overflow: TextOverflow.ellipsis),
+                                  )),
+                              const DropdownMenuItem<String>(
+                                value: '__custom__',
+                                child: Text('سایر / نام دستی هنرجو...',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontStyle: FontStyle.italic,
+                                        color: Color(0xFF0D9488)),
+                                    overflow: TextOverflow.ellipsis),
+                              ),
+                            ],
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(() {
+                                  _selectedStudentId = val;
+                                  if (val != '__custom__') {
+                                    final found = _classStudents.firstWhere((s) => s['id'] == val);
+                                    _studentNameCtrl.text = found['name']!;
+                                  } else {
+                                    _studentNameCtrl.clear();
+                                  }
+                                });
+                              }
+                            },
                           ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
+                          flex: 2,
                           child: TextField(
                             controller: _termCtrl,
                             decoration: InputDecoration(
                               labelText: 'ترم تحصیلی',
+                              hintText: 'مثال: تابستان ۱۴۰۴',
                               border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12)),
                             ),
@@ -250,39 +427,19 @@ class _CreateEditReportCardDialogState
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
 
-                    DropdownButtonFormField<String>(
-                      value: selectedCourse.isEmpty
-                          ? 'دوره جامع تصویرسازی دیجیتال و نقاشی'
-                          : selectedCourse,
-                      decoration: InputDecoration(
-                        labelText: 'نام کلاس / دوره آموزشی',
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                    if (_selectedStudentId == '__custom__') ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _studentNameCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'نام و نام خانوادگی دستی هنرجو *',
+                          prefixIcon: const Icon(Icons.edit_outlined),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
                       ),
-                      items: <String>[
-                        'دوره جامع تصویرسازی دیجیتال و نقاشی',
-                        'کارگاه ساخت انیمیشن دوبعدی کودکان',
-                        'دوره برنامه‌نویسی پایتون و بازی‌سازی',
-                        'دوره مجسمه‌سازی و سفال‌گری',
-                        if (selectedCourse.isNotEmpty && ![
-                          'دوره جامع تصویرسازی دیجیتال و نقاشی',
-                          'کارگاه ساخت انیمیشن دوبعدی کودکان',
-                          'دوره برنامه‌نویسی پایتون و بازی‌سازی',
-                          'دوره مجسمه‌سازی و سفال‌گری',
-                        ].contains(selectedCourse))
-                          selectedCourse,
-                      ]
-                          .map((c) => DropdownMenuItem<String>(
-                              value: c,
-                              child: Text(c,
-                                  style: const TextStyle(fontSize: 13))))
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) ref.read(_reportCardCourseProvider.notifier).state = val;
-                      },
-                    ),
+                    ],
 
                     const SizedBox(height: 24),
 
@@ -351,6 +508,7 @@ class _CreateEditReportCardDialogState
                     const SizedBox(height: 12),
 
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       value: _gradeOptions.contains(selectedGrade) ? selectedGrade : _gradeOptions.first,
                       decoration: InputDecoration(
                         labelText: 'نتیجه و رتبه ارزیابی نهایی',
@@ -363,7 +521,8 @@ class _CreateEditReportCardDialogState
                               child: Text(g,
                                   style: const TextStyle(
                                       fontSize: 13,
-                                      fontWeight: FontWeight.bold))))
+                                      fontWeight: FontWeight.bold),
+                                  overflow: TextOverflow.ellipsis)))
                           .toList(),
                       onChanged: (val) {
                         if (val != null) ref.read(_reportCardGradeProvider.notifier).state = val;
@@ -583,9 +742,16 @@ class _CreateEditReportCardDialogState
         .where((s) => s.isNotEmpty)
         .toList();
 
+    final studentId = (_selectedStudentId != null && _selectedStudentId != '__custom__')
+        ? _selectedStudentId!
+        : (widget.defaultStudentId ?? 'std-${DateTime.now().millisecondsSinceEpoch}');
+    final effectiveClassId = _selectedClassId ?? widget.defaultClassId ?? 'cls-101';
+
     if (widget.existingCard != null) {
       final updated = widget.existingCard!.copyWith(
+        studentId: studentId,
         studentName: studentName,
+        classId: effectiveClassId,
         courseTitle: selectedCourse,
         instructorName: instructor,
         termJalali: _termCtrl.text.trim(),
@@ -599,9 +765,9 @@ class _CreateEditReportCardDialogState
       await controller.updateEvaluation(updated);
     } else {
       await controller.submitEvaluation(
-        studentId: widget.defaultStudentId ?? 'child-1',
+        studentId: studentId,
         studentName: studentName,
-        classId: widget.defaultClassId ?? 'cls-101',
+        classId: effectiveClassId,
         courseTitle: selectedCourse,
         instructorName: instructor,
         termJalali: _termCtrl.text.trim(),

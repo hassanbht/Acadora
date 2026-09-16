@@ -470,7 +470,8 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                         ),
                         IconButton(
                           icon: Icon(Icons.delete_outline,
-                              color: hasActiveClasses ? Colors.grey : Colors.red,
+                              color:
+                                  hasActiveClasses ? Colors.grey : Colors.red,
                               size: 20),
                           tooltip: hasActiveClasses
                               ? 'غیرقابل حذف (کلاس فعال دارد)'
@@ -500,8 +501,6 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
       ),
     );
   }
-
-
 
   void _confirmDeleteBranch(BuildContext context, BranchModel b) {
     showDialog(
@@ -645,7 +644,7 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
         teachers.isNotEmpty ? teachers.first.id : 'tch-01';
     final branches = ref.read(branchesControllerProvider).branches;
     final selectedBranchNames = <String>[
-      branches.isNotEmpty ? branches.first.name : 'شعبه مرکزی ونک'
+      branches.isNotEmpty ? branches.first.name : 'شعبه مرکزی'
     ];
     final scheduleCtrl = TextEditingController(text: 'شنبه و دوشنبه: عصر');
 

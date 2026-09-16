@@ -65,9 +65,13 @@ class _PosTerminalManagementScreenState
         ? posToEdit!.bankName
         : iranianBanks.first;
 
-    // Branch selection
-    String? selectedBranchId = posToEdit?.branchId;
-    String selectedBranchName = posToEdit?.branchName ?? '';
+    // Branch selection - در فرم جدید مقدار شعبه استقرار به اولین شعبه در صورت موجود بودن بایند می‌شود
+    String? selectedBranchId = posToEdit?.branchId ?? (branches.isNotEmpty ? branches.first.id : null);
+    String selectedBranchName = posToEdit?.branchName ?? (branches.isNotEmpty ? branches.first.name : '');
+    if (branches.isNotEmpty && (selectedBranchId == null || !branches.any((b) => b.id == selectedBranchId))) {
+      selectedBranchId = branches.first.id;
+      selectedBranchName = branches.first.name;
+    }
     bool isActive = posToEdit?.isActive ?? true;
 
     showDialog(
@@ -186,7 +190,9 @@ class _PosTerminalManagementScreenState
                             onChanged: (v) => selectedBranchName = v,
                           )
                         : DropdownButtonFormField<String>(
-                            value: selectedBranchId,
+                            value: (selectedBranchId != null && branches.any((b) => b.id == selectedBranchId))
+                                ? selectedBranchId
+                                : (branches.isNotEmpty ? branches.first.id : null),
                             decoration: InputDecoration(
                               labelText: 'شعبه استقرار *',
                               prefixIcon:

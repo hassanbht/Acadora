@@ -149,9 +149,19 @@ class _CreateEditAssignmentDialogState
         TextEditingController(text: asg?.sessionNumber.toString() ?? '');
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      final academicRepo = ref.read(academicRepositoryProvider);
+      final initialClassId = asg?.classId ??
+          widget.defaultClassId ??
+          (academicRepo.classes.isNotEmpty ? academicRepo.classes.first.id : 'cls-101');
+      final initialCourseTitle = asg?.courseTitle ??
+          widget.defaultCourseTitle ??
+          (academicRepo.classes.isNotEmpty
+              ? '${academicRepo.classes.first.courseTitle} (${academicRepo.classes.first.title})'
+              : 'دوره جامع تصویرسازی دیجیتال (کلاس اصلی)');
+
       ref.read(createAssignmentFormProvider.notifier).init(
-            selectedClassId: asg?.classId ?? widget.defaultClassId ?? '',
-            selectedCourseTitle: asg?.courseTitle ?? widget.defaultCourseTitle ?? '',
+            selectedClassId: initialClassId,
+            selectedCourseTitle: initialCourseTitle,
             attachmentFileName: asg?.attachmentFileName,
             attachmentUrl: asg?.attachmentUrl,
             attachmentSizeBytes: asg?.attachmentSizeBytes,
@@ -237,22 +247,33 @@ class _CreateEditAssignmentDialogState
                           ? selectedClassId
                           : (classesMap.keys.isNotEmpty
                               ? classesMap.keys.first
-                              : null),
+                              : (selectedClassId.isNotEmpty ? selectedClassId : 'cls-101')),
                       decoration: InputDecoration(
                         labelText: 'کلاس / دوره آموزشی',
-                        hintText: classesMap.isEmpty
-                            ? 'کلاسی در سامانه تعریف نشده است'
-                            : null,
                         border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12)),
                       ),
-                      items: classesMap.entries
-                          .map((e) => DropdownMenuItem<String>(
-                                value: e.key,
-                                child: Text(e.value,
-                                    style: const TextStyle(fontSize: 13)),
-                              ))
-                          .toList(),
+                      items: classesMap.isEmpty
+                          ? [
+                              DropdownMenuItem<String>(
+                                value: selectedClassId.isNotEmpty ? selectedClassId : 'cls-101',
+                                child: Text(
+                                  selectedCourseTitle.isNotEmpty
+                                      ? selectedCourseTitle
+                                      : 'دوره جامع تصویرسازی دیجیتال (کلاس اصلی)',
+                                  style: const TextStyle(fontSize: 13),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ]
+                          : classesMap.entries
+                              .map((e) => DropdownMenuItem<String>(
+                                    value: e.key,
+                                    child: Text(e.value,
+                                        style: const TextStyle(fontSize: 13),
+                                        overflow: TextOverflow.ellipsis),
+                                  ))
+                              .toList(),
                       onChanged: classesMap.isEmpty
                           ? null
                           : (val) {
@@ -900,10 +921,25 @@ class _CreateEditAssignmentDialogState
       final sessionNum = int.tryParse(_sessionNumCtrl.text.trim()) ?? 1;
       final maxScore = int.tryParse(_maxScoreCtrl.text.trim()) ?? 100;
 
+      final academicRepo = ref.read(academicRepositoryProvider);
+      final effectiveClassId = formState.selectedClassId.trim().isNotEmpty
+          ? formState.selectedClassId.trim()
+          : (widget.defaultClassId != null && widget.defaultClassId!.isNotEmpty
+              ? widget.defaultClassId!
+              : (academicRepo.classes.isNotEmpty ? academicRepo.classes.first.id : 'cls-101'));
+
+      final effectiveCourseTitle = formState.selectedCourseTitle.trim().isNotEmpty
+          ? formState.selectedCourseTitle.trim()
+          : (widget.defaultCourseTitle != null && widget.defaultCourseTitle!.isNotEmpty
+              ? widget.defaultCourseTitle!
+              : (academicRepo.classes.isNotEmpty
+                  ? '${academicRepo.classes.first.courseTitle} (${academicRepo.classes.first.title})'
+                  : 'دوره جامع تصویرسازی دیجیتال (کلاس اصلی)'));
+
       if (widget.existingAssignment != null) {
         final updated = widget.existingAssignment!.copyWith(
-          classId: formState.selectedClassId,
-          courseTitle: formState.selectedCourseTitle,
+          classId: effectiveClassId,
+          courseTitle: effectiveCourseTitle,
           instructorName: instructor,
           sessionNumber: sessionNum,
           title: _titleCtrl.text.trim(),
@@ -919,8 +955,8 @@ class _CreateEditAssignmentDialogState
         await controller.updateAssignment(updated);
       } else {
         await controller.createAssignment(
-          classId: formState.selectedClassId,
-          courseTitle: formState.selectedCourseTitle,
+          classId: effectiveClassId,
+          courseTitle: effectiveCourseTitle,
           instructorName: instructor,
           sessionNumber: sessionNum,
           title: _titleCtrl.text.trim(),

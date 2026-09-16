@@ -184,6 +184,7 @@ class AssignmentModel {
   Map<String, dynamic> toJson() => {
         'id': id,
         'classId': classId,
+        'classGroupId': classId,
         'courseTitle': courseTitle,
         'instructorName': instructorName,
         'sessionNumber': sessionNumber,
@@ -192,6 +193,7 @@ class AssignmentModel {
         'dueDateJalali': dueDateJalali,
         'dueTime': dueTime,
         'dueDate': dueDate.toIso8601String(),
+        'dueDateUtc': dueDate.toUtc().toIso8601String(),
         'maxScore': maxScore,
         'attachmentFileName': attachmentFileName,
         'attachmentUrl': attachmentUrl,
@@ -204,6 +206,7 @@ class AssignmentModel {
       };
 
   AssignmentModel copyWith({
+    String? id,
     String? classId,
     String? courseTitle,
     String? instructorName,
@@ -223,7 +226,7 @@ class AssignmentModel {
     DateTime? updatedAt,
   }) {
     return AssignmentModel(
-      id: id,
+      id: id ?? this.id,
       classId: classId ?? this.classId,
       courseTitle: courseTitle ?? this.courseTitle,
       instructorName: instructorName ?? this.instructorName,
@@ -308,8 +311,9 @@ class AssignmentsRepository extends ChangeNotifier {
     int? attachmentSizeBytes,
     int totalStudentsCount = 0,
   }) async {
+    final tempId = 'asg-${DateTime.now().millisecondsSinceEpoch}';
     final newAssignment = AssignmentModel(
-      id: 'asg-${DateTime.now().millisecondsSinceEpoch}',
+      id: tempId,
       classId: classId,
       courseTitle: courseTitle,
       instructorName: instructorName,
@@ -333,11 +337,25 @@ class AssignmentsRepository extends ChangeNotifier {
     _submissionsByAssignment[newAssignment.id] = [];
     notifyListeners();
 
-    _apiClient.post<AssignmentModel>(
-      ApiEndpoints.assignments,
-      data: newAssignment.toJson(),
-      fromJson: (json) => AssignmentModel.fromJson(json as Map<String, dynamic>),
-    ).catchError((_) => Result.failure<AssignmentModel>(const AppError(code: 'network', message: 'offline')));
+    try {
+      final res = await _apiClient.post<Map<String, dynamic>>(
+        ApiEndpoints.assignments,
+        data: newAssignment.toJson(),
+        fromJson: (json) => json as Map<String, dynamic>,
+      );
+      if (res.isSuccess && res.value['id'] != null) {
+        final serverId = res.value['id'].toString();
+        final serverAssignment = newAssignment.copyWith(id: serverId);
+        final idx = _assignments.indexWhere((a) => a.id == tempId);
+        if (idx != -1) {
+          _assignments[idx] = serverAssignment;
+          final subs = _submissionsByAssignment.remove(tempId) ?? [];
+          _submissionsByAssignment[serverId] = subs;
+          notifyListeners();
+        }
+        return Result.success(serverAssignment);
+      }
+    } catch (_) {}
 
     return Result.success(newAssignment);
   }
@@ -464,11 +482,20 @@ class AssignmentsRepository extends ChangeNotifier {
     _assignments[idx] = modified;
 
     try {
-      await _apiClient.put(
+      final res = await _apiClient.put<Map<String, dynamic>>(
         ApiEndpoints.assignmentDetail(updatedAssignment.id),
         data: modified.toJson(),
-        fromJson: (json) => json,
+        fromJson: (json) => json as Map<String, dynamic>,
       );
+      if (res.isSuccess && res.value['id'] != null) {
+        final serverId = res.value['id'].toString();
+        if (serverId != modified.id) {
+          final serverAssignment = modified.copyWith(id: serverId);
+          _assignments[idx] = serverAssignment;
+          notifyListeners();
+          return Result.success(serverAssignment);
+        }
+      }
     } catch (_) {}
 
     notifyListeners();

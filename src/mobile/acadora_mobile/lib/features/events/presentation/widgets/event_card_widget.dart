@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../data/events_repository.dart';
 import '../../../../core/jalali_utils.dart';
+import '../../../../core/widgets/rich_text_editor.dart';
 
 class EventCardWidget extends StatelessWidget {
   final EventModel event;
@@ -127,7 +128,7 @@ class EventCardWidget extends StatelessWidget {
 
                 const SizedBox(height: 10),
                 Text(
-                  event.description,
+                  parseQuillDocument(event.description).toPlainText().trim(),
                   style: TextStyle(fontSize: 11, color: Colors.grey.shade800),
                 ),
 

@@ -16,7 +16,8 @@ class CreateEditBranchDialog extends ConsumerStatefulWidget {
       _CreateEditBranchDialogState();
 }
 
-class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog> {
+class _CreateEditBranchDialogState
+    extends ConsumerState<CreateEditBranchDialog> {
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _nameCtrl;
   late TextEditingController _codeCtrl;
@@ -101,9 +102,8 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
                   controller: _nameCtrl,
                   decoration: InputDecoration(
                     labelText: 'نام شعبه *',
-                    hintText: 'مثال: شعبه مرکزی ونک',
-                    prefixIcon: const Icon(
-                        Icons.store_mall_directory_outlined,
+                    hintText: 'مثال: شعبه مرکزی',
+                    prefixIcon: const Icon(Icons.store_mall_directory_outlined,
                         size: 18),
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12)),
@@ -123,8 +123,8 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
                   decoration: InputDecoration(
                     labelText: 'کد یکتای شعبه (اختیاری)',
                     hintText: 'مثال: BR-01',
-                    prefixIcon:
-                        const Icon(Icons.confirmation_number_outlined, size: 18),
+                    prefixIcon: const Icon(Icons.confirmation_number_outlined,
+                        size: 18),
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12)),
                     contentPadding: const EdgeInsets.symmetric(
@@ -207,7 +207,8 @@ class _CreateEditBranchDialogState extends ConsumerState<CreateEditBranchDialog>
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     TextButton(
-                      onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+                      onPressed:
+                          _isSubmitting ? null : () => Navigator.pop(context),
                       child: const Text('انصراف'),
                     ),
                     const SizedBox(width: 10),

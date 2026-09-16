@@ -10,8 +10,7 @@ final branchesRepositoryProvider = Provider<BranchesRepository>((ref) {
 
 class BranchModel {
   final String branchId;
-  final String
-      name; // 'شعبه مرکزی ونک', 'شعبه سعادت‌آباد', 'شعبه نیاوران', 'شعبه مجازی/آنلاین'
+  final String name; // 'شعبه مرکزی', 'شعبه مجازی/آنلاین'
   final String address;
   final String phone;
   final String code;
@@ -201,73 +200,73 @@ class BranchesRepository {
 
   // Static test helpers (only used in tests/screens that need local data)
   static List<BranchModel> get sampleBranches => [
-    BranchModel(
-      branchId: 'br-01',
-      name: 'شعبه مرکزی ونک',
-      address: 'تهران، میدان ونک، خیابان ملاصدرا، پلاک ۴۲',
-      phone: '۰۲۱-۸۸۸۸۱۰۰۰',
-      code: 'BR-01',
-      isActive: true,
-      roomsCount: 6,
-      activeClassesCount: 14,
-      isCurrent: true,
-    ),
-    BranchModel(
-      branchId: 'br-02',
-      name: 'شعبه سعادت‌آباد',
-      address: 'تهران، سعادت‌آباد، میدان کاج، نبش خیابان نهم',
-      phone: '۰۲۱-۲۲۰۰۵۵۰۰',
-      code: 'BR-02',
-      isActive: true,
-      roomsCount: 4,
-      activeClassesCount: 9,
-      isCurrent: false,
-    ),
-    BranchModel(
-      branchId: 'br-03',
-      name: 'شعبه نیاوران',
-      address: 'تهران، نیاوران، خیابان باهنر، مجتمع آموزشی آکادورا',
-      phone: '۰۲۱-۲۶۱۱۸۸۰۰',
-      code: 'BR-03',
-      isActive: true,
-      roomsCount: 5,
-      activeClassesCount: 11,
-      isCurrent: false,
-    ),
-    BranchModel(
-      branchId: 'br-04',
-      name: 'شعبه آموزش آنلاین و مجازی',
-      address: 'پلتفرم آموزش آنلاین اختصاصی آکادورا (WebRTC)',
-      phone: '۰۲۱-۸۸۸۸۱۰۹۹',
-      code: 'BR-OL',
-      isActive: true,
-      roomsCount: 10,
-      activeClassesCount: 22,
-      isCurrent: false,
-      isOnline: true,
-    ),
-  ];
+        BranchModel(
+          branchId: 'br-01',
+          name: 'شعبه مرکزی',
+          address: 'رشت،میدان معلم',
+          phone: '۰1313133333',
+          code: 'BR-01',
+          isActive: true,
+          roomsCount: 6,
+          activeClassesCount: 14,
+          isCurrent: true,
+        ),
+        BranchModel(
+          branchId: 'br-02',
+          name: 'شعبه سعادت‌آباد',
+          address: 'تهران، سعادت‌آباد، میدان کاج، نبش خیابان نهم',
+          phone: '۰۲۱-۲۲۰۰۵۵۰۰',
+          code: 'BR-02',
+          isActive: true,
+          roomsCount: 4,
+          activeClassesCount: 9,
+          isCurrent: false,
+        ),
+        BranchModel(
+          branchId: 'br-03',
+          name: 'شعبه نیاوران',
+          address: 'تهران، نیاوران، خیابان باهنر، مجتمع آموزشی آکادورا',
+          phone: '۰۲۱-۲۶۱۱۸۸۰۰',
+          code: 'BR-03',
+          isActive: true,
+          roomsCount: 5,
+          activeClassesCount: 11,
+          isCurrent: false,
+        ),
+        BranchModel(
+          branchId: 'br-04',
+          name: 'شعبه آموزش آنلاین و مجازی',
+          address: 'پلتفرم آموزش آنلاین اختصاصی آکادورا (WebRTC)',
+          phone: '۰۲۱-۸۸۸۸۱۰۹۹',
+          code: 'BR-OL',
+          isActive: true,
+          roomsCount: 10,
+          activeClassesCount: 22,
+          isCurrent: false,
+          isOnline: true,
+        ),
+      ];
 
   static List<RoomScheduleModel> get sampleRoomSchedules => [
-    RoomScheduleModel(
-      roomId: 'rm-01',
-      roomName: 'اتاق طراحی و نقاشی ۱',
-      capacity: 12,
-      currentClassTitle: 'طراحی پایه و آناتومی نوجوانان',
-      instructorName: 'استاد سحر علیزاده',
-      timeSlotJalali: '۱۵:۰۰ الی ۱۷:۰۰',
-      status: 'in_session',
-    ),
-    RoomScheduleModel(
-      roomId: 'rm-02',
-      roomName: 'سایت انیمیشن و کامپیوتر (Wacom)',
-      capacity: 15,
-      currentClassTitle: 'متحرک‌سازی ۲D و کانسپت آرت دیجیتال',
-      instructorName: 'استاد علیرضا کاظمی',
-      timeSlotJalali: '۱۷:۳۰ الی ۱۹:۳۰',
-      status: 'in_session',
-    ),
-  ];
+        RoomScheduleModel(
+          roomId: 'rm-01',
+          roomName: 'اتاق طراحی و نقاشی ۱',
+          capacity: 12,
+          currentClassTitle: 'طراحی پایه و آناتومی نوجوانان',
+          instructorName: 'استاد سحر علیزاده',
+          timeSlotJalali: '۱۵:۰۰ الی ۱۷:۰۰',
+          status: 'in_session',
+        ),
+        RoomScheduleModel(
+          roomId: 'rm-02',
+          roomName: 'سایت انیمیشن و کامپیوتر (Wacom)',
+          capacity: 15,
+          currentClassTitle: 'متحرک‌سازی ۲D و کانسپت آرت دیجیتال',
+          instructorName: 'استاد علیرضا کاظمی',
+          timeSlotJalali: '۱۷:۳۰ الی ۱۹:۳۰',
+          status: 'in_session',
+        ),
+      ];
 
   // Mutable lists for in-memory operations and invariant checks (test-only)
   static final List<BranchModel> _branchesStore = [];
@@ -296,14 +295,15 @@ class BranchesRepository {
       ApiEndpoints.branches,
       fromJson: (json) {
         final list = json as List<dynamic>;
-        return list.map((e) => BranchModel.fromJson(e as Map<String, dynamic>)).toList();
+        return list
+            .map((e) => BranchModel.fromJson(e as Map<String, dynamic>))
+            .toList();
       },
     );
     // In test mode, API returns test_offline; fall back to local store
     if (!result.isSuccess && result.error.code == 'test_offline') {
-      return Result.success(List<BranchModel>.from(_branchesStore.isNotEmpty
-          ? _branchesStore
-          : sampleBranches));
+      return Result.success(List<BranchModel>.from(
+          _branchesStore.isNotEmpty ? _branchesStore : sampleBranches));
     }
     return result;
   }
@@ -402,14 +402,15 @@ class BranchesRepository {
       ApiEndpoints.branchRooms(branchId),
       fromJson: (json) {
         final list = json as List<dynamic>;
-        return list.map((e) => RoomScheduleModel.fromJson(e as Map<String, dynamic>)).toList();
+        return list
+            .map((e) => RoomScheduleModel.fromJson(e as Map<String, dynamic>))
+            .toList();
       },
     );
     // In test mode, API returns test_offline; fall back to local store
     if (!result.isSuccess && result.error.code == 'test_offline') {
-      return Result.success(List<RoomScheduleModel>.from(_roomsStore.isNotEmpty
-          ? _roomsStore
-          : sampleRoomSchedules));
+      return Result.success(List<RoomScheduleModel>.from(
+          _roomsStore.isNotEmpty ? _roomsStore : sampleRoomSchedules));
     }
     return result;
   }
@@ -422,7 +423,9 @@ class BranchesRepository {
     String code = '',
   }) async {
     final effectiveCode = code.trim().isNotEmpty
-        ? (code.trim().length > 32 ? code.trim().substring(0, 32) : code.trim().toUpperCase())
+        ? (code.trim().length > 32
+            ? code.trim().substring(0, 32)
+            : code.trim().toUpperCase())
         : 'RM-${DateTime.now().millisecondsSinceEpoch % 1000000}';
     final payload = {
       'name': roomName,
@@ -433,7 +436,8 @@ class BranchesRepository {
     final result = await _apiClient.post(
       ApiEndpoints.branchRooms(branchId),
       data: payload,
-      fromJson: (json) => RoomScheduleModel.fromJson(json as Map<String, dynamic>),
+      fromJson: (json) =>
+          RoomScheduleModel.fromJson(json as Map<String, dynamic>),
     );
     if (!result.isSuccess && result.error.code == 'test_offline') {
       final newRoom = RoomScheduleModel(
@@ -466,7 +470,8 @@ class BranchesRepository {
     final result = await _apiClient.put(
       ApiEndpoints.branchRoomDetail(updated.branchId, updated.roomId),
       data: payload,
-      fromJson: (json) => RoomScheduleModel.fromJson(json as Map<String, dynamic>),
+      fromJson: (json) =>
+          RoomScheduleModel.fromJson(json as Map<String, dynamic>),
     );
     if (!result.isSuccess && result.error.code == 'test_offline') {
       final index = _roomsStore.indexWhere((r) => r.roomId == updated.roomId);

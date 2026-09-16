@@ -541,11 +541,19 @@ public static class ManagementAndFinanceExtensions
 
         assignments.MapPost("", async (CreateHomeworkAssignmentDto dto, AppDbContext db, ITenantContext tenant) =>
         {
+            var effectiveClassGroupId = dto.ClassGroupId != Guid.Empty ? dto.ClassGroupId : (dto.ClassId ?? Guid.Empty);
+            var courseId = dto.CourseId;
+            if (courseId == Guid.Empty && effectiveClassGroupId != Guid.Empty)
+            {
+                var cg = await db.ClassGroups.AsNoTracking().FirstOrDefaultAsync(c => c.Id == effectiveClassGroupId && c.TenantId == tenant.TenantId);
+                if (cg != null) courseId = cg.CourseOfferingId ?? cg.CourseLevelId;
+            }
+
             var teacherId = tenant.UserId ?? Guid.Empty;
             var aResult = HomeworkAssignment.Create(
                 tenant.TenantId,
-                dto.ClassGroupId,
-                dto.CourseId,
+                effectiveClassGroupId,
+                courseId,
                 teacherId,
                 dto.Title,
                 dto.Description,
@@ -569,14 +577,95 @@ public static class ManagementAndFinanceExtensions
             });
         }).RequireCapability(AppPermissions.CoursesManage);
 
-        assignments.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+        assignments.MapPut("/{id}", async (string id, UpdateHomeworkAssignmentDto dto, AppDbContext db, ITenantContext tenant) =>
         {
-            var a = await db.HomeworkAssignments.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenant.TenantId);
-            if (a == null)
-                return Results.NotFound(new { error = "assignment.not_found", message = "تکلیف یافت نشد" });
+            var effectiveDueDate = dto.DueDateUtc != default
+                ? dto.DueDateUtc
+                : (dto.DueDate.HasValue ? dto.DueDate.Value.ToUniversalTime() : DateTime.UtcNow.AddDays(7));
 
-            db.HomeworkAssignments.Remove(a);
-            await db.SaveChangesAsync();
+            HomeworkAssignment? a = null;
+            if (Guid.TryParse(id, out var gid))
+            {
+                a = await db.HomeworkAssignments.FirstOrDefaultAsync(x => x.Id == gid && x.TenantId == tenant.TenantId);
+            }
+            else
+            {
+                var effectiveClassGroupId = dto.ClassGroupId != Guid.Empty ? dto.ClassGroupId : (dto.ClassId ?? Guid.Empty);
+                if (effectiveClassGroupId != Guid.Empty)
+                {
+                    a = await db.HomeworkAssignments
+                        .OrderByDescending(x => x.CreatedAtUtc)
+                        .FirstOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.ClassGroupId == effectiveClassGroupId);
+                }
+            }
+
+            if (a == null)
+            {
+                var effectiveClassGroupId = dto.ClassGroupId != Guid.Empty ? dto.ClassGroupId : (dto.ClassId ?? Guid.Empty);
+                var courseId = dto.CourseId;
+                if (courseId == Guid.Empty && effectiveClassGroupId != Guid.Empty)
+                {
+                    var cg = await db.ClassGroups.AsNoTracking().FirstOrDefaultAsync(c => c.Id == effectiveClassGroupId && c.TenantId == tenant.TenantId);
+                    if (cg != null) courseId = cg.CourseOfferingId ?? cg.CourseLevelId;
+                }
+
+                var teacherId = tenant.UserId ?? Guid.Empty;
+                var aResult = HomeworkAssignment.Create(
+                    tenant.TenantId,
+                    effectiveClassGroupId,
+                    courseId,
+                    teacherId,
+                    dto.Title ?? "تکلیف کلاسی",
+                    dto.Description ?? string.Empty,
+                    effectiveDueDate,
+                    dto.MaxScore > 0 ? dto.MaxScore : 100,
+                    dto.AttachmentUrl);
+
+                if (aResult.IsFailure)
+                    return Results.BadRequest(new { error = aResult.Error.Code, message = aResult.Error.Message });
+
+                db.HomeworkAssignments.Add(aResult.Value);
+                await db.SaveChangesAsync();
+                a = aResult.Value;
+            }
+            else
+            {
+                var updateRes = a.Update(
+                    dto.Title ?? a.Title,
+                    dto.Description ?? a.Description,
+                    effectiveDueDate,
+                    dto.MaxScore > 0 ? dto.MaxScore : a.MaxScore,
+                    dto.AttachmentUrl ?? a.AttachmentUrl,
+                    dto.IsClosed.HasValue ? !dto.IsClosed.Value : null);
+
+                if (updateRes.IsFailure)
+                    return Results.BadRequest(new { error = updateRes.Error.Code, message = updateRes.Error.Message });
+
+                await db.SaveChangesAsync();
+            }
+
+            return Results.Ok(new
+            {
+                id = a.Id,
+                title = a.Title,
+                dueDateUtc = a.DueDateUtc,
+                message = "تکلیف با موفقیت به‌روزرسانی شد"
+            });
+        }).RequireCapability(AppPermissions.CoursesManage);
+
+        assignments.MapDelete("/{id}", async (string id, AppDbContext db, ITenantContext tenant) =>
+        {
+            HomeworkAssignment? a = null;
+            if (Guid.TryParse(id, out var gid))
+            {
+                a = await db.HomeworkAssignments.FirstOrDefaultAsync(x => x.Id == gid && x.TenantId == tenant.TenantId);
+            }
+
+            if (a != null)
+            {
+                db.HomeworkAssignments.Remove(a);
+                await db.SaveChangesAsync();
+            }
 
             return Results.Ok(new { message = "تکلیف با موفقیت حذف گردید" });
         }).RequireCapability(AppPermissions.CoursesManage);
@@ -924,5 +1013,128 @@ public static class ManagementAndFinanceExtensions
 
             return Results.Ok(new { message = "کارنامه مهارتی با موفقیت حذف گردید" });
         }).RequireCapability(AppPermissions.AttendanceMark);
+
+        // ---------------------------------------------------------------------------
+        // POS Terminals CRUD & Toggle Endpoints (ACD-FIN-POS)
+        // ---------------------------------------------------------------------------
+        var posGroup = app.MapGroup("/api/v1/finance/pos-terminals").WithTags("POS Terminals");
+
+        posGroup.MapGet("", async (AppDbContext db, ITenantContext tenant) =>
+        {
+            var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+            var terminals = t?.Settings?.PosTerminals ?? new List<TenantPosTerminalConfig>();
+            return Results.Ok(terminals);
+        }).RequireCapability(AppPermissions.FinanceRead);
+
+        posGroup.MapPost("", async (CreatePosTerminalRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+        {
+            var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+            if (t == null) return Results.NotFound(new { error = "tenant.not_found" });
+
+            var terminal = new TenantPosTerminalConfig
+            {
+                Id = Guid.NewGuid().ToString(),
+                Title = dto.Title?.Trim() ?? "پایانه فروشگاهی",
+                BankName = dto.BankName?.Trim() ?? "بانک ملت",
+                MerchantId = dto.MerchantId?.Trim() ?? string.Empty,
+                TerminalId = dto.TerminalId?.Trim() ?? string.Empty,
+                BranchId = dto.BranchId?.Trim() ?? string.Empty,
+                BranchName = dto.BranchName?.Trim() ?? string.Empty,
+                AccountNumber = dto.AccountNumber?.Trim() ?? string.Empty,
+                IsActive = dto.IsActive ?? true
+            };
+
+            t.Settings.PosTerminals.Insert(0, terminal);
+            db.Entry(t).State = EntityState.Modified;
+            await db.SaveChangesAsync();
+
+            return Results.Created($"/api/v1/finance/pos-terminals/{terminal.Id}", terminal);
+        }).RequireCapability(AppPermissions.FinanceCollect);
+
+        posGroup.MapPut("/{id}", async (string id, UpdatePosTerminalRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+        {
+            var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+            if (t == null) return Results.NotFound(new { error = "tenant.not_found" });
+
+            var existing = t.Settings.PosTerminals.FirstOrDefault(p => p.Id == id);
+            if (existing == null) return Results.NotFound(new { error = "pos_terminal.not_found" });
+
+            if (dto.Title != null) existing.Title = dto.Title.Trim();
+            if (dto.BankName != null) existing.BankName = dto.BankName.Trim();
+            if (dto.MerchantId != null) existing.MerchantId = dto.MerchantId.Trim();
+            if (dto.TerminalId != null) existing.TerminalId = dto.TerminalId.Trim();
+            if (dto.BranchId != null) existing.BranchId = dto.BranchId.Trim();
+            if (dto.BranchName != null) existing.BranchName = dto.BranchName.Trim();
+            if (dto.AccountNumber != null) existing.AccountNumber = dto.AccountNumber.Trim();
+            if (dto.IsActive.HasValue) existing.IsActive = dto.IsActive.Value;
+
+            db.Entry(t).State = EntityState.Modified;
+            await db.SaveChangesAsync();
+
+            return Results.Ok(existing);
+        }).RequireCapability(AppPermissions.FinanceCollect);
+
+        posGroup.MapDelete("/{id}", async (string id, AppDbContext db, ITenantContext tenant) =>
+        {
+            var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+            if (t == null) return Results.NotFound(new { error = "tenant.not_found" });
+
+            var removed = t.Settings.PosTerminals.RemoveAll(p => p.Id == id);
+            if (removed > 0)
+            {
+                db.Entry(t).State = EntityState.Modified;
+                await db.SaveChangesAsync();
+            }
+
+            return Results.Ok(new { message = "پایانه با موفقیت حذف گردید" });
+        }).RequireCapability(AppPermissions.FinanceCollect);
+
+        posGroup.MapPut("/{id}/toggle-active", async (string id, AppDbContext db, ITenantContext tenant) =>
+        {
+            var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+            if (t == null) return Results.NotFound(new { error = "tenant.not_found" });
+
+            var existing = t.Settings.PosTerminals.FirstOrDefault(p => p.Id == id);
+            if (existing == null) return Results.NotFound(new { error = "pos_terminal.not_found" });
+
+            existing.IsActive = !existing.IsActive;
+            db.Entry(t).State = EntityState.Modified;
+            await db.SaveChangesAsync();
+
+            return Results.Ok(new { id = existing.Id, isActive = existing.IsActive });
+        }).RequireCapability(AppPermissions.FinanceCollect);
     }
 }
+
+public sealed record CreatePosTerminalRequestDto(
+    string? Title,
+    string? BankName,
+    string? MerchantId,
+    string? TerminalId,
+    string? BranchId,
+    string? BranchName,
+    string? AccountNumber,
+    bool? IsActive);
+
+public sealed record UpdatePosTerminalRequestDto(
+    string? Title,
+    string? BankName,
+    string? MerchantId,
+    string? TerminalId,
+    string? BranchId,
+    string? BranchName,
+    string? AccountNumber,
+    bool? IsActive);
+
+
+public sealed record UpdateHomeworkAssignmentDto(
+    string? Title,
+    string? Description,
+    DateTime DueDateUtc,
+    DateTime? DueDate = null,
+    int MaxScore = 100,
+    string? AttachmentUrl = null,
+    Guid ClassGroupId = default,
+    Guid? ClassId = null,
+    Guid CourseId = default,
+    bool? IsClosed = null);

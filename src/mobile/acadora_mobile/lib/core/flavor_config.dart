@@ -45,7 +45,7 @@ class FlavorConfig {
     watermarkText:
         'آموزشگاه هنرهای تجسمی سیب — دارای مجوز رسمی از اداره کل فرهنگ و ارشاد اسلامی',
     logoAssetPath: 'assets/flavors/seeb_logo.png',
-    baseUrl: 'http://192.168.110.186:8512', // flavor‑specific API endpoint
+    baseUrl: 'http://192.168.110.196:8512', // flavor‑specific API endpoint
   );
 
   /// طعم پایه و مستر:

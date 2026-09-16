@@ -146,12 +146,15 @@ class AppRichTextEditorState extends State<AppRichTextEditor> {
         if (widget.labelText != null) ...[
           Row(
             children: [
-              Text(
-                widget.labelText!,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: hasError ? theme.colorScheme.error : Colors.grey.shade800,
+              Expanded(
+                child: Text(
+                  widget.labelText!,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: hasError ? theme.colorScheme.error : Colors.grey.shade800,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               const SizedBox(width: 4),

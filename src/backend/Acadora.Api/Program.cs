@@ -979,7 +979,8 @@ void MapUserEndpoints(RouteGroupBuilder group)
             .Where(u => u.DeletedAtUtc == null)
             .ToListAsync();
 
-        var allRoles = await db.Roles.ToDictionaryAsync(r => r.Id);
+        var rolesList = await db.Roles.ToListAsync();
+        var allRoles = rolesList.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.First());
 
         var teacherRole = allRoles.Values.FirstOrDefault(r => string.Equals(r.Name, "Teacher", StringComparison.OrdinalIgnoreCase));
         var studentRole = allRoles.Values.FirstOrDefault(r => string.Equals(r.Name, "Student", StringComparison.OrdinalIgnoreCase));
@@ -1038,15 +1039,23 @@ void MapUserEndpoints(RouteGroupBuilder group)
 
         if (hasNewUsers)
         {
-            await db.SaveChangesAsync();
+            try
+            {
+                await db.SaveChangesAsync();
+            }
+            catch
+            {
+                // Ignore auto-provisioning collision if user already exists
+            }
         }
 
-        var personMap = persons.ToDictionary(p => p.Id);
+        var personMap = persons.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First());
 
         var result = usersList.Select(u =>
         {
             personMap.TryGetValue(u.PersonId, out var person);
-            var userRoles = u.RoleIds
+            var roleIds = u.RoleIds ?? (IReadOnlyList<Guid>)Array.Empty<Guid>();
+            var userRoles = roleIds
                 .Select(rid => allRoles.TryGetValue(rid, out var r) ? r : null)
                 .Where(r => r != null)
                 .ToList();
@@ -1063,7 +1072,7 @@ void MapUserEndpoints(RouteGroupBuilder group)
                 _ => primaryRoleName.ToLowerInvariant()
             };
 
-            var caps = userRoles.SelectMany(r => r!.Permissions).Distinct().ToList();
+            var caps = userRoles.Where(r => r?.Permissions != null).SelectMany(r => r!.Permissions).Distinct().ToList();
 
             return new
             {
@@ -12695,7 +12704,7 @@ public sealed record SubmitTeacherFeedbackDto(Guid TeacherPersonId, Guid CourseI
 public sealed record SubmitNpsSurveyDto(Guid CourseId, Guid StudentPersonId, int NpsScore, string? FeedbackReason = null);
 public sealed record AddPickupGuardianDto(string FullName, string NationalCode, string PhoneNumber, string Relationship, string? PhotoUrl = null, string? Notes = null);
 public sealed record VerifyChildPickupDto(Guid StudentPersonId, string PickupPersonName, string Relationship, string? VerificationMethod = "QrCode", Guid? AuthorizedPickupPersonId = null, string? Notes = null);
-public sealed record CreateHomeworkAssignmentDto(Guid ClassGroupId, Guid CourseId, string Title, string Description, DateTime DueDateUtc, int MaxScore = 100, string? AttachmentUrl = null);
+public sealed record CreateHomeworkAssignmentDto(Guid ClassGroupId, Guid CourseId, string Title, string Description, DateTime DueDateUtc, int MaxScore = 100, string? AttachmentUrl = null, Guid? ClassId = null);
 public sealed record SubmitHomeworkDto(Guid HomeworkAssignmentId, Guid StudentPersonId, string? FileAttachmentUrl, string? StudentNotes = null);
 public sealed record ReviewHomeworkDto(int Score, string? Feedback = null, HomeworkStickerReward Sticker = HomeworkStickerReward.Star);
 public sealed record ApplyReferralDto(string Code);

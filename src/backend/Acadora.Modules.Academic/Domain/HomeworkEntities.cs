@@ -59,6 +59,28 @@ public sealed class HomeworkAssignment : AggregateRoot<Guid>
             CreatedAtUtc = DateTime.UtcNow
         };
     }
+
+    public Result Update(
+        string title,
+        string description,
+        DateTime dueDateUtc,
+        int maxScore = 100,
+        string? attachmentUrl = null,
+        bool? isActive = null)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            return Error.Validation("homework.title_empty", "عنوان تمرین/تکلیف الزامی است");
+
+        Title = title.Trim();
+        Description = description?.Trim() ?? string.Empty;
+        DueDateUtc = dueDateUtc;
+        if (maxScore > 0) MaxScore = maxScore;
+        if (attachmentUrl != null) AttachmentUrl = attachmentUrl.Trim();
+        if (isActive.HasValue) IsActive = isActive.Value;
+        UpdatedAtUtc = DateTime.UtcNow;
+
+        return Result.Success();
+    }
 }
 
 public sealed class HomeworkSubmission : AggregateRoot<Guid>
