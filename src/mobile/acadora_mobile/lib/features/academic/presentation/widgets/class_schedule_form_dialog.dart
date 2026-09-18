@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/jalali_utils.dart';
 import '../../../../core/widgets/rich_text_editor.dart';
+import '../../../../core/widgets/thousands_separator_input_formatter.dart';
 import '../../../branches/application/branches_controller.dart';
 import '../../../branches/presentation/widgets/room_management_dialog.dart';
 import '../../../users/application/user_management_controller.dart';
@@ -73,7 +74,7 @@ class _ClassScheduleFormDialogState
     final initialCourseId = widget.classToEdit?.courseId ??
         widget.offeringToEdit?.courseId ??
         widget.preselectedCourseId ??
-        (courses.isNotEmpty ? courses.first.id : '');
+        '';
     _selectedCourseId = initialCourseId;
 
     _selectedTeacherId = widget.classToEdit?.teacherId ??
@@ -86,10 +87,12 @@ class _ClassScheduleFormDialogState
     _selectedRoomName = widget.classToEdit?.roomName ??
         widget.offeringToEdit?.roomName;
 
-    final defaultCourse = courses.where((c) => c.id == _selectedCourseId).firstOrNull;
+    final defaultCourse = _selectedCourseId.isNotEmpty
+        ? courses.where((c) => c.id == _selectedCourseId).firstOrNull
+        : null;
     final defaultTitle = defaultCourse != null
         ? 'کلاس ${defaultCourse.title}'
-        : 'کلاس جدید';
+        : '';
 
     _titleController = TextEditingController(
       text: widget.classToEdit?.title ??
@@ -105,12 +108,10 @@ class _ClassScheduleFormDialogState
               : 'CLS-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}'),
     );
 
-    final defaultCap = defaultCourse?.capacity ?? 12;
     _capacityController = TextEditingController(
-      text: (widget.classToEdit?.capacity ??
-              widget.offeringToEdit?.capacity ??
-              defaultCap)
-          .toString(),
+      text: widget.classToEdit?.capacity.toString() ??
+          widget.offeringToEdit?.capacity.toString() ??
+          (defaultCourse != null ? defaultCourse.capacity.toString() : ''),
     );
 
     final defaultDur = widget.classToEdit?.durationHours ??
@@ -130,7 +131,9 @@ class _ClassScheduleFormDialogState
 
     _currentSyllabus = widget.classToEdit?.syllabus ??
         widget.offeringToEdit?.syllabus ??
-        (_repo.getSyllabusByCourseId(_selectedCourseId) ?? '');
+        (_selectedCourseId.isNotEmpty
+            ? (_repo.getSyllabusByCourseId(_selectedCourseId) ?? '')
+            : '');
 
     if (widget.classToEdit != null &&
         widget.classToEdit!.schedulePatterns.isNotEmpty) {
@@ -224,23 +227,316 @@ class _ClassScheduleFormDialogState
   void _onCourseChanged(String newCourseId) {
     setState(() {
       _selectedCourseId = newCourseId;
-      final course = _repo.courses.where((c) => c.id == newCourseId).firstOrNull;
+      final course =
+          _repo.courses.where((c) => c.id == newCourseId).firstOrNull;
       if (course != null) {
-        if (!_isEditing || _titleController.text.startsWith('کلاس')) {
+        if (!_isEditing ||
+            _titleController.text.startsWith('کلاس') ||
+            _titleController.text.trim().isEmpty) {
           _titleController.text = 'کلاس ${course.title}';
         }
+        // فراخوانی ظرفیت کلاس بر اساس ظرفیت تعریف‌شده دوره
         _capacityController.text = course.capacity.toString();
-        final syllabus = _repo.getSyllabusByCourseId(newCourseId);
-        if (syllabus != null && syllabus.isNotEmpty) {
-          _currentSyllabus = syllabus;
-          _syllabusRichTextKey.currentState?.setContent(syllabus);
+
+        // فراخوانی سرفصل دوره انتخابی (اگر دوره سرفصل نداشت با رشته خالی مقداردهی می‌شود تا سرفصل دوره قبلی پاک شود)
+        final syllabus = _repo.getSyllabusByCourseId(newCourseId) ?? '';
+        _currentSyllabus = syllabus;
+        if (_syllabusRichTextKey.currentState != null) {
+          _syllabusRichTextKey.currentState!.setContent(syllabus);
         }
       }
     });
   }
 
+  void _showQuickCreateCourseDialog(BuildContext context) {
+    final formKey = GlobalKey<FormState>();
+    final titleCtrl = TextEditingController();
+    final codeCtrl = TextEditingController(
+      text:
+          'CRS-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+    );
+    final capacityCtrl = TextEditingController(text: '12');
+    final feeCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    final syllabusCtrl = TextEditingController();
+    bool isSubmitting = false;
+    String? dialogError;
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return Dialog(
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20)),
+              child: Container(
+                width: 520,
+                padding: const EdgeInsets.all(20),
+                child: Form(
+                  key: formKey,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color:
+                                    const Color(0xFF0D9488).withOpacity(0.12),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(Icons.school,
+                                  color: Color(0xFF0D9488), size: 24),
+                            ),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Text(
+                                'تعریف دوره آموزشی جدید',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 16),
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              icon: const Icon(Icons.close),
+                            ),
+                          ],
+                        ),
+                        if (dialogError != null) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.red.shade50,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: Colors.red.shade200),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.error_outline,
+                                    color: Colors.red, size: 18),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    dialogError!,
+                                    style: const TextStyle(
+                                        color: Colors.red, fontSize: 13),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const Divider(height: 24),
+                        TextFormField(
+                          controller: titleCtrl,
+                          decoration: InputDecoration(
+                            labelText: 'نام دوره آموزشی *',
+                            hintText: 'مثال: دوره تصویرسازی دیجیتال',
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 12),
+                          ),
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? 'نام دوره الزامی است'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 1,
+                              child: TextFormField(
+                                controller: codeCtrl,
+                                decoration: InputDecoration(
+                                  labelText: 'کد دوره *',
+                                  border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12)),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 12),
+                                ),
+                                validator: (v) => (v == null || v.trim().isEmpty)
+                                    ? 'کد دوره الزامی است'
+                                    : null,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              flex: 1,
+                              child: TextFormField(
+                                controller: capacityCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  labelText: 'ظرفیت استاندارد (نفر) *',
+                                  suffixText: 'نفر',
+                                  border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12)),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 12),
+                                ),
+                                validator: (v) =>
+                                    (v == null || int.tryParse(v) == null)
+                                        ? 'عدد معتبر'
+                                        : null,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: feeCtrl,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            ThousandsSeparatorInputFormatter()
+                          ],
+                          decoration: InputDecoration(
+                            labelText: 'شهریه مصوب دوره (تومان) *',
+                            hintText: 'مثال: ۳,۵۰۰,۰۰۰',
+                            prefixIcon: const Icon(Icons.payments_outlined,
+                                color: Color(0xFF0D9488)),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 12),
+                          ),
+                          validator: (v) {
+                            if (v == null || v.trim().isEmpty) {
+                              return 'شهریه الزامی است';
+                            }
+                            final clean = JalaliUtils.cleanNumber(v);
+                            if (clean.isEmpty || int.tryParse(clean) == null) {
+                              return 'مبلغ معتبر وارد کنید';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: syllabusCtrl,
+                          maxLines: 3,
+                          decoration: InputDecoration(
+                            labelText: 'سرفصل‌های آموزشی دوره (اختیاری)',
+                            hintText: 'عناوین و سرفصل‌های مصوب دوره...',
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                            contentPadding: const EdgeInsets.all(12),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: descCtrl,
+                          maxLines: 2,
+                          decoration: InputDecoration(
+                            labelText: 'توضیحات کلی دوره (اختیاری)',
+                            hintText: 'توضیحات دوره...',
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                            contentPadding: const EdgeInsets.all(12),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton(
+                              onPressed: isSubmitting
+                                  ? null
+                                  : () => Navigator.pop(ctx),
+                              child: const Text('انصراف'),
+                            ),
+                            const SizedBox(width: 8),
+                            ElevatedButton.icon(
+                              onPressed: isSubmitting
+                                  ? null
+                                  : () async {
+                                      if (!formKey.currentState!.validate()) {
+                                        return;
+                                      }
+                                      setDialogState(() {
+                                        isSubmitting = true;
+                                        dialogError = null;
+                                      });
+                                      final parsedCap =
+                                          int.tryParse(capacityCtrl.text) ?? 12;
+                                      final parsedFee = int.tryParse(
+                                              JalaliUtils.cleanNumber(
+                                                  feeCtrl.text)) ??
+                                          0;
+                                      final res = await _repo.addCourseAsync(
+                                        title: titleCtrl.text,
+                                        code: codeCtrl.text,
+                                        capacity: parsedCap,
+                                        tuitionFeeTomans: parsedFee,
+                                        description:
+                                            descCtrl.text.trim().isNotEmpty
+                                                ? descCtrl.text.trim()
+                                                : null,
+                                        syllabus:
+                                            syllabusCtrl.text.trim().isNotEmpty
+                                                ? syllabusCtrl.text.trim()
+                                                : null,
+                                      );
+                                      if (res.isSuccess) {
+                                        if (mounted) {
+                                          Navigator.pop(ctx);
+                                          _onCourseChanged(res.value.id);
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                  'دوره «${res.value.title}» با موفقیت ثبت و انتخاب شد'),
+                                              backgroundColor:
+                                                  const Color(0xFF0D9488),
+                                            ),
+                                          );
+                                        }
+                                      } else {
+                                        setDialogState(() {
+                                          isSubmitting = false;
+                                          dialogError = res.error.message;
+                                        });
+                                      }
+                                    },
+                              icon: const Icon(Icons.check, size: 18),
+                              label: const Text('ثبت دوره و انتخاب'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF0D9488),
+                                foregroundColor: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   void _handleSave() {
-    if (!_formKey.currentState!.validate()) return;
+    if (_selectedCourseId.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('لطفاً ابتدا دوره آموزشی را انتخاب فرمایید'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    final isSyllabusValid =
+        _syllabusRichTextKey.currentState?.validate() ?? true;
+    if (!_formKey.currentState!.validate() || !isSyllabusValid) return;
 
     if (_currentPatterns.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -375,7 +671,7 @@ class _ClassScheduleFormDialogState
 
   @override
   Widget build(BuildContext context) {
-    final courses = _repo.courses;
+    final courses = ref.watch(academicRepositoryProvider).courses;
     final teachers = _getCombinedTeachers();
 
     if (courses.isEmpty) {
@@ -422,9 +718,9 @@ class _ClassScheduleFormDialogState
     }
 
     final uniqueCourses = {for (final c in courses) c.id: c}.values.toList();
-    final effectiveCourseId = uniqueCourses.any((c) => c.id == _selectedCourseId)
-        ? _selectedCourseId
-        : uniqueCourses.first.id;
+    final selectedCourseInList =
+        uniqueCourses.where((c) => c.id == _selectedCourseId).firstOrNull;
+    final effectiveCourseId = selectedCourseInList?.id;
 
     final uniqueTeachers = {for (final t in teachers) t.id: t}.values.toList();
     if (_selectedTeacherId.isEmpty && uniqueTeachers.isNotEmpty) {
@@ -435,8 +731,12 @@ class _ClassScheduleFormDialogState
             ? _selectedTeacherId
             : (uniqueTeachers.isNotEmpty ? uniqueTeachers.first.id : null);
 
-    final courseCap = _repo.getCapacityByCourseId(effectiveCourseId);
-    final courseFee = _repo.getTuitionFeeByCourseId(effectiveCourseId);
+    final courseCap = effectiveCourseId != null
+        ? _repo.getCapacityByCourseId(effectiveCourseId)
+        : 12;
+    final courseFee = effectiveCourseId != null
+        ? _repo.getTuitionFeeByCourseId(effectiveCourseId)
+        : 0;
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
@@ -497,19 +797,22 @@ class _ClassScheduleFormDialogState
                 Row(
                   children: [
                     Expanded(
-                      child: DropdownButtonFormField<String>(
+                      child: DropdownButtonFormField<String?>(
                         value: effectiveCourseId,
+                        isExpanded: true,
                         decoration: InputDecoration(
                           labelText: 'انتخاب دوره آموزشی *',
+                          hintText: 'انتخاب از دوره‌های تعریف‌شده...',
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12)),
                           contentPadding: const EdgeInsets.symmetric(
                               horizontal: 14, vertical: 12),
                         ),
                         items: uniqueCourses.map((c) {
-                          return DropdownMenuItem<String>(
+                          return DropdownMenuItem<String?>(
                             value: c.id,
-                            child: Text('${c.title} (${c.code})'),
+                            child: Text('${c.title} (${c.code})',
+                                overflow: TextOverflow.ellipsis),
                           );
                         }).toList(),
                         validator: (v) => (v == null || v.trim().isEmpty)
@@ -524,7 +827,14 @@ class _ClassScheduleFormDialogState
                     ),
                     const SizedBox(width: 6),
                     IconButton(
-                      icon: const Icon(Icons.menu_book, color: Color(0xFF0D9488)),
+                      icon: const Icon(Icons.add_circle_outline,
+                          color: Color(0xFF0D9488)),
+                      tooltip: 'تعریف دوره جدید',
+                      onPressed: () => _showQuickCreateCourseDialog(context),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.menu_book,
+                          color: Color(0xFF0D9488)),
                       tooltip: 'مدیریت دوره‌ها',
                       onPressed: () {
                         Navigator.of(context)
@@ -533,7 +843,9 @@ class _ClassScheduleFormDialogState
                                   builder: (_) =>
                                       const CourseManagementScreen()),
                             )
-                            .then((_) => setState(() {}));
+                            .then((_) {
+                              if (mounted) setState(() {});
+                            });
                       },
                     ),
                   ],
@@ -541,38 +853,64 @@ class _ClassScheduleFormDialogState
                 const SizedBox(height: 8),
 
                 // نوار خلاصه ظرفیت و شهریه مصوب دوره
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0D9488).withOpacity(0.08),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                        color: const Color(0xFF0D9488).withOpacity(0.2)),
+                if (effectiveCourseId != null) ...[
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0D9488).withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                          color: const Color(0xFF0D9488).withOpacity(0.2)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.people_alt_outlined,
+                            size: 18, color: Color(0xFF0D9488)),
+                        const SizedBox(width: 8),
+                        Text(
+                          'ظرفیت پایه دوره: ${JalaliUtils.toPersianDigits(courseCap.toString())} نفر',
+                          style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF0D9488)),
+                        ),
+                        const Spacer(),
+                        Text(
+                          courseFee > 0
+                              ? 'شهریه مصوب: ${JalaliUtils.formatPrice(courseFee)} تومان'
+                              : 'شهریه: تعیین‌نشده',
+                          style: TextStyle(
+                              fontSize: 12, color: Colors.teal.shade900),
+                        ),
+                      ],
+                    ),
                   ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.people_alt_outlined,
-                          size: 18, color: Color(0xFF0D9488)),
-                      const SizedBox(width: 8),
-                      Text(
-                        'ظرفیت پایه: ${JalaliUtils.toPersianDigits(courseCap.toString())} نفر',
-                        style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF0D9488)),
-                      ),
-                      const Spacer(),
-                      Text(
-                        courseFee > 0
-                            ? 'شهریه مصوب: ${JalaliUtils.formatPrice(courseFee)} تومان'
-                            : 'شهریه: تعیین‌نشده',
-                        style: TextStyle(
-                            fontSize: 12, color: Colors.teal.shade900),
-                      ),
-                    ],
+                ] else ...[
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.teal.shade50.withOpacity(0.5),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.teal.shade200),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.info_outline,
+                            size: 18, color: Color(0xFF0D9488)),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'لطفاً ابتدا دوره آموزشی را انتخاب کنید تا مشخصات، ظرفیت پایه و سرفصل‌ها بارگذاری شوند.',
+                            style: TextStyle(
+                                fontSize: 12, color: Color(0xFF0D9488)),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 14),
 
                 // ردیف عنوان کلاس و کد شناسه
@@ -878,6 +1216,12 @@ class _ClassScheduleFormDialogState
                         keyboardType: TextInputType.number,
                         decoration: InputDecoration(
                           labelText: 'ظرفیت کلاس *',
+                          hintText: selectedCourseInList != null
+                              ? '${selectedCourseInList.capacity}'
+                              : 'مثال: ۱۲',
+                          helperText: selectedCourseInList != null
+                              ? 'فراخوانی‌شده از ظرفیت دوره (${selectedCourseInList.capacity} نفر)'
+                              : 'از دوره انتخابی فراخوانی می‌شود',
                           suffixText: 'نفر',
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12)),
@@ -1250,7 +1594,7 @@ class _ClassScheduleFormDialogState
                   initialContent: _currentSyllabus,
                   labelText: 'سرفصل‌های آموزشی دوره و کلاس *',
                   hintText:
-                      'سرفصل‌های آموزشی این کلاس (به صورت خودکار از دوره بارگذاری شده است)...',
+                      'سرفصل‌های آموزشی این کلاس (با انتخاب دوره به صورت خودکار بارگذاری می‌شود)...',
                   onChanged: (val) => _currentSyllabus = val,
                   validator: (v) => (v == null || v.trim().isEmpty)
                       ? 'سرفصل‌های آموزشی الزامی است'

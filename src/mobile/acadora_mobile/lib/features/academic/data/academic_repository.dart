@@ -232,23 +232,31 @@ class AcademicRepository extends ChangeNotifier {
         .firstOrNull;
   }
 
-  /// سرفصل یک دوره: ابتدا از Offering، اگر نبود از CourseItem
+  /// سرفصل یک دوره: ابتدا از CourseItem، اگر نبود از Offering
   String? getSyllabusByCourseId(String courseId) {
-    final offering = getOfferingByCourseId(courseId);
-    if (offering != null && offering.syllabus.isNotEmpty) {
-      return offering.syllabus;
-    }
     final course = _courses
         .where((c) => c.id == courseId)
         .cast<CourseItem?>()
         .firstOrNull;
-    return course?.syllabus;
+    if (course != null && course.syllabus != null && course.syllabus!.trim().isNotEmpty) {
+      return course.syllabus;
+    }
+    final offering = getOfferingByCourseId(courseId);
+    if (offering != null && offering.syllabus.isNotEmpty) {
+      return offering.syllabus;
+    }
+    return null;
   }
 
   /// دریافت ظرفیت تعریف‌شده یک دوره
   int getCapacityByCourseId(String courseId) {
     final course = _courses.where((c) => c.id == courseId).cast<CourseItem?>().firstOrNull;
-    return course?.capacity ?? 12;
+    if (course != null) return course.capacity;
+    final offering = _offerings
+        .where((o) => o.courseId == courseId || o.id == courseId)
+        .cast<CourseOfferingDetailItem?>()
+        .firstOrNull;
+    return offering?.capacity ?? 12;
   }
 
   /// دریافت شهریه / هزینه مصوب یک دوره (به تومان)
@@ -879,6 +887,10 @@ class AcademicRepository extends ChangeNotifier {
     );
 
     _classGroups.insert(0, newClass);
+
+    if (course != null && (course.syllabus == null || course.syllabus!.trim().isEmpty) && syllabus.trim().isNotEmpty) {
+      course.syllabus = syllabus.trim();
+    }
 
     // همگام‌سازی مستقیم با لیست جزئیات دوره‌ها (Offerings)
     final offIdx = _offerings.indexWhere((o) => o.id == localId || o.courseId == (course?.id ?? courseId));

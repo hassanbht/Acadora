@@ -69,6 +69,8 @@ class _CourseManagementScreenState
             : '');
     final descController =
         TextEditingController(text: isEditing ? courseToEdit.description : '');
+    final syllabusController =
+        TextEditingController(text: isEditing ? (courseToEdit.syllabus ?? '') : '');
 
     bool isSubmitting = false;
     String? dialogError;
@@ -241,6 +243,18 @@ class _CourseManagementScreenState
                         ),
                         const SizedBox(height: 14),
                         TextFormField(
+                          controller: syllabusController,
+                          maxLines: 3,
+                          decoration: InputDecoration(
+                            labelText: 'سرفصل‌های آموزشی دوره (اختیاری)',
+                            hintText: 'عناوین و سرفصل‌های مصوب دوره...',
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                            contentPadding: const EdgeInsets.all(12),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
                           controller: descController,
                           maxLines: 2,
                           decoration: InputDecoration(
@@ -287,6 +301,9 @@ class _CourseManagementScreenState
                                                 description: descController.text.isNotEmpty
                                                     ? descController.text
                                                     : null,
+                                                syllabus: syllabusController.text.trim().isNotEmpty
+                                                    ? syllabusController.text.trim()
+                                                    : null,
                                               )
                                             : await _repo.addCourseAsync(
                                                 title: titleController.text,
@@ -295,6 +312,9 @@ class _CourseManagementScreenState
                                                 tuitionFeeTomans: parsedFee,
                                                 description: descController.text.isNotEmpty
                                                     ? descController.text
+                                                    : null,
+                                                syllabus: syllabusController.text.trim().isNotEmpty
+                                                    ? syllabusController.text.trim()
                                                     : null,
                                               );
 

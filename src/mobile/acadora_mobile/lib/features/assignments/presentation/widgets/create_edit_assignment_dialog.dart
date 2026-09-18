@@ -141,7 +141,10 @@ class _CreateEditAssignmentDialogState
 
     _titleCtrl = TextEditingController(text: asg?.title ?? '');
     _currentDescription = asg?.description ?? '';
-    _dateCtrl = TextEditingController(text: asg?.dueDateJalali ?? '۱۴۰۵/۰۷/۰۵');
+    final defaultDueDate = JalaliUtils.toPersianDigits(
+        JalaliUtils.formatJalali(DateTime.now().add(const Duration(days: 7))));
+    _dateCtrl =
+        TextEditingController(text: asg?.dueDateJalali ?? defaultDueDate);
     _timeCtrl = TextEditingController(text: asg?.dueTime ?? '۲۳:۵۹');
     _maxScoreCtrl =
         TextEditingController(text: asg?.maxScore.toString() ?? '100');
@@ -178,6 +181,32 @@ class _CreateEditAssignmentDialogState
     _maxScoreCtrl.dispose();
     _sessionNumCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickDueDate() async {
+    final picked = await JalaliUtils.showJalaliDatePicker(
+      context,
+      initialDate:
+          _dateCtrl.text.trim().isNotEmpty ? _dateCtrl.text.trim() : null,
+    );
+    if (picked != null) {
+      setState(() {
+        _dateCtrl.text = picked;
+      });
+    }
+  }
+
+  Future<void> _pickDueTime() async {
+    final picked = await JalaliUtils.showPersianTimePicker(
+      context,
+      initialValue:
+          _timeCtrl.text.trim().isNotEmpty ? _timeCtrl.text.trim() : null,
+    );
+    if (picked != null) {
+      setState(() {
+        _timeCtrl.text = picked;
+      });
+    }
   }
 
   @override
@@ -336,11 +365,19 @@ class _CreateEditAssignmentDialogState
                           flex: 3,
                           child: TextField(
                             controller: _dateCtrl,
+                            readOnly: true,
+                            onTap: _pickDueDate,
                             decoration: InputDecoration(
-                              labelText: 'مهلت تحویل (تاریخ شمسی)',
+                              labelText: 'مهلت تحویل (تاریخ شمسی) *',
                               hintText: '۱۴۰۵/۰۷/۰۵',
                               prefixIcon:
                                   const Icon(Icons.calendar_today, size: 18),
+                              suffixIcon: IconButton(
+                                icon: const Icon(Icons.calendar_month,
+                                    color: Color(0xFF0D9488)),
+                                tooltip: 'انتخاب تاریخ از تقویم شمسی',
+                                onPressed: _pickDueDate,
+                              ),
                               border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12)),
                             ),
@@ -351,11 +388,19 @@ class _CreateEditAssignmentDialogState
                           flex: 2,
                           child: TextField(
                             controller: _timeCtrl,
+                            readOnly: true,
+                            onTap: _pickDueTime,
                             decoration: InputDecoration(
-                              labelText: 'ساعت پایان مهلت',
+                              labelText: 'ساعت پایان مهلت *',
                               hintText: '۲۳:۵۹',
                               prefixIcon:
                                   const Icon(Icons.access_time, size: 18),
+                              suffixIcon: IconButton(
+                                icon: const Icon(Icons.schedule,
+                                    color: Color(0xFF0D9488)),
+                                tooltip: 'انتخاب ساعت پایان مهلت',
+                                onPressed: _pickDueTime,
+                              ),
                               border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12)),
                             ),

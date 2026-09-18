@@ -277,5 +277,54 @@ void main() {
       expect(deleteRes.isSuccess, true);
       expect(controller.state.reportCards.length, initialCount);
     });
+
+    testWidgets('CreateEditReportCardDialog for a class without defined students does not show mock test students and allows manual entry', (tester) async {
+      tester.view.physicalSize = const Size(900, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final emptyRepo = EvaluationsRepository(ApiClient());
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith((ref) => _MockTeacherAlirezaAuthController()),
+            evaluationsRepositoryProvider.overrideWithValue(emptyRepo),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: CreateEditReportCardDialog(
+                defaultClassId: 'cls-brand-new',
+                defaultCourseTitle: 'دوره جدید بدون شاگرد',
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Ensure mock test students (Sara Mohammadi, Kian Alizadeh, etc.) are NOT displayed
+      expect(find.text('سارا محمدی'), findsNothing);
+      expect(find.text('کیان علیزاده'), findsNothing);
+      expect(find.text('روژان بهرامی'), findsNothing);
+
+      // Verify empty state indicator in dropdown
+      expect(find.textContaining('هنرجویی برای این کلاس ثبت نشده است'), findsOneWidget);
+
+      // Verify manual student name entry field is automatically visible
+      final nameField = find.widgetWithText(TextField, 'نام و نام خانوادگی دستی هنرجو *');
+      expect(nameField, findsOneWidget);
+
+      // Enter manual student name
+      await tester.enterText(nameField, 'آرتین راد');
+      await tester.pumpAndSettle();
+
+      // Submit
+      await tester.tap(find.text('صدور و ثبت کارنامه رسمی'));
+      await tester.pumpAndSettle();
+
+      expect(emptyRepo.getAllReportCards().any((rc) => rc.studentName == 'آرتین راد'), isTrue);
+    });
   });
 }

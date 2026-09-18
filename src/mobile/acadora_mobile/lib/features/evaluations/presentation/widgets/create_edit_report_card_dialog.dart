@@ -4,6 +4,7 @@ import '../../../../core/jalali_utils.dart';
 import '../../../../core/theme.dart';
 import '../../../academic/data/academic_repository.dart';
 import '../../../attendance/application/attendance_controller.dart';
+import '../../../staff/data/staff_repository.dart';
 import '../../data/evaluations_repository.dart';
 import '../../application/evaluations_controller.dart';
 
@@ -145,50 +146,85 @@ class _CreateEditReportCardDialogState
   void _loadStudentsForClass(String classId) {
     final students = <Map<String, String>>[];
 
-    // ۱. استخراج از کارنامه‌های ثبت شده قبلی برای این کلاس
+    // ۱. استخراج از ثبت‌نام‌های واقعی سامانه برای این کلاس (StaffRepository)
+    try {
+      final staffRepo = StaffRepository.instance;
+      for (final f in staffRepo.registeredForms) {
+        if (classId.isNotEmpty && (f.classId == classId || classId.contains(f.classId))) {
+          if (f.studentFullName.trim().isNotEmpty &&
+              !students.any((s) => s['id'] == f.id || s['name'] == f.studentFullName.trim())) {
+            students.add({'id': f.id, 'name': f.studentFullName.trim()});
+          }
+        }
+      }
+    } catch (_) {}
+
+    // ۲. استخراج از کارنامه‌های ثبت شده قبلی برای این کلاس
     final evalRepo = ref.read(evaluationsRepositoryProvider);
     for (final rc in evalRepo.getAllReportCards(classId: classId.isNotEmpty ? classId : null)) {
-      if (rc.studentName.isNotEmpty && !students.any((s) => s['id'] == rc.studentId || s['name'] == rc.studentName)) {
-        students.add({'id': rc.studentId, 'name': rc.studentName});
+      if (rc.studentName.trim().isNotEmpty &&
+          !students.any((s) => s['id'] == rc.studentId || s['name'] == rc.studentName.trim())) {
+        students.add({'id': rc.studentId, 'name': rc.studentName.trim()});
       }
     }
 
-    // ۲. استخراج از لیست شاگردان حضور و غیاب کلاسی
-    final attStudents = AttendanceController.getStudentsForClass(classId);
-    for (final std in attStudents) {
-      if (!students.any((s) => s['id'] == std.studentId || s['name'] == std.studentName)) {
-        students.add({'id': std.studentId, 'name': std.studentName});
+    // ۳. استخراج از جلسات ثبت‌شده حضور و غیاب کلاسی (نه داده‌های تستی ماک)
+    final attState = ref.read(attendanceControllerProvider);
+    for (final session in attState.sessions) {
+      if (session.classId == classId) {
+        for (final std in session.students) {
+          if (std.studentName.trim().isNotEmpty &&
+              !students.any((s) => s['id'] == std.studentId || s['name'] == std.studentName.trim())) {
+            students.add({'id': std.studentId, 'name': std.studentName.trim()});
+          }
+        }
+      }
+    }
+    if (attState.activeSession != null && attState.activeSession!.classId == classId) {
+      for (final std in attState.activeSession!.students) {
+        if (std.studentName.trim().isNotEmpty &&
+            !students.any((s) => s['id'] == std.studentId || s['name'] == std.studentName.trim())) {
+          students.add({'id': std.studentId, 'name': std.studentName.trim()});
+        }
       }
     }
 
-    // ۳. مقادیر پیش‌فرض شاگردان در صورت خالی بودن
-    if (students.isEmpty) {
-      students.addAll([
-        {'id': 'std-1', 'name': 'سارا محمدی'},
-        {'id': 'std-2', 'name': 'کیان علیزاده'},
-        {'id': 'std-3', 'name': 'روژان بهرامی'},
-        {'id': 'std-4', 'name': 'امیرعلی کاظمی'},
-        {'id': 'std-5', 'name': 'مهسا احمدی'},
-      ]);
+    // ۴. استخراج از کارنامه موجود یا نام پیش‌فرض ارسال‌شده به دیالوگ
+    if (widget.existingCard != null && widget.existingCard!.studentName.trim().isNotEmpty) {
+      if (!students.any((s) => s['id'] == widget.existingCard!.studentId || s['name'] == widget.existingCard!.studentName.trim())) {
+        students.add({'id': widget.existingCard!.studentId, 'name': widget.existingCard!.studentName.trim()});
+      }
+    } else if (widget.defaultStudentName != null && widget.defaultStudentName!.trim().isNotEmpty) {
+      final dId = widget.defaultStudentId ?? 'std-default';
+      if (!students.any((s) => s['id'] == dId || s['name'] == widget.defaultStudentName!.trim())) {
+        students.add({'id': dId, 'name': widget.defaultStudentName!.trim()});
+      }
     }
 
     setState(() {
       _classStudents = students;
-      if (_selectedStudentId == null || !students.any((s) => s['id'] == _selectedStudentId)) {
-        if (_studentNameCtrl.text.trim().isNotEmpty) {
-          final matched = students.firstWhere(
-            (s) => s['name'] == _studentNameCtrl.text.trim(),
-            orElse: () => <String, String>{},
-          );
-          if (matched.isNotEmpty) {
-            _selectedStudentId = matched['id'];
+      if (students.isEmpty) {
+        _selectedStudentId = '__custom__';
+        if (widget.defaultStudentName == null && widget.existingCard == null) {
+          _studentNameCtrl.clear();
+        }
+      } else {
+        if (_selectedStudentId == null ||
+            (_selectedStudentId != '__custom__' && !students.any((s) => s['id'] == _selectedStudentId))) {
+          if (_studentNameCtrl.text.trim().isNotEmpty) {
+            final matched = students.firstWhere(
+              (s) => s['name'] == _studentNameCtrl.text.trim(),
+              orElse: () => <String, String>{},
+            );
+            if (matched.isNotEmpty) {
+              _selectedStudentId = matched['id'];
+            } else {
+              _selectedStudentId = '__custom__';
+            }
           } else {
             _selectedStudentId = students.first['id'];
             _studentNameCtrl.text = students.first['name']!;
           }
-        } else if (students.isNotEmpty) {
-          _selectedStudentId = students.first['id'];
-          _studentNameCtrl.text = students.first['name']!;
         }
       }
     });
@@ -371,9 +407,13 @@ class _CreateEditReportCardDialogState
                           flex: 3,
                           child: DropdownButtonFormField<String>(
                             isExpanded: true,
-                            value: (_selectedStudentId != null && _classStudents.any((s) => s['id'] == _selectedStudentId))
+                            value: (_selectedStudentId != null &&
+                                    (_selectedStudentId == '__custom__' ||
+                                     _classStudents.any((s) => s['id'] == _selectedStudentId)))
                                 ? _selectedStudentId
-                                : (_classStudents.isNotEmpty ? _classStudents.first['id'] : null),
+                                : (_classStudents.isNotEmpty
+                                    ? _classStudents.first['id']
+                                    : '__custom__'),
                             decoration: InputDecoration(
                               labelText: 'انتخاب هنرجو از شاگردان این کلاس *',
                               prefixIcon: const Icon(Icons.person_outline),
@@ -387,14 +427,17 @@ class _CreateEditReportCardDialogState
                                         style: const TextStyle(fontSize: 13),
                                         overflow: TextOverflow.ellipsis),
                                   )),
-                              const DropdownMenuItem<String>(
+                              DropdownMenuItem<String>(
                                 value: '__custom__',
-                                child: Text('سایر / نام دستی هنرجو...',
-                                    style: TextStyle(
-                                        fontSize: 13,
-                                        fontStyle: FontStyle.italic,
-                                        color: Color(0xFF0D9488)),
-                                    overflow: TextOverflow.ellipsis),
+                                child: Text(
+                                  _classStudents.isEmpty
+                                      ? 'هنرجویی برای این کلاس ثبت نشده است (ورود دستی نام)...'
+                                      : 'سایر / نام دستی هنرجو...',
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      fontStyle: FontStyle.italic,
+                                      color: Color(0xFF0D9488)),
+                                  overflow: TextOverflow.ellipsis),
                               ),
                             ],
                             onChanged: (val) {
@@ -428,12 +471,13 @@ class _CreateEditReportCardDialogState
                       ],
                     ),
 
-                    if (_selectedStudentId == '__custom__') ...[
+                    if (_selectedStudentId == '__custom__' || _classStudents.isEmpty) ...[
                       const SizedBox(height: 12),
                       TextField(
                         controller: _studentNameCtrl,
                         decoration: InputDecoration(
                           labelText: 'نام و نام خانوادگی دستی هنرجو *',
+                          hintText: 'نام و نام خانوادگی هنرجو را وارد نمایید',
                           prefixIcon: const Icon(Icons.edit_outlined),
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12)),
@@ -725,7 +769,17 @@ class _CreateEditReportCardDialogState
     final publishDirectly = ref.read(_reportCardPublishProvider);
     final studentName = _studentNameCtrl.text.trim().isNotEmpty
         ? _studentNameCtrl.text.trim()
-        : (widget.defaultStudentName ?? 'هنرجو');
+        : (widget.defaultStudentName?.trim() ?? '');
+
+    if (studentName.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('لطفاً نام هنرجو را وارد نمایید'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
 
     final controller = ref.read(evaluationsControllerProvider.notifier);
     final instructor = widget.instructorName ?? '';

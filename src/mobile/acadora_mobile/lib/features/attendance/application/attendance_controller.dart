@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/attendance_repository.dart';
 import '../../../core/result.dart';
 import '../../academic/data/academic_repository.dart';
+import '../../staff/data/staff_repository.dart';
 
 class AttendanceState {
   final bool isLoading;
@@ -123,13 +124,43 @@ class AttendanceController extends StateNotifier<AttendanceState> {
   }
 
   static List<StudentAttendanceItem> getStudentsForClass(String classIdOrCode) {
-    if (!_isTesting) return const [];
-    if (classIdOrCode.contains('102') ||
-        classIdOrCode.contains('anim') ||
-        classIdOrCode.contains('انیمیشن')) {
-      return _getTestMaryamStudents();
+    // 1. بررسی ثبت‌نام‌های واقعی سامانه برای این کلاس
+    final List<StudentAttendanceItem> registered = [];
+    try {
+      final forms = StaffRepository.instance.registeredForms;
+      for (final f in forms) {
+        if (f.classId.isNotEmpty &&
+            (classIdOrCode == f.classId || classIdOrCode.contains(f.classId))) {
+          if (!registered.any((s) => s.studentId == f.id || s.studentName == f.studentFullName)) {
+            registered.add(StudentAttendanceItem(
+              studentId: f.id,
+              studentName: f.studentFullName,
+              status: StudentAttendanceStatus.present,
+            ));
+          }
+        }
+      }
+    } catch (_) {}
+
+    if (registered.isNotEmpty) {
+      return registered;
     }
-    return _getTestStudents();
+
+    // 2. در محیط تست، صرفاً برای کلاس‌های نمونه تست داده بازگردانده می‌شود
+    if (_isTesting) {
+      if (classIdOrCode.contains('102') ||
+          classIdOrCode.contains('anim') ||
+          classIdOrCode.contains('انیمیشن')) {
+        return _getTestMaryamStudents();
+      }
+      if (classIdOrCode.contains('session-live-001') ||
+          classIdOrCode.contains('cls-101') ||
+          classIdOrCode.contains('CLS-101')) {
+        return _getTestStudents();
+      }
+    }
+
+    return const [];
   }
 
   void setActiveSession(ClassSessionModel session) {
