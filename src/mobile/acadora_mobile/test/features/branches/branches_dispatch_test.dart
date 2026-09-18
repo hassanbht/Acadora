@@ -14,7 +14,7 @@ void main() {
         branches: [
           BranchModel(
             branchId: 'br-01',
-            name: 'شعبه مرکزی ونک',
+            name: 'شعبه مرکزی ',
             address: 'تهران، میدان ونک، خیابان ملاصدرا، پلاک ۴۲',
             phone: '۰۲۱-۸۸۸۸۱۰۰۰',
             roomsCount: 6,
@@ -101,7 +101,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('مدیریت شعب، اتاق‌ها و استقرار اساتید'), findsOneWidget);
-      expect(find.text('شعبه مرکزی ونک'), findsWidgets);
+      expect(find.text('شعبه مرکزی'), findsWidgets);
       expect(find.text('اتاق طراحی و نقاشی ۱'), findsOneWidget);
       expect(find.text('سایت انیمیشن و کامپیوتر (Wacom)'), findsOneWidget);
       expect(find.text('وضعیت اتاق‌ها و سانس‌ها'), findsOneWidget);
@@ -205,7 +205,9 @@ void main() {
       final branchIdToDelete = createdBranch.branchId;
       final deleteRes = await controller.deleteBranch(branchIdToDelete);
       expect(deleteRes.isSuccess, true);
-      expect(controller.state.branches.any((b) => b.branchId == branchIdToDelete), false);
+      expect(
+          controller.state.branches.any((b) => b.branchId == branchIdToDelete),
+          false);
     });
   });
 }

@@ -371,7 +371,7 @@ void main() {
         fatherName: 'علیرضا',
         studentNationalCode: '۰۰۲۳۴۵۶۷۸۹',
         studentBirthDateJalali: '۱۳۹۵/۰۶/۲۰',
-        homeAddress: 'تهران، ونک',
+        homeAddress: 'تهران،',
         landlinePhone: '۰۲۱۸۸۷۷۶۶۵۵',
         mobilePhone: '۰۹۱۲۱۱۱۰۰۰۱',
         referralSources: ['معرفی دوستان'],

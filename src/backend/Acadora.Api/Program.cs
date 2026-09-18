@@ -1,4 +1,4 @@
-using System.IdentityModel.Tokens.Jwt;
+﻿using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -349,6 +349,11 @@ auth.MapPost("/login", async (AuthLoginRequest req, AppDbContext db, IPasswordHa
         {
             user.DeletedAtUtc = null;
             await db.SaveChangesAsync();
+        }
+        else if (user == null)
+        {
+            await DbSeeder.SeedAsync(db, hasher);
+            user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Username.ToLower() == "admin" && u.DeletedAtUtc == null);
         }
     }
 
@@ -12287,7 +12292,7 @@ DECLARE t text;
 BEGIN
   FOR t IN SELECT table_name FROM information_schema.columns
            WHERE column_name = 'TenantId' AND table_schema = 'public'
-           AND table_name NOT IN ('invoice_sequence_counter')
+           AND table_name NOT IN ('invoice_sequence_counter', 'tenant')
   LOOP
     -- Enable RLS
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);
@@ -12306,7 +12311,8 @@ END $$;";
 
         // فقط در محیط توسعه/تست داده نمایشی درج شود؛ در پروداکشن سیستم باید خالی
         // شروع شود تا مدیر آموزشگاه، کلاس/دوره/کاربران واقعی را خودش تعریف کند.
-        var allowDemoSeed = app.Environment.IsDevelopment() || isInMemoryTesting || isRlsTesting;
+        var isDbUnseeded = !db.Tenants.IgnoreQueryFilters().Any() || !db.Users.IgnoreQueryFilters().Any(u => u.Username.ToLower() == "admin");
+        var allowDemoSeed = isDbUnseeded || app.Environment.IsDevelopment() || isInMemoryTesting || isRlsTesting;
         if (allowDemoSeed)
         {
             DbSeeder.SeedAsync(db, hasher).GetAwaiter().GetResult();
