@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/forms_controller.dart';
 import '../data/forms_repository.dart';
@@ -221,13 +222,42 @@ class _DynamicFormScreenState extends ConsumerState<DynamicFormScreen> {
       case FormFieldType.text:
       case FormFieldType.number:
         String? Function(String?)? validator;
+        List<TextInputFormatter>? inputFormatters;
+        TextInputType keyboardType = TextInputType.text;
         final idLower = field.fieldId.toLowerCase();
         final labelLower = field.label.toLowerCase();
 
-        if (idLower.contains('national') || idLower.contains('melli') || labelLower.contains('ملی')) {
+        final isNationalCode = idLower.contains('national') || idLower.contains('melli') || labelLower.contains('ملی');
+        final isMobile = idLower.contains('mobile') || labelLower.contains('موبایل') || (labelLower.contains('همراه') && !labelLower.contains('ثابت'));
+        final isPostal = idLower.contains('postal') || idLower.contains('zip') || labelLower.contains('پستی');
+        final isEmail = idLower.contains('email') || labelLower.contains('ایمیل') || labelLower.contains('پست الکترونیک');
+        final isPhone = idLower.contains('phone') || idLower.contains('tel') || labelLower.contains('تلفن') || labelLower.contains('تماس');
+
+        if (isNationalCode) {
+          keyboardType = TextInputType.number;
+          inputFormatters = [const IranDigitsOnlyFormatter(maxLength: 10)];
           validator = (val) => JalaliUtils.validateIranianNationalCode(val, isRequired: field.isRequired);
-        } else if (idLower.contains('mobile') || idLower.contains('phone') || idLower.contains('tel') || labelLower.contains('همراه') || labelLower.contains('تماس') || labelLower.contains('موبایل')) {
+        } else if (isMobile) {
+          keyboardType = TextInputType.phone;
+          inputFormatters = [const IranDigitsOnlyFormatter(maxLength: 11)];
           validator = (val) => JalaliUtils.validateIranianMobile(val, isRequired: field.isRequired);
+        } else if (isPostal) {
+          keyboardType = TextInputType.number;
+          inputFormatters = [const IranDigitsOnlyFormatter(maxLength: 10)];
+          validator = (val) => JalaliUtils.validateIranianPostalCode(val, isRequired: field.isRequired);
+        } else if (isEmail) {
+          keyboardType = TextInputType.emailAddress;
+          validator = (val) => JalaliUtils.validateEmail(val, isRequired: field.isRequired);
+        } else if (isPhone) {
+          keyboardType = TextInputType.phone;
+          inputFormatters = [const IranDigitsOnlyFormatter(maxLength: 11)];
+          validator = (val) => JalaliUtils.validateIranianLandline(val, isRequired: field.isRequired);
+        } else if (field.type == FormFieldType.number) {
+          keyboardType = TextInputType.number;
+          inputFormatters = [const IranDigitsOnlyFormatter()];
+          if (field.isRequired) {
+            validator = (val) => (val == null || val.trim().isEmpty) ? '${field.label} الزامی است' : null;
+          }
         } else if (field.isRequired) {
           validator = (val) => (val == null || val.trim().isEmpty) ? '${field.label} الزامی است' : null;
         }
@@ -240,6 +270,8 @@ class _DynamicFormScreenState extends ConsumerState<DynamicFormScreen> {
               Text(field.label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               const SizedBox(height: 6),
               TextFormField(
+                keyboardType: keyboardType,
+                inputFormatters: inputFormatters,
                 decoration: InputDecoration(
                   hintText: field.placeholder,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),

@@ -224,6 +224,9 @@ class _DigitalEnrollmentContractScreenState
                           prefixIcon: Icon(Icons.badge),
                         ),
                         keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          const IranDigitsOnlyFormatter(maxLength: 10),
+                        ],
                       ),
                       const SizedBox(height: 12),
                       CheckboxListTile(

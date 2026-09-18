@@ -29,15 +29,6 @@ class _EventsManagementScreenState
     extends ConsumerState<EventsManagementScreen> {
   String _selectedCategory = 'همه';
 
-  Color _parseColor(String hex) {
-    try {
-      final clean = hex.replaceAll('#', '').trim();
-      return Color(int.parse('FF$clean', radix: 16));
-    } catch (_) {
-      return AcadoraTheme.primary;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(eventsControllerProvider);
@@ -131,7 +122,9 @@ class _EventsManagementScreenState
                       selected: isSelected,
                       onSelected: (selected) {
                         if (selected) {
-                          ref.read(eventsCategoryFilterProvider.notifier).state = cat;
+                          ref
+                              .read(eventsCategoryFilterProvider.notifier)
+                              .state = cat;
                         }
                       },
                     ),
@@ -254,12 +247,14 @@ class _EventsManagementScreenState
                 ),
                 _buildInfoBadge(
                   icon: Icons.access_time,
-                  text: 'مدت: ${JalaliUtils.toPersianDigits(ev.durationHours.toStringAsFixed(1))} ساعت',
+                  text:
+                      'مدت: ${JalaliUtils.toPersianDigits(ev.durationHours.toStringAsFixed(1))} ساعت',
                   color: Colors.blue[700]!,
                 ),
                 _buildInfoBadge(
                   icon: Icons.payments_outlined,
-                  text: 'شهریه: ${JalaliUtils.formatPrice(ev.ticketPriceTomans, unit: 'تومان')}',
+                  text:
+                      'شهریه: ${JalaliUtils.formatPrice(ev.ticketPriceTomans, unit: 'تومان')}',
                   color: Colors.purple[700]!,
                 ),
               ],

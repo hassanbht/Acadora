@@ -129,6 +129,9 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                 TextFormField(
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
+                  inputFormatters: [
+                    const IranDigitsOnlyFormatter(maxLength: 11),
+                  ],
                   decoration: InputDecoration(
                     labelText: 'شماره تماس *',
                     hintText: '۰۹۱۲۰۰۰۰۰۰۰',

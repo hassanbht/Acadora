@@ -90,6 +90,9 @@ class _TeacherManagementDialogState extends ConsumerState<TeacherManagementDialo
                 TextFormField(
                   controller: _mobileController,
                   keyboardType: TextInputType.phone,
+                  inputFormatters: [
+                    const IranDigitsOnlyFormatter(maxLength: 11),
+                  ],
                   decoration: InputDecoration(
                     labelText: 'شماره همراه *',
                     hintText: '۰۹۱۲۰۰۰۰۰۰۰',

@@ -50,32 +50,49 @@ class CourseCertificateModel {
     DateTime? createdAt,
     DateTime? updatedAt,
   })  : issueDate = issueDate ?? DateTime.now(),
-        verificationUrl = verificationUrl ?? 'https://acadora.ir/verify/$certificateNumber',
+        verificationUrl =
+            verificationUrl ?? 'https://acadora.ir/verify/$certificateNumber',
         createdAt = createdAt ?? DateTime.now(),
         updatedAt = updatedAt ?? DateTime.now();
 
   factory CourseCertificateModel.fromJson(Map<String, dynamic> json) {
     final certNumber = json['certificateNumber']?.toString() ?? 'ACD-1405';
     return CourseCertificateModel(
-      certificateId: json['certificateId']?.toString() ?? json['id']?.toString() ?? '',
+      certificateId:
+          json['certificateId']?.toString() ?? json['id']?.toString() ?? '',
       certificateNumber: certNumber,
-      studentId: json['studentId']?.toString() ?? json['studentPersonId']?.toString() ?? '',
+      studentId: json['studentId']?.toString() ??
+          json['studentPersonId']?.toString() ??
+          '',
       studentName: json['studentName']?.toString() ?? 'هنرجو',
       courseId: json['courseId']?.toString() ?? '',
       courseTitle: json['courseTitle']?.toString() ?? 'دوره آموزشی',
-      courseHours: (json['courseHours'] is num) ? (json['courseHours'] as num).toInt() : 36,
+      courseHours: (json['courseHours'] is num)
+          ? (json['courseHours'] as num).toInt()
+          : 36,
       instructorName: json['instructorName']?.toString() ?? 'استاد دوره',
       grade: json['grade']?.toString() ?? 'ممتاز (A+)',
-      scorePercent: (json['scorePercent'] is num) ? (json['scorePercent'] as num).toDouble() : 95.0,
+      scorePercent: (json['scorePercent'] is num)
+          ? (json['scorePercent'] as num).toDouble()
+          : 95.0,
       issueDateJalali: json['issueDateJalali']?.toString() ?? '۱۴۰۵/۰۶/۰۱',
-      issueDate: json['issueDate'] != null ? DateTime.tryParse(json['issueDate'].toString()) : null,
+      issueDate: json['issueDate'] != null
+          ? DateTime.tryParse(json['issueDate'].toString())
+          : null,
       descriptionEn: json['descriptionEn']?.toString() ??
           'Has successfully completed the accredited professional curriculum in Digital Art & Creative Media.',
-      verificationUrl: json['verificationUrl']?.toString() ?? 'https://acadora.ir/verify/$certNumber',
-      digitalSeal: json['digitalSeal']?.toString() ?? 'SEAL-ACADORA-OFFICIAL-VERIFIED',
-      isPublished: json['isPublished'] == null ? true : json['isPublished'] == true,
-      createdAt: json['createdAt'] != null ? DateTime.tryParse(json['createdAt'].toString()) : null,
-      updatedAt: json['updatedAt'] != null ? DateTime.tryParse(json['updatedAt'].toString()) : null,
+      verificationUrl: json['verificationUrl']?.toString() ??
+          'https://acadora.ir/verify/$certNumber',
+      digitalSeal:
+          json['digitalSeal']?.toString() ?? 'SEAL-ACADORA-OFFICIAL-VERIFIED',
+      isPublished:
+          json['isPublished'] == null ? true : json['isPublished'] == true,
+      createdAt: json['createdAt'] != null
+          ? DateTime.tryParse(json['createdAt'].toString())
+          : null,
+      updatedAt: json['updatedAt'] != null
+          ? DateTime.tryParse(json['updatedAt'].toString())
+          : null,
     );
   }
 
@@ -155,7 +172,9 @@ class CertificatesRepository extends ChangeNotifier {
     return _certificates.where((c) {
       if (courseId != null && c.courseId != courseId) return false;
       if (studentId != null && c.studentId != studentId) return false;
-      if (teacherName != null && !c.instructorName.contains(teacherName)) return false;
+      if (teacherName != null && !c.instructorName.contains(teacherName)) {
+        return false;
+      }
       return true;
     }).toList();
   }
@@ -174,7 +193,10 @@ class CertificatesRepository extends ChangeNotifier {
         },
         fromJson: (json) {
           if (json is List) {
-            return json.map((e) => CourseCertificateModel.fromJson(e as Map<String, dynamic>)).toList();
+            return json
+                .map((e) =>
+                    CourseCertificateModel.fromJson(e as Map<String, dynamic>))
+                .toList();
           }
           return [];
         },
@@ -186,7 +208,8 @@ class CertificatesRepository extends ChangeNotifier {
         return res;
       }
     } catch (_) {}
-    return Result.success(getCertificates(courseId: courseId, studentId: studentId, teacherName: teacherName));
+    return Result.success(getCertificates(
+        courseId: courseId, studentId: studentId, teacherName: teacherName));
   }
 
   Future<Result<CourseCertificateModel>> createCertificate({
@@ -219,18 +242,23 @@ class CertificatesRepository extends ChangeNotifier {
       grade: grade,
       scorePercent: scorePercent,
       issueDateJalali: issueDateJalali,
-      descriptionEn: descriptionEn ?? 'Official Certificate of Course Completion in $courseTitle',
+      descriptionEn: descriptionEn ??
+          'Official Certificate of Course Completion in $courseTitle',
       isPublished: isPublished,
     );
 
     _certificates.insert(0, newCert);
     notifyListeners();
 
-    _apiClient.post<CourseCertificateModel>(
-      ApiEndpoints.certificates,
-      data: newCert.toJson(),
-      fromJson: (json) => CourseCertificateModel.fromJson(json as Map<String, dynamic>),
-    ).catchError((_) => Result.failure<CourseCertificateModel>(const AppError(code: 'network', message: 'offline')));
+    _apiClient
+        .post<CourseCertificateModel>(
+          ApiEndpoints.certificates,
+          data: newCert.toJson(),
+          fromJson: (json) =>
+              CourseCertificateModel.fromJson(json as Map<String, dynamic>),
+        )
+        .catchError((_) => Result.failure<CourseCertificateModel>(
+            const AppError(code: 'network', message: 'offline')));
 
     return Result.success(newCert);
   }
@@ -242,9 +270,11 @@ class CertificatesRepository extends ChangeNotifier {
 
   Future<Result<CourseCertificateModel>> updateCertificate(
       CourseCertificateModel updatedCert) async {
-    final idx = _certificates.indexWhere((c) => c.certificateId == updatedCert.certificateId);
+    final idx = _certificates
+        .indexWhere((c) => c.certificateId == updatedCert.certificateId);
     if (idx == -1) {
-      return Result.failure(const AppError(code: 'not_found', message: 'گواهی‌نامه مورد نظر یافت نشد'));
+      return Result.failure(const AppError(
+          code: 'not_found', message: 'گواهی‌نامه مورد نظر یافت نشد'));
     }
 
     final modified = updatedCert.copyWith(updatedAt: DateTime.now());
@@ -263,9 +293,11 @@ class CertificatesRepository extends ChangeNotifier {
   }
 
   Future<Result<bool>> deleteCertificate(String certificateId) async {
-    final idx = _certificates.indexWhere((c) => c.certificateId == certificateId);
+    final idx =
+        _certificates.indexWhere((c) => c.certificateId == certificateId);
     if (idx == -1) {
-      return Result.failure(const AppError(code: 'not_found', message: 'گواهی‌نامه مورد نظر یافت نشد'));
+      return Result.failure(const AppError(
+          code: 'not_found', message: 'گواهی‌نامه مورد نظر یافت نشد'));
     }
 
     _certificates.removeAt(idx);
@@ -281,10 +313,13 @@ class CertificatesRepository extends ChangeNotifier {
     return Result.success(true);
   }
 
-  Future<Result<bool>> togglePublish(String certificateId, bool isPublished) async {
-    final idx = _certificates.indexWhere((c) => c.certificateId == certificateId);
+  Future<Result<bool>> togglePublish(
+      String certificateId, bool isPublished) async {
+    final idx =
+        _certificates.indexWhere((c) => c.certificateId == certificateId);
     if (idx == -1) {
-      return Result.failure(const AppError(code: 'not_found', message: 'گواهی‌نامه مورد نظر یافت نشد'));
+      return Result.failure(const AppError(
+          code: 'not_found', message: 'گواهی‌نامه مورد نظر یافت نشد'));
     }
 
     _certificates[idx] = _certificates[idx].copyWith(isPublished: isPublished);
@@ -301,4 +336,3 @@ class CertificatesRepository extends ChangeNotifier {
     return Result.success(true);
   }
 }
-

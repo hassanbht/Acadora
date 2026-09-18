@@ -114,11 +114,18 @@ class _ChildPickupManagementScreenState
                       const InputDecoration(labelText: 'نام و نام خانوادگی')),
               TextField(
                   controller: nationalCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    const IranDigitsOnlyFormatter(maxLength: 10),
+                  ],
                   decoration: const InputDecoration(labelText: 'کد ملی')),
               TextField(
                   controller: phoneCtrl,
                   decoration: const InputDecoration(labelText: 'شماره تماس'),
-                  keyboardType: TextInputType.phone),
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: [
+                    const IranDigitsOnlyFormatter(maxLength: 11),
+                  ]),
               TextField(
                   controller: relationCtrl,
                   decoration: const InputDecoration(

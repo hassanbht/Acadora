@@ -75,6 +75,9 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                       controller: phoneCtrl,
                       keyboardType: TextInputType.phone,
                       textDirection: TextDirection.ltr,
+                      inputFormatters: [
+                        const IranDigitsOnlyFormatter(maxLength: 11),
+                      ],
                       decoration: InputDecoration(
                         labelText: 'شماره همراه',
                         hintText: '۰۹۱۲۳۴۵۶۷۸۹',
@@ -297,6 +300,9 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                       controller: phoneCtrl,
                       keyboardType: TextInputType.phone,
                       textDirection: TextDirection.ltr,
+                      inputFormatters: [
+                        const IranDigitsOnlyFormatter(maxLength: 11),
+                      ],
                       decoration: InputDecoration(
                         labelText: 'شماره همراه',
                         prefixIcon: const Icon(Icons.phone_android),
@@ -375,6 +381,15 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
   }
 
   void _showDeleteUserDialog(UserModel user) {
+    if (user.username.toLowerCase() == 'admin' || user.role.toLowerCase() == 'admin') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('حساب کاربری مدیر ارشد سیستم (admin) تحت هیچ شرایطی قابل حذف نمی‌باشد.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -633,6 +648,32 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                           ),
                         ),
                       ),
+                      if (user.username.toLowerCase() == 'admin') ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.purple.shade50,
+                            border: Border.all(color: Colors.purple.shade200),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.shield, size: 12, color: Colors.purple.shade700),
+                              const SizedBox(width: 3),
+                              Text(
+                                'حساب محافظت‌شده',
+                                style: TextStyle(
+                                  color: Colors.purple.shade700,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 4),
@@ -704,16 +745,17 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                     ],
                   ),
                 ),
-                PopupMenuItem(
-                  value: 'delete',
-                  child: Row(
-                    children: [
-                      Icon(Icons.delete_outline, color: Colors.red.shade700, size: 20),
-                      const SizedBox(width: 8),
-                      Text('حذف کاربر', style: TextStyle(color: Colors.red.shade700)),
-                    ],
+                if (user.username.toLowerCase() != 'admin' && user.role.toLowerCase() != 'admin')
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(Icons.delete_outline, color: Colors.red.shade700, size: 20),
+                        const SizedBox(width: 8),
+                        Text('حذف کاربر', style: TextStyle(color: Colors.red.shade700)),
+                      ],
+                    ),
                   ),
-                ),
               ],
             ),
           ],

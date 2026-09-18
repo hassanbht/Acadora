@@ -193,10 +193,9 @@ class UserManagementController extends StateNotifier<UserManagementState> {
   }
 
   Future<Result<bool>> deleteUser(String userId) async {
-    state = state.copyWith(isSubmitting: true, errorMessage: null, successMessage: null);
-
+    final cleanId = userId.trim().toLowerCase();
     final targetUser = state.users.firstWhere(
-      (u) => u.userId == userId,
+      (u) => u.userId == userId || u.username.toLowerCase() == cleanId,
       orElse: () => UserModel(
         userId: '',
         username: '',
@@ -209,6 +208,20 @@ class UserManagementController extends StateNotifier<UserManagementState> {
       ),
     );
 
+    if (cleanId == 'admin' ||
+        cleanId == 'usr-admin-01' ||
+        targetUser.username.toLowerCase() == 'admin' ||
+        targetUser.role.toLowerCase() == 'admin') {
+      const error = AppError(
+        code: 'users.admin_protected',
+        message: 'حساب کاربری مدیر ارشد سیستم (admin) غیرقابل حذف است.',
+      );
+      state = state.copyWith(isSubmitting: false, errorMessage: error.message);
+      return Result.failure(error);
+    }
+
+    state = state.copyWith(isSubmitting: true, errorMessage: null, successMessage: null);
+
     final result = await _repository.deleteUser(userId);
 
     if (result.isSuccess) {
@@ -218,6 +231,7 @@ class UserManagementController extends StateNotifier<UserManagementState> {
         users: updatedList,
         successMessage: 'کاربر «${targetUser.fullName}» با موفقیت حذف شد.',
       );
+      await loadUsers();
       return Result.success(true);
     } else {
       state = state.copyWith(isSubmitting: false, errorMessage: result.error.message);

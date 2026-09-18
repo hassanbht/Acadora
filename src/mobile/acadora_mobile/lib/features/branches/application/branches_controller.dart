@@ -56,9 +56,17 @@ class BranchesController extends StateNotifier<BranchesState> {
 
   Future<void>? _initialLoadFuture;
 
-  Future<void> loadInitialData() {
+  Future<void> loadInitialData({bool force = false}) {
+    if (force) {
+      _initialLoadFuture = null;
+    }
     _initialLoadFuture ??= _doLoadInitialData();
     return _initialLoadFuture!;
+  }
+
+  Future<void> refresh() async {
+    _initialLoadFuture = null;
+    await _doLoadInitialData();
   }
 
   Future<void> _doLoadInitialData() async {
@@ -245,10 +253,25 @@ class BranchesController extends StateNotifier<BranchesState> {
     if (res.isSuccess) {
       final updatedList = state.branches.where((b) => b.branchId != branchId).toList();
       BranchModel? current = state.currentBranch;
+      List<RoomScheduleModel> updatedRooms = state.roomSchedules;
+
       if (current != null && current.branchId == branchId) {
-        current = updatedList.isNotEmpty ? updatedList.first : null;
+        current = updatedList.isNotEmpty ? updatedList.first.copyWith(isCurrent: true) : null;
+        if (current != null) {
+          final roomsRes = await _repository.getRoomSchedules(current.branchId);
+          updatedRooms = roomsRes.isSuccess ? roomsRes.value : [];
+        } else {
+          updatedRooms = [];
+        }
       }
-      state = state.copyWith(branches: updatedList, currentBranch: current, isSuccess: true);
+
+      state = state.copyWith(
+        branches: updatedList,
+        currentBranch: current,
+        roomSchedules: updatedRooms,
+        isSuccess: true,
+      );
+      await refresh();
       return Result.success(true);
     } else {
       state = state.copyWith(errorMessage: res.error.message);

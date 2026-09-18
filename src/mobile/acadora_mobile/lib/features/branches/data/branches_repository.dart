@@ -211,49 +211,15 @@ class BranchesRepository {
           activeClassesCount: 14,
           isCurrent: true,
         ),
-        BranchModel(
-          branchId: 'br-02',
-          name: 'شعبه سعادت‌آباد',
-          address: 'تهران، سعادت‌آباد، میدان کاج، نبش خیابان نهم',
-          phone: '۰۲۱-۲۲۰۰۵۵۰۰',
-          code: 'BR-02',
-          isActive: true,
-          roomsCount: 4,
-          activeClassesCount: 9,
-          isCurrent: false,
-        ),
-        BranchModel(
-          branchId: 'br-03',
-          name: 'شعبه نیاوران',
-          address: 'تهران، نیاوران، خیابان باهنر، مجتمع آموزشی آکادورا',
-          phone: '۰۲۱-۲۶۱۱۸۸۰۰',
-          code: 'BR-03',
-          isActive: true,
-          roomsCount: 5,
-          activeClassesCount: 11,
-          isCurrent: false,
-        ),
-        BranchModel(
-          branchId: 'br-04',
-          name: 'شعبه آموزش آنلاین و مجازی',
-          address: 'پلتفرم آموزش آنلاین اختصاصی آکادورا (WebRTC)',
-          phone: '۰۲۱-۸۸۸۸۱۰۹۹',
-          code: 'BR-OL',
-          isActive: true,
-          roomsCount: 10,
-          activeClassesCount: 22,
-          isCurrent: false,
-          isOnline: true,
-        ),
       ];
 
   static List<RoomScheduleModel> get sampleRoomSchedules => [
         RoomScheduleModel(
           roomId: 'rm-01',
-          roomName: 'اتاق طراحی و نقاشی ۱',
+          roomName: 'اتاق ۱',
           capacity: 12,
           currentClassTitle: 'طراحی پایه و آناتومی نوجوانان',
-          instructorName: 'استاد سحر علیزاده',
+          instructorName: 'استاد',
           timeSlotJalali: '۱۵:۰۰ الی ۱۷:۰۰',
           status: 'in_session',
         ),
@@ -387,8 +353,9 @@ class BranchesRepository {
       ApiEndpoints.branchDetail(branchId),
       fromJson: (json) => true,
     );
-    if (!result.isSuccess && result.error.code == 'test_offline') {
+    if (result.isSuccess || result.error.code == 'test_offline') {
       _branchesStore.removeWhere((b) => b.branchId == branchId);
+      _roomsStore.removeWhere((r) => r.branchId == branchId);
       return Result.success(true);
     }
     return result;

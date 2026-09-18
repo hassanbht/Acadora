@@ -21,15 +21,6 @@ class EventsCatalogScreen extends ConsumerStatefulWidget {
 }
 
 class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
-  Color _parseColor(String hex) {
-    try {
-      final clean = hex.replaceAll('#', '').trim();
-      return Color(int.parse('FF$clean', radix: 16));
-    } catch (_) {
-      return const Color(0xFF0D9488);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(eventsControllerProvider);
@@ -275,6 +266,9 @@ class _EventsCatalogScreenState extends ConsumerState<EventsCatalogScreen> {
                         TextFormField(
                           controller: phoneController,
                           keyboardType: TextInputType.phone,
+                          inputFormatters: [
+                            const IranDigitsOnlyFormatter(maxLength: 11),
+                          ],
                           decoration: InputDecoration(
                             labelText: 'شماره همراه جهت هماهنگی و پیامک *',
                             hintText: '',

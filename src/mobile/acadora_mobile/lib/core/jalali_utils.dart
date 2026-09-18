@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
@@ -122,8 +123,35 @@ class JalaliUtils {
     if (val == null || val.trim().isEmpty) {
       return isRequired ? 'لطفاً شماره همراه را وارد نمایید' : null;
     }
+    final clean = toEnglishDigits(val.trim()).replaceAll(RegExp(r'[\s\-]'), '');
+    if (!RegExp(r'^\d+$').hasMatch(clean)) {
+      return 'شماره همراه فقط باید شامل ارقام عددی باشد';
+    }
     if (!isValidIranianMobile(val)) {
       return 'شماره همراه وارد شده نامعتبر است (مثال: ۰۹۱۲۳۴۵۶۷۸۹)';
+    }
+    return null;
+  }
+
+  /// بررسی معتبر بودن شماره تلفن ثابت ایران (۸ تا ۱۱ رقم با یا بدون پیش‌شماره)
+  static bool isValidIranianLandline(String? input) {
+    if (input == null || input.trim().isEmpty) return false;
+    final clean = toEnglishDigits(input.trim()).replaceAll(RegExp(r'[\s\-]'), '');
+    if (!RegExp(r'^\d+$').hasMatch(clean)) return false;
+    return clean.length >= 8 && clean.length <= 11;
+  }
+
+  /// اعتبارسنجی فیلد شماره تلفن ثابت برای Form / TextFormField
+  static String? validateIranianLandline(String? val, {bool isRequired = true}) {
+    if (val == null || val.trim().isEmpty) {
+      return isRequired ? 'لطفاً شماره تلفن تماس را وارد نمایید' : null;
+    }
+    final clean = toEnglishDigits(val.trim()).replaceAll(RegExp(r'[\s\-]'), '');
+    if (!RegExp(r'^\d+$').hasMatch(clean)) {
+      return 'شماره تلفن فقط باید شامل ارقام عددی باشد';
+    }
+    if (clean.length < 8 || clean.length > 11) {
+      return 'شماره تلفن ثابت باید بین ۸ تا ۱۱ رقم باشد (همراه با پیش‌شماره)';
     }
     return null;
   }
@@ -165,6 +193,71 @@ class JalaliUtils {
       return 'کد ملی ۱۰ رقمی وارد شده نامعتبر است';
     }
     return null;
+  }
+
+  /// بررسی معتبر بودن کد پستی ۱۰ رقمی ایران
+  static bool isValidIranianPostalCode(String? input) {
+    if (input == null || input.trim().isEmpty) return false;
+    final clean = toEnglishDigits(input.trim()).replaceAll(RegExp(r'[\s\-]'), '');
+    if (!RegExp(r'^\d{10}$').hasMatch(clean)) return false;
+    final firstChar = clean[0];
+    if (clean.split('').every((char) => char == firstChar)) return false;
+    if (clean[0] == '0' || clean[0] == '2') return false;
+    return true;
+  }
+
+  /// اعتبارسنجی فیلد کد پستی ۱۰ رقمی برای Form / TextFormField
+  static String? validateIranianPostalCode(String? val, {bool isRequired = true}) {
+    if (val == null || val.trim().isEmpty) {
+      return isRequired ? 'لطفاً کد پستی ۱۰ رقمی را وارد نمایید' : null;
+    }
+    final clean = toEnglishDigits(val.trim()).replaceAll(RegExp(r'[\s\-]'), '');
+    if (!RegExp(r'^\d+$').hasMatch(clean)) {
+      return 'کد پستی فقط باید شامل ارقام عددی باشد';
+    }
+    if (clean.length != 10) {
+      return 'کد پستی باید ۱۰ رقم باشد';
+    }
+    if (!isValidIranianPostalCode(val)) {
+      return 'کد پستی ۱۰ رقمی وارد شده نامعتبر است';
+    }
+    return null;
+  }
+
+  /// بررسی معتبر بودن آدرس ایمیل
+  static bool isValidEmail(String? input) {
+    if (input == null || input.trim().isEmpty) return false;
+    final clean = input.trim();
+    final regex = RegExp(
+        r'^[a-zA-Z0-9.!#$%&’*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$');
+    return regex.hasMatch(clean);
+  }
+
+  /// اعتبارسنجی فیلد آدرس ایمیل برای Form / TextFormField
+  static String? validateEmail(String? val, {bool isRequired = true}) {
+    if (val == null || val.trim().isEmpty) {
+      return isRequired ? 'لطفاً آدرس ایمیل را وارد نمایید' : null;
+    }
+    if (!isValidEmail(val)) {
+      return 'فرمت آدرس ایمیل نامعتبر است (مثال: name@example.com)';
+    }
+    return null;
+  }
+
+  /// اعتبارسنجی فیلد تلفن اعم از همراه یا ثابت (جهت شماره‌های تماس عمومی)
+  static String? validateGeneralPhone(String? val, {bool isRequired = true}) {
+    if (val == null || val.trim().isEmpty) {
+      return isRequired ? 'لطفاً شماره تماس را وارد نمایید' : null;
+    }
+    final clean = toEnglishDigits(val.trim()).replaceAll(RegExp(r'[\s\-]'), '');
+    if (!RegExp(r'^\d+$').hasMatch(clean)) {
+      return 'شماره تماس فقط باید شامل ارقام عددی باشد';
+    }
+    if (clean.startsWith('09') || (clean.startsWith('9') && clean.length == 10)) {
+      return validateIranianMobile(val, isRequired: isRequired);
+    } else {
+      return validateIranianLandline(val, isRequired: isRequired);
+    }
   }
 
   /// نمایش دیالوگ تقویم شمسی جهت انتخاب تاریخ با قابلیت تایپ و انتخاب
@@ -454,6 +547,46 @@ class _JalaliDatePickerDialog extends ConsumerWidget {
           child: const Text('تایید تاریخ'),
         ),
       ],
+    );
+  }
+}
+
+/// فرمت‌کننده ورودی برای فیلدهای عددی و تلفن/کدملی:
+/// مانع ورود هرگونه کاراکتر غیرعددی (حروف، نشانه‌ها، فاصله) شده و ارقام فارسی و عربی را فوراً به ارقام لاتین تبدیل می‌کند.
+class IranDigitsOnlyFormatter extends TextInputFormatter {
+  final int? maxLength;
+  const IranDigitsOnlyFormatter({this.maxLength});
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (newValue.text.isEmpty) {
+      return newValue;
+    }
+
+    final converted = JalaliUtils.toEnglishDigits(newValue.text);
+    var filtered = converted.replaceAll(RegExp(r'[^0-9]'), '');
+    if (maxLength != null && filtered.length > maxLength!) {
+      filtered = filtered.substring(0, maxLength);
+    }
+
+    int cursorPosition = filtered.length;
+    if (newValue.selection.baseOffset >= 0 &&
+        newValue.selection.baseOffset <= newValue.text.length) {
+      final textBeforeCursor = JalaliUtils.toEnglishDigits(
+        newValue.text.substring(0, newValue.selection.baseOffset),
+      ).replaceAll(RegExp(r'[^0-9]'), '');
+      cursorPosition = textBeforeCursor.length;
+      if (maxLength != null && cursorPosition > maxLength!) {
+        cursorPosition = maxLength!;
+      }
+    }
+
+    return TextEditingValue(
+      text: filtered,
+      selection: TextSelection.collapsed(offset: cursorPosition),
     );
   }
 }

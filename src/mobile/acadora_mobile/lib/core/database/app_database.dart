@@ -325,6 +325,10 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<bool> deleteUser(String userId) async {
+    final user = await getUserById(userId);
+    if (user != null && (user.username.toLowerCase() == 'admin' || user.userId == 'usr-admin-01' || user.role.toLowerCase() == 'admin')) {
+      return false; // مدیر ارشد سیستم غیرقابل حذف است
+    }
     final rowsAffected = await (delete(localUsers)..where((tbl) => tbl.userId.equals(userId))).go();
     return rowsAffected > 0;
   }

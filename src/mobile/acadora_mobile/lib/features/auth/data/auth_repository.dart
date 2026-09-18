@@ -93,8 +93,9 @@ class AuthRepository {
     }
 
     // اصلاح امنیتی: فقط در صورت قطعی واقعی شبکه به دیتابیس محلی offline سوییچ کن.
-    // قبلاً هر رد شدن از سرور (مثلاً رمز اشتباه) هم باعث می‌شد این fallback با کاربر seed محلی امتحان شود.
-    if (!result.error.isConnectivityFailure) {
+    // استثناء: در صورتی که کاربر admin باشد، جهت جلوگیری از قفل‌شدن دسترسی مدیر کل در شرایط اضطراری یا حذف ناخواسته،
+    // بازخوانی و احراز هویت با دیتابیس محلی انجام می‌شود.
+    if (!result.error.isConnectivityFailure && cleanUsername != 'admin') {
       return result;
     }
 

@@ -99,7 +99,7 @@ class UsersRepository {
 
   UsersRepository(this._apiClient, this._database);
 
-  /// دریافت لیست تمام کاربران به تفکیک یا فیلتر نقش
+  /// دریافت لیست تمام کاربران به تفکیک یا فیلتر نقش (ارتباط زنده با API سرور)
   Future<Result<List<UserModel>>> getUsers({String? role}) async {
     final queryParams = role != null && role != 'all' ? {'role': role} : null;
 
@@ -114,20 +114,7 @@ class UsersRepository {
     );
 
     if (result.isSuccess) {
-      for (final u in result.value) {
-        await _database.upsertUser(LocalUsersCompanion.insert(
-          userId: u.userId,
-          username: u.username,
-          password: '••••••',
-          fullName: u.fullName,
-          phoneNumber: u.phoneNumber,
-          role: Value(u.role),
-          capabilitiesJson: Value(jsonEncode(u.capabilities)),
-          isInitialPassword: Value(u.isInitialPassword),
-          createdAtUtc: u.createdAtUtc,
-          updatedAtUtc: u.updatedAtUtc,
-        ));
-      }
+      await _syncLocalUsersWithServer(result.value);
       return result;
     }
 
@@ -142,67 +129,49 @@ class UsersRepository {
         },
       );
       if (adminResult.isSuccess) {
-        for (final u in adminResult.value) {
-          await _database.upsertUser(LocalUsersCompanion.insert(
-            userId: u.userId,
-            username: u.username,
-            password: '••••••',
-            fullName: u.fullName,
-            phoneNumber: u.phoneNumber,
-            role: Value(u.role),
-            capabilitiesJson: Value(jsonEncode(u.capabilities)),
-            isInitialPassword: Value(u.isInitialPassword),
-            createdAtUtc: u.createdAtUtc,
-            updatedAtUtc: u.updatedAtUtc,
-          ));
-        }
+        await _syncLocalUsersWithServer(adminResult.value);
         return adminResult;
       }
     } catch (_) {}
 
-    // 3. If users endpoint failed (e.g. 500), synthesize online teachers from people API so they are not lost
-    try {
-      if (role == null || role == 'all' || role == 'teacher') {
-        final tRes = await _apiClient.get<List<dynamic>>(
-          '/api/v1/people/teachers',
-          fromJson: (j) => j is List ? j : [],
-        );
-        if (tRes.isSuccess) {
-          for (final item in tRes.value) {
-            if (item is Map<String, dynamic>) {
-              final id = (item['personId'] ?? item['id'])?.toString() ?? '';
-              final name = item['fullName'] as String? ?? '';
-              final phone = item['mobile'] as String? ?? '';
-              if (id.isNotEmpty && name.isNotEmpty) {
-                final uname = phone.isNotEmpty ? phone : 'tch_${id.substring(0, id.length >= 4 ? 4 : id.length)}';
-                await _database.upsertUser(LocalUsersCompanion.insert(
-                  userId: id,
-                  username: uname,
-                  password: '••••••',
-                  fullName: name,
-                  phoneNumber: phone,
-                  role: const Value('teacher'),
-                  capabilitiesJson: Value(jsonEncode(const [
-                    'attendance.mark',
-                    'attendance.finalize',
-                    'course.manage'
-                  ])),
-                  isInitialPassword: const Value(false),
-                  createdAtUtc: DateTime.now().toUtc(),
-                  updatedAtUtc: DateTime.now().toUtc(),
-                ));
-              }
-            }
-          }
-        }
-      }
-    } catch (_) {}
-
-    // 4. Offline / Local fallback with Drift Database
+    // 3. Offline / Local fallback with Drift Database (تنها در شرایط قطعی کامل شبکه)
     await _database.seedInitialUsersIfNeeded();
     final localRows = await _database.getAllUsers(role: role);
     final users = localRows.map((r) => UserModel.fromLocalData(r)).toList();
     return Result.success(users);
+  }
+
+  Future<void> _syncLocalUsersWithServer(List<UserModel> serverUsers) async {
+    final serverUserIds = serverUsers.map((u) => u.userId).toSet();
+    final serverUsernames = serverUsers.map((u) => u.username.toLowerCase()).toSet();
+
+    for (final u in serverUsers) {
+      await _database.upsertUser(LocalUsersCompanion.insert(
+        userId: u.userId,
+        username: u.username,
+        password: '••••••',
+        fullName: u.fullName,
+        phoneNumber: u.phoneNumber,
+        role: Value(u.role),
+        capabilitiesJson: Value(jsonEncode(u.capabilities)),
+        isInitialPassword: Value(u.isInitialPassword),
+        createdAtUtc: u.createdAtUtc,
+        updatedAtUtc: u.updatedAtUtc,
+      ));
+    }
+
+    // حذف کاربرانی که روی سرور حذف شده‌اند از حافظه محلی
+    try {
+      final allLocal = await _database.getAllUsers();
+      for (final local in allLocal) {
+        if (local.username.toLowerCase() == 'admin' || local.userId == 'usr-admin-01') {
+          continue;
+        }
+        if (!serverUserIds.contains(local.userId) && !serverUsernames.contains(local.username.toLowerCase())) {
+          await _database.deleteUser(local.userId);
+        }
+      }
+    } catch (_) {}
   }
 
   /// تعریف کاربر جدید توسط Admin (کارمند، استاد، اولیا، هنرجو) با رمز اولیه
@@ -356,6 +325,23 @@ class UsersRepository {
 
   /// حذف کاربر با اعتبارسنجی عدم استفاده در سایر جداول سیستم
   Future<Result<bool>> deleteUser(String userId) async {
+    final cleanId = userId.trim().toLowerCase();
+    if (cleanId == 'admin' || cleanId == 'usr-admin-01') {
+      return Result.failure(const AppError(
+        code: 'users.admin_protected',
+        message: 'حساب کاربری مدیر ارشد سیستم (admin) غیرقابل حذف است.',
+      ));
+    }
+
+    // 0. Protect primary admin account
+    final user = await _database.getUserById(userId) ?? await _database.getUserByUsername(cleanId);
+    if (user != null && (user.username.toLowerCase() == 'admin' || user.role.toLowerCase() == 'admin')) {
+      return Result.failure(const AppError(
+        code: 'users.admin_protected',
+        message: 'حساب کاربری مدیر ارشد سیستم (admin) غیرقابل حذف است.',
+      ));
+    }
+
     // 1. Check if user is in use in other system tables
     final inUse = await _database.isUserInUse(userId);
     if (inUse) {
@@ -366,13 +352,24 @@ class UsersRepository {
     }
 
     // 2. Try online API
-    await _apiClient.delete<bool>(
+    final apiRes = await _apiClient.delete<bool>(
       '${ApiEndpoints.users}/$userId',
       fromJson: (_) => true,
     );
+    if (!apiRes.isSuccess) {
+      try {
+        await _apiClient.delete<bool>(
+          '/api/v1/admin/users/$userId',
+          fromJson: (_) => true,
+        );
+      } catch (_) {}
+    }
 
     // 3. Remove from Drift local DB
     await _database.deleteUser(userId);
+    if (user != null && user.userId != userId) {
+      await _database.deleteUser(user.userId);
+    }
 
     return Result.success(true);
   }

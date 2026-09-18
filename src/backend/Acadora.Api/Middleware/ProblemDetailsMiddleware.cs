@@ -29,13 +29,19 @@ public sealed class ProblemDetailsMiddleware
             context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
 
             var env = context.RequestServices.GetService<Microsoft.Extensions.Hosting.IHostEnvironment>();
+            var exMsg = $"{ex.GetType().Name}: {ex.Message}";
+            if (ex.InnerException != null)
+            {
+                exMsg += $" --> {ex.InnerException.GetType().Name}: {ex.InnerException.Message}";
+            }
+
             var problem = new ProblemDetails
             {
                 Status = (int)HttpStatusCode.InternalServerError,
                 Title = "خطای سرور",
                 Detail = (env != null && env.IsDevelopment())
-                    ? $"{ex.GetType().Name}: {ex.Message}"
-                    : "یک خطای پیش‌بینی نشده در سیستم رخ داده است.",
+                    ? exMsg
+                    : $"یک خطای پیش‌بینی نشده در سیستم رخ داده است. ({ex.Message})",
                 Instance = context.Request.Path
             };
 

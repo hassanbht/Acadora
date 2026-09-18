@@ -350,6 +350,9 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
             textDirection: TextDirection.ltr,
             textInputAction: TextInputAction.done,
             maxLength: 11,
+            inputFormatters: [
+              const IranDigitsOnlyFormatter(maxLength: 11),
+            ],
             onSubmitted: (_) => _handleSendOtp(),
             decoration: InputDecoration(
               labelText: 'Phone Number (شماره موبایل)',
@@ -389,6 +392,9 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
             textDirection: TextDirection.ltr,
             textInputAction: TextInputAction.done,
             maxLength: 5,
+            inputFormatters: [
+              const IranDigitsOnlyFormatter(maxLength: 5),
+            ],
             onSubmitted: (_) => _handleVerifyOtp(),
             decoration: InputDecoration(
               labelText: 'کد تایید ۵ رقمی',

@@ -351,6 +351,9 @@ class _ComprehensiveEnrollmentScreenState
               child: TextFormField(
                 controller: _nationalCodeController,
                 keyboardType: TextInputType.number,
+                inputFormatters: [
+                  const IranDigitsOnlyFormatter(maxLength: 10),
+                ],
                 decoration: InputDecoration(
                   labelText: 'کد ملی $studentLabel (۱۰ رقم) *',
                   prefixIcon: const Icon(Icons.credit_card),
@@ -409,6 +412,9 @@ class _ComprehensiveEnrollmentScreenState
               child: TextFormField(
                 controller: _landlinePhoneController,
                 keyboardType: TextInputType.phone,
+                inputFormatters: [
+                  const IranDigitsOnlyFormatter(maxLength: 11),
+                ],
                 decoration: const InputDecoration(
                   labelText: 'تلفن ثابت منزل',
                   hintText: '۰۲۱...',
@@ -416,6 +422,8 @@ class _ComprehensiveEnrollmentScreenState
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
+                validator: (v) =>
+                    JalaliUtils.validateIranianLandline(v, isRequired: false),
               ),
             ),
             const SizedBox(width: 12),
@@ -423,6 +431,9 @@ class _ComprehensiveEnrollmentScreenState
               child: TextFormField(
                 controller: _mobilePhoneController,
                 keyboardType: TextInputType.phone,
+                inputFormatters: [
+                  const IranDigitsOnlyFormatter(maxLength: 11),
+                ],
                 decoration: const InputDecoration(
                   labelText: 'تلفن همراه (جهت اطلاع‌رسانی) *',
                   hintText: '۰۹۱۲...',
@@ -851,6 +862,9 @@ class _ComprehensiveEnrollmentScreenState
               child: TextFormField(
                 controller: _parentNationalCodeController,
                 keyboardType: TextInputType.number,
+                inputFormatters: [
+                  const IranDigitsOnlyFormatter(maxLength: 10),
+                ],
                 decoration: const InputDecoration(
                   labelText: 'کد ملی ولی قانونی *',
                   prefixIcon: Icon(Icons.credit_card),
@@ -1796,6 +1810,10 @@ class _ComprehensiveEnrollmentScreenState
         }
         if (_addressController.text.trim().isEmpty) {
           return 'لطفاً نشانی دقیق منزل را وارد نمایید.';
+        }
+        final landline = _landlinePhoneController.text.trim();
+        if (landline.isNotEmpty && !JalaliUtils.isValidIranianLandline(landline)) {
+          return 'شماره تلفن ثابت منزل نامعتبر است (باید بین ۸ تا ۱۱ رقم باشد).';
         }
         final mobile = _mobilePhoneController.text.trim();
         if (mobile.isEmpty) {

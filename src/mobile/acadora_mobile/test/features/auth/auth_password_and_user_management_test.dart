@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,7 +13,7 @@ import 'package:acadora_mobile/features/users/application/user_management_contro
 import 'package:acadora_mobile/features/users/presentation/user_management_screen.dart';
 import 'package:acadora_mobile/core/result.dart';
 import 'package:drift/native.dart';
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 
 class _TestAuthRepository extends AuthRepository {
   _TestAuthRepository(super.apiClient, super.database);
@@ -24,6 +25,83 @@ class _TestAuthRepository extends AuthRepository {
       secondsRemaining: 300,
       expiresAtUtc: DateTime.now().add(const Duration(minutes: 5)),
     ));
+  }
+}
+
+class _TestUsersRepository extends UsersRepository {
+  final LocalAppDatabase _localDb;
+  // ignore: use_super_parameters
+  _TestUsersRepository(ApiClient apiClient, LocalAppDatabase database)
+      : _localDb = database,
+        super(apiClient, database);
+
+  @override
+  Future<Result<List<UserModel>>> getUsers({String? role}) async {
+    await _localDb.seedInitialUsersIfNeeded();
+    final localRows = await _localDb.getAllUsers(role: role);
+    final users = localRows.map((r) => UserModel.fromLocalData(r)).toList();
+    return Result.success(users);
+  }
+
+  @override
+  Future<Result<UserModel>> createUser({
+    required String username,
+    required String fullName,
+    required String phoneNumber,
+    required String role,
+    required String initialPassword,
+    List<String>? capabilities,
+  }) async {
+    final cleanUsername = username.trim().toLowerCase();
+    final cleanFullName = fullName.trim();
+    final cleanPhone = phoneNumber.trim();
+    final cleanPassword = initialPassword.trim();
+
+    final existingUser = await _localDb.getUserByUsername(cleanUsername);
+    if (existingUser != null) {
+      return Result.failure(const AppError(
+        code: 'users.duplicate_username',
+        message: 'این نام کاربری یا شماره همراه قبلاً ثبت شده است',
+      ));
+    }
+
+    final now = DateTime.now().toUtc();
+    final newUserId = 'usr-${DateTime.now().millisecondsSinceEpoch}';
+    final resolvedCapabilities = capabilities ?? ['read'];
+
+    await _localDb.upsertUser(
+      LocalUsersCompanion.insert(
+        userId: newUserId,
+        username: cleanUsername,
+        password: cleanPassword,
+        fullName: cleanFullName,
+        phoneNumber: cleanPhone,
+        role: Value(role),
+        capabilitiesJson: Value(jsonEncode(resolvedCapabilities)),
+        isInitialPassword: const Value(true),
+        createdAtUtc: now,
+        updatedAtUtc: now,
+      ),
+    );
+
+    return Result.success(UserModel(
+      userId: newUserId,
+      username: cleanUsername,
+      fullName: cleanFullName,
+      phoneNumber: cleanPhone,
+      role: role,
+      capabilities: resolvedCapabilities,
+      isInitialPassword: true,
+      createdAtUtc: now,
+      updatedAtUtc: now,
+    ));
+  }
+
+  @override
+  Future<Result<bool>> resetPassword(String userId, String newInitialPassword) async {
+    final cleanPassword = newInitialPassword.trim();
+    await _localDb.resetUserPassword(userId, cleanPassword);
+    return Result.success(true);
   }
 }
 
@@ -47,7 +125,7 @@ void main() {
       apiClient = ApiClient();
       authRepository = _TestAuthRepository(apiClient, database);
       authController = AuthController(authRepository);
-      usersRepository = UsersRepository(apiClient, database);
+      usersRepository = _TestUsersRepository(apiClient, database);
       userManagementController = UserManagementController(usersRepository);
     });
 
@@ -153,6 +231,50 @@ void main() {
       final studentLogin = await authRepository.loginWithPassword('test_student', 'newTempPass999');
       expect(studentLogin.isSuccess, true);
       expect(studentLogin.value.isInitialPassword, true);
+    });
+
+    test('Admin user is permanently protected and cannot be deleted', () async {
+      // 1. Controller rejects deletion by userId
+      final ctrlResultById = await userManagementController.deleteUser('usr-admin-01');
+      expect(ctrlResultById.isFailure, true);
+      expect(ctrlResultById.error.code, 'users.admin_protected');
+
+      // 2. Controller rejects deletion by username
+      final ctrlResultByUname = await userManagementController.deleteUser('admin');
+      expect(ctrlResultByUname.isFailure, true);
+      expect(ctrlResultByUname.error.code, 'users.admin_protected');
+
+      // 3. Database operation also rejects deletion
+      final dbResult = await database.deleteUser('usr-admin-01');
+      expect(dbResult, false);
+
+      final dbResultByName = await database.deleteUser('admin');
+      expect(dbResultByName, false);
+
+      // Verify admin still exists in database
+      final adminUser = await database.getUserByUsername('admin');
+      expect(adminUser, isNotNull);
+      expect(adminUser?.username, 'admin');
+    });
+
+    test('Non-admin user can be deleted and stays deleted upon re-fetch', () async {
+      final createRes = await userManagementController.createUser(
+        username: 'temporary_user',
+        fullName: 'کاربر موقت',
+        phoneNumber: '09120000099',
+        role: 'staff',
+        initialPassword: 'Password123',
+      );
+      expect(createRes.isSuccess, true);
+
+      expect(userManagementController.state.users.any((u) => u.username == 'temporary_user'), true);
+
+      final deleteRes = await userManagementController.deleteUser(createRes.value.userId);
+      expect(deleteRes.isSuccess, true);
+
+      expect(userManagementController.state.users.any((u) => u.username == 'temporary_user'), false);
+      final inDb = await database.getUserByUsername('temporary_user');
+      expect(inDb, isNull);
     });
 
     testWidgets('ChangePasswordScreen renders inputs and validation properly', (tester) async {

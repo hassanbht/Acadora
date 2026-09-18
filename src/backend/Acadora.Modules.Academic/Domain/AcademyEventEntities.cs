@@ -59,7 +59,15 @@ public sealed class AcademyEvent : AggregateRoot<Guid>
             return Error.Validation("event.title_empty", "عنوان رویداد یا کارگاه الزامی است");
         if (capacity <= 0)
             return Error.Validation("event.invalid_capacity", "ظرفیت رویداد باید بیشتر از صفر باشد");
-        if (endDateTimeUtc <= startDateTimeUtc)
+        var startUtc = startDateTimeUtc.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(startDateTimeUtc, DateTimeKind.Utc)
+            : startDateTimeUtc.ToUniversalTime();
+
+        var endUtc = endDateTimeUtc.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(endDateTimeUtc, DateTimeKind.Utc)
+            : endDateTimeUtc.ToUniversalTime();
+
+        if (endUtc <= startUtc)
             return Error.Validation("event.invalid_dates", "زمان پایان رویداد باید بعد از زمان شروع باشد");
 
         return new AcademyEvent
@@ -70,8 +78,8 @@ public sealed class AcademyEvent : AggregateRoot<Guid>
             Description = description?.Trim() ?? string.Empty,
             Type = type,
             BranchId = branchId,
-            StartDateTimeUtc = startDateTimeUtc,
-            EndDateTimeUtc = endDateTimeUtc,
+            StartDateTimeUtc = startUtc,
+            EndDateTimeUtc = endUtc,
             Capacity = capacity,
             RegisteredCount = 0,
             TicketPrice = ticketPrice,
@@ -99,15 +107,23 @@ public sealed class AcademyEvent : AggregateRoot<Guid>
             return Error.Validation("event.title_empty", "عنوان رویداد یا کارگاه الزامی است");
         if (capacity <= 0 || capacity < RegisteredCount)
             return Error.Validation("event.invalid_capacity", $"ظرفیت جدید ({capacity}) نمی‌تواند کمتر از تعداد افراد ثبت‌نام شده ({RegisteredCount}) باشد");
-        if (endDateTimeUtc <= startDateTimeUtc)
+        var startUtc = startDateTimeUtc.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(startDateTimeUtc, DateTimeKind.Utc)
+            : startDateTimeUtc.ToUniversalTime();
+
+        var endUtc = endDateTimeUtc.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(endDateTimeUtc, DateTimeKind.Utc)
+            : endDateTimeUtc.ToUniversalTime();
+
+        if (endUtc <= startUtc)
             return Error.Validation("event.invalid_dates", "زمان پایان رویداد باید بعد از زمان شروع باشد");
 
         Title = title.Trim();
         Description = description?.Trim() ?? string.Empty;
         Type = type;
         BranchId = branchId;
-        StartDateTimeUtc = startDateTimeUtc;
-        EndDateTimeUtc = endDateTimeUtc;
+        StartDateTimeUtc = startUtc;
+        EndDateTimeUtc = endUtc;
         Capacity = capacity;
         TicketPrice = ticketPrice;
         InstructorNames = instructorNames?.Trim();

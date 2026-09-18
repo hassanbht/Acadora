@@ -54,9 +54,24 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
               ),
             ),
           IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'به‌روزرسانی اطلاعات شعب و اتاق‌ها',
+            onPressed: () async {
+              await ref.read(branchesControllerProvider.notifier).refresh();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('اطلاعات شعب و اتاق‌ها به‌روزرسانی شد'),
+                    duration: Duration(seconds: 1),
+                  ),
+                );
+              }
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.add_business_outlined),
             tooltip: 'تعریف یا حذف شعب',
-            onPressed: () => _showBranchCrudDialog(context, state),
+            onPressed: () => _showBranchCrudDialog(context),
           ),
           const BranchSwitcherDropdown(),
           const SizedBox(width: 8),
@@ -259,126 +274,146 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                     controller: _tabController,
                     children: [
                       // Tab 1: Studio Rooms Timetable
-                      state.roomSchedules.isEmpty
-                          ? const Center(child: Text('هیچ اتاق‌ای یافت نشد'))
-                          : ListView.builder(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 16),
-                              itemCount: state.roomSchedules.length,
-                              itemBuilder: (context, index) {
-                                final room = state.roomSchedules[index];
-                                return RoomScheduleCard(
-                                  room: room,
-                                  onDelete: () =>
-                                      _confirmDeleteRoom(context, room),
-                                );
-                              },
-                            ),
+                      RefreshIndicator(
+                        onRefresh: () =>
+                            ref.read(branchesControllerProvider.notifier).refresh(),
+                        color: const Color(0xFF0D9488),
+                        child: state.roomSchedules.isEmpty
+                            ? ListView(
+                                children: const [
+                                  SizedBox(height: 100),
+                                  Center(child: Text('هیچ اتاق‌ای یافت نشد')),
+                                ],
+                              )
+                            : ListView.builder(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 16),
+                                itemCount: state.roomSchedules.length,
+                                itemBuilder: (context, index) {
+                                  final room = state.roomSchedules[index];
+                                  return RoomScheduleCard(
+                                    room: room,
+                                    onDelete: () =>
+                                        _confirmDeleteRoom(context, room),
+                                  );
+                                },
+                              ),
+                      ),
 
                       // Tab 2: Teacher Dispatches
-                      state.teacherDispatches.isEmpty
-                          ? const Center(
-                              child: Text('لیست اعزام اساتید یافت نشد'))
-                          : ListView.builder(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 16),
-                              itemCount: state.teacherDispatches.length,
-                              itemBuilder: (context, index) {
-                                final dispatch = state.teacherDispatches[index];
-                                return Card(
-                                  margin: const EdgeInsets.only(bottom: 12),
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14)),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(14),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            const CircleAvatar(
-                                              backgroundColor:
-                                                  Color(0xFFE0F2FE),
-                                              child: Icon(Icons.person,
-                                                  color: Color(0xFF0284C7)),
-                                            ),
-                                            const SizedBox(width: 12),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    dispatch.teacherName,
-                                                    style: const TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        fontSize: 13),
-                                                  ),
-                                                  Text(
-                                                    dispatch.specialty,
-                                                    style: TextStyle(
-                                                        fontSize: 11,
-                                                        color: Colors
-                                                            .grey.shade600),
-                                                  ),
-                                                ],
+                      RefreshIndicator(
+                        onRefresh: () =>
+                            ref.read(branchesControllerProvider.notifier).refresh(),
+                        color: const Color(0xFF0D9488),
+                        child: state.teacherDispatches.isEmpty
+                            ? ListView(
+                                children: const [
+                                  SizedBox(height: 100),
+                                  Center(
+                                      child: Text('لیست اعزام اساتید یافت نشد')),
+                                ],
+                              )
+                            : ListView.builder(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 16),
+                                itemCount: state.teacherDispatches.length,
+                                itemBuilder: (context, index) {
+                                  final dispatch = state.teacherDispatches[index];
+                                  return Card(
+                                    margin: const EdgeInsets.only(bottom: 12),
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14)),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              const CircleAvatar(
+                                                backgroundColor:
+                                                    Color(0xFFE0F2FE),
+                                                child: Icon(Icons.person,
+                                                    color: Color(0xFF0284C7)),
                                               ),
-                                            ),
-                                            IconButton(
-                                              icon: const Icon(
-                                                  Icons.delete_outline,
-                                                  color: Colors.red,
-                                                  size: 20),
-                                              tooltip: 'لغو استقرار استاد',
-                                              onPressed: () =>
-                                                  _confirmDeleteDispatch(
-                                                      context, dispatch),
-                                            ),
-                                          ],
-                                        ),
-                                        const Divider(height: 16),
-                                        Row(
-                                          children: [
-                                            const Icon(Icons.domain,
-                                                size: 16,
-                                                color: Color(0xFF0D9488)),
-                                            const SizedBox(width: 6),
-                                            Expanded(
-                                              child: Text(
-                                                'شعب مستقر: ${dispatch.assignedBranches.join(' • ')}',
-                                                style: const TextStyle(
-                                                    fontSize: 11,
-                                                    fontWeight:
-                                                        FontWeight.bold),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      dispatch.teacherName,
+                                                      style: const TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          fontSize: 13),
+                                                    ),
+                                                    Text(
+                                                      dispatch.specialty,
+                                                      style: TextStyle(
+                                                          fontSize: 11,
+                                                          color: Colors
+                                                              .grey.shade600),
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Row(
-                                          children: [
-                                            const Icon(Icons.calendar_today,
-                                                size: 14, color: Colors.grey),
-                                            const SizedBox(width: 6),
-                                            Expanded(
-                                              child: Text(
-                                                dispatch.weeklyScheduleSummary,
-                                                style: TextStyle(
-                                                    fontSize: 11,
-                                                    color:
-                                                        Colors.grey.shade700),
+                                              IconButton(
+                                                icon: const Icon(
+                                                    Icons.delete_outline,
+                                                    color: Colors.red,
+                                                    size: 20),
+                                                tooltip: 'لغو استقرار استاد',
+                                                onPressed: () =>
+                                                    _confirmDeleteDispatch(
+                                                        context, dispatch),
                                               ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
+                                            ],
+                                          ),
+                                          const Divider(height: 16),
+                                          Row(
+                                            children: [
+                                              const Icon(Icons.domain,
+                                                  size: 16,
+                                                  color: Color(0xFF0D9488)),
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: Text(
+                                                  'شعب مستقر: ${dispatch.assignedBranches.join(' • ')}',
+                                                  style: const TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.bold),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Row(
+                                            children: [
+                                              const Icon(Icons.calendar_today,
+                                                  size: 14, color: Colors.grey),
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: Text(
+                                                  dispatch.weeklyScheduleSummary,
+                                                  style: TextStyle(
+                                                      fontSize: 11,
+                                                      color:
+                                                          Colors.grey.shade700),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                );
-                              },
-                            ),
+                                  );
+                                },
+                              ),
+                      ),
                     ],
                   ),
                 ),
@@ -387,117 +422,146 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
     );
   }
 
-  void _showBranchCrudDialog(BuildContext context, BranchesState state) {
+  void _showBranchCrudDialog(BuildContext context) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (sheetCtx) => Container(
-        padding: const EdgeInsets.all(20),
-        height: MediaQuery.of(context).size.height * 0.75,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      builder: (sheetCtx) => Consumer(
+        builder: (context, ref, _) {
+          final state = ref.watch(branchesControllerProvider);
+          return Container(
+            padding: const EdgeInsets.all(20),
+            height: MediaQuery.of(context).size.height * 0.75,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('مدیریت شعب آموزشگاه آکادورا',
-                    style:
-                        TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(sheetCtx);
-                    showDialog(
-                      context: context,
-                      builder: (_) => const CreateEditBranchDialog(),
-                    );
-                  },
-                  icon: const Icon(Icons.add, size: 16),
-                  label:
-                      const Text('شعبه جدید', style: TextStyle(fontSize: 12)),
-                  style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0D9488),
-                      foregroundColor: Colors.white),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-                'بر اساس قوانین پایداری سیستم، شعب دارای کلاس‌های فعال قابل حذف فیزیکی نیستند.',
-                style: TextStyle(fontSize: 11, color: Colors.amber.shade900)),
-            const Divider(height: 20),
-            Expanded(
-              child: ListView.separated(
-                itemCount: state.branches.length,
-                separatorBuilder: (_, __) => const Divider(height: 12),
-                itemBuilder: (ctx, i) {
-                  final b = state.branches[i];
-                  final hasActiveClasses = b.activeClassesCount > 0;
-
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(
-                      backgroundColor: b.isOnline
-                          ? Colors.purple.shade50
-                          : const Color(0xFF0D9488).withOpacity(0.12),
-                      child: Icon(
-                          b.isOnline ? Icons.laptop_chromebook : Icons.business,
-                          color: const Color(0xFF0D9488)),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('مدیریت شعب آموزشگاه آکادورا',
+                        style:
+                            TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        showDialog(
+                          context: context,
+                          builder: (_) => const CreateEditBranchDialog(),
+                        );
+                      },
+                      icon: const Icon(Icons.add, size: 16),
+                      label:
+                          const Text('شعبه جدید', style: TextStyle(fontSize: 12)),
+                      style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0D9488),
+                          foregroundColor: Colors.white),
                     ),
-                    title: Text(b.name,
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 13)),
-                    subtitle: Text(
-                        '${b.address}\nکلاس‌های فعال: ${b.activeClassesCount} • اتاق‌ها: ${b.roomsCount}',
-                        style: TextStyle(
-                            fontSize: 11, color: Colors.grey.shade600)),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.edit_outlined,
-                              color: Color(0xFF0D9488), size: 20),
-                          tooltip: 'ویرایش مشخصات شعبه',
-                          onPressed: () {
-                            Navigator.pop(sheetCtx);
-                            showDialog(
-                              context: context,
-                              builder: (_) =>
-                                  CreateEditBranchDialog(branchToEdit: b),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                    'بر اساس قوانین پایداری سیستم، شعب دارای کلاس‌های فعال قابل حذف فیزیکی نیستند.',
+                    style: TextStyle(fontSize: 11, color: Colors.amber.shade900)),
+                if (state.isLoading) ...[
+                  const SizedBox(height: 8),
+                  const LinearProgressIndicator(color: Color(0xFF0D9488)),
+                ],
+                const Divider(height: 20),
+                Expanded(
+                  child: state.branches.isEmpty
+                      ? Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.business_outlined,
+                                  size: 48, color: Colors.grey.shade400),
+                              const SizedBox(height: 12),
+                              const Text('هیچ شعبه‌ای در سامانه وجود ندارد',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold, fontSize: 13)),
+                              const SizedBox(height: 8),
+                              const Text(
+                                'برای تعریف شعبه جدید، روی دکمه «شعبه جدید» کلیک کنید.',
+                                style: TextStyle(fontSize: 11, color: Colors.grey),
+                              ),
+                            ],
+                          ),
+                        )
+                      : ListView.separated(
+                          itemCount: state.branches.length,
+                          separatorBuilder: (_, __) => const Divider(height: 12),
+                          itemBuilder: (ctx, i) {
+                            final b = state.branches[i];
+                            final hasActiveClasses = b.activeClassesCount > 0;
+
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: CircleAvatar(
+                                backgroundColor: b.isOnline
+                                    ? Colors.purple.shade50
+                                    : const Color(0xFF0D9488).withOpacity(0.12),
+                                child: Icon(
+                                    b.isOnline
+                                        ? Icons.laptop_chromebook
+                                        : Icons.business,
+                                    color: const Color(0xFF0D9488)),
+                              ),
+                              title: Text(b.name,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold, fontSize: 13)),
+                              subtitle: Text(
+                                  '${b.address}\nکلاس‌های فعال: ${b.activeClassesCount} • اتاق‌ها: ${b.roomsCount}',
+                                  style: TextStyle(
+                                      fontSize: 11, color: Colors.grey.shade600)),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    icon: const Icon(Icons.edit_outlined,
+                                        color: Color(0xFF0D9488), size: 20),
+                                    tooltip: 'ویرایش مشخصات شعبه',
+                                    onPressed: () {
+                                      showDialog(
+                                        context: context,
+                                        builder: (_) =>
+                                            CreateEditBranchDialog(branchToEdit: b),
+                                      );
+                                    },
+                                  ),
+                                  IconButton(
+                                    icon: Icon(Icons.delete_outline,
+                                        color: hasActiveClasses
+                                            ? Colors.grey
+                                            : Colors.red,
+                                        size: 20),
+                                    tooltip: hasActiveClasses
+                                        ? 'غیرقابل حذف (کلاس فعال دارد)'
+                                        : 'حذف شعبه',
+                                    onPressed: () {
+                                      if (hasActiveClasses) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                                'خطای Invariant: شعبه «${b.name}» به علت داشتن ${b.activeClassesCount} کلاس فعال در جریان، قابل حذف نیست.'),
+                                            backgroundColor: Colors.red.shade800,
+                                          ),
+                                        );
+                                      } else {
+                                        _confirmDeleteBranch(context, b);
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ),
                             );
                           },
                         ),
-                        IconButton(
-                          icon: Icon(Icons.delete_outline,
-                              color:
-                                  hasActiveClasses ? Colors.grey : Colors.red,
-                              size: 20),
-                          tooltip: hasActiveClasses
-                              ? 'غیرقابل حذف (کلاس فعال دارد)'
-                              : 'حذف شعبه',
-                          onPressed: () {
-                            if (hasActiveClasses) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                      'خطای Invariant: شعبه «${b.name}» به علت داشتن ${b.activeClassesCount} کلاس فعال در جریان، قابل حذف نیست.'),
-                                  backgroundColor: Colors.red.shade800,
-                                ),
-                              );
-                            } else {
-                              _confirmDeleteBranch(context, b);
-                            }
-                          },
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/branches_repository.dart';
 import '../../application/branches_controller.dart';
+import '../../../../core/jalali_utils.dart';
 
 class CreateEditBranchDialog extends ConsumerStatefulWidget {
   final BranchModel? branchToEdit;
@@ -139,7 +140,7 @@ class _CreateEditBranchDialogState
                   maxLines: 2,
                   decoration: InputDecoration(
                     labelText: 'نشانی دقیق شعبه *',
-                    hintText: 'تهران، خیابان...',
+                    hintText: 'آدرس شعبه',
                     prefixIcon:
                         const Icon(Icons.location_on_outlined, size: 18),
                     border: OutlineInputBorder(
@@ -157,18 +158,19 @@ class _CreateEditBranchDialogState
                   controller: _phoneCtrl,
                   textDirection: TextDirection.ltr,
                   keyboardType: TextInputType.phone,
+                  inputFormatters: [
+                    const IranDigitsOnlyFormatter(maxLength: 11),
+                  ],
                   decoration: InputDecoration(
                     labelText: 'تلفن تماس شعبه *',
-                    hintText: '۰۲۱-۸۸۸۸۱۰۰۰',
+                    hintText: '۰۲۱۸۸۸۸۱۰۰۰',
                     prefixIcon: const Icon(Icons.phone_outlined, size: 18),
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12)),
                     contentPadding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 12),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'شماره تلفن الزامی است'
-                      : null,
+                  validator: (v) => JalaliUtils.validateIranianLandline(v),
                 ),
                 const SizedBox(height: 14),
 
@@ -261,7 +263,7 @@ class _CreateEditBranchDialogState
             ? _codeCtrl.text.trim()
             : widget.branchToEdit!.code,
         address: _addressCtrl.text.trim(),
-        phone: _phoneCtrl.text.trim(),
+        phone: JalaliUtils.toEnglishDigits(_phoneCtrl.text.trim()),
         isOnline: _isOnline,
       );
       final res = await controller.updateBranch(updated);
@@ -291,7 +293,7 @@ class _CreateEditBranchDialogState
         name: _nameCtrl.text.trim(),
         code: _codeCtrl.text.trim().isNotEmpty ? _codeCtrl.text.trim() : null,
         address: _addressCtrl.text.trim(),
-        phone: _phoneCtrl.text.trim(),
+        phone: JalaliUtils.toEnglishDigits(_phoneCtrl.text.trim()),
         isOnline: _isOnline,
       );
       if (mounted) {
