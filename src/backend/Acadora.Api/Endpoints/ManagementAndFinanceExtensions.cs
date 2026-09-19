@@ -496,27 +496,33 @@ public static class ManagementAndFinanceExtensions
         // ─── 4. Standard Academic Assignments & Homework ──────────────────────────
         var assignments = app.MapGroup("/api/v1/academic/assignments").WithTags("Academic Assignments");
 
-        assignments.MapGet("", async (AppDbContext db, ITenantContext tenant, [FromQuery] Guid? classGroupId) =>
+        assignments.MapGet("", async (AppDbContext db, ITenantContext tenant, ITenantCacheService cache, [FromQuery] Guid? classGroupId) =>
         {
-            var query = db.HomeworkAssignments.Where(a => a.TenantId == tenant.TenantId);
-            if (classGroupId.HasValue && classGroupId.Value != Guid.Empty)
+            var cacheKey = $"academic:assignments:list:{classGroupId?.ToString() ?? "all"}";
+            var result = await cache.GetOrCreateAsync(cacheKey, async () =>
             {
-                query = query.Where(a => a.ClassGroupId == classGroupId.Value);
-            }
+                var query = db.HomeworkAssignments.AsNoTracking().Where(a => a.TenantId == tenant.TenantId);
+                if (classGroupId.HasValue && classGroupId.Value != Guid.Empty)
+                {
+                    query = query.Where(a => a.ClassGroupId == classGroupId.Value);
+                }
 
-            var list = await query.OrderByDescending(a => a.CreatedAtUtc).ToListAsync();
-            return Results.Ok(list.Select(a => new
-            {
-                id = a.Id,
-                classGroupId = a.ClassGroupId,
-                courseId = a.CourseId,
-                title = a.Title,
-                description = a.Description,
-                dueDateUtc = a.DueDateUtc,
-                maxScore = a.MaxScore,
-                attachmentUrl = a.AttachmentUrl,
-                createdAtUtc = a.CreatedAtUtc
-            }));
+                var list = await query.OrderByDescending(a => a.CreatedAtUtc).ToListAsync();
+                return list.Select(a => new
+                {
+                    id = a.Id,
+                    classGroupId = a.ClassGroupId,
+                    courseId = a.CourseId,
+                    title = a.Title,
+                    description = a.Description,
+                    dueDateUtc = a.DueDateUtc,
+                    maxScore = a.MaxScore,
+                    attachmentUrl = a.AttachmentUrl,
+                    createdAtUtc = a.CreatedAtUtc
+                }).ToList();
+            }, TimeSpan.FromMinutes(10));
+
+            return Results.Ok(result);
         }).RequireCapability(AppPermissions.CoursesRead);
 
         assignments.MapGet("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
@@ -539,7 +545,7 @@ public static class ManagementAndFinanceExtensions
             });
         }).RequireCapability(AppPermissions.CoursesRead);
 
-        assignments.MapPost("", async (CreateHomeworkAssignmentDto dto, AppDbContext db, ITenantContext tenant) =>
+        assignments.MapPost("", async (CreateHomeworkAssignmentDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
         {
             var effectiveClassGroupId = dto.ClassGroupId != Guid.Empty ? dto.ClassGroupId : (dto.ClassId ?? Guid.Empty);
             var courseId = dto.CourseId;
@@ -566,6 +572,7 @@ public static class ManagementAndFinanceExtensions
 
             db.HomeworkAssignments.Add(aResult.Value);
             await db.SaveChangesAsync();
+            await cache.RemoveByPrefixAsync("academic:assignments:");
 
             var a = aResult.Value;
             return Results.Created($"/api/v1/academic/assignments/{a.Id}", new
@@ -874,7 +881,7 @@ public static class ManagementAndFinanceExtensions
             AppDbContext db,
             ITenantContext tenant) =>
         {
-            var query = db.ProgressReportCards.Where(r => r.TenantId == tenant.TenantId);
+            var query = db.ProgressReportCards.AsNoTracking().Where(r => r.TenantId == tenant.TenantId);
 
             if (!string.IsNullOrWhiteSpace(studentId) && Guid.TryParse(studentId, out var sGuid))
             {

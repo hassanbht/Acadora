@@ -127,7 +127,11 @@ class _CreateEditCertificateDialogState
       text: cert?.issueDateJalali ?? JalaliUtils.formatJalali(DateTime.now()),
     );
     _scoreCtrl = TextEditingController(
-      text: cert != null ? cert.scorePercent.toString() : '98.5',
+      text: cert != null && cert.scorePercent > 0
+          ? (cert.scorePercent % 1 == 0
+              ? cert.scorePercent.toInt().toString()
+              : cert.scorePercent.toString())
+          : '',
     );
     _certNumberCtrl = TextEditingController(
       text: cert?.certificateNumber ??
@@ -166,7 +170,20 @@ class _CreateEditCertificateDialogState
         ref.read(certGradeProvider.notifier).state = initGrade;
         ref.read(certPublishedProvider.notifier).state = initPublished;
 
-        _initCourseOptionsAndSelection(initCourseId, initCourseTitle);
+        final academicRepo = ref.read(academicRepositoryProvider);
+        if (academicRepo.teachers.isEmpty) {
+          academicRepo.reload().then((_) {
+            if (mounted) {
+              _initCourseOptionsAndSelection(initCourseId, initCourseTitle);
+            }
+          }).catchError((_) {
+            if (mounted) {
+              _initCourseOptionsAndSelection(initCourseId, initCourseTitle);
+            }
+          });
+        } else {
+          _initCourseOptionsAndSelection(initCourseId, initCourseTitle);
+        }
       }
     });
   }
@@ -202,14 +219,37 @@ class _CreateEditCertificateDialogState
     // ۲. استخراج از دوره‌های عمومی در صورتی که کلاسی نداشتند
     for (final c in academicRepo.courses) {
       if (!options.any((o) => o.courseId == c.id || o.courseTitle == c.title)) {
+        String teacherName = '';
+        final offering = academicRepo.getOfferingByCourseId(c.id);
+        if (offering != null && offering.teacherName.trim().isNotEmpty) {
+          teacherName = offering.teacherName.trim();
+        } else {
+          final matchedCls = academicRepo.classes
+              .where((cg) => cg.courseId == c.id || cg.courseTitle == c.title)
+              .firstOrNull;
+          if (matchedCls != null && matchedCls.teacherName.trim().isNotEmpty) {
+            teacherName = matchedCls.teacherName.trim();
+          }
+        }
+
         options.add(CertificateCourseOption(
           courseId: c.id,
           courseTitle: c.title,
           durationHours: 36,
-          primaryTeacherName: '',
+          primaryTeacherName: teacherName,
           isCompleted: false,
         ));
       }
+    }
+
+    if (options.isEmpty) {
+      options.add(CertificateCourseOption(
+        courseId: initCourseId,
+        courseTitle: initCourseTitle,
+        durationHours: 36,
+        primaryTeacherName: '',
+        isCompleted: false,
+      ));
     }
 
     // اولویت‌بندی: دوره‌های پایان‌یافته ابتدا نشان داده شوند
@@ -245,29 +285,49 @@ class _CreateEditCertificateDialogState
         _hoursCtrl.text = option.durationHours.toString();
       }
 
-      // تنظیم لیست و مقدار استاد دوره
+      final academicRepo = ref.read(academicRepositoryProvider);
+
+      // استخراج استاد اصلی دوره انتخاب‌شده
+      String effectiveTeacher = option.primaryTeacherName.trim();
+      if (effectiveTeacher.isEmpty) {
+        final offering = academicRepo.getOfferingByCourseId(option.courseId);
+        if (offering != null && offering.teacherName.trim().isNotEmpty) {
+          effectiveTeacher = offering.teacherName.trim();
+        } else {
+          final matchedCls = academicRepo.classes
+              .where((cg) => cg.courseId == option.courseId || cg.courseTitle == option.courseTitle)
+              .firstOrNull;
+          if (matchedCls != null && matchedCls.teacherName.trim().isNotEmpty) {
+            effectiveTeacher = matchedCls.teacherName.trim();
+          }
+        }
+      }
+
+      // تنظیم لیست اساتید از اساتید تعریف‌شده در دیتابیس سرور
       final teachers = <String>[];
-      if (option.primaryTeacherName.isNotEmpty) {
-        teachers.add(option.primaryTeacherName);
+      if (effectiveTeacher.isNotEmpty) {
+        teachers.add(effectiveTeacher);
       }
       if (option.assistantTeacherName != null &&
-          option.assistantTeacherName!.isNotEmpty) {
-        teachers.add(option.assistantTeacherName!);
+          option.assistantTeacherName!.trim().isNotEmpty &&
+          !teachers.contains(option.assistantTeacherName!.trim())) {
+        teachers.add(option.assistantTeacherName!.trim());
       }
-      final academicRepo = ref.read(academicRepositoryProvider);
       for (final t in academicRepo.teachers) {
-        if (!teachers.contains(t.fullName)) {
-          teachers.add(t.fullName);
+        final cleanName = t.fullName.trim();
+        if (cleanName.isNotEmpty && !teachers.contains(cleanName)) {
+          teachers.add(cleanName);
         }
       }
       _availableTeachers = teachers;
 
-      if (option.primaryTeacherName.isNotEmpty &&
-          (!isInitial || _instructorNameCtrl.text.isEmpty)) {
-        _instructorNameCtrl.text = option.primaryTeacherName;
-        _selectedTeacher = option.primaryTeacherName;
-      } else if (teachers.isNotEmpty && _selectedTeacher == null) {
+      // استاد دوره انتخابی در فیلد انتخاب مربی قرار می‌گیرد
+      if (effectiveTeacher.isNotEmpty) {
+        _selectedTeacher = effectiveTeacher;
+        _instructorNameCtrl.text = effectiveTeacher;
+      } else if (teachers.isNotEmpty) {
         _selectedTeacher = teachers.first;
+        _instructorNameCtrl.text = teachers.first;
       }
 
       // لود کردن دانش‌آموزان ثبت‌نامی و حاضر در این دوره
@@ -536,12 +596,12 @@ class _CreateEditCertificateDialogState
                         Expanded(
                           child: DropdownButtonFormField<String>(
                             value: (_selectedStudentId != null &&
-                                    _availableStudents.any(
-                                        (s) => s['id'] == _selectedStudentId))
+                                    (_selectedStudentId == '__custom__' ||
+                                     _availableStudents.any((s) => s['id'] == _selectedStudentId)))
                                 ? _selectedStudentId
                                 : (_availableStudents.isNotEmpty
                                     ? _availableStudents.first['id']
-                                    : null),
+                                    : '__custom__'),
                             isExpanded: true,
                             decoration: InputDecoration(
                               labelText:
@@ -560,11 +620,13 @@ class _CreateEditCertificateDialogState
                                                 const TextStyle(fontSize: 13),
                                             overflow: TextOverflow.ellipsis),
                                       )),
-                              const DropdownMenuItem<String>(
+                              DropdownMenuItem<String>(
                                 value: '__custom__',
                                 child: Text(
-                                  'سایر / نام دستی هنرجو...',
-                                  style: TextStyle(
+                                  _availableStudents.isEmpty
+                                      ? 'هنرجویی برای این دوره ثبت نشده است (ورود دستی)...'
+                                      : 'سایر / نام دستی هنرجو...',
+                                  style: const TextStyle(
                                       fontSize: 13,
                                       fontStyle: FontStyle.italic,
                                       color: Color(0xFFD97706)),
@@ -590,16 +652,16 @@ class _CreateEditCertificateDialogState
                         ),
                         const SizedBox(width: 12),
 
-                        // دراپ‌داون انتخاب استاد از اساتید این دوره
+                        // دراپ‌داون انتخاب استاد از اساتید این دوره / دیتابیس سرور
                         Expanded(
                           child: DropdownButtonFormField<String>(
                             value: (_selectedTeacher != null &&
-                                    _availableTeachers
-                                        .contains(_selectedTeacher))
+                                    (_selectedTeacher == '__custom_teacher__' ||
+                                     _availableTeachers.contains(_selectedTeacher)))
                                 ? _selectedTeacher
                                 : (_availableTeachers.isNotEmpty
                                     ? _availableTeachers.first
-                                    : null),
+                                    : '__custom_teacher__'),
                             isExpanded: true,
                             decoration: InputDecoration(
                               labelText: 'انتخاب مربی / استاد ارزیاب *',
@@ -646,36 +708,46 @@ class _CreateEditCertificateDialogState
                       ],
                     ),
 
-                    const SizedBox(height: 12),
-
-                    // فیلدهای متنی نام هنرجو و نام مربی جهت ویرایش یا ورود دستی
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _studentNameCtrl,
-                            decoration: InputDecoration(
-                              labelText: 'نام و نام خانوادگی هنرجو',
-                              prefixIcon: const Icon(Icons.person),
-                              border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12)),
+                    // فیلدهای دستی فقط در صورت نیاز (انتخاب ورود دستی یا خالی بودن لیست)
+                    if (_selectedStudentId == '__custom__' ||
+                        _availableStudents.isEmpty ||
+                        _selectedTeacher == '__custom_teacher__' ||
+                        _availableTeachers.isEmpty) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          if (_selectedStudentId == '__custom__' || _availableStudents.isEmpty)
+                            Expanded(
+                              child: TextField(
+                                controller: _studentNameCtrl,
+                                decoration: InputDecoration(
+                                  labelText: 'نام و نام خانوادگی هنرجو',
+                                  hintText: 'نام و نام خانوادگی هنرجو را وارد نمایید',
+                                  prefixIcon: const Icon(Icons.person),
+                                  border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12)),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextField(
-                            controller: _instructorNameCtrl,
-                            decoration: InputDecoration(
-                              labelText: 'نام استاد / مربی دوره',
-                              prefixIcon: const Icon(Icons.school),
-                              border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12)),
+                          if ((_selectedStudentId == '__custom__' || _availableStudents.isEmpty) &&
+                              (_selectedTeacher == '__custom_teacher__' || _availableTeachers.isEmpty))
+                            const SizedBox(width: 12),
+                          if (_selectedTeacher == '__custom_teacher__' || _availableTeachers.isEmpty)
+                            Expanded(
+                              child: TextField(
+                                controller: _instructorNameCtrl,
+                                decoration: InputDecoration(
+                                  labelText: 'نام استاد / مربی دوره',
+                                  hintText: 'نام استاد ارزیاب را وارد نمایید',
+                                  prefixIcon: const Icon(Icons.school),
+                                  border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12)),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
 
                     const SizedBox(height: 18),
 
@@ -896,9 +968,26 @@ class _CreateEditCertificateDialogState
   }
 
   Future<void> _saveCertificate() async {
+    if (_studentNameCtrl.text.trim().isEmpty &&
+        _selectedStudentId != null &&
+        _selectedStudentId != '__custom__') {
+      final match = _availableStudents.firstWhere(
+        (s) => s['id'] == _selectedStudentId,
+        orElse: () => {},
+      );
+      if (match.isNotEmpty && match['name'] != null) {
+        _studentNameCtrl.text = match['name']!;
+      }
+    }
+    if (_instructorNameCtrl.text.trim().isEmpty &&
+        _selectedTeacher != null &&
+        _selectedTeacher != '__custom_teacher__') {
+      _instructorNameCtrl.text = _selectedTeacher!;
+    }
+
     if (_studentNameCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('لطفاً نام هنرجو را وارد کنید')),
+        const SnackBar(content: Text('لطفاً نام هنرجو را وارد یا انتخاب کنید')),
       );
       return;
     }
@@ -915,7 +1004,8 @@ class _CreateEditCertificateDialogState
 
     final controller = ref.read(certificatesControllerProvider.notifier);
     final hours = int.tryParse(_hoursCtrl.text.trim()) ?? 36;
-    final score = double.tryParse(_scoreCtrl.text.trim()) ?? 100.0;
+    final scoreText = _scoreCtrl.text.trim();
+    final score = scoreText.isNotEmpty ? (double.tryParse(scoreText) ?? 0.0) : 0.0;
     final studentId =
         (_selectedStudentId != null && _selectedStudentId != '__custom__')
             ? _selectedStudentId!

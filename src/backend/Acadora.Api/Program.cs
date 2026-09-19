@@ -746,7 +746,7 @@ branches.MapGet("/", async (AppDbContext db, ITenantContext tenant) =>
     }));
 }).RequireCapability(AppPermissions.BranchesRead);
 
-branches.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+branches.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
     var branch = await db.Branches.FirstOrDefaultAsync(b => b.Id == id && b.TenantId == tenant.TenantId);
     if (branch == null)
@@ -759,11 +759,12 @@ branches.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext
     branch.SetStatus(false);
     branch.SoftDelete(DateTime.UtcNow);
     await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("catalog:branches:");
 
     return Results.Ok(new { message = "شعبه با موفقیت غیرفعال شد" });
 }).RequireCapability(AppPermissions.BranchesManage);
 
-branches.MapPost("/", async (CreateBranchDto dto, IValidator<CreateBranchDto> validator, ITenantContext tenant, AppDbContext db) =>
+branches.MapPost("/", async (CreateBranchDto dto, IValidator<CreateBranchDto> validator, ITenantContext tenant, AppDbContext db, ITenantCacheService cache) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -775,6 +776,7 @@ branches.MapPost("/", async (CreateBranchDto dto, IValidator<CreateBranchDto> va
 
     db.Branches.Add(branch.Value);
     await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("catalog:branches:");
 
     return Results.Created($"/api/v1/admin/branches/{branch.Value.Id}", new
     {
@@ -785,7 +787,7 @@ branches.MapPost("/", async (CreateBranchDto dto, IValidator<CreateBranchDto> va
     });
 }).RequireCapability(AppPermissions.BranchesManage);
 
-branches.MapPut("/{id:guid}", async (Guid id, UpdateBranchDto dto, IValidator<UpdateBranchDto> validator, AppDbContext db, ITenantContext tenant) =>
+branches.MapPut("/{id:guid}", async (Guid id, UpdateBranchDto dto, IValidator<UpdateBranchDto> validator, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -809,6 +811,7 @@ branches.MapPut("/{id:guid}", async (Guid id, UpdateBranchDto dto, IValidator<Up
             .SetProperty(b => b.Email, branch.Email)
             .SetProperty(b => b.ManagerPersonId, branch.ManagerPersonId)
             .SetProperty(b => b.UpdatedAtUtc, branch.UpdatedAtUtc));
+    await cache.RemoveByPrefixAsync("catalog:branches:");
 
     return Results.Ok(new
     {
@@ -824,14 +827,16 @@ branches.MapPut("/{id:guid}", async (Guid id, UpdateBranchDto dto, IValidator<Up
 
 var branchesList = app.MapGroup("/api/v1/branches").WithTags("Branches");
 
-branchesList.MapGet("/", async (AppDbContext db, ITenantContext tenant) =>
+branchesList.MapGet("/", async (AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
-    var list = await db.Branches
-        .AsNoTracking()
-        .Where(b => b.TenantId == tenant.TenantId && b.IsActive)
-        .OrderBy(b => b.Name)
-        .Select(b => new BranchDto(b.Id, b.Name, b.Code, b.Address, b.IsActive))
-        .ToListAsync();
+    var list = await cache.GetOrCreateAsync("catalog:branches:all", async () =>
+        await db.Branches
+            .AsNoTracking()
+            .Where(b => b.TenantId == tenant.TenantId && b.IsActive)
+            .OrderBy(b => b.Name)
+            .Select(b => new BranchDto(b.Id, b.Name, b.Code, b.Address, b.IsActive))
+            .ToListAsync(),
+        TimeSpan.FromHours(1));
 
     return Results.Ok(list);
 }).RequireCapability(AppPermissions.RoomsRead);
@@ -839,27 +844,30 @@ branchesList.MapGet("/", async (AppDbContext db, ITenantContext tenant) =>
 // 4. Room Management Endpoints (ACD-0003)
 var rooms = app.MapGroup("/api/v1/admin/branches/{branchId:guid}/rooms").WithTags("Rooms");
 
-rooms.MapGet("/", async (Guid branchId, AppDbContext db, ITenantContext tenant) =>
+rooms.MapGet("/", async (Guid branchId, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
     if (!tenant.CanAccessBranch(branchId))
         return Results.Forbid();
 
-    // اصلاح بحرانی: قبلاً همیشه ۲ اتاق ساختگی با Guid.NewGuid() تازه برمی‌گشت، فارغ از اینکه چه چیزی
-    // واقعاً ثبت شده بود.
-    var realRooms = await db.Rooms.Where(r => r.BranchId == branchId && r.IsActive).ToListAsync();
-    return Results.Ok(realRooms.Select(r => new
+    var list = await cache.GetOrCreateAsync($"catalog:rooms:{branchId}", async () =>
     {
-        id = r.Id,
-        branchId = r.BranchId,
-        name = r.Name,
-        code = r.Code,
-        capacity = r.Capacity,
-        type = r.Type.ToString(),
-        isActive = r.IsActive
-    }));
+        var realRooms = await db.Rooms.AsNoTracking().Where(r => r.BranchId == branchId && r.IsActive).ToListAsync();
+        return realRooms.Select(r => new
+        {
+            id = r.Id,
+            branchId = r.BranchId,
+            name = r.Name,
+            code = r.Code,
+            capacity = r.Capacity,
+            type = r.Type.ToString(),
+            isActive = r.IsActive
+        }).ToList();
+    }, TimeSpan.FromMinutes(30));
+
+    return Results.Ok(list);
 }).RequireCapability(AppPermissions.RoomsRead);
 
-rooms.MapPost("/", async (Guid branchId, CreateRoomDto dto, IValidator<CreateRoomDto> validator, AppDbContext db, ITenantContext tenant) =>
+rooms.MapPost("/", async (Guid branchId, CreateRoomDto dto, IValidator<CreateRoomDto> validator, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
     if (!tenant.CanAccessBranch(branchId))
         return Results.Forbid();
@@ -875,6 +883,7 @@ rooms.MapPost("/", async (Guid branchId, CreateRoomDto dto, IValidator<CreateRoo
     // اصلاح بحرانی: قبلاً این endpoint AppDbContext نداشت — اتاق هرگز ذخیره نمی‌شد.
     db.Rooms.Add(room.Value);
     await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync($"catalog:rooms:{branchId}");
 
     return Results.Created($"/api/v1/admin/branches/{branchId}/rooms/{room.Value.Id}", new
     {
@@ -1327,31 +1336,36 @@ audit.MapGet("/", (ITenantContext tenant) =>
 var people = app.MapGroup("/api/v1/people").WithTags("People Management");
 
 // Students (ACD-2001)
-people.MapGet("/students", async (AppDbContext db, ITenantContext tenant) =>
+people.MapGet("/students", async (AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
-    var students = await db.StudentProfiles
-        .Where(s => s.DeletedAtUtc == null)
-        .ToListAsync();
-
-    var personIds = students.Select(s => s.PersonId).ToList();
-    var persons = await db.Persons
-        .Where(p => personIds.Contains(p.Id))
-        .ToDictionaryAsync(p => p.Id);
-
-    var result = students.Select(s =>
+    var result = await cache.GetOrCreateAsync("people:students:list", async () =>
     {
-        persons.TryGetValue(s.PersonId, out var person);
-        return new
+        var students = await db.StudentProfiles
+            .AsNoTracking()
+            .Where(s => s.DeletedAtUtc == null)
+            .ToListAsync();
+
+        var personIds = students.Select(s => s.PersonId).ToList();
+        var persons = await db.Persons
+            .AsNoTracking()
+            .Where(p => personIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id);
+
+        return students.Select(s =>
         {
-            id = s.Id,
-            personId = s.PersonId,
-            fullName = person != null ? $"{person.FirstName} {person.LastName}" : "هنرجوی آکادورا",
-            mobile = person?.MobilePhone?.Value ?? "09120000000",
-            status = "Active",
-            studentNumber = $"STU-{s.Id.ToString()[..4].ToUpper()}",
-            emergencyContact = person?.EmergencyContact ?? "نامشخص"
-        };
-    }).ToList();
+            persons.TryGetValue(s.PersonId, out var person);
+            return new
+            {
+                id = s.Id,
+                personId = s.PersonId,
+                fullName = person != null ? $"{person.FirstName} {person.LastName}" : "هنرجوی آکادورا",
+                mobile = person?.MobilePhone?.Value ?? "09120000000",
+                status = "Active",
+                studentNumber = $"STU-{s.Id.ToString()[..4].ToUpper()}",
+                emergencyContact = person?.EmergencyContact ?? "نامشخص"
+            };
+        }).ToList();
+    }, TimeSpan.FromMinutes(10));
 
     return Results.Ok(result);
 }).RequireCapability(AppPermissions.StudentsRead);
@@ -1755,19 +1769,25 @@ people.MapDelete("/students/{studentId:guid}/guardians/{guardianId:guid}", async
 }).RequireCapability(AppPermissions.GuardiansManage);
 
 // Guardians (ACD-2002)
-people.MapGet("/guardians", async (AppDbContext db, ITenantContext tenant) =>
+people.MapGet("/guardians", async (AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
-    var list = await db.Persons
-        .Where(p => p.Type == PersonType.Guardian && p.DeletedAtUtc == null)
-        .ToListAsync();
-
-    return Results.Ok(list.Select(g => new
+    var result = await cache.GetOrCreateAsync("people:guardians:list", async () =>
     {
-        id = g.Id,
-        fullName = g.FullName,
-        mobile = g.MobilePhone?.Value ?? "",
-        nationalCode = g.NationalCode ?? ""
-    }));
+        var list = await db.Persons
+            .AsNoTracking()
+            .Where(p => p.Type == PersonType.Guardian && p.DeletedAtUtc == null)
+            .ToListAsync();
+
+        return list.Select(g => new
+        {
+            id = g.Id,
+            fullName = g.FullName,
+            mobile = g.MobilePhone?.Value ?? "",
+            nationalCode = g.NationalCode ?? ""
+        }).ToList();
+    }, TimeSpan.FromMinutes(15));
+
+    return Results.Ok(result);
 }).RequireCapability(AppPermissions.GuardiansRead);
 
 people.MapPost("/guardians", async (CreateGuardianDto dto, IValidator<CreateGuardianDto> validator, AppDbContext db, ITenantContext tenant, IPasswordHasher hasher) =>
@@ -1825,36 +1845,41 @@ people.MapPost("/guardians", async (CreateGuardianDto dto, IValidator<CreateGuar
 }).RequireCapability(AppPermissions.GuardiansManage);
 
 // Teachers (ACD-2003)
-people.MapGet("/teachers", async (AppDbContext db, ITenantContext tenant) =>
+people.MapGet("/teachers", async (AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
-    var teachers = await db.TeacherProfiles
-        .Where(t => t.DeletedAtUtc == null)
-        .ToListAsync();
-
-    var personIds = teachers.Select(t => t.PersonId).ToList();
-    var persons = await db.Persons
-        .Where(p => personIds.Contains(p.Id))
-        .ToDictionaryAsync(p => p.Id);
-
-    var result = teachers.Select(t =>
+    var result = await cache.GetOrCreateAsync("people:teachers:list", async () =>
     {
-        persons.TryGetValue(t.PersonId, out var person);
-        return new
+        var teachers = await db.TeacherProfiles
+            .AsNoTracking()
+            .Where(t => t.DeletedAtUtc == null)
+            .ToListAsync();
+
+        var personIds = teachers.Select(t => t.PersonId).ToList();
+        var persons = await db.Persons
+            .AsNoTracking()
+            .Where(p => personIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id);
+
+        return teachers.Select(t =>
         {
-            id = t.Id,
-            personId = t.PersonId,
-            fullName = person != null ? $"{person.FirstName} {person.LastName}" : "استاد آکادورا",
-            mobile = person?.MobilePhone?.Value ?? "",
-            paymentModel = t.PaymentModel.ToString(),
-            skills = t.Skills,
-            status = "Active"
-        };
-    });
+            persons.TryGetValue(t.PersonId, out var person);
+            return new
+            {
+                id = t.Id,
+                personId = t.PersonId,
+                fullName = person != null ? $"{person.FirstName} {person.LastName}" : "استاد آکادورا",
+                mobile = person?.MobilePhone?.Value ?? "",
+                paymentModel = t.PaymentModel.ToString(),
+                skills = t.Skills,
+                status = "Active"
+            };
+        }).ToList();
+    }, TimeSpan.FromMinutes(30));
 
     return Results.Ok(result);
 }).RequireCapability(AppPermissions.TeachersRead);
 
-people.MapPost("/teachers", async (CreateTeacherDto dto, IValidator<CreateTeacherDto> validator, AppDbContext db, ITenantContext tenant, IPasswordHasher hasher) =>
+people.MapPost("/teachers", async (CreateTeacherDto dto, IValidator<CreateTeacherDto> validator, AppDbContext db, ITenantContext tenant, IPasswordHasher hasher, ITenantCacheService cache) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -1921,6 +1946,7 @@ people.MapPost("/teachers", async (CreateTeacherDto dto, IValidator<CreateTeache
     }
 
     await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("people:teachers:");
 
     return Results.Created($"/api/v1/people/teachers/{teacherResult.Value.Id}", new
     {
@@ -1959,7 +1985,7 @@ people.MapPut("/teachers/{teacherId:guid}/contract", async (Guid teacherId, Upda
 }).RequireCapability(AppPermissions.TeachersManage);
 
 // Teacher Profile: Set Status
-people.MapPut("/teachers/{teacherId:guid}/status", async (Guid teacherId, SetTeacherStatusDto dto, AppDbContext db, ITenantContext tenant) =>
+people.MapPut("/teachers/{teacherId:guid}/status", async (Guid teacherId, SetTeacherStatusDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
     var profile = await db.TeacherProfiles.FirstOrDefaultAsync(t => t.Id == teacherId && t.TenantId == tenant.TenantId);
     if (profile == null)
@@ -1967,6 +1993,7 @@ people.MapPut("/teachers/{teacherId:guid}/status", async (Guid teacherId, SetTea
 
     profile.SetStatus(dto.Status);
     await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("people:teachers:");
     return Results.Ok(new { status = profile.Status.ToString(), message = "وضعیت استاد تغییر کرد" });
 }).RequireCapability(AppPermissions.TeachersManage);
 
@@ -2793,38 +2820,42 @@ academic.MapPut("/course-levels/{id:guid}/status", async (Guid id, SetStatusDto 
 }).RequireCapability(AppPermissions.CoursesManage);
 
 // Course Offerings (Data & Form Spec Module 07)
-academic.MapGet("/course-offerings", async (Guid? courseId, Guid? branchId, Guid? academicTermId, bool? isActive, AppDbContext db, ITenantContext tenant) =>
+academic.MapGet("/course-offerings", async (Guid? courseId, Guid? branchId, Guid? academicTermId, bool? isActive, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
-    var query = db.CourseOfferings.AsQueryable();
-    if (courseId.HasValue) query = query.Where(o => o.CourseId == courseId.Value);
-    if (branchId.HasValue) query = query.Where(o => o.BranchId == branchId.Value);
-    if (academicTermId.HasValue) query = query.Where(o => o.AcademicTermId == academicTermId.Value);
-    if (isActive.HasValue) query = query.Where(o => o.IsActive == isActive.Value);
+    var cacheKey = $"academic:offerings:list:{courseId?.ToString() ?? "all"}:{branchId?.ToString() ?? "all"}:{academicTermId?.ToString() ?? "all"}:{isActive?.ToString() ?? "all"}";
+    var offerings = await cache.GetOrCreateAsync(cacheKey, async () =>
+    {
+        var query = db.CourseOfferings.AsNoTracking().Where(o => o.DeletedAtUtc == null);
+        if (courseId.HasValue) query = query.Where(o => o.CourseId == courseId.Value);
+        if (branchId.HasValue) query = query.Where(o => o.BranchId == branchId.Value);
+        if (academicTermId.HasValue) query = query.Where(o => o.AcademicTermId == academicTermId.Value);
+        if (isActive.HasValue) query = query.Where(o => o.IsActive == isActive.Value);
 
-    var offerings = await query
-        .OrderByDescending(o => o.CreatedAtUtc)
-        .Select(o => new
-        {
-            id = o.Id,
-            courseId = o.CourseId,
-            branchId = o.BranchId,
-            academicTermId = o.AcademicTermId,
-            startDateUtc = o.StartDateUtc,
-            endDateUtc = o.EndDateUtc,
-            sessionCount = o.SessionCount,
-            sessionDurationMinutes = o.SessionDurationMinutes,
-            capacity = o.Capacity,
-            basePriceRials = o.BasePrice.Rials,
-            registrationFeeRials = o.RegistrationFee.Rials,
-            materialFeeRials = o.MaterialFee.Rials,
-            totalBasePriceRials = o.TotalBasePrice.Rials,
-            basePriceTomans = o.BasePrice.ToTomans(),
-            totalBasePriceTomans = o.TotalBasePrice.ToTomans(),
-            isActive = o.IsActive,
-            notes = o.Notes,
-            createdAtUtc = o.CreatedAtUtc
-        })
-        .ToListAsync();
+        return await query
+            .OrderByDescending(o => o.CreatedAtUtc)
+            .Select(o => new
+            {
+                id = o.Id,
+                courseId = o.CourseId,
+                branchId = o.BranchId,
+                academicTermId = o.AcademicTermId,
+                startDateUtc = o.StartDateUtc,
+                endDateUtc = o.EndDateUtc,
+                sessionCount = o.SessionCount,
+                sessionDurationMinutes = o.SessionDurationMinutes,
+                capacity = o.Capacity,
+                basePriceRials = o.BasePrice.Rials,
+                registrationFeeRials = o.RegistrationFee.Rials,
+                materialFeeRials = o.MaterialFee.Rials,
+                totalBasePriceRials = o.TotalBasePrice.Rials,
+                basePriceTomans = o.BasePrice.ToTomans(),
+                totalBasePriceTomans = o.TotalBasePrice.ToTomans(),
+                isActive = o.IsActive,
+                notes = o.Notes,
+                createdAtUtc = o.CreatedAtUtc
+            })
+            .ToListAsync();
+    }, TimeSpan.FromMinutes(20));
 
     return Results.Ok(offerings);
 }).RequireCapability(AppPermissions.CoursesRead);
@@ -2857,7 +2888,7 @@ academic.MapGet("/course-offerings/{id:guid}", async (Guid id, AppDbContext db, 
     });
 }).RequireCapability(AppPermissions.CoursesRead);
 
-academic.MapPost("/course-offerings", async (CreateCourseOfferingDto dto, IValidator<CreateCourseOfferingDto> validator, AppDbContext db, ITenantContext tenant) =>
+academic.MapPost("/course-offerings", async (CreateCourseOfferingDto dto, IValidator<CreateCourseOfferingDto> validator, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2884,6 +2915,7 @@ academic.MapPost("/course-offerings", async (CreateCourseOfferingDto dto, IValid
 
     db.CourseOfferings.Add(offering.Value);
     await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("academic:offerings:");
 
     return Results.Created($"/api/v1/academic/course-offerings/{offering.Value.Id}", new
     {
@@ -2952,62 +2984,74 @@ academic.MapDelete("/course-offerings/{id:guid}", async (Guid id, AppDbContext d
 // Class Groups (ACD-4001 to ACD-4004)
 var classes = app.MapGroup("/api/v1/academic/classes").WithTags("Class Groups & Sessions");
 
-classes.MapGet("/", async (Guid? branchId, Guid? courseLevelId, AppDbContext db, ITenantContext tenant) =>
+classes.MapGet("/", async (Guid? branchId, Guid? courseLevelId, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
-    var list = await db.ClassGroups
-        .Include(c => c.Sessions)
-        .Where(c => c.DeletedAtUtc == null && (!branchId.HasValue || c.BranchId == branchId.Value))
-        .ToListAsync();
-
-    var courseLevelIds = list.Select(c => c.CourseLevelId).Distinct().ToList();
-    var courseLevels = await db.CourseLevels.Where(l => courseLevelIds.Contains(l.Id)).ToListAsync();
-    var courseIds = courseLevels.Select(l => l.CourseId).Distinct().ToList();
-    var courses = await db.Courses.Where(c => courseIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
-    var courseLevelMap = courseLevels.ToDictionary(l => l.Id);
-
-    var teacherPersonIds = list.Select(c => c.TeacherPersonId).Distinct().ToList();
-    var teachers = await db.Persons.Where(p => teacherPersonIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
-
-    var roomIds = list.Where(c => c.RoomId.HasValue).Select(c => c.RoomId!.Value).Distinct().ToList();
-    var rooms = await db.Rooms.Where(r => roomIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id);
-
-    return Results.Ok(list.Select(c =>
+    var cacheKey = $"academic:classes:list:{branchId?.ToString() ?? "all"}:{courseLevelId?.ToString() ?? "all"}";
+    var result = await cache.GetOrCreateAsync(cacheKey, async () =>
     {
-        courseLevelMap.TryGetValue(c.CourseLevelId, out var level);
-        Course? course = null;
-        if (level != null) courses.TryGetValue(level.CourseId, out course);
+        var list = await db.ClassGroups
+            .AsNoTracking()
+            .Include(c => c.Sessions)
+            .Where(c => c.DeletedAtUtc == null && (!branchId.HasValue || c.BranchId == branchId.Value))
+            .ToListAsync();
 
-        teachers.TryGetValue(c.TeacherPersonId, out var teacherPerson);
-        Room? room = null;
-        if (c.RoomId.HasValue) rooms.TryGetValue(c.RoomId.Value, out room);
-
-        return new
+        if (courseLevelId.HasValue && courseLevelId.Value != Guid.Empty)
         {
-            id = c.Id,
-            courseId = course?.Id ?? (level?.CourseId ?? Guid.Empty),
-            courseTitle = course?.Title ?? c.Title,
-            courseCode = course?.Code ?? c.Code,
-            title = c.Title,
-            code = c.Code,
-            status = c.Status.ToString(),
-            capacity = c.MaxCapacity,
-            minCapacity = c.MinCapacity,
-            maxCapacity = c.MaxCapacity,
-            branchId = c.BranchId,
-            teacherPersonId = c.TeacherPersonId,
-            teacherName = teacherPerson?.FullName ?? "استاد دوره",
-            roomId = c.RoomId,
-            roomName = room?.Name ?? "اتاق اصلی",
-            durationHours = c.DurationHours,
-            syllabus = c.Syllabus,
-            startDate = c.StartDateUtc.ToString("yyyy-MM-dd"),
-            startDateJalali = JalaliDate.FromDateTimeUtc(c.StartDateUtc).ToString(),
-            sessionsCount = c.Sessions.Count
-        };
-    }));
+            list = list.Where(c => c.CourseLevelId == courseLevelId.Value).ToList();
+        }
+
+        var courseLevelIds = list.Select(c => c.CourseLevelId).Distinct().ToList();
+        var courseLevels = await db.CourseLevels.AsNoTracking().Where(l => courseLevelIds.Contains(l.Id)).ToListAsync();
+        var courseIds = courseLevels.Select(l => l.CourseId).Distinct().ToList();
+        var courses = await db.Courses.AsNoTracking().Where(c => courseIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
+        var courseLevelMap = courseLevels.ToDictionary(l => l.Id);
+
+        var teacherPersonIds = list.Select(c => c.TeacherPersonId).Distinct().ToList();
+        var teachers = await db.Persons.AsNoTracking().Where(p => teacherPersonIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
+
+        var roomIds = list.Where(c => c.RoomId.HasValue).Select(c => c.RoomId!.Value).Distinct().ToList();
+        var rooms = await db.Rooms.AsNoTracking().Where(r => roomIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id);
+
+        return list.Select(c =>
+        {
+            courseLevelMap.TryGetValue(c.CourseLevelId, out var level);
+            Course? course = null;
+            if (level != null) courses.TryGetValue(level.CourseId, out course);
+
+            teachers.TryGetValue(c.TeacherPersonId, out var teacherPerson);
+            Room? room = null;
+            if (c.RoomId.HasValue) rooms.TryGetValue(c.RoomId.Value, out room);
+
+            return new
+            {
+                id = c.Id,
+                courseId = course?.Id ?? (level?.CourseId ?? Guid.Empty),
+                courseTitle = course?.Title ?? c.Title,
+                courseCode = course?.Code ?? c.Code,
+                title = c.Title,
+                code = c.Code,
+                status = c.Status.ToString(),
+                capacity = c.MaxCapacity,
+                minCapacity = c.MinCapacity,
+                maxCapacity = c.MaxCapacity,
+                branchId = c.BranchId,
+                teacherPersonId = c.TeacherPersonId,
+                teacherName = teacherPerson?.FullName ?? "استاد دوره",
+                roomId = c.RoomId,
+                roomName = room?.Name ?? "اتاق اصلی",
+                durationHours = c.DurationHours,
+                syllabus = c.Syllabus,
+                startDate = c.StartDateUtc.ToString("yyyy-MM-dd"),
+                startDateJalali = JalaliDate.FromDateTimeUtc(c.StartDateUtc).ToString(),
+                sessionsCount = c.Sessions.Count
+            };
+        }).ToList();
+    }, TimeSpan.FromMinutes(15));
+
+    return Results.Ok(result);
 }).RequireCapability(AppPermissions.ClassesRead);
 
-classes.MapPost("/", async (CreateClassGroupDto dto, IValidator<CreateClassGroupDto> validator, AppDbContext db, ITenantContext tenant) =>
+classes.MapPost("/", async (CreateClassGroupDto dto, IValidator<CreateClassGroupDto> validator, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -3068,6 +3112,7 @@ classes.MapPost("/", async (CreateClassGroupDto dto, IValidator<CreateClassGroup
 
     db.ClassGroups.Add(classGroup.Value);
     await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("academic:classes:");
 
     return Results.Created($"/api/v1/academic/classes/{classGroup.Value.Id}", new
     {
@@ -3081,7 +3126,7 @@ classes.MapPost("/", async (CreateClassGroupDto dto, IValidator<CreateClassGroup
     });
 }).RequireCapability(AppPermissions.ClassesManage);
 
-classes.MapPut("/{id:guid}", async (Guid id, UpdateClassGroupDto dto, AppDbContext db, ITenantContext tenant) =>
+classes.MapPut("/{id:guid}", async (Guid id, UpdateClassGroupDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
     var classGroup = await db.ClassGroups.FirstOrDefaultAsync(c => c.Id == id && c.DeletedAtUtc == null);
     if (classGroup == null)
@@ -3100,6 +3145,7 @@ classes.MapPut("/{id:guid}", async (Guid id, UpdateClassGroupDto dto, AppDbConte
         return Results.BadRequest(new { error = updateResult.Error });
 
     await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("academic:classes:");
     return Results.Ok(new { id = classGroup.Id, title = classGroup.Title, message = "جزئیات اجرایی دوره با موفقیت به روزرسانی شد" });
 }).RequireCapability(AppPermissions.ClassesManage);
 
@@ -4747,6 +4793,7 @@ var finance = app.MapGroup("/api/v1/finance").WithTags("Finance & Billing");
 finance.MapGet("/invoices", async (AppDbContext db, ITenantContext tenant) =>
 {
     var list = await db.Invoices
+        .AsNoTracking()
         .Include(i => i.Items)
         .OrderByDescending(i => i.CreatedAtUtc)
         .ToListAsync();
@@ -6814,7 +6861,7 @@ certificates.MapGet("/verify/{code}", async (string code, AcademicAssessmentServ
     return Results.Ok(verification);
 }).AllowAnonymous();
 
-certificates.MapPost("/", async (IssueCertificateDto dto, IValidator<IssueCertificateDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
+certificates.MapPost("/", async (IssueCertificateDto dto, IValidator<IssueCertificateDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks, ITenantCacheService cache) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -6841,6 +6888,7 @@ certificates.MapPost("/", async (IssueCertificateDto dto, IValidator<IssueCertif
     // فقط یک پاسخ ۲۰۱ با کد اعتبارسنجی ساختگی برمی‌گشت که هیچ‌وقت در دیتابیس وجود نداشت.
     db.Certificates.Add(cert.Value);
     await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("certificates:");
 
     await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "certificate.issued", new
     {
@@ -6862,29 +6910,35 @@ certificates.MapPost("/", async (IssueCertificateDto dto, IValidator<IssueCertif
     });
 }).RequireCapability(AppPermissions.CoursesManage);
 
-certificates.MapGet("/", async (Guid? studentPersonId, AppDbContext db, ITenantContext tenant) =>
+certificates.MapGet("/", async (Guid? studentPersonId, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
-    var query = db.Certificates.Where(c => c.DeletedAtUtc == null);
-    if (studentPersonId.HasValue && studentPersonId.Value != Guid.Empty)
-        query = query.Where(c => c.StudentPersonId == studentPersonId.Value);
-
-    var list = await query.OrderByDescending(c => c.IssueDateUtc).ToListAsync();
-    return Results.Ok(list.Select(c => new
+    var cacheKey = $"certificates:list:{studentPersonId?.ToString() ?? "all"}";
+    var result = await cache.GetOrCreateAsync(cacheKey, async () =>
     {
-        id = c.Id,
-        verificationCode = c.VerificationCode,
-        studentPersonId = c.StudentPersonId,
-        studentFullName = c.StudentFullName,
-        courseId = c.CourseId,
-        courseTitle = c.CourseTitle,
-        finalGrade = c.FinalGrade,
-        scorePercent = c.ScorePercent,
-        teacherFullName = c.TeacherFullName,
-        issueDateUtc = c.IssueDateUtc,
-        expiryDateUtc = c.ExpiryDateUtc,
-        status = c.Status.ToString(),
-        qrCodeUrl = c.QrCodeData
-    }));
+        var query = db.Certificates.AsNoTracking().Where(c => c.DeletedAtUtc == null);
+        if (studentPersonId.HasValue && studentPersonId.Value != Guid.Empty)
+            query = query.Where(c => c.StudentPersonId == studentPersonId.Value);
+
+        var list = await query.OrderByDescending(c => c.IssueDateUtc).ToListAsync();
+        return list.Select(c => new
+        {
+            id = c.Id,
+            verificationCode = c.VerificationCode,
+            studentPersonId = c.StudentPersonId,
+            studentFullName = c.StudentFullName,
+            courseId = c.CourseId,
+            courseTitle = c.CourseTitle,
+            finalGrade = c.FinalGrade,
+            scorePercent = c.ScorePercent,
+            teacherFullName = c.TeacherFullName,
+            issueDateUtc = c.IssueDateUtc,
+            expiryDateUtc = c.ExpiryDateUtc,
+            status = c.Status.ToString(),
+            qrCodeUrl = c.QrCodeData
+        }).ToList();
+    }, TimeSpan.FromMinutes(15));
+
+    return Results.Ok(result);
 }).RequireCapability(AppPermissions.CoursesRead);
 
 certificates.MapGet("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
@@ -10950,50 +11004,56 @@ formsOps.MapPost("/{id:guid}/reject", async (Guid id, RejectSelfServiceRequestDt
 // --- Digital Enrollment Contract & PKI Signature (ACD-13003) ---
 var contractOps = app.MapGroup("/api/v1/academic/enrollment-contracts").WithTags("Digital Enrollment Contracts");
 
-contractOps.MapGet("/", async (AppDbContext db, ITenantContext tenant) =>
+contractOps.MapGet("/", async (AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
-    var list = await db.DigitalEnrollmentContracts
-        .Where(c => c.DeletedAtUtc == null)
-        .OrderByDescending(c => c.CreatedAtUtc)
-        .ToListAsync();
-
-    return Results.Ok(list.Select(c => new
+    var result = await cache.GetOrCreateAsync("academic:contracts:list", async () =>
     {
-        id = c.Id,
-        studentId = c.StudentId,
-        courseId = c.CourseId,
-        trackingCode = c.ContractTrackingCode,
-        studentFullName = string.IsNullOrWhiteSpace(c.StudentFullName) ? "هنرجوی آکادورا" : c.StudentFullName,
-        fatherName = c.FatherName,
-        studentNationalCode = c.StudentNationalCode,
-        studentBirthDateJalali = c.StudentBirthDateJalali,
-        mobilePhone = c.MobilePhone,
-        homeAddress = c.HomeAddress,
-        referralSources = c.ReferralSources,
-        motivation = c.Motivation,
-        healthAndAllergies = c.HealthAndAllergies,
-        livingSituation = c.LivingSituation,
-        className = c.ClassName,
-        teacherName = c.TeacherName,
-        scheduleDays = c.ScheduleDays,
-        scheduleHours = c.ScheduleHours,
-        tuitionFeeRials = c.TuitionFeeRials,
-        discountRials = c.DiscountRials,
-        finalPayableRials = c.FinalPayableRials,
-        paymentMethod = c.PaymentMethod,
-        paymentRefNumber = c.PaymentRefNumber,
-        parentName = c.ParentName,
-        parentNationalCode = c.ParentNationalCode,
-        parentSignatureBase64 = c.ParentSignatureBase64,
-        studentSignatureBase64 = c.StudentSignatureBase64,
-        rulesAccepted = c.RulesAccepted,
-        conductAccepted = c.ConductAccepted,
-        sha256IntegrityHash = c.Sha256IntegrityHash,
-        termsText = c.TermsAndConditionsText,
-        isSigned = c.IsSigned,
-        signedAtUtc = c.SignedAtUtc,
-        createdAtUtc = c.CreatedAtUtc
-    }));
+        var list = await db.DigitalEnrollmentContracts
+            .AsNoTracking()
+            .Where(c => c.DeletedAtUtc == null)
+            .OrderByDescending(c => c.CreatedAtUtc)
+            .ToListAsync();
+
+        return list.Select(c => new
+        {
+            id = c.Id,
+            studentId = c.StudentId,
+            courseId = c.CourseId,
+            trackingCode = c.ContractTrackingCode,
+            studentFullName = string.IsNullOrWhiteSpace(c.StudentFullName) ? "هنرجوی آکادورا" : c.StudentFullName,
+            fatherName = c.FatherName,
+            studentNationalCode = c.StudentNationalCode,
+            studentBirthDateJalali = c.StudentBirthDateJalali,
+            mobilePhone = c.MobilePhone,
+            homeAddress = c.HomeAddress,
+            referralSources = c.ReferralSources,
+            motivation = c.Motivation,
+            healthAndAllergies = c.HealthAndAllergies,
+            livingSituation = c.LivingSituation,
+            className = c.ClassName,
+            teacherName = c.TeacherName,
+            scheduleDays = c.ScheduleDays,
+            scheduleHours = c.ScheduleHours,
+            tuitionFeeRials = c.TuitionFeeRials,
+            discountRials = c.DiscountRials,
+            finalPayableRials = c.FinalPayableRials,
+            paymentMethod = c.PaymentMethod,
+            paymentRefNumber = c.PaymentRefNumber,
+            parentName = c.ParentName,
+            parentNationalCode = c.ParentNationalCode,
+            parentSignatureBase64 = c.ParentSignatureBase64,
+            studentSignatureBase64 = c.StudentSignatureBase64,
+            rulesAccepted = c.RulesAccepted,
+            conductAccepted = c.ConductAccepted,
+            sha256IntegrityHash = c.Sha256IntegrityHash,
+            termsText = c.TermsAndConditionsText,
+            isSigned = c.IsSigned,
+            signedAtUtc = c.SignedAtUtc,
+            createdAtUtc = c.CreatedAtUtc
+        }).ToList();
+    }, TimeSpan.FromMinutes(15));
+
+    return Results.Ok(result);
 }).RequireCapability(AppPermissions.StudentsRead);
 
 contractOps.MapGet("/{studentId:guid}", async (Guid studentId, AppDbContext db, ITenantContext tenant) =>
@@ -11096,7 +11156,8 @@ contractOps.MapPost("/full-registration", async (
     ComprehensiveRegistrationRequestDto dto,
     IValidator<ComprehensiveRegistrationRequestDto> validator,
     AppDbContext db,
-    ITenantContext tenant) =>
+    ITenantContext tenant,
+    ITenantCacheService cache) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -11213,6 +11274,9 @@ contractOps.MapPost("/full-registration", async (
 
     db.DigitalEnrollmentContracts.Add(contract);
     await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("academic:contracts:");
+    await cache.RemoveByPrefixAsync("people:students:");
+    await cache.RemoveByPrefixAsync("academic:classes:");
 
     return Results.Created($"/api/v1/academic/enrollment-contracts/details/{contract.Id}", new
     {

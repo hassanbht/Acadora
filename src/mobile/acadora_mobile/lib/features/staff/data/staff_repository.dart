@@ -234,6 +234,105 @@ class ComprehensiveRegistrationModel {
       signedAtJalali: signedAtJalali ?? this.signedAtJalali,
     );
   }
+
+  factory ComprehensiveRegistrationModel.fromJson(Map<String, dynamic> json) {
+    final tuitionRials = (json['tuitionFeeRials'] as num?)?.toInt() ??
+        ((json['tuitionFeeTomans'] as num?)?.toInt() != null ? (json['tuitionFeeTomans'] as num).toInt() * 10 : 0);
+    final discountRials = (json['discountRials'] as num?)?.toInt() ??
+        ((json['discountTomans'] as num?)?.toInt() != null ? (json['discountTomans'] as num).toInt() * 10 : 0);
+    final payableRials = (json['finalPayableRials'] as num?)?.toInt() ??
+        ((json['finalPayableTomans'] as num?)?.toInt() != null ? (json['finalPayableTomans'] as num).toInt() * 10 : (tuitionRials - discountRials));
+
+    List<String> refSources = [];
+    if (json['referralSources'] is List) {
+      refSources = (json['referralSources'] as List).map((e) => e.toString()).toList();
+    } else if (json['referralSources'] is String && (json['referralSources'] as String).isNotEmpty) {
+      refSources = (json['referralSources'] as String).split('،').map((e) => e.trim()).toList();
+    }
+
+    final rawCreated = json['createdAtUtc']?.toString();
+    String? createdJalali;
+    if (rawCreated != null && rawCreated.isNotEmpty) {
+      final dt = DateTime.tryParse(rawCreated);
+      if (dt != null) createdJalali = JalaliUtils.formatJalali(dt);
+    }
+
+    return ComprehensiveRegistrationModel(
+      id: json['id']?.toString() ?? '',
+      trackingCode: json['trackingCode']?.toString() ??
+          json['contractTrackingCode']?.toString() ??
+          'REG-1405-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+      studentFullName: json['studentFullName']?.toString() ?? '',
+      fatherName: json['fatherName']?.toString() ?? '',
+      studentNationalCode: json['studentNationalCode']?.toString() ?? '',
+      studentBirthDateJalali: json['studentBirthDateJalali']?.toString() ?? '',
+      homeAddress: json['homeAddress']?.toString() ?? '',
+      landlinePhone: json['landlinePhone']?.toString() ?? '',
+      mobilePhone: json['mobilePhone']?.toString() ?? '',
+      referralSources: refSources,
+      referralOtherDetails: json['referralOtherDetails']?.toString(),
+      motivation: json['motivation']?.toString() ?? '',
+      healthAndAllergies: json['healthAndAllergies']?.toString() ?? '',
+      livingSituation: json['livingSituation']?.toString() ?? 'پدر و مادر',
+      livingSituationDetails: json['livingSituationDetails']?.toString(),
+      classId: json['classId']?.toString() ?? json['classGroupId']?.toString() ?? json['courseId']?.toString() ?? '',
+      courseTitle: json['courseTitle']?.toString() ?? json['className']?.toString() ?? '',
+      teacherName: json['teacherName']?.toString() ?? '',
+      scheduleDays: json['scheduleDays']?.toString() ?? 'روزهای زوج',
+      scheduleHours: json['scheduleHours']?.toString() ?? '۱۶:۰۰ الی ۱۸:۰۰',
+      tuitionFeeTomans: (tuitionRials / 10).round(),
+      discountTomans: (discountRials / 10).round(),
+      finalPayableTomans: (payableRials / 10).round(),
+      paymentMethod: json['paymentMethod']?.toString() ?? 'pos',
+      paymentRefNumber: json['paymentRefNumber']?.toString() ?? '',
+      parentName: json['parentName']?.toString() ?? '',
+      parentNationalCode: json['parentNationalCode']?.toString() ?? '',
+      parentSignatureBase64: json['parentSignatureBase64']?.toString(),
+      studentSignatureBase64: json['studentSignatureBase64']?.toString(),
+      rulesAccepted: json['rulesAccepted'] != false,
+      conductAccepted: json['conductAccepted'] != false,
+      sha256IntegrityHash: json['sha256IntegrityHash']?.toString() ?? '',
+      isSigned: json['isSigned'] != false,
+      signedAtJalali: json['signedAtJalali']?.toString() ?? createdJalali ?? JalaliUtils.formatJalali(DateTime.now()),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'trackingCode': trackingCode,
+        'studentFullName': studentFullName,
+        'fatherName': fatherName,
+        'studentNationalCode': studentNationalCode,
+        'studentBirthDateJalali': studentBirthDateJalali,
+        'homeAddress': homeAddress,
+        'landlinePhone': landlinePhone,
+        'mobilePhone': mobilePhone,
+        'referralSources': referralSources,
+        'referralOtherDetails': referralOtherDetails,
+        'motivation': motivation,
+        'healthAndAllergies': healthAndAllergies,
+        'livingSituation': livingSituation,
+        'livingSituationDetails': livingSituationDetails,
+        'classId': classId,
+        'courseTitle': courseTitle,
+        'teacherName': teacherName,
+        'scheduleDays': scheduleDays,
+        'scheduleHours': scheduleHours,
+        'tuitionFeeTomans': tuitionFeeTomans,
+        'discountTomans': discountTomans,
+        'finalPayableTomans': finalPayableTomans,
+        'paymentMethod': paymentMethod,
+        'paymentRefNumber': paymentRefNumber,
+        'parentName': parentName,
+        'parentNationalCode': parentNationalCode,
+        'parentSignatureBase64': parentSignatureBase64,
+        'studentSignatureBase64': studentSignatureBase64,
+        'rulesAccepted': rulesAccepted,
+        'conductAccepted': conductAccepted,
+        'sha256IntegrityHash': sha256IntegrityHash,
+        'isSigned': isSigned,
+        'signedAtJalali': signedAtJalali,
+      };
 }
 
 class StaffRepository {
@@ -410,6 +509,33 @@ class StaffRepository {
 
   Future<Result<List<ComprehensiveRegistrationModel>>>
       getRegisteredForms() async {
+    try {
+      final res = await _apiClient.get<List<ComprehensiveRegistrationModel>>(
+        '/api/v1/academic/enrollment-contracts',
+        fromJson: (json) {
+          if (json is List) {
+            return json
+                .map((e) => ComprehensiveRegistrationModel.fromJson(
+                    e as Map<String, dynamic>))
+                .toList();
+          }
+          return [];
+        },
+      );
+      if (res.isSuccess && res.value.isNotEmpty) {
+        for (final serverForm in res.value) {
+          final idx = _registeredForms.indexWhere((f) =>
+              f.id == serverForm.id || f.trackingCode == serverForm.trackingCode);
+          if (idx == -1) {
+            _registeredForms.add(serverForm);
+          } else {
+            _registeredForms[idx] = serverForm;
+          }
+        }
+      }
+    } catch (_) {
+      // در صورت نبود ارتباط با سرور از کش/حافظه استفاده می‌شود
+    }
     return Result.success(List.unmodifiable(_registeredForms));
   }
 
@@ -456,15 +582,57 @@ class StaffRepository {
       final rawNationalCode = JalaliUtils.toEnglishDigits(model.studentNationalCode.trim());
       final nationalCode = (rawNationalCode.length == 10 && rawNationalCode != '0000000000')
           ? rawNationalCode
-          : null;
+          : (rawNationalCode.isNotEmpty ? rawNationalCode : '0000000000');
 
-      // ۱. ثبت شخص هنرجو در سرور (جدول person + student_profile + app_user)
+      final rawParentNatCode = JalaliUtils.toEnglishDigits(model.parentNationalCode.trim());
+      final parentNatCode = rawParentNatCode.isNotEmpty ? rawParentNatCode : '0000000000';
+
+      // ۱. ثبت فرم ثبت‌نام جامع و قرارداد دیجیتال در سرور
+      await _apiClient.post<dynamic>(
+        '/api/v1/academic/enrollment-contracts/full-registration',
+        data: {
+          'firstName': firstName,
+          'lastName': lastName,
+          'fatherName': model.fatherName.isNotEmpty ? model.fatherName : 'نامشخص',
+          'nationalCode': nationalCode,
+          'birthDateJalali': model.studentBirthDateJalali.isNotEmpty ? model.studentBirthDateJalali : '1390/01/01',
+          'homeAddress': model.homeAddress.isNotEmpty ? model.homeAddress : 'آدرس ثبت‌نامی',
+          'landlinePhone': model.landlinePhone,
+          'mobilePhone': mobile,
+          'referralSources': model.referralSources,
+          'referralOtherDetails': model.referralOtherDetails,
+          'motivation': model.motivation.isNotEmpty ? model.motivation : 'آموزش هنر',
+          'healthAndAllergies': model.healthAndAllergies,
+          'livingSituation': model.livingSituation,
+          'livingSituationDetails': model.livingSituationDetails,
+          'courseId': (model.classId.isNotEmpty && model.classId.length == 36) ? model.classId : null,
+          'classGroupId': (model.classId.isNotEmpty && model.classId.length == 36) ? model.classId : null,
+          'courseTitle': model.courseTitle,
+          'teacherName': model.teacherName,
+          'scheduleDays': model.scheduleDays,
+          'scheduleHours': model.scheduleHours,
+          'tuitionFeeRials': model.tuitionFeeTomans * 10,
+          'discountRials': model.discountTomans * 10,
+          'finalPayableRials': model.finalPayableTomans * 10,
+          'paymentMethod': model.paymentMethod,
+          'paymentRefNumber': model.paymentRefNumber,
+          'parentName': model.parentName.isNotEmpty ? model.parentName : 'ولی هنرجو',
+          'parentNationalCode': parentNatCode,
+          'parentSignatureBase64': model.parentSignatureBase64,
+          'studentSignatureBase64': model.studentSignatureBase64,
+          'rulesAccepted': model.rulesAccepted,
+          'conductAccepted': model.conductAccepted,
+        },
+        fromJson: (json) => json,
+      );
+
+      // ۲. ثبت شخص هنرجو و پروفایل در سرور (جدول person + student_profile + app_user)
       await _apiClient.post<dynamic>(
         '/api/v1/people/students',
         data: {
           'firstName': firstName,
           'lastName': lastName,
-          'nationalCode': nationalCode,
+          'nationalCode': nationalCode != '0000000000' ? nationalCode : null,
           'mobile': mobile,
           'notes': 'ثبت‌نام جامع دوره: ${model.courseTitle} - روش پرداخت: ${model.paymentMethod}',
         },

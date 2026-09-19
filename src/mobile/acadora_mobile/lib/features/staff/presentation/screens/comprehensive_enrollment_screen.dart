@@ -1358,6 +1358,24 @@ class _ComprehensiveEnrollmentScreenState
         (tuitionFee - formState.discountTomans).clamp(0, 999999999);
     final cardConfig = ref.watch(academyPaymentSettingsProvider);
 
+    final institutionTitle = cardConfig.institutionTitle.isNotEmpty
+        ? cardConfig.institutionTitle
+        : 'آموزشگاه هنرهای تجسمی سیب';
+    final bankName =
+        cardConfig.bankName.isNotEmpty ? cardConfig.bankName : 'بانک ملت';
+    final displayCardNumber = cardConfig.cardNumber.isNotEmpty
+        ? cardConfig.formattedCardNumber
+        : '۶۳۹۶ - ۰۷۱۲ - ۳۳۴۳ - ۰۰۰۸';
+    final rawCardNumber = cardConfig.cardNumber.isNotEmpty
+        ? cardConfig.cardNumber
+        : '6396071233430008';
+    final accountHolder = cardConfig.accountHolderName.isNotEmpty
+        ? cardConfig.accountHolderName
+        : 'ژیلا محمدی';
+    final shabaNumber = cardConfig.shabaNumber.isNotEmpty
+        ? cardConfig.shabaNumber
+        : 'IR880120000000006396071233';
+
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -1398,7 +1416,7 @@ class _ComprehensiveEnrollmentScreenState
                       const Icon(Icons.school, color: Colors.white70, size: 18),
                       const SizedBox(width: 6),
                       Text(
-                        cardConfig.institutionTitle,
+                        institutionTitle,
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,
@@ -1417,7 +1435,7 @@ class _ComprehensiveEnrollmentScreenState
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
-                          cardConfig.bankName,
+                          bankName,
                           style: const TextStyle(
                               color: Colors.white,
                               fontSize: 11,
@@ -1455,7 +1473,7 @@ class _ComprehensiveEnrollmentScreenState
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    JalaliUtils.toPersianDigits(cardConfig.formattedCardNumber),
+                    JalaliUtils.toPersianDigits(displayCardNumber),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 19,
@@ -1467,7 +1485,7 @@ class _ComprehensiveEnrollmentScreenState
                     icon: const Icon(Icons.copy, color: Colors.white, size: 18),
                     onPressed: () {
                       Clipboard.setData(
-                          ClipboardData(text: cardConfig.cardNumber));
+                          ClipboardData(text: rawCardNumber));
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                             content: Text(
@@ -1482,14 +1500,14 @@ class _ComprehensiveEnrollmentScreenState
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'بنام: ${cardConfig.accountHolderName}',
+                    'بنام: $accountHolder',
                     style: const TextStyle(
                         color: Colors.white,
                         fontSize: 12,
                         fontWeight: FontWeight.w600),
                   ),
                   Text(
-                    'شبا: ${cardConfig.shabaNumber}',
+                    'شبا: $shabaNumber',
                     style:
                         const TextStyle(color: Colors.white70, fontSize: 10),
                   ),
@@ -2009,7 +2027,16 @@ class _ComprehensiveEnrollmentScreenState
                 ElevatedButton(
                   onPressed: () {
                     Navigator.pop(ctx);
-                    Navigator.pop(context, model);
+                    if (Navigator.canPop(context)) {
+                      Navigator.pop(context, model);
+                    } else {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const RegisteredEnrollmentsScreen(),
+                        ),
+                      );
+                    }
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0D9488),
@@ -2198,7 +2225,17 @@ class _ComprehensiveEnrollmentScreenState
                 ElevatedButton(
                   onPressed: () {
                     Navigator.pop(ctx);
-                    Navigator.pop(context, model);
+                    if (Navigator.canPop(context)) {
+                      Navigator.pop(context, model);
+                    } else {
+                      _resetForm();
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const RegisteredEnrollmentsScreen(),
+                        ),
+                      );
+                    }
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0D9488),
@@ -2218,6 +2255,32 @@ class _ComprehensiveEnrollmentScreenState
         formNotifier.setSubmitting(false);
       }
     }
+  }
+
+  void _resetForm() {
+    _firstNameController.clear();
+    _lastNameController.clear();
+    _fatherNameController.clear();
+    _nationalCodeController.clear();
+    _birthDateController.clear();
+    _addressController.clear();
+    _landlinePhoneController.clear();
+    _mobilePhoneController.clear();
+    _referralOtherController.clear();
+    _motivationController.clear();
+    _healthAllergiesController.clear();
+    _livingSituationDetailsController.clear();
+    _parentNameController.clear();
+    _parentNationalCodeController.clear();
+    _paymentRefController.clear();
+    _discountCodeController.clear();
+    _referrerNameController.clear();
+    _discountAmountController.clear();
+    _discountReasonController.clear();
+    if (_tabController.index != 0) {
+      _tabController.animateTo(0);
+    }
+    ref.read(enrollmentFormControllerProvider.notifier).initialize();
   }
 
   // --- Helper Widget Builders ---
