@@ -118,6 +118,10 @@ class ComprehensiveRegistrationModel {
   final String sha256IntegrityHash;
   final bool isSigned;
   final String? signedAtJalali;
+  final bool isPaymentApproved;
+  final String? paymentApprovedAtJalali;
+  final String? paymentApprovedBy;
+  final String? paymentRejectReason;
 
   ComprehensiveRegistrationModel({
     required this.id,
@@ -154,7 +158,11 @@ class ComprehensiveRegistrationModel {
     required this.sha256IntegrityHash,
     this.isSigned = true,
     this.signedAtJalali,
-  });
+    bool? isPaymentApproved,
+    this.paymentApprovedAtJalali,
+    this.paymentApprovedBy,
+    this.paymentRejectReason,
+  }) : isPaymentApproved = isPaymentApproved ?? (paymentMethod == 'pos');
 
   ComprehensiveRegistrationModel copyWith({
     String? id,
@@ -191,6 +199,10 @@ class ComprehensiveRegistrationModel {
     String? sha256IntegrityHash,
     bool? isSigned,
     String? signedAtJalali,
+    bool? isPaymentApproved,
+    String? paymentApprovedAtJalali,
+    String? paymentApprovedBy,
+    String? paymentRejectReason,
   }) {
     return ComprehensiveRegistrationModel(
       id: id ?? this.id,
@@ -232,6 +244,11 @@ class ComprehensiveRegistrationModel {
       sha256IntegrityHash: sha256IntegrityHash ?? this.sha256IntegrityHash,
       isSigned: isSigned ?? this.isSigned,
       signedAtJalali: signedAtJalali ?? this.signedAtJalali,
+      isPaymentApproved: isPaymentApproved ?? this.isPaymentApproved,
+      paymentApprovedAtJalali:
+          paymentApprovedAtJalali ?? this.paymentApprovedAtJalali,
+      paymentApprovedBy: paymentApprovedBy ?? this.paymentApprovedBy,
+      paymentRejectReason: paymentRejectReason ?? this.paymentRejectReason,
     );
   }
 
@@ -256,6 +273,9 @@ class ComprehensiveRegistrationModel {
       final dt = DateTime.tryParse(rawCreated);
       if (dt != null) createdJalali = JalaliUtils.formatJalali(dt);
     }
+
+    final method = json['paymentMethod']?.toString() ?? 'pos';
+    final isApproved = json['isPaymentApproved'] as bool? ?? (method == 'pos');
 
     return ComprehensiveRegistrationModel(
       id: json['id']?.toString() ?? '',
@@ -283,7 +303,7 @@ class ComprehensiveRegistrationModel {
       tuitionFeeTomans: (tuitionRials / 10).round(),
       discountTomans: (discountRials / 10).round(),
       finalPayableTomans: (payableRials / 10).round(),
-      paymentMethod: json['paymentMethod']?.toString() ?? 'pos',
+      paymentMethod: method,
       paymentRefNumber: json['paymentRefNumber']?.toString() ?? '',
       parentName: json['parentName']?.toString() ?? '',
       parentNationalCode: json['parentNationalCode']?.toString() ?? '',
@@ -294,6 +314,10 @@ class ComprehensiveRegistrationModel {
       sha256IntegrityHash: json['sha256IntegrityHash']?.toString() ?? '',
       isSigned: json['isSigned'] != false,
       signedAtJalali: json['signedAtJalali']?.toString() ?? createdJalali ?? JalaliUtils.formatJalali(DateTime.now()),
+      isPaymentApproved: isApproved,
+      paymentApprovedAtJalali: json['paymentApprovedAtJalali']?.toString(),
+      paymentApprovedBy: json['paymentApprovedBy']?.toString(),
+      paymentRejectReason: json['paymentRejectReason']?.toString(),
     );
   }
 
@@ -332,6 +356,10 @@ class ComprehensiveRegistrationModel {
         'sha256IntegrityHash': sha256IntegrityHash,
         'isSigned': isSigned,
         'signedAtJalali': signedAtJalali,
+        'isPaymentApproved': isPaymentApproved,
+        'paymentApprovedAtJalali': paymentApprovedAtJalali,
+        'paymentApprovedBy': paymentApprovedBy,
+        'paymentRejectReason': paymentRejectReason,
       };
 }
 
@@ -525,27 +553,68 @@ class StaffRepository {
       if (res.isSuccess && res.value.isNotEmpty) {
         for (final serverForm in res.value) {
           final idx = _registeredForms.indexWhere((f) =>
-              f.id == serverForm.id || f.trackingCode == serverForm.trackingCode);
+              f.id == serverForm.id ||
+              f.trackingCode == serverForm.trackingCode ||
+              (f.studentNationalCode.isNotEmpty &&
+                  f.studentNationalCode == serverForm.studentNationalCode &&
+                  f.courseTitle == serverForm.courseTitle));
           if (idx == -1) {
             _registeredForms.add(serverForm);
           } else {
-            _registeredForms[idx] = serverForm;
+            final existing = _registeredForms[idx];
+            _registeredForms[idx] = serverForm.copyWith(
+              isPaymentApproved:
+                  existing.isPaymentApproved || serverForm.isPaymentApproved,
+              paymentApprovedAtJalali: existing.paymentApprovedAtJalali ??
+                  serverForm.paymentApprovedAtJalali,
+              paymentApprovedBy: existing.paymentApprovedBy ??
+                  serverForm.paymentApprovedBy,
+              paymentRejectReason: existing.paymentRejectReason ??
+                  serverForm.paymentRejectReason,
+            );
           }
         }
       }
     } catch (_) {
       // در صورت نبود ارتباط با سرور از کش/حافظه استفاده می‌شود
     }
+
+    // Deduplicate in-memory forms list by trackingCode, id, and (nationalCode + courseTitle)
+    final seen = <String>{};
+    _registeredForms.retainWhere((f) {
+      final key = '${f.studentNationalCode}_${f.courseTitle}';
+      if (seen.contains(f.id) ||
+          seen.contains(f.trackingCode) ||
+          (f.studentNationalCode.isNotEmpty && seen.contains(key))) {
+        return false;
+      }
+      if (f.id.isNotEmpty) seen.add(f.id);
+      if (f.trackingCode.isNotEmpty) seen.add(f.trackingCode);
+      if (f.studentNationalCode.isNotEmpty) seen.add(key);
+      return true;
+    });
+
     return Result.success(List.unmodifiable(_registeredForms));
   }
 
   Future<Result<ComprehensiveRegistrationModel>> submitFullRegistration(
     ComprehensiveRegistrationModel model,
   ) async {
-    _registeredForms.insert(0, model);
+    // Avoid duplicate insertions
+    final existingIdx = _registeredForms.indexWhere((f) =>
+        f.id == model.id ||
+        f.trackingCode == model.trackingCode ||
+        (f.studentNationalCode.isNotEmpty &&
+            f.studentNationalCode == model.studentNationalCode &&
+            f.courseTitle == model.courseTitle));
+    if (existingIdx != -1) {
+      _registeredForms[existingIdx] = model;
+    } else {
+      _registeredForms.insert(0, model);
+    }
 
     // Create and save dynamic 360 profile instantly
-    final isDebt = model.paymentMethod != 'pos';
+    final isDebt = model.paymentMethod != 'pos' && !model.isPaymentApproved;
     final payable = model.finalPayableTomans;
 
     final newProfile = Student360ProfileModel(
@@ -569,6 +638,8 @@ class StaffRepository {
     _studentProfiles[model.studentNationalCode] = newProfile;
     _studentProfiles[model.studentFullName] = newProfile;
 
+    ComprehensiveRegistrationModel finalModel = model;
+
     // ارسال مستقیم به API سرور طبق اصل شکست‌ناپذیر ۱۱ (Online-First)
     try {
       final cleanName = model.studentFullName.trim();
@@ -588,7 +659,7 @@ class StaffRepository {
       final parentNatCode = rawParentNatCode.isNotEmpty ? rawParentNatCode : '0000000000';
 
       // ۱. ثبت فرم ثبت‌نام جامع و قرارداد دیجیتال در سرور
-      await _apiClient.post<dynamic>(
+      final contractRes = await _apiClient.post<dynamic>(
         '/api/v1/academic/enrollment-contracts/full-registration',
         data: {
           'firstName': firstName,
@@ -626,6 +697,23 @@ class StaffRepository {
         fromJson: (json) => json,
       );
 
+      if (contractRes.isSuccess && contractRes.value is Map) {
+        final serverMap = contractRes.value as Map;
+        final serverId = serverMap['id']?.toString();
+        final serverTracking = serverMap['trackingCode']?.toString();
+        if (serverId != null && serverId.isNotEmpty) {
+          finalModel = finalModel.copyWith(
+            id: serverId,
+            trackingCode: serverTracking ?? finalModel.trackingCode,
+          );
+          final curIdx = _registeredForms.indexWhere((f) =>
+              f.id == model.id || f.trackingCode == model.trackingCode);
+          if (curIdx != -1) {
+            _registeredForms[curIdx] = finalModel;
+          }
+        }
+      }
+
       // ۲. ثبت شخص هنرجو و پروفایل در سرور (جدول person + student_profile + app_user)
       await _apiClient.post<dynamic>(
         '/api/v1/people/students',
@@ -642,7 +730,80 @@ class StaffRepository {
       // در صورت خطای شبکه، فرم در حافظه و دیتابیس محلی ذخیره شده است
     }
 
-    return Result.success(model);
+    return Result.success(finalModel);
+  }
+
+  Future<Result<ComprehensiveRegistrationModel>> verifyCardToCardPayment({
+    required String registrationId,
+    required bool approve,
+    String? rejectReason,
+    String? approvedBy,
+  }) async {
+    final index = _registeredForms.indexWhere(
+        (f) => f.id == registrationId || f.trackingCode == registrationId);
+    if (index == -1) {
+      return Result.failure(const AppError(
+        code: 'not_found',
+        message: 'پرونده ثبت‌نام مورد نظر یافت نشد',
+      ));
+    }
+
+    final current = _registeredForms[index];
+    final updated = current.copyWith(
+      isPaymentApproved: approve,
+      paymentApprovedAtJalali:
+          approve ? JalaliUtils.formatJalali(DateTime.now()) : null,
+      paymentApprovedBy: approvedBy ?? 'امور مالی و پذیرش',
+      paymentRejectReason:
+          approve ? null : (rejectReason ?? 'شماره پیگیری فیش نامعتبر است'),
+    );
+
+    _registeredForms[index] = updated;
+
+    // بروزرسانی تراز مالی در پروفایل ۳۶۰ هنرجو
+    final profile = _studentProfiles[current.id] ??
+        _studentProfiles[current.studentNationalCode] ??
+        _studentProfiles[current.studentFullName];
+    if (profile != null) {
+      final payable = current.finalPayableTomans;
+      final updatedProfile = Student360ProfileModel(
+        studentId: profile.studentId,
+        fullName: profile.fullName,
+        nationalCode: profile.nationalCode,
+        phoneNumber: profile.phoneNumber,
+        guardianName: profile.guardianName,
+        guardianPhone: profile.guardianPhone,
+        activeCoursesCount: profile.activeCoursesCount,
+        attendanceRatePercent: profile.attendanceRatePercent,
+        financialBalanceTomans: approve ? 0 : -payable,
+        enrolledCourses: profile.enrolledCourses,
+        recentInvoices: [
+          'فاکتور #${current.trackingCode} — ثبت‌نام ${current.courseTitle} ($payable تومان - ${approve ? "تسویه شده (تایید مالی)" : "رد فیش واریزی"})',
+          ...profile.recentInvoices
+              .where((i) => !i.contains(current.trackingCode)),
+        ],
+      );
+      _studentProfiles[current.id] = updatedProfile;
+      _studentProfiles[current.studentNationalCode] = updatedProfile;
+      _studentProfiles[current.studentFullName] = updatedProfile;
+    }
+
+    // اطلاع‌رسانی به API سرور
+    try {
+      if (current.id.length == 36) {
+        await _apiClient.post<dynamic>(
+          '/api/v1/academic/enrollment-contracts/${current.id}/verify-payment',
+          data: {
+            'isApproved': approve,
+            'rejectReason': rejectReason,
+            'approvedBy': approvedBy ?? 'امور مالی',
+          },
+          fromJson: (j) => j,
+        );
+      }
+    } catch (_) {}
+
+    return Result.success(updated);
   }
 
   Future<Result<ComprehensiveRegistrationModel>> updateRegistration(

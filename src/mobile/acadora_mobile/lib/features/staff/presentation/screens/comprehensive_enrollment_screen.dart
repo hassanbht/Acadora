@@ -163,6 +163,14 @@ class _ComprehensiveEnrollmentScreenState
         existing: widget.existingRegistration,
         defaultClass: defaultClass,
       );
+      ref.read(userManagementControllerProvider.notifier).loadUsers();
+    });
+
+    _fatherNameController.addListener(() {
+      if (_parentNameController.text.isEmpty ||
+          _parentNameController.text == _fatherNameController.text) {
+        _parentNameController.text = _fatherNameController.text;
+      }
     });
   }
 
@@ -202,6 +210,142 @@ class _ComprehensiveEnrollmentScreenState
       _birthDateController.text = picked;
       ref.read(enrollmentFormControllerProvider.notifier).setBirthDate(picked);
     }
+  }
+
+  void _populateStudentFromUser(UserModel user) {
+    final parts = user.fullName.trim().split(' ');
+    if (parts.length > 1) {
+      _firstNameController.text = parts.first;
+      _lastNameController.text = parts.sublist(1).join(' ');
+    } else {
+      _firstNameController.text = user.fullName;
+      _lastNameController.text = '';
+    }
+
+    if (user.phoneNumber.isNotEmpty) {
+      _mobilePhoneController.text = user.phoneNumber;
+    }
+
+    final natCode = JalaliUtils.toEnglishDigits(user.username.trim());
+    if (natCode.length == 10 && RegExp(r'^\d+$').hasMatch(natCode)) {
+      _nationalCodeController.text = natCode;
+    }
+
+    // Lookup existing forms / profile for deeper auto-fill (birthDate, address, fatherName, etc.)
+    final staffRepo = ref.read(staffRepositoryProvider);
+    final profile = staffRepo.studentProfiles[user.userId] ??
+        staffRepo.studentProfiles[natCode] ??
+        staffRepo.studentProfiles[user.fullName];
+    if (profile != null) {
+      if (profile.guardianName.isNotEmpty && _fatherNameController.text.isEmpty) {
+        _fatherNameController.text = profile.guardianName;
+      }
+    }
+
+    final existingForm = staffRepo.registeredForms.cast<ComprehensiveRegistrationModel?>().firstWhere(
+      (f) => f != null && (f.studentNationalCode == natCode || f.studentFullName == user.fullName),
+      orElse: () => null,
+    );
+
+    if (existingForm != null) {
+      if (existingForm.fatherName.isNotEmpty) {
+        _fatherNameController.text = existingForm.fatherName;
+      }
+      if (existingForm.studentBirthDateJalali.isNotEmpty) {
+        _birthDateController.text = existingForm.studentBirthDateJalali;
+        ref.read(enrollmentFormControllerProvider.notifier).setBirthDate(existingForm.studentBirthDateJalali);
+      }
+      if (existingForm.homeAddress.isNotEmpty) {
+        _addressController.text = existingForm.homeAddress;
+      }
+      if (existingForm.landlinePhone.isNotEmpty) {
+        _landlinePhoneController.text = existingForm.landlinePhone;
+      }
+      if (existingForm.parentName.isNotEmpty) {
+        _parentNameController.text = existingForm.parentName;
+      }
+      if (existingForm.parentNationalCode.isNotEmpty) {
+        _parentNationalCodeController.text = existingForm.parentNationalCode;
+      }
+      if (existingForm.healthAndAllergies.isNotEmpty) {
+        _healthAllergiesController.text = existingForm.healthAndAllergies;
+      }
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('مشخصات هنرجو «${user.fullName}» با موفقیت بارگذاری شد.'),
+        backgroundColor: const Color(0xFF0D9488),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  void _populateParentFromUser(UserModel user) {
+    _parentNameController.text = user.fullName;
+    _fatherNameController.text = user.fullName;
+
+    final natCode = JalaliUtils.toEnglishDigits(user.username.trim());
+    if (natCode.length == 10 && RegExp(r'^\d+$').hasMatch(natCode)) {
+      _parentNationalCodeController.text = natCode;
+    }
+
+    if (user.phoneNumber.isNotEmpty) {
+      if (_mobilePhoneController.text.isEmpty) {
+        _mobilePhoneController.text = user.phoneNumber;
+      } else {
+        _landlinePhoneController.text = user.phoneNumber;
+      }
+    }
+
+    // Lookup existing forms by parent name or national code for address
+    final staffRepo = ref.read(staffRepositoryProvider);
+    final existingForm = staffRepo.registeredForms.cast<ComprehensiveRegistrationModel?>().firstWhere(
+      (f) => f != null && (f.parentNationalCode == natCode || f.parentName == user.fullName),
+      orElse: () => null,
+    );
+    if (existingForm != null) {
+      if (existingForm.homeAddress.isNotEmpty && _addressController.text.isEmpty) {
+        _addressController.text = existingForm.homeAddress;
+      }
+      if (existingForm.landlinePhone.isNotEmpty && _landlinePhoneController.text.isEmpty) {
+        _landlinePhoneController.text = existingForm.landlinePhone;
+      }
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('مشخصات ولی/سرپرست «${user.fullName}» با موفقیت بارگذاری شد.'),
+        backgroundColor: Colors.indigo.shade700,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _showSelectUserDialog({
+    required String title,
+    required String targetRole, // 'student' or 'parent' or 'all'
+    required Function(UserModel user) onSelected,
+  }) async {
+    await ref.read(userManagementControllerProvider.notifier).loadUsers();
+    if (!mounted) return;
+
+    final allUsers = ref.read(userManagementControllerProvider).users;
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return _UserSelectionDialog(
+          title: title,
+          targetRole: targetRole,
+          users: allUsers,
+          onSelected: (u) {
+            Navigator.pop(ctx);
+            onSelected(u);
+          },
+        );
+      },
+    );
   }
 
   @override
@@ -304,6 +448,87 @@ class _ComprehensiveEnrollmentScreenState
           Icons.badge,
           theme,
         ),
+        const SizedBox(height: 12),
+        // Quick User Selector Action Bar
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0D9488).withOpacity(0.06),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.25)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.manage_accounts_outlined,
+                      size: 16, color: Color(0xFF0D9488)),
+                  const SizedBox(width: 6),
+                  Text(
+                    'تکمیل سریع از لیست کاربران سامانه:',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () => _showSelectUserDialog(
+                        title: 'انتخاب $studentLabel از کاربران سیستم',
+                        targetRole: 'student',
+                        onSelected: (user) => _populateStudentFromUser(user),
+                      ),
+                      icon: const Icon(Icons.person_search, size: 16),
+                      label: Text(
+                        'انتخاب $studentLabel',
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0D9488),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _showSelectUserDialog(
+                        title: 'انتخاب ولی / سرپرست از کاربران سیستم',
+                        targetRole: 'parent',
+                        onSelected: (user) => _populateParentFromUser(user),
+                      ),
+                      icon: const Icon(Icons.family_restroom, size: 16),
+                      label: const Text(
+                        'انتخاب ولی / سرپرست',
+                        style: TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.indigo.shade700,
+                        side: BorderSide(color: Colors.indigo.shade300),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 16),
         Row(
           children: [
@@ -362,6 +587,42 @@ class _ComprehensiveEnrollmentScreenState
                 ),
                 validator: (v) => JalaliUtils.validateIranianNationalCode(v,
                     isRequired: true),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: _parentNationalCodeController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  const IranDigitsOnlyFormatter(maxLength: 10),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'کد ملی ولی / سرپرست (اختیاری)',
+                  hintText: 'کد ۱۰ رقمی کارت ملی ولی',
+                  prefixIcon: Icon(Icons.credit_card, color: Colors.indigo),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12))),
+                ),
+                validator: (v) => JalaliUtils.validateIranianNationalCode(v,
+                    isRequired: false),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextFormField(
+                controller: _parentNameController,
+                decoration: const InputDecoration(
+                  labelText: 'نام ولی / سرپرست قانونی',
+                  hintText: 'نام ولی جهت درج در قرارداد',
+                  prefixIcon: Icon(Icons.person, color: Colors.indigo),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12))),
+                ),
               ),
             ),
           ],
@@ -2361,5 +2622,216 @@ class _ComprehensiveEnrollmentScreenState
           RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
           (Match m) => '${m[1]}،',
         );
+  }
+}
+
+class _UserSelectionDialog extends StatefulWidget {
+  final String title;
+  final String targetRole; // 'student', 'parent', 'all'
+  final List<UserModel> users;
+  final ValueChanged<UserModel> onSelected;
+
+  const _UserSelectionDialog({
+    required this.title,
+    required this.targetRole,
+    required this.users,
+    required this.onSelected,
+  });
+
+  @override
+  State<_UserSelectionDialog> createState() => _UserSelectionDialogState();
+}
+
+class _UserSelectionDialogState extends State<_UserSelectionDialog> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  late String _selectedRole;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedRole = widget.targetRole;
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _searchCtrl.text.trim().toLowerCase();
+
+    final filteredUsers = widget.users.where((u) {
+      if (_selectedRole != 'all') {
+        if (_selectedRole == 'student' && u.role != 'student') return false;
+        if (_selectedRole == 'parent' && u.role != 'parent') return false;
+      }
+      if (query.isNotEmpty) {
+        final matchesName = u.fullName.toLowerCase().contains(query);
+        final matchesUsername = u.username.toLowerCase().contains(query);
+        final matchesPhone = u.phoneNumber.contains(query);
+        return matchesName || matchesUsername || matchesPhone;
+      }
+      return true;
+    }).toList();
+
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+      title: Row(
+        children: [
+          Icon(
+            widget.targetRole == 'parent'
+                ? Icons.family_restroom
+                : Icons.person_search,
+            color: widget.targetRole == 'parent'
+                ? Colors.indigo
+                : const Color(0xFF0D9488),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              widget.title,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 440,
+        height: 480,
+        child: Column(
+          children: [
+            // Search Input
+            TextField(
+              controller: _searchCtrl,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'جستجوی نام، کدملی یا شماره تماس...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchCtrl.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear, size: 18),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() {});
+                        },
+                      )
+                    : null,
+                contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14, vertical: 10),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // Filter chips
+            Row(
+              children: [
+                ChoiceChip(
+                  label: const Text('همه نقش‌ها', style: TextStyle(fontSize: 11)),
+                  selected: _selectedRole == 'all',
+                  onSelected: (s) => setState(() => _selectedRole = 'all'),
+                ),
+                const SizedBox(width: 6),
+                ChoiceChip(
+                  label: const Text('هنرجویان', style: TextStyle(fontSize: 11)),
+                  selected: _selectedRole == 'student',
+                  onSelected: (s) => setState(() => _selectedRole = 'student'),
+                ),
+                const SizedBox(width: 6),
+                ChoiceChip(
+                  label: const Text('اولیا و سرپرستان',
+                      style: TextStyle(fontSize: 11)),
+                  selected: _selectedRole == 'parent',
+                  onSelected: (s) => setState(() => _selectedRole = 'parent'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            const Divider(height: 1),
+
+            // Users list
+            Expanded(
+              child: filteredUsers.isEmpty
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.person_off_outlined,
+                              size: 44, color: Colors.grey.shade400),
+                          const SizedBox(height: 8),
+                          Text(
+                            query.isEmpty
+                                ? 'کاربری با نقش انتخاب‌شده یافت نشد'
+                                : 'نتیجه‌ای برای جستجوی شما یافت نشد',
+                            style: TextStyle(
+                                fontSize: 13, color: Colors.grey.shade600),
+                          ),
+                        ],
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      itemCount: filteredUsers.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (ctx, index) {
+                        final user = filteredUsers[index];
+                        final isStudent = user.role == 'student';
+                        final isParent = user.role == 'parent';
+
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          leading: CircleAvatar(
+                            backgroundColor: isStudent
+                                ? const Color(0xFF0D9488).withOpacity(0.12)
+                                : (isParent
+                                    ? Colors.indigo.withOpacity(0.12)
+                                    : Colors.grey.shade200),
+                            child: Icon(
+                              isStudent
+                                  ? Icons.school
+                                  : (isParent
+                                      ? Icons.family_restroom
+                                      : Icons.person),
+                              color: isStudent
+                                  ? const Color(0xFF0D9488)
+                                  : (isParent
+                                      ? Colors.indigo
+                                      : Colors.grey.shade700),
+                              size: 20,
+                            ),
+                          ),
+                          title: Text(
+                            user.fullName,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
+                          subtitle: Text(
+                            'شناسه / کد ملی: ${JalaliUtils.toPersianDigits(user.username)} • تماس: ${JalaliUtils.toPersianDigits(user.phoneNumber)}',
+                            style: TextStyle(
+                                fontSize: 11, color: Colors.grey.shade700),
+                          ),
+                          trailing: const Icon(Icons.arrow_forward_ios,
+                              size: 14, color: Colors.grey),
+                          onTap: () => widget.onSelected(user),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('انصراف'),
+        ),
+      ],
+    );
   }
 }

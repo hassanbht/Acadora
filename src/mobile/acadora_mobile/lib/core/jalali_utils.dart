@@ -338,6 +338,22 @@ class JalaliPickerController extends StateNotifier<JalaliPickerState> {
   void setYear(int y) => state = state.copyWith(year: y);
   void setMonth(int m) => state = state.copyWith(month: m);
   void setDay(int d) => state = state.copyWith(day: d);
+  void nextMonth() {
+    if (state.month >= 12) {
+      state = state.copyWith(year: state.year + 1, month: 1);
+    } else {
+      state = state.copyWith(month: state.month + 1);
+    }
+  }
+
+  void previousMonth() {
+    if (state.month <= 1) {
+      state = state.copyWith(year: state.year - 1, month: 12);
+    } else {
+      state = state.copyWith(month: state.month - 1);
+    }
+  }
+
   void setToday() {
     final now = Jalali.now();
     state = JalaliPickerState(year: now.year, month: now.month, day: now.day);
@@ -393,6 +409,9 @@ class _JalaliDatePickerDialog extends ConsumerWidget {
 
     final firstDay = Jalali(pickerState.year, pickerState.month, 1);
     final firstDayOffset = (firstDay.weekDay - 1) % 7;
+    final totalCells = firstDayOffset + maxDays;
+    final rowCount = (totalCells / 7).ceil();
+    final gridHeight = rowCount * 40.0;
 
     final currentYear = Jalali.now().year;
     final effectiveMin = minYear ?? 1340;
@@ -410,121 +429,154 @@ class _JalaliDatePickerDialog extends ConsumerWidget {
           Text('انتخاب تاریخ شمسی', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         ],
       ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 350),
+        child: SizedBox(
+          width: 340,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              // Year Selector
-              Expanded(
-                child: DropdownButtonFormField<int>(
-                  value: years.contains(pickerState.year) ? pickerState.year : years.first,
-                  decoration: InputDecoration(
-                    labelText: 'سال',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              Row(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.chevron_right),
+                    tooltip: 'ماه قبل',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => controller.previousMonth(),
                   ),
-                  items: years.map((y) {
-                    return DropdownMenuItem<int>(
-                      value: y,
-                      child: Text(JalaliUtils.toPersianDigits(y.toString())),
-                    );
-                  }).toList(),
-                  onChanged: (val) {
-                    if (val != null) controller.setYear(val);
-                  },
+                  // Year Selector
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      value: years.contains(pickerState.year) ? pickerState.year : years.first,
+                      decoration: InputDecoration(
+                        labelText: 'سال',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      ),
+                      items: years.map((y) {
+                        return DropdownMenuItem<int>(
+                          value: y,
+                          child: Text(JalaliUtils.toPersianDigits(y.toString())),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) controller.setYear(val);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  // Month Selector
+                  Expanded(
+                    flex: 2,
+                    child: DropdownButtonFormField<int>(
+                      value: pickerState.month,
+                      decoration: InputDecoration(
+                        labelText: 'ماه',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      ),
+                      items: List.generate(12, (index) {
+                        return DropdownMenuItem<int>(
+                          value: index + 1,
+                          child: Text(_monthNames[index]),
+                        );
+                      }),
+                      onChanged: (val) {
+                        if (val != null) controller.setMonth(val);
+                      },
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.chevron_left),
+                    tooltip: 'ماه بعد',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => controller.nextMonth(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // Day Selection Header
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  'روز: ${JalaliUtils.toPersianDigits(selectedDay.toString())} ${_monthNames[pickerState.month - 1]} ${JalaliUtils.toPersianDigits(pickerState.year.toString())}',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0D9488)),
                 ),
               ),
-              const SizedBox(width: 8),
-              // Month Selector
-              Expanded(
-                flex: 2,
-                child: DropdownButtonFormField<int>(
-                  value: pickerState.month,
-                  decoration: InputDecoration(
-                    labelText: 'ماه',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              const SizedBox(height: 8),
+
+              // Week day headers
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: _weekDayHeaders.map((h) {
+                  return SizedBox(
+                    width: 38,
+                    child: Center(
+                      child: Text(
+                        h,
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 6),
+
+              // Days Grid with exact dynamic height
+              SizedBox(
+                height: gridHeight,
+                width: double.infinity,
+                child: GridView.builder(
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 7,
+                    mainAxisSpacing: 4,
+                    crossAxisSpacing: 4,
+                    childAspectRatio: 1.15,
                   ),
-                  items: List.generate(12, (index) {
-                    return DropdownMenuItem<int>(
-                      value: index + 1,
-                      child: Text(_monthNames[index]),
+                  itemCount: totalCells,
+                  itemBuilder: (ctx, index) {
+                    if (index < firstDayOffset) {
+                      return const SizedBox.shrink();
+                    }
+                    final dayNum = index - firstDayOffset + 1;
+                    final isSelected = dayNum == selectedDay;
+                    final isToday = pickerState.year == Jalali.now().year &&
+                        pickerState.month == Jalali.now().month &&
+                        dayNum == Jalali.now().day;
+                    return InkWell(
+                      onTap: () => controller.setDay(dayNum),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? const Color(0xFF0D9488)
+                              : (isToday
+                                  ? const Color(0xFF0D9488).withOpacity(0.12)
+                                  : Colors.grey.shade100),
+                          borderRadius: BorderRadius.circular(8),
+                          border: isToday && !isSelected
+                              ? Border.all(color: const Color(0xFF0D9488), width: 1.5)
+                              : null,
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          JalaliUtils.toPersianDigits(dayNum.toString()),
+                          style: TextStyle(
+                            color: isSelected ? Colors.white : (isToday ? const Color(0xFF0D9488) : Colors.black87),
+                            fontWeight: isSelected || isToday ? FontWeight.bold : FontWeight.normal,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
                     );
-                  }),
-                  onChanged: (val) {
-                    if (val != null) controller.setMonth(val);
                   },
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-
-          // Day Selection Header
-          Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              'روز: ${JalaliUtils.toPersianDigits(selectedDay.toString())} ${_monthNames[pickerState.month - 1]} ${JalaliUtils.toPersianDigits(pickerState.year.toString())}',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0D9488)),
-            ),
-          ),
-          const SizedBox(height: 8),
-
-          // Week day headers
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: _weekDayHeaders.map((h) {
-              return Text(
-                h,
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 6),
-
-          // Days Grid
-          SizedBox(
-            height: 170,
-            width: double.maxFinite,
-            child: GridView.builder(
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 7,
-                mainAxisSpacing: 4,
-                crossAxisSpacing: 4,
-                childAspectRatio: 1.1,
-              ),
-              itemCount: firstDayOffset + maxDays,
-              itemBuilder: (ctx, index) {
-                if (index < firstDayOffset) {
-                  return const SizedBox.shrink();
-                }
-                final dayNum = index - firstDayOffset + 1;
-                final isSelected = dayNum == selectedDay;
-                return InkWell(
-                  onTap: () => controller.setDay(dayNum),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: isSelected ? const Color(0xFF0D9488) : Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      JalaliUtils.toPersianDigits(dayNum.toString()),
-                      style: TextStyle(
-                        color: isSelected ? Colors.white : Colors.black87,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+        ),
       ),
       actions: [
         TextButton(

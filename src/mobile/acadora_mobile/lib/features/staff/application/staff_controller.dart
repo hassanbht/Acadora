@@ -116,6 +116,24 @@ class StaffController extends StateNotifier<StaffState> {
     return result;
   }
 
+  Future<Result<ComprehensiveRegistrationModel>> verifyCardToCardPayment({
+    required String registrationId,
+    required bool approve,
+    String? rejectReason,
+    String? approvedBy,
+  }) async {
+    final result = await _repository.verifyCardToCardPayment(
+      registrationId: registrationId,
+      approve: approve,
+      rejectReason: rejectReason,
+      approvedBy: approvedBy,
+    );
+    if (result.isSuccess) {
+      await loadRegisteredForms();
+    }
+    return result;
+  }
+
   Future<Result<bool>> quickEnroll({
     required String studentId,
     required String classId,

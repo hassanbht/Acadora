@@ -5,6 +5,7 @@ import '../../data/staff_repository.dart';
 import '../../../../core/jalali_utils.dart';
 import '../../../forms/presentation/widgets/registration_form_details_sheet.dart';
 import 'comprehensive_enrollment_screen.dart';
+import '../../../finance/presentation/card_to_card_verification_screen.dart';
 
 import '../../application/registered_enrollments_controller.dart';
 
@@ -34,7 +35,22 @@ class _RegisteredEnrollmentsScreenState
         ref.read(registeredEnrollmentsControllerProvider.notifier);
     final theme = Theme.of(context);
 
-    final filteredList = state.registeredForms.where((item) {
+    // Deduplicate in-memory forms list to guarantee zero duplicate rows
+    final seen = <String>{};
+    final uniqueForms = state.registeredForms.where((item) {
+      final key = '${item.studentNationalCode}_${item.courseTitle}';
+      if (seen.contains(item.id) ||
+          seen.contains(item.trackingCode) ||
+          (item.studentNationalCode.isNotEmpty && seen.contains(key))) {
+        return false;
+      }
+      if (item.id.isNotEmpty) seen.add(item.id);
+      if (item.trackingCode.isNotEmpty) seen.add(item.trackingCode);
+      if (item.studentNationalCode.isNotEmpty) seen.add(key);
+      return true;
+    }).toList();
+
+    final filteredList = uniqueForms.where((item) {
       // Search filter
       final q = filterState.searchQuery.trim().toLowerCase();
       if (q.isNotEmpty) {
@@ -83,6 +99,18 @@ class _RegisteredEnrollmentsScreenState
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.fact_check_outlined),
+            tooltip: 'کارتابل بررسی و تایید مالی فیش‌ها',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const CardToCardVerificationScreen(),
+                ),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'بروزرسانی لیست',
@@ -285,7 +313,7 @@ class _RegisteredEnrollmentsScreenState
     ComprehensiveRegistrationModel item,
     ThemeData theme,
   ) {
-    final isPos = item.paymentMethod == 'pos';
+    final isSettled = item.isPaymentApproved || item.paymentMethod == 'pos';
 
     return Card(
       elevation: 2,
@@ -329,22 +357,22 @@ class _RegisteredEnrollmentsScreenState
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: isPos
+                              color: isSettled
                                   ? Colors.green.shade50
                                   : Colors.amber.shade50,
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: isPos
+                                color: isSettled
                                     ? Colors.green.shade300
                                     : Colors.amber.shade300,
                               ),
                             ),
                             child: Text(
-                              isPos ? 'تسویه شده' : 'نیازمند بررسی مالی',
+                              isSettled ? 'تسویه شده' : 'نیازمند بررسی مالی',
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
-                                color: isPos
+                                color: isSettled
                                     ? Colors.green.shade800
                                     : Colors.amber.shade900,
                               ),
@@ -419,6 +447,31 @@ class _RegisteredEnrollmentsScreenState
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                if (!isSettled) ...[
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const CardToCardVerificationScreen(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.fact_check_outlined, size: 15),
+                    label: const Text('بررسی و تایید مالی',
+                        style: TextStyle(fontSize: 11)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.amber.shade800,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+
                 // View Full Form Sheet
                 OutlinedButton.icon(
                   onPressed: () {

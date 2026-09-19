@@ -24,6 +24,7 @@ import '../features/branches/presentation/widgets/branch_switcher_dropdown.dart'
 import '../features/branding/presentation/academy_branding_screen.dart';
 import '../features/finance/presentation/pos_terminal_management_screen.dart';
 import '../features/finance/presentation/cashier_settlement_report_screen.dart';
+import '../features/finance/presentation/card_to_card_verification_screen.dart';
 import '../features/staff/presentation/teacher_dispatch_management_screen.dart';
 import '../features/users/presentation/user_management_screen.dart';
 import '../features/academic/presentation/course_management_screen.dart';
@@ -1306,6 +1307,16 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                   MaterialPageRoute(
                       builder: (_) => const CashierSettlementReportScreen())),
             ),
+          _ModuleItem(
+            title: 'تایید واریزی‌های کارت‌به‌کارت',
+            subtitle: 'بررسی شماره پیگیری و تایید مالی فیش‌ها',
+            icon: Icons.fact_check_outlined,
+            color: Colors.teal.shade800,
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const CardToCardVerificationScreen())),
+          ),
           _ModuleItem(
             title: 'انبار اموال و تجهیزات',
             subtitle: 'اموال اتاق‌ها، تجهیزات و استهلاک',
