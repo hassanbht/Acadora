@@ -430,33 +430,45 @@ class _JalaliDatePickerDialog extends ConsumerWidget {
         ],
       ),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 350),
+        constraints: const BoxConstraints(maxWidth: 360),
         child: SizedBox(
-          width: 340,
+          width: 350,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Row(
                 children: [
                   IconButton(
-                    icon: const Icon(Icons.chevron_right),
+                    icon: const Icon(Icons.chevron_right, size: 20),
                     tooltip: 'ماه قبل',
-                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                     onPressed: () => controller.previousMonth(),
                   ),
+                  const SizedBox(width: 4),
                   // Year Selector
                   Expanded(
+                    flex: 5,
                     child: DropdownButtonFormField<int>(
                       value: years.contains(pickerState.year) ? pickerState.year : years.first,
+                      isExpanded: true,
+                      isDense: true,
+                      icon: const Icon(Icons.arrow_drop_down, size: 18),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12),
                       decoration: InputDecoration(
                         labelText: 'سال',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                        labelStyle: const TextStyle(fontSize: 11),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                       ),
                       items: years.map((y) {
                         return DropdownMenuItem<int>(
                           value: y,
-                          child: Text(JalaliUtils.toPersianDigits(y.toString())),
+                          child: Text(
+                            JalaliUtils.toPersianDigits(y.toString()),
+                            style: const TextStyle(fontSize: 12),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         );
                       }).toList(),
                       onChanged: (val) {
@@ -467,18 +479,27 @@ class _JalaliDatePickerDialog extends ConsumerWidget {
                   const SizedBox(width: 6),
                   // Month Selector
                   Expanded(
-                    flex: 2,
+                    flex: 6,
                     child: DropdownButtonFormField<int>(
                       value: pickerState.month,
+                      isExpanded: true,
+                      isDense: true,
+                      icon: const Icon(Icons.arrow_drop_down, size: 18),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12),
                       decoration: InputDecoration(
                         labelText: 'ماه',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                        labelStyle: const TextStyle(fontSize: 11),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                       ),
                       items: List.generate(12, (index) {
                         return DropdownMenuItem<int>(
                           value: index + 1,
-                          child: Text(_monthNames[index]),
+                          child: Text(
+                            _monthNames[index],
+                            style: const TextStyle(fontSize: 12),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         );
                       }),
                       onChanged: (val) {
@@ -486,10 +507,12 @@ class _JalaliDatePickerDialog extends ConsumerWidget {
                       },
                     ),
                   ),
+                  const SizedBox(width: 4),
                   IconButton(
-                    icon: const Icon(Icons.chevron_left),
+                    icon: const Icon(Icons.chevron_left, size: 20),
                     tooltip: 'ماه بعد',
-                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                     onPressed: () => controller.nextMonth(),
                   ),
                 ],

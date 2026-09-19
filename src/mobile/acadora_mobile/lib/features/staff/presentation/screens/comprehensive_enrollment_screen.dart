@@ -237,15 +237,21 @@ class _ComprehensiveEnrollmentScreenState
         staffRepo.studentProfiles[natCode] ??
         staffRepo.studentProfiles[user.fullName];
     if (profile != null) {
-      if (profile.guardianName.isNotEmpty && _fatherNameController.text.isEmpty) {
+      if (profile.guardianName.isNotEmpty &&
+          _fatherNameController.text.isEmpty) {
         _fatherNameController.text = profile.guardianName;
       }
     }
 
-    final existingForm = staffRepo.registeredForms.cast<ComprehensiveRegistrationModel?>().firstWhere(
-      (f) => f != null && (f.studentNationalCode == natCode || f.studentFullName == user.fullName),
-      orElse: () => null,
-    );
+    final existingForm = staffRepo.registeredForms
+        .cast<ComprehensiveRegistrationModel?>()
+        .firstWhere(
+          (f) =>
+              f != null &&
+              (f.studentNationalCode == natCode ||
+                  f.studentFullName == user.fullName),
+          orElse: () => null,
+        );
 
     if (existingForm != null) {
       if (existingForm.fatherName.isNotEmpty) {
@@ -253,7 +259,9 @@ class _ComprehensiveEnrollmentScreenState
       }
       if (existingForm.studentBirthDateJalali.isNotEmpty) {
         _birthDateController.text = existingForm.studentBirthDateJalali;
-        ref.read(enrollmentFormControllerProvider.notifier).setBirthDate(existingForm.studentBirthDateJalali);
+        ref
+            .read(enrollmentFormControllerProvider.notifier)
+            .setBirthDate(existingForm.studentBirthDateJalali);
       }
       if (existingForm.homeAddress.isNotEmpty) {
         _addressController.text = existingForm.homeAddress;
@@ -300,22 +308,30 @@ class _ComprehensiveEnrollmentScreenState
 
     // Lookup existing forms by parent name or national code for address
     final staffRepo = ref.read(staffRepositoryProvider);
-    final existingForm = staffRepo.registeredForms.cast<ComprehensiveRegistrationModel?>().firstWhere(
-      (f) => f != null && (f.parentNationalCode == natCode || f.parentName == user.fullName),
-      orElse: () => null,
-    );
+    final existingForm = staffRepo.registeredForms
+        .cast<ComprehensiveRegistrationModel?>()
+        .firstWhere(
+          (f) =>
+              f != null &&
+              (f.parentNationalCode == natCode ||
+                  f.parentName == user.fullName),
+          orElse: () => null,
+        );
     if (existingForm != null) {
-      if (existingForm.homeAddress.isNotEmpty && _addressController.text.isEmpty) {
+      if (existingForm.homeAddress.isNotEmpty &&
+          _addressController.text.isEmpty) {
         _addressController.text = existingForm.homeAddress;
       }
-      if (existingForm.landlinePhone.isNotEmpty && _landlinePhoneController.text.isEmpty) {
+      if (existingForm.landlinePhone.isNotEmpty &&
+          _landlinePhoneController.text.isEmpty) {
         _landlinePhoneController.text = existingForm.landlinePhone;
       }
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('مشخصات ولی/سرپرست «${user.fullName}» با موفقیت بارگذاری شد.'),
+        content:
+            Text('مشخصات ولی/سرپرست «${user.fullName}» با موفقیت بارگذاری شد.'),
         backgroundColor: Colors.indigo.shade700,
         duration: const Duration(seconds: 2),
       ),
@@ -455,7 +471,8 @@ class _ComprehensiveEnrollmentScreenState
           decoration: BoxDecoration(
             color: const Color(0xFF0D9488).withOpacity(0.06),
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.25)),
+            border:
+                Border.all(color: const Color(0xFF0D9488).withOpacity(0.25)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1621,27 +1638,23 @@ class _ComprehensiveEnrollmentScreenState
 
     final institutionTitle = cardConfig.institutionTitle.isNotEmpty
         ? cardConfig.institutionTitle
-        : 'آموزشگاه هنرهای تجسمی سیب';
-    final bankName =
-        cardConfig.bankName.isNotEmpty ? cardConfig.bankName : 'بانک ملت';
-    final displayCardNumber = cardConfig.cardNumber.isNotEmpty
-        ? cardConfig.formattedCardNumber
-        : '۶۳۹۶ - ۰۷۱۲ - ۳۳۴۳ - ۰۰۰۸';
-    final rawCardNumber = cardConfig.cardNumber.isNotEmpty
-        ? cardConfig.cardNumber
-        : '6396071233430008';
+        : '';
+    final bankName = cardConfig.bankName.isNotEmpty ? cardConfig.bankName : '';
+    final displayCardNumber =
+        cardConfig.cardNumber.isNotEmpty ? cardConfig.formattedCardNumber : '';
+    final rawCardNumber =
+        cardConfig.cardNumber.isNotEmpty ? cardConfig.cardNumber : '';
     final accountHolder = cardConfig.accountHolderName.isNotEmpty
         ? cardConfig.accountHolderName
-        : 'ژیلا محمدی';
-    final shabaNumber = cardConfig.shabaNumber.isNotEmpty
-        ? cardConfig.shabaNumber
-        : 'IR880120000000006396071233';
+        : '';
+    final shabaNumber =
+        cardConfig.shabaNumber.isNotEmpty ? cardConfig.shabaNumber : '';
 
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         _buildSectionHeader(
-          '۱۱. پرداخت شهریه و تسویه حساب',
+          'پرداخت شهریه و تسویه حساب',
           'اطلاعات واریز به حساب آموزشگاه و صدور فاکتور رسمی',
           Icons.account_balance_wallet,
           theme,
@@ -1745,12 +1758,11 @@ class _ComprehensiveEnrollmentScreenState
                   IconButton(
                     icon: const Icon(Icons.copy, color: Colors.white, size: 18),
                     onPressed: () {
-                      Clipboard.setData(
-                          ClipboardData(text: rawCardNumber));
+                      Clipboard.setData(ClipboardData(text: rawCardNumber));
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                            content: Text(
-                                'شماره کارت آموزشگاه در حافظه کپی شد')),
+                            content:
+                                Text('شماره کارت آموزشگاه در حافظه کپی شد')),
                       );
                     },
                   ),
@@ -1769,8 +1781,7 @@ class _ComprehensiveEnrollmentScreenState
                   ),
                   Text(
                     'شبا: $shabaNumber',
-                    style:
-                        const TextStyle(color: Colors.white70, fontSize: 10),
+                    style: const TextStyle(color: Colors.white70, fontSize: 10),
                   ),
                 ],
               ),
@@ -2091,7 +2102,8 @@ class _ComprehensiveEnrollmentScreenState
           return 'لطفاً نشانی دقیق منزل را وارد نمایید.';
         }
         final landline = _landlinePhoneController.text.trim();
-        if (landline.isNotEmpty && !JalaliUtils.isValidIranianLandline(landline)) {
+        if (landline.isNotEmpty &&
+            !JalaliUtils.isValidIranianLandline(landline)) {
           return 'شماره تلفن ثابت منزل نامعتبر است (باید بین ۸ تا ۱۱ رقم باشد).';
         }
         final mobile = _mobilePhoneController.text.trim();
@@ -2197,7 +2209,8 @@ class _ComprehensiveEnrollmentScreenState
     try {
       final studentFullName =
           '${_firstNameController.text.trim()} ${_lastNameController.text.trim()}';
-      final tuition = currentFormState.selectedClass?.tuitionFeeTomans ?? 3200000;
+      final tuition =
+          currentFormState.selectedClass?.tuitionFeeTomans ?? 3200000;
       final finalPayable =
           (tuition - currentFormState.discountTomans).clamp(0, 999999999);
       final isEditing = widget.existingRegistration != null;
@@ -2223,10 +2236,12 @@ class _ComprehensiveEnrollmentScreenState
         livingSituation: currentFormState.livingSituation,
         livingSituationDetails: _livingSituationDetailsController.text.trim(),
         classId: currentFormState.selectedClass?.classId ?? 'cls-1',
-        courseTitle:
-            currentFormState.selectedClass?.courseTitle ?? 'کارگاه تصویرسازی و هنر',
-        teacherName: currentFormState.selectedClass?.teacherName ?? 'استاد منتخب',
-        scheduleDays: currentFormState.selectedClass?.scheduleDays ?? 'روزهای زوج',
+        courseTitle: currentFormState.selectedClass?.courseTitle ??
+            'کارگاه تصویرسازی و هنر',
+        teacherName:
+            currentFormState.selectedClass?.teacherName ?? 'استاد منتخب',
+        scheduleDays:
+            currentFormState.selectedClass?.scheduleDays ?? 'روزهای زوج',
         scheduleHours:
             currentFormState.selectedClass?.scheduleHours ?? '۱۶:۰۰ الی ۱۸:۰۰',
         tuitionFeeTomans: tuition,
@@ -2272,12 +2287,11 @@ class _ComprehensiveEnrollmentScreenState
                   borderRadius: BorderRadius.circular(20)),
               title: const Row(
                 children: [
-                  Icon(Icons.check_circle,
-                      color: Color(0xFF10B981), size: 26),
+                  Icon(Icons.check_circle, color: Color(0xFF10B981), size: 26),
                   SizedBox(width: 8),
                   Text('ویرایش با موفقیت انجام شد',
-                      style: TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.bold)),
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 ],
               ),
               content: Text(
@@ -2359,16 +2373,16 @@ class _ComprehensiveEnrollmentScreenState
               : (parentPhone.isNotEmpty
                   ? JalaliUtils.toEnglishDigits(parentPhone)
                   : 'prn_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}');
-          final parentPass = cleanParentNatCode.isNotEmpty
-              ? cleanParentNatCode
-              : '123456';
+          final parentPass =
+              cleanParentNatCode.isNotEmpty ? cleanParentNatCode : '123456';
 
           try {
             unawaited(
               ref.read(usersRepositoryProvider).createUser(
                 username: parentUsername,
                 fullName: parentName,
-                phoneNumber: parentPhone.isNotEmpty ? parentPhone : '۰۹۱۲۰۰۰۰۰۰۰',
+                phoneNumber:
+                    parentPhone.isNotEmpty ? parentPhone : '۰۹۱۲۰۰۰۰۰۰۰',
                 role: 'parent',
                 initialPassword: parentPass,
                 capabilities: const [
@@ -2387,8 +2401,8 @@ class _ComprehensiveEnrollmentScreenState
           showDialog(
             context: context,
             builder: (ctx) => AlertDialog(
-              shape:
-                  RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20)),
               title: const Row(
                 children: [
                   Icon(Icons.check_circle, color: Color(0xFF10B981), size: 26),
@@ -2438,7 +2452,8 @@ class _ComprehensiveEnrollmentScreenState
                           const SizedBox(height: 4),
                           const Text(
                               'حساب کاربری هنرجو فعال شد و می‌تواند با این اطلاعات لاگین کند.',
-                              style: TextStyle(fontSize: 11, color: Colors.grey)),
+                              style:
+                                  TextStyle(fontSize: 11, color: Colors.grey)),
                         ],
                       ),
                     ),
@@ -2449,8 +2464,8 @@ class _ComprehensiveEnrollmentScreenState
                       decoration: BoxDecoration(
                         color: Colors.indigo.withOpacity(0.08),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                            color: Colors.indigo.withOpacity(0.2)),
+                        border:
+                            Border.all(color: Colors.indigo.withOpacity(0.2)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2475,7 +2490,8 @@ class _ComprehensiveEnrollmentScreenState
                           const SizedBox(height: 4),
                           const Text(
                               'حساب کاربری اولیا در جدول کاربران ثبت شد و جهت پیگیری وضعیت هنرجو می‌تواند لاگین کند.',
-                              style: TextStyle(fontSize: 11, color: Colors.grey)),
+                              style:
+                                  TextStyle(fontSize: 11, color: Colors.grey)),
                         ],
                       ),
                     ),
@@ -2720,10 +2736,10 @@ class _UserSelectionDialogState extends State<_UserSelectionDialog> {
                         },
                       )
                     : null,
-                contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14, vertical: 10),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12)),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
             ),
             const SizedBox(height: 10),
@@ -2732,7 +2748,8 @@ class _UserSelectionDialogState extends State<_UserSelectionDialog> {
             Row(
               children: [
                 ChoiceChip(
-                  label: const Text('همه نقش‌ها', style: TextStyle(fontSize: 11)),
+                  label:
+                      const Text('همه نقش‌ها', style: TextStyle(fontSize: 11)),
                   selected: _selectedRole == 'all',
                   onSelected: (s) => setState(() => _selectedRole = 'all'),
                 ),

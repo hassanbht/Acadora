@@ -1110,6 +1110,144 @@ public static class ManagementAndFinanceExtensions
 
             return Results.Ok(new { id = existing.Id, isActive = existing.IsActive });
         }).RequireCapability(AppPermissions.FinanceCollect);
+
+        // ---------------------------------------------------------------------------
+        // Cashier Settlements Endpoints (ACD-FIN-CASHIER)
+        // ---------------------------------------------------------------------------
+        var cashierGroup = app.MapGroup("/api/v1/finance/cashier-settlements").WithTags("Cashier Settlements");
+
+        cashierGroup.MapGet("", async (string? branchId, string? status, AppDbContext db, ITenantContext tenant) =>
+        {
+            var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+            if (t == null) return Results.NotFound(new { error = "tenant.not_found" });
+
+            var settlements = t.Settings.CashierSettlements;
+            if (settlements.Count == 0)
+            {
+                var branchTitle = t.Settings.PosTerminals.FirstOrDefault()?.BranchName ?? "شعبه مرکزی";
+                var branchIdVal = t.Settings.PosTerminals.FirstOrDefault()?.BranchId ?? "br-main";
+
+                settlements.AddRange(new[]
+                {
+                    new TenantCashierSettlementRecord
+                    {
+                        Id = $"SET-{DateTime.UtcNow:yyyyMMdd}-001",
+                        CashierName = "مریم حسینی",
+                        BranchId = branchIdVal,
+                        BranchName = branchTitle,
+                        JalaliDate = "۱۴۰۵/۰۶/۲۸",
+                        CashAmountRials = 15000000,
+                        PosAmountRials = 68500000,
+                        CardToCardAmountRials = 20000000,
+                        ExpectedTotalRials = 103500000,
+                        ActualSubmittedRials = 103500000,
+                        DiscrepancyRials = 0,
+                        Status = "approved",
+                        ManagerNote = "تطبیق با پرینت دستگاه و واریز به حساب تایید شد",
+                        CreatedAtUtc = DateTime.UtcNow.AddDays(-1)
+                    },
+                    new TenantCashierSettlementRecord
+                    {
+                        Id = $"SET-{DateTime.UtcNow:yyyyMMdd}-002",
+                        CashierName = "علی رضایی",
+                        BranchId = branchIdVal,
+                        BranchName = branchTitle,
+                        JalaliDate = "۱۴۰۵/۰۶/۲۹",
+                        CashAmountRials = 8000000,
+                        PosAmountRials = 45000000,
+                        CardToCardAmountRials = 10000000,
+                        ExpectedTotalRials = 63000000,
+                        ActualSubmittedRials = 63000000,
+                        DiscrepancyRials = 0,
+                        Status = "pending",
+                        ManagerNote = null,
+                        CreatedAtUtc = DateTime.UtcNow
+                    }
+                });
+
+                db.Entry(t).State = EntityState.Modified;
+                await db.SaveChangesAsync();
+            }
+
+            var query = settlements.AsEnumerable();
+            if (!string.IsNullOrWhiteSpace(branchId) && branchId != "همه شعب")
+            {
+                query = query.Where(s => s.BranchId == branchId || s.BranchName.Contains(branchId));
+            }
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                query = query.Where(s => s.Status.Equals(status, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return Results.Ok(query.OrderByDescending(s => s.CreatedAtUtc).ToList());
+        }).RequireCapability(AppPermissions.FinanceRead);
+
+        cashierGroup.MapPost("", async (CreateCashierSettlementRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+        {
+            var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+            if (t == null) return Results.NotFound(new { error = "tenant.not_found" });
+
+            var expected = dto.ExpectedTotalRials > 0
+                ? dto.ExpectedTotalRials
+                : (dto.CashAmountRials + dto.PosAmountRials + dto.CardToCardAmountRials);
+            var discrepancy = dto.ActualSubmittedRials - expected;
+            var status = !string.IsNullOrWhiteSpace(dto.Status)
+                ? dto.Status.ToLowerInvariant()
+                : (discrepancy != 0 ? "discrepancy" : "pending");
+
+            var settlement = new TenantCashierSettlementRecord
+            {
+                Id = $"SET-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid():N}"[..18],
+                CashierName = !string.IsNullOrWhiteSpace(dto.CashierName) ? dto.CashierName.Trim() : "مسئول شیفت",
+                BranchId = dto.BranchId?.Trim() ?? string.Empty,
+                BranchName = dto.BranchName?.Trim() ?? "شعبه مرکزی",
+                JalaliDate = !string.IsNullOrWhiteSpace(dto.JalaliDate) ? dto.JalaliDate.Trim() : "۱۴۰۵/۰۶/۲۹",
+                CashAmountRials = dto.CashAmountRials,
+                PosAmountRials = dto.PosAmountRials,
+                CardToCardAmountRials = dto.CardToCardAmountRials,
+                ExpectedTotalRials = expected,
+                ActualSubmittedRials = dto.ActualSubmittedRials,
+                DiscrepancyRials = discrepancy,
+                Status = status,
+                ManagerNote = dto.ManagerNote?.Trim(),
+                CreatedAtUtc = DateTime.UtcNow
+            };
+
+            t.Settings.CashierSettlements.Insert(0, settlement);
+            db.Entry(t).State = EntityState.Modified;
+            await db.SaveChangesAsync();
+
+            return Results.Created($"/api/v1/finance/cashier-settlements/{settlement.Id}", settlement);
+        }).RequireCapability(AppPermissions.FinanceCollect);
+
+        cashierGroup.MapPut("/{id}/approve", async (string id, ApproveCashierSettlementRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+        {
+            var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+            if (t == null) return Results.NotFound(new { error = "tenant.not_found" });
+
+            var existing = t.Settings.CashierSettlements.FirstOrDefault(s => s.Id == id);
+            if (existing == null) return Results.NotFound(new { error = "settlement.not_found" });
+
+            existing.Status = "approved";
+            if (dto.ManagerNote != null) existing.ManagerNote = dto.ManagerNote.Trim();
+
+            db.Entry(t).State = EntityState.Modified;
+            await db.SaveChangesAsync();
+
+            return Results.Ok(new { message = "بستن صندوق با موفقیت تایید گردید", settlement = existing });
+        }).RequireCapability(AppPermissions.FinanceCollect);
+
+        cashierGroup.MapGet("/{id}", async (string id, AppDbContext db, ITenantContext tenant) =>
+        {
+            var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
+            if (t == null) return Results.NotFound(new { error = "tenant.not_found" });
+
+            var existing = t.Settings.CashierSettlements.FirstOrDefault(s => s.Id == id);
+            if (existing == null) return Results.NotFound(new { error = "settlement.not_found" });
+
+            return Results.Ok(existing);
+        }).RequireCapability(AppPermissions.FinanceRead);
+
     }
 }
 
@@ -1145,3 +1283,19 @@ public sealed record UpdateHomeworkAssignmentDto(
     Guid? ClassId = null,
     Guid CourseId = default,
     bool? IsClosed = null);
+
+public sealed record CreateCashierSettlementRequestDto(
+    string? CashierName,
+    string? BranchId,
+    string? BranchName,
+    string? JalaliDate,
+    long CashAmountRials,
+    long PosAmountRials,
+    long CardToCardAmountRials,
+    long ExpectedTotalRials,
+    long ActualSubmittedRials,
+    long DiscrepancyRials,
+    string? Status,
+    string? ManagerNote);
+
+public sealed record ApproveCashierSettlementRequestDto(string? ManagerNote);

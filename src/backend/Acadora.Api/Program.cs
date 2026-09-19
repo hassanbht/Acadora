@@ -11014,42 +11014,73 @@ contractOps.MapGet("/", async (AppDbContext db, ITenantContext tenant, ITenantCa
             .OrderByDescending(c => c.CreatedAtUtc)
             .ToListAsync();
 
-        return list.Select(c => new
+        return list.Select(c =>
         {
-            id = c.Id,
-            studentId = c.StudentId,
-            courseId = c.CourseId,
-            trackingCode = c.ContractTrackingCode,
-            studentFullName = string.IsNullOrWhiteSpace(c.StudentFullName) ? "هنرجوی آکادورا" : c.StudentFullName,
-            fatherName = c.FatherName,
-            studentNationalCode = c.StudentNationalCode,
-            studentBirthDateJalali = c.StudentBirthDateJalali,
-            mobilePhone = c.MobilePhone,
-            homeAddress = c.HomeAddress,
-            referralSources = c.ReferralSources,
-            motivation = c.Motivation,
-            healthAndAllergies = c.HealthAndAllergies,
-            livingSituation = c.LivingSituation,
-            className = c.ClassName,
-            teacherName = c.TeacherName,
-            scheduleDays = c.ScheduleDays,
-            scheduleHours = c.ScheduleHours,
-            tuitionFeeRials = c.TuitionFeeRials,
-            discountRials = c.DiscountRials,
-            finalPayableRials = c.FinalPayableRials,
-            paymentMethod = c.PaymentMethod,
-            paymentRefNumber = c.PaymentRefNumber,
-            parentName = c.ParentName,
-            parentNationalCode = c.ParentNationalCode,
-            parentSignatureBase64 = c.ParentSignatureBase64,
-            studentSignatureBase64 = c.StudentSignatureBase64,
-            rulesAccepted = c.RulesAccepted,
-            conductAccepted = c.ConductAccepted,
-            sha256IntegrityHash = c.Sha256IntegrityHash,
-            termsText = c.TermsAndConditionsText,
-            isSigned = c.IsSigned,
-            signedAtUtc = c.SignedAtUtc,
-            createdAtUtc = c.CreatedAtUtc
+            var isApproved = c.PaymentMethod == "pos";
+            string? approvedAtJalali = null;
+            string? approvedBy = null;
+            string? rejectReason = null;
+
+            if (!string.IsNullOrWhiteSpace(c.FormAnswersJson) && c.FormAnswersJson != "{}")
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(c.FormAnswersJson);
+                    var root = doc.RootElement;
+                    if (root.TryGetProperty("isPaymentApproved", out var appProp))
+                        isApproved = appProp.GetBoolean();
+                    if (root.TryGetProperty("paymentApprovedBy", out var byProp))
+                        approvedBy = byProp.GetString();
+                    if (root.TryGetProperty("paymentRejectReason", out var rejProp))
+                        rejectReason = rejProp.GetString();
+                    if (root.TryGetProperty("paymentApprovedAtUtc", out var atProp) && atProp.GetString() is string atStr && DateTime.TryParse(atStr, out var atDt))
+                        approvedAtJalali = JalaliDate.FromDateTimeUtc(atDt).ToString();
+                }
+                catch { }
+            }
+
+            return new
+            {
+                id = c.Id,
+                studentId = c.StudentId,
+                courseId = c.CourseId,
+                trackingCode = c.ContractTrackingCode,
+                studentFullName = string.IsNullOrWhiteSpace(c.StudentFullName) ? "هنرجوی آکادورا" : c.StudentFullName,
+                fatherName = c.FatherName,
+                studentNationalCode = c.StudentNationalCode,
+                studentBirthDateJalali = c.StudentBirthDateJalali,
+                mobilePhone = c.MobilePhone,
+                homeAddress = c.HomeAddress,
+                referralSources = c.ReferralSources,
+                motivation = c.Motivation,
+                healthAndAllergies = c.HealthAndAllergies,
+                livingSituation = c.LivingSituation,
+                className = c.ClassName,
+                teacherName = c.TeacherName,
+                scheduleDays = c.ScheduleDays,
+                scheduleHours = c.ScheduleHours,
+                tuitionFeeRials = c.TuitionFeeRials,
+                discountRials = c.DiscountRials,
+                finalPayableRials = c.FinalPayableRials,
+                paymentMethod = c.PaymentMethod,
+                paymentRefNumber = c.PaymentRefNumber,
+                parentName = c.ParentName,
+                parentNationalCode = c.ParentNationalCode,
+                parentSignatureBase64 = c.ParentSignatureBase64,
+                studentSignatureBase64 = c.StudentSignatureBase64,
+                rulesAccepted = c.RulesAccepted,
+                conductAccepted = c.ConductAccepted,
+                sha256IntegrityHash = c.Sha256IntegrityHash,
+                termsText = c.TermsAndConditionsText,
+                isPaymentApproved = isApproved,
+                paymentApprovedAtJalali = approvedAtJalali,
+                paymentApprovedBy = approvedBy,
+                paymentRejectReason = rejectReason,
+                formAnswersJson = c.FormAnswersJson,
+                isSigned = c.IsSigned,
+                signedAtUtc = c.SignedAtUtc,
+                createdAtUtc = c.CreatedAtUtc
+            };
         }).ToList();
     }, TimeSpan.FromMinutes(15));
 
@@ -11114,6 +11145,29 @@ contractOps.MapGet("/details/{id:guid}", async (Guid id, AppDbContext db, ITenan
     if (contract == null)
         return Results.NotFound(new { error = "فرم ثبت‌نام و قرارداد یافت نشد" });
 
+    var isApproved = contract.PaymentMethod == "pos";
+    string? approvedAtJalali = null;
+    string? approvedBy = null;
+    string? rejectReason = null;
+
+    if (!string.IsNullOrWhiteSpace(contract.FormAnswersJson) && contract.FormAnswersJson != "{}")
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(contract.FormAnswersJson);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("isPaymentApproved", out var appProp))
+                isApproved = appProp.GetBoolean();
+            if (root.TryGetProperty("paymentApprovedBy", out var byProp))
+                approvedBy = byProp.GetString();
+            if (root.TryGetProperty("paymentRejectReason", out var rejProp))
+                rejectReason = rejProp.GetString();
+            if (root.TryGetProperty("paymentApprovedAtUtc", out var atProp) && atProp.GetString() is string atStr && DateTime.TryParse(atStr, out var atDt))
+                approvedAtJalali = JalaliDate.FromDateTimeUtc(atDt).ToString();
+        }
+        catch { }
+    }
+
     return Results.Ok(new
     {
         id = contract.Id,
@@ -11146,6 +11200,11 @@ contractOps.MapGet("/details/{id:guid}", async (Guid id, AppDbContext db, ITenan
         conductAccepted = contract.ConductAccepted,
         sha256IntegrityHash = contract.Sha256IntegrityHash,
         termsText = contract.TermsAndConditionsText,
+        isPaymentApproved = isApproved,
+        paymentApprovedAtJalali = approvedAtJalali,
+        paymentApprovedBy = approvedBy,
+        paymentRejectReason = rejectReason,
+        formAnswersJson = contract.FormAnswersJson,
         isSigned = contract.IsSigned,
         signedAtUtc = contract.SignedAtUtc,
         createdAtUtc = contract.CreatedAtUtc
@@ -11320,6 +11379,46 @@ contractOps.MapPost("/{id:guid}/sign", async (Guid id, SignContractDto dto, AppD
         sha256IntegrityHash = contract.Sha256IntegrityHash,
         signedAtUtc = contract.SignedAtUtc,
         message = "قرارداد دیجیتال ثبت‌نام با موفقیت امضا و سند الکترونیکی معتبر صادر گردید."
+    });
+}).RequireAuthorization();
+
+contractOps.MapPost("/{id:guid}/verify-payment", async (Guid id, VerifyContractPaymentDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
+{
+    var contract = await db.DigitalEnrollmentContracts.FirstOrDefaultAsync(c => c.Id == id);
+    if (contract == null)
+        return Results.NotFound(new { error = "پرونده ثبت‌نام و قرارداد مورد نظر یافت نشد" });
+
+    Dictionary<string, object?> answers;
+    try
+    {
+        answers = JsonSerializer.Deserialize<Dictionary<string, object?>>(contract.FormAnswersJson) ?? new();
+    }
+    catch
+    {
+        answers = new();
+    }
+
+    answers["isPaymentApproved"] = dto.IsApproved;
+    answers["paymentApprovedAtUtc"] = dto.IsApproved ? DateTime.UtcNow.ToString("o") : null;
+    answers["paymentApprovedBy"] = dto.ApprovedBy ?? "مدیر امور مالی آموزشگاه";
+    answers["paymentRejectReason"] = dto.IsApproved ? null : dto.RejectReason;
+
+    db.Entry(contract).Property(c => c.FormAnswersJson).CurrentValue = JsonSerializer.Serialize(answers);
+    contract.UpdatedAtUtc = DateTime.UtcNow;
+
+    await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("academic:contracts:");
+
+    return Results.Ok(new
+    {
+        id = contract.Id,
+        trackingCode = contract.ContractTrackingCode,
+        isPaymentApproved = dto.IsApproved,
+        paymentApprovedBy = dto.ApprovedBy ?? "مدیر امور مالی آموزشگاه",
+        paymentRejectReason = dto.IsApproved ? null : dto.RejectReason,
+        message = dto.IsApproved
+            ? "واریزی کارت‌به‌کارت با موفقیت تایید و وضعیت پرونده تسویه گردید."
+            : "فیش واریزی رد شد و وضعیت پرونده به نیازمند پیگیری تغییر یافت."
     });
 }).RequireAuthorization();
 
@@ -12792,6 +12891,7 @@ public sealed record SubmitSkillEvaluationDto(int CompletedProjectsCount, int On
 public sealed record CreateArtworkDto(Guid StudentPersonId, Guid CourseId, string Title, string Description, string MediumOrSoftware, string ImageUrl);
 public sealed record SubmitSelfServiceRequestDto(Guid StudentPersonId, StudentSelfServiceRequestType RequestType, string Reason, Guid? GuardianPersonId = null, Guid? ClassGroupId = null, Guid? SessionId = null, string? AttachmentPath = null);
 public sealed record SignContractDto(string ParentSignatureBase64, string ParentNationalCode);
+public sealed record VerifyContractPaymentDto(bool IsApproved, string? RejectReason = null, string? ApprovedBy = null);
 public sealed record BulkCorporateEnrollmentDto(Guid CorporateContractId, Guid ClassGroupId, List<string> EmployeeNames, int TotalAmountTomans);
 public sealed record CheckoutEquipmentDto(Guid AssetId, Guid BorrowerPersonId, int LoanDaysCount, int DepositAmountTomans = 0);
 public sealed record CreateUserRequestDto(string? Username, string? FullName, string? PhoneNumber, string? Email, string? Role, List<Guid>? RoleIds = null, List<Guid>? AssignedBranchIds = null, string? InitialPassword = null, string? Password = null, Guid? PersonId = null, List<string>? Capabilities = null);

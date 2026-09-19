@@ -90,6 +90,22 @@ void main() {
       expect(find.text('کارنامه رسمی ارزیابی مهارتی و شایستگی'), findsOneWidget);
       expect(find.text('تکنیک و تسلط بر قلم‌نوری'), findsOneWidget);
       expect(find.text('چاپ و دریافت گواهی سطح (PDF)'), findsOneWidget);
+
+      // Tap share button in AppBar
+      final shareBtn = find.byIcon(Icons.share_outlined);
+      await tester.tap(shareBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('اشتراک‌گذاری تصویر باکیفیت (PNG)'), findsOneWidget);
+      expect(find.text('اشتراک‌گذاری فایل رسمی (PDF)'), findsOneWidget);
+      expect(find.text('کپی لینک استعلام و مشاهده برخط'), findsOneWidget);
+
+      // Tap copy link option
+      await tester.tap(find.text('کپی لینک استعلام و مشاهده برخط'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('لینک استعلام برخط کپی شد و آماده ارسال به اولیا می‌باشد.'), findsOneWidget);
     });
 
     testWidgets('TeacherReportCardsManagementScreen renders students and class selector', (tester) async {

@@ -41,9 +41,39 @@ void main() {
       await tester.ensureVisible(downloadBtn);
       await tester.pumpAndSettle();
       await tester.tap(downloadBtn);
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       expect(downloaded, isTrue);
+      expect(find.text('اشتراک‌گذاری تصویر باکیفیت (PNG)'), findsOneWidget);
+      expect(find.text('اشتراک‌گذاری فایل رسمی (PDF)'), findsOneWidget);
+    });
+
+    testWidgets('CertificateViewerScreen copies verification link to clipboard', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: CertificateViewerScreen(
+              certificate: CertificateDetailsModel(
+                certificateCode: 'TEST-CERT-0002',
+                studentName: 'سارا احمدی',
+                courseTitle: 'پویانمایی ۲ بعدی',
+                instructorName: 'استاد رضایی',
+                finalGrade: 95,
+                issueDateJalali: '۱۴۰۳/۰۶/۳۱',
+                qrVerificationUrl: 'https://acadora.ir/verify/TEST-CERT-0002',
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Tap the copy button in AppBar
+      final copyIcon = find.byIcon(Icons.copy).first;
+      await tester.tap(copyIcon);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('لینک استعلام برخط گواهی‌نامه کپی گردید.'), findsOneWidget);
     });
   });
 

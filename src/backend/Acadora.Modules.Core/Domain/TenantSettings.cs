@@ -48,6 +48,9 @@ public sealed class TenantSettings
     // POS Terminals
     public List<TenantPosTerminalConfig> PosTerminals { get; set; } = new();
 
+    // Cashier Settlements (ثبت و بستن صندوق روزانه شعب)
+    public List<TenantCashierSettlementRecord> CashierSettlements { get; set; } = new();
+
     // SMS Notifications
     public bool NotifyParentsOnAbsence { get; set; } = true;
     public bool NotifyParentsOnLateCheckin { get; set; } = true;
@@ -114,4 +117,22 @@ public sealed class TenantPosTerminalConfig
     public string BranchName { get; set; } = string.Empty;
     public string AccountNumber { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
+}
+
+public sealed class TenantCashierSettlementRecord
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+    public string CashierName { get; set; } = string.Empty;
+    public string BranchId { get; set; } = string.Empty;
+    public string BranchName { get; set; } = string.Empty;
+    public string JalaliDate { get; set; } = string.Empty;
+    public long CashAmountRials { get; set; }
+    public long PosAmountRials { get; set; }
+    public long CardToCardAmountRials { get; set; }
+    public long ExpectedTotalRials { get; set; }
+    public long ActualSubmittedRials { get; set; }
+    public long DiscrepancyRials { get; set; }
+    public string Status { get; set; } = "pending"; // "pending", "approved", "discrepancy"
+    public string? ManagerNote { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }

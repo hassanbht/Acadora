@@ -244,5 +244,39 @@ void main() {
       expect(find.text('سارا رادمنش'), findsOneWidget);
       expect(find.textContaining('کسری دارد'), findsAtLeastNWidgets(1));
     });
+
+    testWidgets('showJalaliDatePicker opens and renders year/month dropdowns without overflow',
+        (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 1.0;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) {
+                  return ElevatedButton(
+                    onPressed: () {
+                      JalaliUtils.showJalaliDatePicker(context, initialDate: '۱۴۰۴/۱۲/۱۵');
+                    },
+                    child: const Text('Open Date Picker'),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Date Picker'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('انتخاب تاریخ شمسی'), findsOneWidget);
+      expect(find.text('سال'), findsOneWidget);
+      expect(find.text('ماه'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

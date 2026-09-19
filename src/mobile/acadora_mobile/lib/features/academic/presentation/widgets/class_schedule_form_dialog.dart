@@ -77,22 +77,20 @@ class _ClassScheduleFormDialogState
         '';
     _selectedCourseId = initialCourseId;
 
-    _selectedTeacherId = widget.classToEdit?.teacherId ??
-        widget.offeringToEdit?.teacherId ??
-        '';
+    _selectedTeacherId =
+        widget.classToEdit?.teacherId ?? widget.offeringToEdit?.teacherId ?? '';
 
     _selectedAssistantTeacherName = widget.classToEdit?.assistantTeacherName ??
         widget.offeringToEdit?.assistantTeacherName;
 
-    _selectedRoomName = widget.classToEdit?.roomName ??
-        widget.offeringToEdit?.roomName;
+    _selectedRoomName =
+        widget.classToEdit?.roomName ?? widget.offeringToEdit?.roomName;
 
     final defaultCourse = _selectedCourseId.isNotEmpty
         ? courses.where((c) => c.id == _selectedCourseId).firstOrNull
         : null;
-    final defaultTitle = defaultCourse != null
-        ? 'کلاس ${defaultCourse.title}'
-        : '';
+    final defaultTitle =
+        defaultCourse != null ? 'کلاس ${defaultCourse.title}' : '';
 
     _titleController = TextEditingController(
       text: widget.classToEdit?.title ??
@@ -176,7 +174,8 @@ class _ClassScheduleFormDialogState
     Future.microtask(() {
       if (mounted) {
         ref.read(userManagementControllerProvider.notifier).loadUsers();
-        final currentBranch = ref.read(branchesControllerProvider).currentBranch;
+        final currentBranch =
+            ref.read(branchesControllerProvider).currentBranch;
         if (currentBranch != null) {
           _repo.setActiveBranchId(currentBranch.branchId);
         }
@@ -360,9 +359,10 @@ class _ClassScheduleFormDialogState
                                   contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 14, vertical: 12),
                                 ),
-                                validator: (v) => (v == null || v.trim().isEmpty)
-                                    ? 'کد دوره الزامی است'
-                                    : null,
+                                validator: (v) =>
+                                    (v == null || v.trim().isEmpty)
+                                        ? 'کد دوره الزامی است'
+                                        : null,
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -391,9 +391,7 @@ class _ClassScheduleFormDialogState
                         TextFormField(
                           controller: feeCtrl,
                           keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            ThousandsSeparatorInputFormatter()
-                          ],
+                          inputFormatters: [ThousandsSeparatorInputFormatter()],
                           decoration: InputDecoration(
                             labelText: 'شهریه مصوب دوره (تومان) *',
                             hintText: 'مثال: ۳,۵۰۰,۰۰۰',
@@ -561,9 +559,8 @@ class _ClassScheduleFormDialogState
 
     final currentBranch = ref.read(branchesControllerProvider).currentBranch;
     final branchRooms = ref.read(branchesControllerProvider).roomSchedules;
-    final selectedRoomObj = branchRooms
-        .where((r) => r.roomName == _selectedRoomName)
-        .firstOrNull;
+    final selectedRoomObj =
+        branchRooms.where((r) => r.roomName == _selectedRoomName).firstOrNull;
 
     final parsedCapacity = int.tryParse(_capacityController.text) ?? 12;
     final parsedDuration = int.tryParse(_durationController.text) ?? 36;
@@ -760,7 +757,9 @@ class _ClassScheduleFormDialogState
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
-                        _isEditing ? Icons.edit_calendar : Icons.add_alarm_rounded,
+                        _isEditing
+                            ? Icons.edit_calendar
+                            : Icons.add_alarm_rounded,
                         color: const Color(0xFF0D9488),
                         size: 26,
                       ),
@@ -833,19 +832,18 @@ class _ClassScheduleFormDialogState
                       onPressed: () => _showQuickCreateCourseDialog(context),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.menu_book,
-                          color: Color(0xFF0D9488)),
+                      icon:
+                          const Icon(Icons.menu_book, color: Color(0xFF0D9488)),
                       tooltip: 'مدیریت دوره‌ها',
                       onPressed: () {
                         Navigator.of(context)
                             .push(
-                              MaterialPageRoute(
-                                  builder: (_) =>
-                                      const CourseManagementScreen()),
-                            )
+                          MaterialPageRoute(
+                              builder: (_) => const CourseManagementScreen()),
+                        )
                             .then((_) {
-                              if (mounted) setState(() {});
-                            });
+                          if (mounted) setState(() {});
+                        });
                       },
                     ),
                   ],
@@ -1058,19 +1056,22 @@ class _ClassScheduleFormDialogState
                                 final hasMatchingTeacher = uniqueTeachers.any(
                                     (t) => t.fullName == currentAssistantName);
 
-                                final dropdownVal = (currentAssistantName != null &&
-                                        currentAssistantName.isNotEmpty)
-                                    ? currentAssistantName
-                                    : null;
+                                final dropdownVal =
+                                    (currentAssistantName != null &&
+                                            currentAssistantName.isNotEmpty)
+                                        ? currentAssistantName
+                                        : null;
 
                                 return DropdownButtonFormField<String?>(
                                   value: dropdownVal,
                                   isExpanded: true,
                                   decoration: InputDecoration(
-                                    labelText: 'دستیار آموزشی / منتور (اختیاری)',
+                                    labelText:
+                                        'دستیار آموزشی / منتور (اختیاری)',
                                     hintText: 'انتخاب از اساتید تعریف‌شده',
                                     border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12)),
+                                        borderRadius:
+                                            BorderRadius.circular(12)),
                                     contentPadding: const EdgeInsets.symmetric(
                                         horizontal: 12, vertical: 12),
                                   ),
@@ -1219,9 +1220,6 @@ class _ClassScheduleFormDialogState
                           hintText: selectedCourseInList != null
                               ? '${selectedCourseInList.capacity}'
                               : 'مثال: ۱۲',
-                          helperText: selectedCourseInList != null
-                              ? 'فراخوانی‌شده از ظرفیت دوره (${selectedCourseInList.capacity} نفر)'
-                              : 'از دوره انتخابی فراخوانی می‌شود',
                           suffixText: 'نفر',
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12)),
@@ -1271,8 +1269,8 @@ class _ClassScheduleFormDialogState
                           for (final r in branchRooms) r.roomName: r
                         }.values.toList();
 
-                        final dropdownVal = uniqueRooms.any(
-                                (r) => r.roomName == _selectedRoomName)
+                        final dropdownVal = uniqueRooms
+                                .any((r) => r.roomName == _selectedRoomName)
                             ? _selectedRoomName
                             : (uniqueRooms.isNotEmpty
                                 ? uniqueRooms.first.roomName
@@ -1410,7 +1408,8 @@ class _ClassScheduleFormDialogState
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 8),
                           child: Text('هیچ روز جلسه‌ای تعریف نشده است',
-                              style: TextStyle(color: Colors.red, fontSize: 12)),
+                              style:
+                                  TextStyle(color: Colors.red, fontSize: 12)),
                         ),
                       ..._currentPatterns.asMap().entries.map((entry) {
                         final idx = entry.key;
@@ -1428,10 +1427,10 @@ class _ClassScheduleFormDialogState
                                     ''))
                             .toList();
 
-                        final patRoomVal = branchRooms
-                                .any((r) => r.roomName == item.roomName)
-                            ? item.roomName
-                            : null;
+                        final patRoomVal =
+                            branchRooms.any((r) => r.roomName == item.roomName)
+                                ? item.roomName
+                                : null;
 
                         return Card(
                           margin: const EdgeInsets.only(bottom: 8),
@@ -1475,8 +1474,8 @@ class _ClassScheduleFormDialogState
                                   flex: 2,
                                   child: InkWell(
                                     onTap: () async {
-                                      final picked =
-                                          await JalaliUtils.showPersianTimePicker(
+                                      final picked = await JalaliUtils
+                                          .showPersianTimePicker(
                                         context,
                                         initialValue: item.startTime,
                                       );
@@ -1490,8 +1489,8 @@ class _ClassScheduleFormDialogState
                                         isDense: true,
                                         contentPadding: EdgeInsets.all(8),
                                         border: OutlineInputBorder(),
-                                        suffixIcon: Icon(Icons.access_time,
-                                            size: 16),
+                                        suffixIcon:
+                                            Icon(Icons.access_time, size: 16),
                                       ),
                                       child: Text(
                                         item.startTime.isEmpty
@@ -1509,8 +1508,8 @@ class _ClassScheduleFormDialogState
                                   flex: 2,
                                   child: InkWell(
                                     onTap: () async {
-                                      final picked =
-                                          await JalaliUtils.showPersianTimePicker(
+                                      final picked = await JalaliUtils
+                                          .showPersianTimePicker(
                                         context,
                                         initialValue: item.endTime,
                                       );
@@ -1524,8 +1523,8 @@ class _ClassScheduleFormDialogState
                                         isDense: true,
                                         contentPadding: EdgeInsets.all(8),
                                         border: OutlineInputBorder(),
-                                        suffixIcon: Icon(Icons.access_time,
-                                            size: 16),
+                                        suffixIcon:
+                                            Icon(Icons.access_time, size: 16),
                                       ),
                                       child: Text(
                                         item.endTime.isEmpty

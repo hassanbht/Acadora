@@ -189,6 +189,7 @@ class CashierSettlementRepository extends ChangeNotifier {
         _settlements
           ..clear()
           ..addAll(res.value);
+        _error = null;
       } else {
         _error = res.error.message;
       }
@@ -219,7 +220,11 @@ class CashierSettlementRepository extends ChangeNotifier {
   }
 
   Future<void> addSettlement(CashierSettlementModel settlement) async {
-    if (_apiClient == null) return;
+    if (_apiClient == null) {
+      _settlements.insert(0, settlement);
+      notifyListeners();
+      return;
+    }
     try {
       final res = await _apiClient.post<CashierSettlementModel>(
         ApiEndpoints.cashierSettlements,
