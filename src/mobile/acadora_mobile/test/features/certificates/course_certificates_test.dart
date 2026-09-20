@@ -41,14 +41,18 @@ class _MockAdminAuthController extends AuthController {
         refreshToken: 'mock_refresh',
         tenant: TenantContextModel(
           tenantId: 'tenant-1',
-          brandName: 'آکادمی هنر آکادورا',
+          brandName: 'آکادمی هنر ',
         ),
         user: SessionUserModel(
           userId: 'mgr-01',
           fullName: 'مهندس حسینی (مدیریت)',
           phoneNumber: '09121112233',
           role: 'admin',
-          capabilities: ['certificates.manage', 'courses.manage', 'evaluations.create'],
+          capabilities: [
+            'certificates.manage',
+            'courses.manage',
+            'evaluations.create'
+          ],
         ),
       ),
     );
@@ -84,7 +88,9 @@ CertificatesRepository _createSeededCertRepo() {
 
 void main() {
   group('Course Certificates Issuance & Management Tests', () {
-    testWidgets('CourseCertificatesManagementScreen renders stats banner, course filters and certificates', (tester) async {
+    testWidgets(
+        'CourseCertificatesManagementScreen renders stats banner, course filters and certificates',
+        (tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -93,8 +99,10 @@ void main() {
         _wrapWithApp(
           const CourseCertificatesManagementScreen(),
           [
-            authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
-            certificatesRepositoryProvider.overrideWithValue(_createSeededCertRepo()),
+            authControllerProvider
+                .overrideWith((ref) => _MockAdminAuthController()),
+            certificatesRepositoryProvider
+                .overrideWithValue(_createSeededCertRepo()),
           ],
         ),
       );
@@ -102,13 +110,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('مدیریت و صدور گواهی‌نامه‌های دوره'), findsOneWidget);
-      expect(find.text('سامانه استعلام و صدور گواهی‌نامه‌های پایان دوره'), findsOneWidget);
+      expect(find.text('سامانه استعلام و صدور گواهی‌نامه‌های پایان دوره'),
+          findsOneWidget);
       expect(find.text('آوا کاظمی'), findsOneWidget);
       expect(find.text('پرهام رضایی'), findsOneWidget);
       expect(find.text('صدور گواهی‌نامه جدید'), findsOneWidget);
     });
 
-    testWidgets('Creates and issues new course certificate via dialog', (tester) async {
+    testWidgets('Creates and issues new course certificate via dialog',
+        (tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -117,7 +127,8 @@ void main() {
         _wrapWithApp(
           const CourseCertificatesManagementScreen(),
           [
-            authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
+            authControllerProvider
+                .overrideWith((ref) => _MockAdminAuthController()),
           ],
         ),
       );
@@ -132,11 +143,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // Dialog opens
-      expect(find.text('صدور و ثبت گواهی‌نامه رسمی پایان دوره'), findsOneWidget);
+      expect(
+          find.text('صدور و ثبت گواهی‌نامه رسمی پایان دوره'), findsOneWidget);
       expect(find.text('صدور و تایید مدرک رسمی'), findsOneWidget);
 
       // Enter student name
-      final studentField = find.widgetWithText(TextField, 'نام و نام خانوادگی هنرجو');
+      final studentField =
+          find.widgetWithText(TextField, 'نام و نام خانوادگی هنرجو');
       expect(studentField, findsOneWidget);
       await tester.enterText(studentField, 'روژان نادری');
       await tester.pumpAndSettle();
@@ -148,7 +161,8 @@ void main() {
       expect(find.textContaining('با موفقیت صادر و ثبت گردید'), findsOneWidget);
     });
 
-    testWidgets('Edits an existing certificate and updates details', (tester) async {
+    testWidgets('Edits an existing certificate and updates details',
+        (tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -157,8 +171,10 @@ void main() {
         _wrapWithApp(
           const CourseCertificatesManagementScreen(),
           [
-            authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
-            certificatesRepositoryProvider.overrideWithValue(_createSeededCertRepo()),
+            authControllerProvider
+                .overrideWith((ref) => _MockAdminAuthController()),
+            certificatesRepositoryProvider
+                .overrideWithValue(_createSeededCertRepo()),
           ],
         ),
       );
@@ -183,7 +199,8 @@ void main() {
       expect(find.textContaining('با موفقیت به‌روزرسانی شد'), findsOneWidget);
     });
 
-    testWidgets('Deletes a certificate with confirmation dialog', (tester) async {
+    testWidgets('Deletes a certificate with confirmation dialog',
+        (tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -192,8 +209,10 @@ void main() {
         _wrapWithApp(
           const CourseCertificatesManagementScreen(),
           [
-            authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
-            certificatesRepositoryProvider.overrideWithValue(_createSeededCertRepo()),
+            authControllerProvider
+                .overrideWith((ref) => _MockAdminAuthController()),
+            certificatesRepositoryProvider
+                .overrideWithValue(_createSeededCertRepo()),
           ],
         ),
       );
@@ -217,7 +236,8 @@ void main() {
       expect(find.textContaining('با موفقیت حذف گردید'), findsOneWidget);
     });
 
-    testWidgets('Views official certificate with QR code and seals', (tester) async {
+    testWidgets('Views official certificate with QR code and seals',
+        (tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -226,8 +246,10 @@ void main() {
         _wrapWithApp(
           const CourseCertificatesManagementScreen(),
           [
-            authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
-            certificatesRepositoryProvider.overrideWithValue(_createSeededCertRepo()),
+            authControllerProvider
+                .overrideWith((ref) => _MockAdminAuthController()),
+            certificatesRepositoryProvider
+                .overrideWithValue(_createSeededCertRepo()),
           ],
         ),
       );
@@ -243,7 +265,7 @@ void main() {
 
       // Official Certificate Screen
       expect(find.text('گواهی‌نامه رسمی پایان دوره'), findsOneWidget);
-      expect(find.text('آکادمی هنر و فناوری آکادورا'), findsOneWidget);
+      expect(find.text('آکادمی هنر و فناوری '), findsOneWidget);
     });
 
     test('CertificatesController full CRUD test', () async {
@@ -282,12 +304,15 @@ void main() {
       expect(updateRes.value.scorePercent, 100.0);
 
       // 3. Delete
-      final deleteRes = await controller.deleteCertificate(createdCert.certificateId);
+      final deleteRes =
+          await controller.deleteCertificate(createdCert.certificateId);
       expect(deleteRes.isSuccess, true);
       expect(controller.state.certificates.length, initialCount);
     });
 
-    testWidgets('CreateEditCertificateDialog auto-populates course hours, teacher and supports student picker and rich text', (tester) async {
+    testWidgets(
+        'CreateEditCertificateDialog auto-populates course hours, teacher and supports student picker and rich text',
+        (tester) async {
       tester.view.physicalSize = const Size(1000, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -298,7 +323,8 @@ void main() {
             body: CreateEditCertificateDialog(),
           ),
           [
-            authControllerProvider.overrideWith((ref) => _MockAdminAuthController()),
+            authControllerProvider
+                .overrideWith((ref) => _MockAdminAuthController()),
           ],
         ),
       );
@@ -306,7 +332,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Check Dialog rendered
-      expect(find.text('صدور و ثبت گواهی‌نامه رسمی پایان دوره'), findsOneWidget);
+      expect(
+          find.text('صدور و ثبت گواهی‌نامه رسمی پایان دوره'), findsOneWidget);
 
       // Check Section 1 header and completed courses chip
       expect(find.text('۱. مشخصات دوره و کلاس آموزشی'), findsOneWidget);
@@ -314,14 +341,18 @@ void main() {
 
       // Check Section 2 student & teacher
       expect(find.text('۲. مشخصات هنرجو و استاد ارزیاب دوره'), findsOneWidget);
-      expect(find.widgetWithText(TextField, 'نام و نام خانوادگی هنرجو'), findsOneWidget);
-      expect(find.widgetWithText(TextField, 'نام استاد / مربی دوره'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'نام و نام خانوادگی هنرجو'),
+          findsOneWidget);
+      expect(find.widgetWithText(TextField, 'نام استاد / مربی دوره'),
+          findsOneWidget);
 
       // Check Section 3 hours and score
-      expect(find.widgetWithText(TextField, 'طول دوره (ساعت آموزشی)'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'طول دوره (ساعت آموزشی)'),
+          findsOneWidget);
 
       // Check Section 4 rich text editor for English description
-      expect(find.text('۴. شرح دوره به زبان انگلیسی (متن رسمی مدرک دوزبانه)'), findsOneWidget);
+      expect(find.text('۴. شرح دوره به زبان انگلیسی (متن رسمی مدرک دوزبانه)'),
+          findsOneWidget);
       expect(find.byType(AppRichTextEditor), findsOneWidget);
     });
   });

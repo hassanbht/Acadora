@@ -163,7 +163,7 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'سامانه یکپارچه آکادورا',
+                      'سامانه یکپارچه',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.bold,
@@ -307,8 +307,9 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
             suffixIcon: IconButton(
               icon: Icon(
                   obscurePassword ? Icons.visibility_off : Icons.visibility),
-              onPressed: () =>
-                  ref.read(obscurePasswordProvider.notifier).state = !obscurePassword,
+              onPressed: () => ref
+                  .read(obscurePasswordProvider.notifier)
+                  .state = !obscurePassword,
             ),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),

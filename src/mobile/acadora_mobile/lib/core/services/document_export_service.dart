@@ -36,7 +36,7 @@ class DocumentExportService {
   /// تولید سند PDF استاندارد تک‌صفحه یا چندصفحه از بایت‌های تصویر رندر شده
   static Future<Uint8List> generatePdfFromImageBytes(
     Uint8List pngBytes, {
-    String documentTitle = 'سند رسمی آکادورا',
+    String documentTitle = 'سند رسمی',
   }) async {
     final pdf = pw.Document(title: documentTitle);
     final pdfImage = pw.MemoryImage(pngBytes);
@@ -264,7 +264,8 @@ class _DocumentShareBottomSheetState extends State<_DocumentShareBottomSheet> {
             children: [
               pw.Text(widget.title, style: const pw.TextStyle(fontSize: 18)),
               pw.SizedBox(height: 16),
-              pw.Text(widget.shareMessage, style: const pw.TextStyle(fontSize: 12)),
+              pw.Text(widget.shareMessage,
+                  style: const pw.TextStyle(fontSize: 12)),
               pw.SizedBox(height: 24),
               pw.Text('کد رهگیری و استعلام: ${widget.verificationUrl}'),
             ],
@@ -304,7 +305,8 @@ class _DocumentShareBottomSheetState extends State<_DocumentShareBottomSheet> {
                   color: const Color(0xFF0D9488).withOpacity(0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.share, color: Color(0xFF0D9488), size: 26),
+                child:
+                    const Icon(Icons.share, color: Color(0xFF0D9488), size: 26),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -361,7 +363,8 @@ class _DocumentShareBottomSheetState extends State<_DocumentShareBottomSheet> {
                   color: const Color(0xFFFEF3C7),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.image_outlined, color: Color(0xFFD97706)),
+                child:
+                    const Icon(Icons.image_outlined, color: Color(0xFFD97706)),
               ),
               title: const Text(
                 'اشتراک‌گذاری تصویر باکیفیت (PNG)',
@@ -383,7 +386,8 @@ class _DocumentShareBottomSheetState extends State<_DocumentShareBottomSheet> {
                   await DocumentExportService.shareImageFile(
                     bytes: pngBytes,
                     fileName: widget.documentFileName,
-                    text: '${widget.shareMessage}\n\nلینک استعلام برخط:\n${widget.verificationUrl}',
+                    text:
+                        '${widget.shareMessage}\n\nلینک استعلام برخط:\n${widget.verificationUrl}',
                     subject: widget.subject ?? widget.title,
                   );
                 } else {
@@ -411,7 +415,8 @@ class _DocumentShareBottomSheetState extends State<_DocumentShareBottomSheet> {
                   color: const Color(0xFFEFF6FF),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.picture_as_pdf, color: Color(0xFF2563EB)),
+                child:
+                    const Icon(Icons.picture_as_pdf, color: Color(0xFF2563EB)),
               ),
               title: const Text(
                 'اشتراک‌گذاری فایل رسمی (PDF)',
@@ -435,7 +440,8 @@ class _DocumentShareBottomSheetState extends State<_DocumentShareBottomSheet> {
                 await DocumentExportService.sharePdfFile(
                   bytes: pdfBytes,
                   fileName: widget.documentFileName,
-                  text: '${widget.shareMessage}\n\nلینک استعلام برخط:\n${widget.verificationUrl}',
+                  text:
+                      '${widget.shareMessage}\n\nلینک استعلام برخط:\n${widget.verificationUrl}',
                   subject: widget.subject ?? widget.title,
                 );
 
@@ -457,7 +463,8 @@ class _DocumentShareBottomSheetState extends State<_DocumentShareBottomSheet> {
                   color: const Color(0xFFECFDF5),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.print_outlined, color: Color(0xFF059669)),
+                child:
+                    const Icon(Icons.print_outlined, color: Color(0xFF059669)),
               ),
               title: const Text(
                 'پیش‌نمایش چاپ و ذخیره در دستگاه (Print / PDF)',
@@ -516,8 +523,7 @@ class _DocumentShareBottomSheetState extends State<_DocumentShareBottomSheet> {
               onTap: () {
                 final messenger = ScaffoldMessenger.of(context);
                 Navigator.pop(context);
-                Clipboard.setData(
-                    ClipboardData(text: widget.verificationUrl));
+                Clipboard.setData(ClipboardData(text: widget.verificationUrl));
                 messenger.showSnackBar(
                   SnackBar(
                     content: const Row(

@@ -31,7 +31,8 @@ class ReferralAndLoyaltyScreen extends StatefulWidget {
   });
 
   @override
-  State<ReferralAndLoyaltyScreen> createState() => _ReferralAndLoyaltyScreenState();
+  State<ReferralAndLoyaltyScreen> createState() =>
+      _ReferralAndLoyaltyScreenState();
 }
 
 class _ReferralAndLoyaltyScreenState extends State<ReferralAndLoyaltyScreen> {
@@ -49,7 +50,7 @@ class _ReferralAndLoyaltyScreenState extends State<ReferralAndLoyaltyScreen> {
       ),
       LoyaltyRewardModel(
         id: 'rew-2',
-        title: 'فلش مموری اختصاصی پروژه‌های آکادورا',
+        title: 'فلش مموری اختصاصی پروژه‌های ',
         costPoints: 600,
         icon: Icons.usb,
       ),
@@ -84,7 +85,10 @@ class _ReferralAndLoyaltyScreenState extends State<ReferralAndLoyaltyScreen> {
                   end: Alignment.bottomLeft,
                 ),
                 boxShadow: [
-                  BoxShadow(color: Colors.black.withAlpha(20), blurRadius: 10, offset: const Offset(0, 4)),
+                  BoxShadow(
+                      color: Colors.black.withAlpha(20),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4)),
                 ],
               ),
               child: Column(
@@ -95,18 +99,23 @@ class _ReferralAndLoyaltyScreenState extends State<ReferralAndLoyaltyScreen> {
                       SizedBox(width: 8),
                       Text(
                         'دعوت از دوستان و هدیه دوطرفه',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15),
                       ),
                     ],
                   ),
                   const SizedBox(height: 8),
                   const Text(
                     'دوستان شما با این کد ۱۰٪ تخفیف ثبت‌نام می‌گیرند و به ازای هر ثبت‌نام، ۲۰۰ هزار تومان اعتبار به کیف پول شما واریز می‌شود.',
-                    style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
+                    style: TextStyle(
+                        color: Colors.white70, fontSize: 12, height: 1.4),
                   ),
                   const SizedBox(height: 16),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 10),
                     decoration: BoxDecoration(
                       color: Colors.white.withAlpha(30),
                       borderRadius: BorderRadius.circular(12),
@@ -128,7 +137,8 @@ class _ReferralAndLoyaltyScreenState extends State<ReferralAndLoyaltyScreen> {
                           onPressed: () {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('کد معرف در حافظه کپی شد و آماده اشتراک‌گذاری است.'),
+                                content: Text(
+                                    'کد معرف در حافظه کپی شد و آماده اشتراک‌گذاری است.'),
                                 backgroundColor: AcadoraTheme.successColor,
                               ),
                             );
@@ -138,7 +148,8 @@ class _ReferralAndLoyaltyScreenState extends State<ReferralAndLoyaltyScreen> {
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.white,
                             foregroundColor: AcadoraTheme.secondary,
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 6),
                           ),
                         ),
                       ],
@@ -156,11 +167,18 @@ class _ReferralAndLoyaltyScreenState extends State<ReferralAndLoyaltyScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    _buildStatColumn('امتیاز وفاداری شما', '${JalaliUtils.toPersianDigits(widget.availablePoints.toString())} امتیاز', AcadoraTheme.primary),
+                    _buildStatColumn(
+                        'امتیاز وفاداری شما',
+                        '${JalaliUtils.toPersianDigits(widget.availablePoints.toString())} امتیاز',
+                        AcadoraTheme.primary),
                     Container(height: 36, width: 1, color: Colors.grey[300]),
-                    _buildStatColumn('دوستان دعوت‌شده', '${JalaliUtils.toPersianDigits(widget.invitedFriendsCount.toString())} نفر', AcadoraTheme.secondary),
+                    _buildStatColumn(
+                        'دوستان دعوت‌شده',
+                        '${JalaliUtils.toPersianDigits(widget.invitedFriendsCount.toString())} نفر',
+                        AcadoraTheme.secondary),
                     Container(height: 36, width: 1, color: Colors.grey[300]),
-                    _buildStatColumn('سطح باشگاه', 'طلایی 🌟', AcadoraTheme.accent),
+                    _buildStatColumn(
+                        'سطح باشگاه', 'طلایی 🌟', AcadoraTheme.accent),
                   ],
                 ),
               ),
@@ -181,25 +199,34 @@ class _ReferralAndLoyaltyScreenState extends State<ReferralAndLoyaltyScreen> {
                 margin: const EdgeInsets.only(bottom: 10),
                 child: ListTile(
                   leading: CircleAvatar(
-                    backgroundColor: canAfford ? AcadoraTheme.primary.withAlpha(30) : Colors.grey.withAlpha(30),
-                    child: Icon(reward.icon, color: canAfford ? AcadoraTheme.primary : Colors.grey),
+                    backgroundColor: canAfford
+                        ? AcadoraTheme.primary.withAlpha(30)
+                        : Colors.grey.withAlpha(30),
+                    child: Icon(reward.icon,
+                        color: canAfford ? AcadoraTheme.primary : Colors.grey),
                   ),
-                  title: Text(reward.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                  subtitle: Text('هزینه: ${JalaliUtils.toPersianDigits(reward.costPoints.toString())} امتیاز باشگاه', style: const TextStyle(fontSize: 11)),
+                  title: Text(reward.title,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 13)),
+                  subtitle: Text(
+                      'هزینه: ${JalaliUtils.toPersianDigits(reward.costPoints.toString())} امتیاز باشگاه',
+                      style: const TextStyle(fontSize: 11)),
                   trailing: ElevatedButton(
                     onPressed: canAfford
                         ? () {
                             widget.onRedeem?.call(reward);
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('جایزه «${reward.title}» با موفقیت فعال شد.'),
+                                content: Text(
+                                    'جایزه «${reward.title}» با موفقیت فعال شد.'),
                                 backgroundColor: AcadoraTheme.successColor,
                               ),
                             );
                           }
                         : null,
                     style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
                     ),
                     child: Text(canAfford ? 'دریافت' : 'امتیاز ناکافی'),
                   ),
@@ -215,7 +242,9 @@ class _ReferralAndLoyaltyScreenState extends State<ReferralAndLoyaltyScreen> {
   Widget _buildStatColumn(String label, String value, Color color) {
     return Column(
       children: [
-        Text(value, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: color)),
+        Text(value,
+            style: TextStyle(
+                fontWeight: FontWeight.bold, fontSize: 14, color: color)),
         const SizedBox(height: 4),
         Text(label, style: TextStyle(fontSize: 11, color: Colors.grey[700])),
       ],

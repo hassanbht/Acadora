@@ -110,7 +110,7 @@ class DigitalStudentIdCardScreen extends StatelessWidget {
                                     color: AcadoraTheme.accent, size: 22),
                                 SizedBox(width: 8),
                                 Text(
-                                  'آکادمی هنر و فناوری آکادورا',
+                                  'آکادمی هنر و فناوری ',
                                   style: TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.bold,

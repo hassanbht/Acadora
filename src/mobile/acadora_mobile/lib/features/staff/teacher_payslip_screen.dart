@@ -28,8 +28,7 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
   Widget build(BuildContext context) {
     final payrollState = ref.watch(payrollControllerProvider);
     final authState = ref.watch(authControllerProvider);
-    final teacherPersonId =
-        authState.session?.user.userId ?? 'unknown-teacher';
+    final teacherPersonId = authState.session?.user.userId ?? 'unknown-teacher';
 
     return Scaffold(
       appBar: AppBar(
@@ -40,8 +39,8 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
             IconButton(
               icon: const Icon(Icons.account_balance_outlined),
               tooltip: 'دستور پرداخت بانکی پایا',
-              onPressed: () =>
-                  _showPayaTransferSheet(context, payrollState.generatedPayslip!),
+              onPressed: () => _showPayaTransferSheet(
+                  context, payrollState.generatedPayslip!),
             ),
           if (payrollState.selectedPeriod != null)
             IconButton(
@@ -52,13 +51,12 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
             ),
         ],
       ),
-      body: _buildBody(
-          context, payrollState, teacherPersonId),
+      body: _buildBody(context, payrollState, teacherPersonId),
     );
   }
 
-  Widget _buildBody(BuildContext context, PayrollState state,
-      String teacherPersonId) {
+  Widget _buildBody(
+      BuildContext context, PayrollState state, String teacherPersonId) {
     // حالت بارگذاری دوره‌ها
     if (state.isLoadingPeriods) {
       return const Center(
@@ -101,8 +99,7 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // انتخاب دوره حقوقی
-          if (state.periods.isNotEmpty)
-            _buildPeriodSelector(state),
+          if (state.periods.isNotEmpty) _buildPeriodSelector(state),
 
           const SizedBox(height: 16),
 
@@ -186,15 +183,13 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
                     : '${period.jalaliYear}/${period.jalaliMonth}',
                 style: TextStyle(
                   fontSize: 12,
-                  fontWeight:
-                      isSelected ? FontWeight.bold : FontWeight.normal,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 ),
               ),
               selected: isSelected,
               selectedColor: const Color(0xFF0F766E),
-              labelStyle: isSelected
-                  ? const TextStyle(color: Colors.white)
-                  : null,
+              labelStyle:
+                  isSelected ? const TextStyle(color: Colors.white) : null,
               onSelected: (_) => ref
                   .read(payrollControllerProvider.notifier)
                   .selectPeriod(period),
@@ -205,8 +200,7 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
     );
   }
 
-  Widget _buildPayslipResult(
-      BuildContext context, TeacherPayslipData payslip) {
+  Widget _buildPayslipResult(BuildContext context, TeacherPayslipData payslip) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -256,7 +250,8 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
                   const Text('مبلغ خالص قابل دریافت:',
                       style: TextStyle(color: Colors.white, fontSize: 13)),
                   Text(
-                    JalaliUtils.formatPrice(payslip.netAmountTomans, unit: 'تومان'),
+                    JalaliUtils.formatPrice(payslip.netAmountTomans,
+                        unit: 'تومان'),
                     style: const TextStyle(
                         color: Color(0xFF34D399),
                         fontWeight: FontWeight.bold,
@@ -272,20 +267,19 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
         // کارت ریز محاسبات
         Card(
           elevation: 2,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text('ریز محاسبات:',
-                    style: TextStyle(
-                        fontWeight: FontWeight.bold, fontSize: 14)),
+                    style:
+                        TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                 const SizedBox(height: 12),
                 _buildRow('مدل حقوقی:', payslip.payrollModel),
-                _buildRow(
-                    'جلسات تأییدشده (Rule 12):',
+                _buildRow('جلسات تأییدشده (Rule 12):',
                     '${JalaliUtils.formatNumber(payslip.confirmedSessions)} جلسه'),
                 if (payslip.pendingUnconfirmedSessions > 0)
                   _buildRow(
@@ -295,11 +289,13 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
                   ),
                 _buildRow(
                     'کارکرد ناخالص:',
-                    JalaliUtils.formatPrice(payslip.grossAmountTomans, unit: 'تومان')),
+                    JalaliUtils.formatPrice(payslip.grossAmountTomans,
+                        unit: 'تومان')),
                 const Divider(height: 20),
                 _buildRow(
                   'خالص واریزی:',
-                  JalaliUtils.formatPrice(payslip.netAmountTomans, unit: 'تومان'),
+                  JalaliUtils.formatPrice(payslip.netAmountTomans,
+                      unit: 'تومان'),
                   isBold: true,
                   color: const Color(0xFF0F766E),
                 ),
@@ -313,18 +309,19 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
           const SizedBox(height: 16),
           Card(
             elevation: 2,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text('آیتم‌های جلسات:',
-                      style: TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 14)),
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                   const SizedBox(height: 8),
-                  ...payslip.lineItems.map((item) => _SessionLineItemTile(item: item)),
+                  ...payslip.lineItems
+                      .map((item) => _SessionLineItemTile(item: item)),
                 ],
               ),
             ),
@@ -354,8 +351,8 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
                     '${payslip.pendingUnconfirmedSessions} جلسه هنوز توسط مدیریت تأیید نشده‌اند '
                     'و در محاسبه فعلی لحاظ نشده‌اند. '
                     'پس از تأیید، فیش حقوقی به‌روزرسانی می‌شود.',
-                    style: TextStyle(
-                        color: Colors.amber.shade900, fontSize: 12),
+                    style:
+                        TextStyle(color: Colors.amber.shade900, fontSize: 12),
                   ),
                 ),
               ],
@@ -372,8 +369,7 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label,
-              style: TextStyle(fontSize: 12, color: Colors.grey[700])),
+          Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[700])),
           Text(
             value,
             style: TextStyle(
@@ -420,9 +416,11 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
                 children: [
                   _payaRow('دوره کارکرد:', slip.periodTitle),
                   _payaRow('شماره شبا مقصد:', 'IR650120000000001234567890'),
-                  _payaRow('مبلغ خالص پرداختی:', '${JalaliUtils.formatPrice(slip.netAmountTomans, unit: 'تومان')} (${JalaliUtils.formatPrice(slip.netAmountTomans * 10, unit: 'ریال')})'),
-                  _payaRow('شناسه پرداخت پایا:', 'PAYA-1405-${slip.id.length >= 8 ? slip.id.substring(0, 8).toUpperCase() : slip.id}'),
-                  _payaRow('شرح تراکنش:', 'حق‌التدریس و کارکرد دوره آموزشگاه آکادورا'),
+                  _payaRow('مبلغ خالص پرداختی:',
+                      '${JalaliUtils.formatPrice(slip.netAmountTomans, unit: 'تومان')} (${JalaliUtils.formatPrice(slip.netAmountTomans * 10, unit: 'ریال')})'),
+                  _payaRow('شناسه پرداخت پایا:',
+                      'PAYA-1405-${slip.id.length >= 8 ? slip.id.substring(0, 8).toUpperCase() : slip.id}'),
+                  _payaRow('شرح تراکنش:', 'حق‌التدریس و کارکرد دوره آموزشگاه '),
                 ],
               ),
             ),
@@ -436,7 +434,8 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content: Text('مشخصات دستور پرداخت پایا در کلیپ‌بورد کپی شد.'),
+                      content:
+                          Text('مشخصات دستور پرداخت پایا در کلیپ‌بورد کپی شد.'),
                       backgroundColor: Color(0xFF0F766E),
                     ),
                   );
@@ -456,7 +455,9 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(title, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-          Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+          Text(value,
+              style:
+                  const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
         ],
       ),
     );
@@ -523,8 +524,7 @@ class _SessionLineItemTile extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   '$dateStr | ${item.studentCount} هنرجو | ${item.minutes} دقیقه',
-                  style:
-                      TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                 ),
               ],
             ),

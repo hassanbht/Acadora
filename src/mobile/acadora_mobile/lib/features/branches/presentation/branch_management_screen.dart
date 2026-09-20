@@ -275,8 +275,9 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                     children: [
                       // Tab 1: Studio Rooms Timetable
                       RefreshIndicator(
-                        onRefresh: () =>
-                            ref.read(branchesControllerProvider.notifier).refresh(),
+                        onRefresh: () => ref
+                            .read(branchesControllerProvider.notifier)
+                            .refresh(),
                         color: const Color(0xFF0D9488),
                         child: state.roomSchedules.isEmpty
                             ? ListView(
@@ -302,15 +303,17 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
 
                       // Tab 2: Teacher Dispatches
                       RefreshIndicator(
-                        onRefresh: () =>
-                            ref.read(branchesControllerProvider.notifier).refresh(),
+                        onRefresh: () => ref
+                            .read(branchesControllerProvider.notifier)
+                            .refresh(),
                         color: const Color(0xFF0D9488),
                         child: state.teacherDispatches.isEmpty
                             ? ListView(
                                 children: const [
                                   SizedBox(height: 100),
                                   Center(
-                                      child: Text('لیست اعزام اساتید یافت نشد')),
+                                      child:
+                                          Text('لیست اعزام اساتید یافت نشد')),
                                 ],
                               )
                             : ListView.builder(
@@ -318,11 +321,13 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                                     const EdgeInsets.symmetric(horizontal: 16),
                                 itemCount: state.teacherDispatches.length,
                                 itemBuilder: (context, index) {
-                                  final dispatch = state.teacherDispatches[index];
+                                  final dispatch =
+                                      state.teacherDispatches[index];
                                   return Card(
                                     margin: const EdgeInsets.only(bottom: 12),
                                     shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(14)),
+                                        borderRadius:
+                                            BorderRadius.circular(14)),
                                     child: Padding(
                                       padding: const EdgeInsets.all(14),
                                       child: Column(
@@ -398,7 +403,8 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                                               const SizedBox(width: 6),
                                               Expanded(
                                                 child: Text(
-                                                  dispatch.weeklyScheduleSummary,
+                                                  dispatch
+                                                      .weeklyScheduleSummary,
                                                   style: TextStyle(
                                                       fontSize: 11,
                                                       color:
@@ -440,9 +446,9 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('مدیریت شعب آموزشگاه آکادورا',
-                        style:
-                            TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    const Text('مدیریت شعب آموزشگاه',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 15)),
                     ElevatedButton.icon(
                       onPressed: () {
                         showDialog(
@@ -451,8 +457,8 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                         );
                       },
                       icon: const Icon(Icons.add, size: 16),
-                      label:
-                          const Text('شعبه جدید', style: TextStyle(fontSize: 12)),
+                      label: const Text('شعبه جدید',
+                          style: TextStyle(fontSize: 12)),
                       style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF0D9488),
                           foregroundColor: Colors.white),
@@ -462,7 +468,8 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                 const SizedBox(height: 6),
                 Text(
                     'بر اساس قوانین پایداری سیستم، شعب دارای کلاس‌های فعال قابل حذف فیزیکی نیستند.',
-                    style: TextStyle(fontSize: 11, color: Colors.amber.shade900)),
+                    style:
+                        TextStyle(fontSize: 11, color: Colors.amber.shade900)),
                 if (state.isLoading) ...[
                   const SizedBox(height: 8),
                   const LinearProgressIndicator(color: Color(0xFF0D9488)),
@@ -479,18 +486,21 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                               const SizedBox(height: 12),
                               const Text('هیچ شعبه‌ای در سامانه وجود ندارد',
                                   style: TextStyle(
-                                      fontWeight: FontWeight.bold, fontSize: 13)),
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13)),
                               const SizedBox(height: 8),
                               const Text(
                                 'برای تعریف شعبه جدید، روی دکمه «شعبه جدید» کلیک کنید.',
-                                style: TextStyle(fontSize: 11, color: Colors.grey),
+                                style:
+                                    TextStyle(fontSize: 11, color: Colors.grey),
                               ),
                             ],
                           ),
                         )
                       : ListView.separated(
                           itemCount: state.branches.length,
-                          separatorBuilder: (_, __) => const Divider(height: 12),
+                          separatorBuilder: (_, __) =>
+                              const Divider(height: 12),
                           itemBuilder: (ctx, i) {
                             final b = state.branches[i];
                             final hasActiveClasses = b.activeClassesCount > 0;
@@ -509,11 +519,13 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                               ),
                               title: Text(b.name,
                                   style: const TextStyle(
-                                      fontWeight: FontWeight.bold, fontSize: 13)),
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13)),
                               subtitle: Text(
                                   '${b.address}\nکلاس‌های فعال: ${b.activeClassesCount} • اتاق‌ها: ${b.roomsCount}',
                                   style: TextStyle(
-                                      fontSize: 11, color: Colors.grey.shade600)),
+                                      fontSize: 11,
+                                      color: Colors.grey.shade600)),
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -524,8 +536,8 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                                     onPressed: () {
                                       showDialog(
                                         context: context,
-                                        builder: (_) =>
-                                            CreateEditBranchDialog(branchToEdit: b),
+                                        builder: (_) => CreateEditBranchDialog(
+                                            branchToEdit: b),
                                       );
                                     },
                                   ),
@@ -540,11 +552,13 @@ class _BranchManagementScreenState extends ConsumerState<BranchManagementScreen>
                                         : 'حذف شعبه',
                                     onPressed: () {
                                       if (hasActiveClasses) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
                                           SnackBar(
                                             content: Text(
                                                 'خطای Invariant: شعبه «${b.name}» به علت داشتن ${b.activeClassesCount} کلاس فعال در جریان، قابل حذف نیست.'),
-                                            backgroundColor: Colors.red.shade800,
+                                            backgroundColor:
+                                                Colors.red.shade800,
                                           ),
                                         );
                                       } else {

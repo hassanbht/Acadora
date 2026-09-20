@@ -9,33 +9,33 @@ import 'package:acadora_mobile/features/parent/parent_family_dashboard_screen.da
 
 void main() {
   group('ChildPickupManagementScreen Tests', () {
-    testWidgets('Renders pickup persons and opens QR bottomsheet', (tester) async {
+    testWidgets('Renders pickup persons and opens QR bottomsheet',
+        (tester) async {
       await tester.pumpWidget(
         ProviderScope(
-                child: MaterialApp(
-          home: ChildPickupManagementScreen(
-            studentName: 'دانش‌آموز آزمایشی',
-            initialPersons: [
-              AuthorizedPickupModel(
-                id: 'p-test-1',
-                fullName: 'شخص آزمایشی یک',
-                nationalCode: '0000000001',
-                phoneNumber: '09120000001',
-                relationship: 'مادر',
-              ),
-              AuthorizedPickupModel(
-                id: 'p-test-2',
-                fullName: 'شخص آزمایشی دو',
-                nationalCode: '0000000002',
-                phoneNumber: '09120000002',
-                relationship: 'پدر',
-              ),
-            ],
+          child: MaterialApp(
+            home: ChildPickupManagementScreen(
+              studentName: 'دانش‌آموز آزمایشی',
+              initialPersons: [
+                AuthorizedPickupModel(
+                  id: 'p-test-1',
+                  fullName: 'شخص آزمایشی یک',
+                  nationalCode: '0000000001',
+                  phoneNumber: '09120000001',
+                  relationship: 'مادر',
+                ),
+                AuthorizedPickupModel(
+                  id: 'p-test-2',
+                  fullName: 'شخص آزمایشی دو',
+                  nationalCode: '0000000002',
+                  phoneNumber: '09120000002',
+                  relationship: 'پدر',
+                ),
+              ],
+            ),
           ),
         ),
-
-              ),
-            );
+      );
       await tester.pump();
 
       expect(find.text('مدیریت تحویل کودک و اشخاص مجاز'), findsOneWidget);
@@ -54,41 +54,41 @@ void main() {
   });
 
   group('ParentFamilyDashboardScreen Tests', () {
-    testWidgets('Switches between children and renders consolidated stats', (tester) async {
+    testWidgets('Switches between children and renders consolidated stats',
+        (tester) async {
       FamilyChildModel? selectedChild;
 
       await tester.pumpWidget(
         ProviderScope(
-                child: MaterialApp(
-          home: ParentFamilyDashboardScreen(
-            sampleChildren: [
-              FamilyChildModel(
-                id: 'c-test-1',
-                name: 'فرزند آزمایشی یک',
-                currentClassTitle: 'کلاس آزمایشی یک',
-                teacherName: 'مدرس آزمایشی یک',
-                attendanceToday: 'حاضر در کلاس',
-                outstandingDebtTomans: 0,
-                artworksCount: 0,
-              ),
-              FamilyChildModel(
-                id: 'c-test-2',
-                name: 'فرزند آزمایشی دو',
-                currentClassTitle: 'نقاشی خلاق و تصویرسازی کودک سطح ۱',
-                teacherName: 'مدرس آزمایشی دو',
-                attendanceToday: 'کلاس فردا',
-                outstandingDebtTomans: 0,
-                artworksCount: 0,
-              ),
-            ],
-            onChildSelected: (child) {
-              selectedChild = child;
-            },
+          child: MaterialApp(
+            home: ParentFamilyDashboardScreen(
+              sampleChildren: [
+                FamilyChildModel(
+                  id: 'c-test-1',
+                  name: 'فرزند آزمایشی یک',
+                  currentClassTitle: 'کلاس آزمایشی یک',
+                  teacherName: 'مدرس آزمایشی یک',
+                  attendanceToday: 'حاضر در کلاس',
+                  outstandingDebtTomans: 0,
+                  artworksCount: 0,
+                ),
+                FamilyChildModel(
+                  id: 'c-test-2',
+                  name: 'فرزند آزمایشی دو',
+                  currentClassTitle: 'نقاشی خلاق و تصویرسازی کودک سطح ۱',
+                  teacherName: 'مدرس آزمایشی دو',
+                  attendanceToday: 'کلاس فردا',
+                  outstandingDebtTomans: 0,
+                  artworksCount: 0,
+                ),
+              ],
+              onChildSelected: (child) {
+                selectedChild = child;
+              },
+            ),
           ),
         ),
-
-              ),
-            );
+      );
 
       expect(find.text('داشبورد تجمیعی خانواده و فرزندان'), findsOneWidget);
       expect(find.text('فرزند آزمایشی یک'), findsWidgets);
@@ -110,29 +110,28 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-                child: MaterialApp(
-          home: DigitalCertificateViewerScreen(
-            sampleCertificate: CertificateModel(
-              certificateNumber: 'TEST-CERT-0002',
-              studentFullName: 'دانش‌آموز آزمایشی',
-              courseTitle: 'دوره آزمایشی',
-              teacherName: 'مدرس آزمایشی',
-              grade: 'خیلی خوب (الف)',
-              scorePercent: 90,
-              issueDate: DateTime(2025, 1, 1),
-              verificationUrl: 'https://acadora.ir/verify/TEST-CERT-0002',
+          child: MaterialApp(
+            home: DigitalCertificateViewerScreen(
+              sampleCertificate: CertificateModel(
+                certificateNumber: 'TEST-CERT-0002',
+                studentFullName: 'دانش‌آموز آزمایشی',
+                courseTitle: 'دوره آزمایشی',
+                teacherName: 'مدرس آزمایشی',
+                grade: 'خیلی خوب (الف)',
+                scorePercent: 90,
+                issueDate: DateTime(2025, 1, 1),
+                verificationUrl: 'https://acadora.ir/verify/TEST-CERT-0002',
+              ),
+              onShare: () {
+                shared = true;
+              },
             ),
-            onShare: () {
-              shared = true;
-            },
           ),
         ),
-
-              ),
-            );
+      );
 
       expect(find.text('گواهی‌نامه رسمی پایان دوره'), findsOneWidget);
-      expect(find.text('آکادمی هنر و فناوری آکادورا'), findsOneWidget);
+      expect(find.text('آکادمی هنر و فناوری '), findsOneWidget);
       expect(find.text('اصالت‌سنجی برخط گواهینامه'), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.share));
@@ -143,29 +142,30 @@ void main() {
   });
 
   group('ActionableOperationalDashboard Tests', () {
-    testWidgets('Renders KPI metrics and triggers actionable alerts', (tester) async {
+    testWidgets('Renders KPI metrics and triggers actionable alerts',
+        (tester) async {
       ActionAlertModel? triggeredAlert;
       String? clickedQuickAction;
 
       await tester.pumpWidget(
         ProviderScope(
-                child: MaterialApp(
-          home: ActionableOperationalDashboard(
-            onAlertAction: (alert) {
-              triggeredAlert = alert;
-            },
-            onQuickAction: (action) {
-              clickedQuickAction = action;
-            },
+          child: MaterialApp(
+            home: ActionableOperationalDashboard(
+              onAlertAction: (alert) {
+                triggeredAlert = alert;
+              },
+              onQuickAction: (action) {
+                clickedQuickAction = action;
+              },
+            ),
           ),
         ),
-      
-              ),
-            );
+      );
 
       expect(find.text('داشبورد عملیاتی و اقدامات سریع'), findsOneWidget);
       expect(find.text('کلاس‌های امروز'), findsOneWidget);
-      expect(find.text('هشدارهای عملیاتی فوری (نیازمند اقدام)'), findsOneWidget);
+      expect(
+          find.text('هشدارهای عملیاتی فوری (نیازمند اقدام)'), findsOneWidget);
 
       // Click first action button
       final firstAlertButton = find.text('ثبت جلسه جبرانی / تماس با والد');
@@ -189,15 +189,15 @@ void main() {
   });
 
   group('ExpenseManagementScreen Tests', () {
-    testWidgets('Renders cashflow summary and filters expenses', (tester) async {
+    testWidgets('Renders cashflow summary and filters expenses',
+        (tester) async {
       await tester.pumpWidget(
         ProviderScope(
-                child: MaterialApp(
-          home: ExpenseManagementScreen(),
+          child: MaterialApp(
+            home: ExpenseManagementScreen(),
+          ),
         ),
-      
-              ),
-            );
+      );
 
       expect(find.text('مدیریت هزینه‌ها و تراز نقدینگی'), findsOneWidget);
       expect(find.text('تراز مالی و سود خالص ماهانه'), findsOneWidget);
@@ -207,7 +207,8 @@ void main() {
       await tester.tap(find.text('قبوض و انرژی'));
       await tester.pumpAndSettle();
 
-      expect(find.text('تمدید اشتراک اینترنت پرسرعت و فیبر نوری'), findsOneWidget);
+      expect(
+          find.text('تمدید اشتراک اینترنت پرسرعت و فیبر نوری'), findsOneWidget);
       expect(find.text('خرید کاغذ طراحی و رنگ اکریلیک'), findsNothing);
     });
   });

@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// نام اپلیکیشن
   ///
   /// In fa, this message translates to:
-  /// **'آکادورا'**
+  /// **''**
   String get appName;
 
   /// وضعیت loading
@@ -245,7 +245,7 @@ abstract class AppLocalizations {
   /// عنوان صفحه ورود
   ///
   /// In fa, this message translates to:
-  /// **'ورود به آکادورا'**
+  /// **'ورود به '**
   String get login_title;
 
   /// راهنمای فیلد شماره موبایل

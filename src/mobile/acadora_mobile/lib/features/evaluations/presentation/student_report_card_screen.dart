@@ -18,17 +18,17 @@ class _StudentReportCardScreenState
   final GlobalKey _reportCardKey = GlobalKey();
 
   void _openShareAndExportSheet(ReportCardModel card) {
-    final verificationUrl =
-        'https://acadora.ir/verify/rc/${card.reportCardId}';
+    final verificationUrl = 'https://acadora.ir/verify/rc/${card.reportCardId}';
     final shareMessage = '''
 کارنامه رسمی ارزیابی مهارتی و شایستگی هنرجو
-آکادمی هنر، خلاقیت و فناوری آکادورا
+آکادمی هنر، خلاقیت و فناوری 
 هنرجو: ${card.studentName}
 دوره: ${card.courseTitle} (${card.termJalali})
 مدرس: ${card.instructorName}
 رتبه و ارزیابی کل: ${card.overallGrade} (معدل مهارتی: ${card.gpaOutOf100} از ۱۰۰)
 تاریخ ثبت: ${card.evalDateJalali}
-'''.trim();
+'''
+        .trim();
 
     DocumentExportService.showDocumentShareSheet(
       context: context,
@@ -38,7 +38,7 @@ class _StudentReportCardScreenState
           'ReportCard_${card.studentName.replaceAll(' ', '_')}_${card.reportCardId}',
       verificationUrl: verificationUrl,
       shareMessage: shareMessage,
-      subject: 'کارنامه رسمی هنرجو ${card.studentName} - آکادمی آکادورا',
+      subject: 'کارنامه رسمی هنرجو ${card.studentName} - آکادمی ',
     );
   }
 
@@ -60,7 +60,9 @@ class _StudentReportCardScreenState
                 _openShareAndExportSheet(card);
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('کارنامه‌ای جهت اشتراک‌گذاری انتخاب نشده است.')),
+                  const SnackBar(
+                      content:
+                          Text('کارنامه‌ای جهت اشتراک‌گذاری انتخاب نشده است.')),
                 );
               }
             },
@@ -80,7 +82,9 @@ class _StudentReportCardScreenState
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: const Color(0xFFD97706).withOpacity(0.4), width: 2),
+                        border: Border.all(
+                            color: const Color(0xFFD97706).withOpacity(0.4),
+                            width: 2),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withOpacity(0.08),
@@ -94,27 +98,38 @@ class _StudentReportCardScreenState
                         children: [
                           // Golden Header Banner
                           Container(
-                            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 20, horizontal: 16),
                             decoration: const BoxDecoration(
                               gradient: LinearGradient(
-                                colors: [Color(0xFF92400E), Color(0xFFD97706), Color(0xFFF59E0B)],
+                                colors: [
+                                  Color(0xFF92400E),
+                                  Color(0xFFD97706),
+                                  Color(0xFFF59E0B)
+                                ],
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
                               ),
-                              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+                              borderRadius: BorderRadius.vertical(
+                                  top: Radius.circular(22)),
                             ),
                             child: Column(
                               children: [
-                                const Icon(Icons.workspace_premium, size: 48, color: Colors.white),
+                                const Icon(Icons.workspace_premium,
+                                    size: 48, color: Colors.white),
                                 const SizedBox(height: 8),
                                 const Text(
                                   'کارنامه رسمی ارزیابی مهارتی و شایستگی',
-                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   '${card.studentName} • ${card.termJalali}',
-                                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                                  style: const TextStyle(
+                                      color: Colors.white70, fontSize: 13),
                                 ),
                               ],
                             ),
@@ -131,17 +146,25 @@ class _StudentReportCardScreenState
                                   decoration: BoxDecoration(
                                     color: const Color(0xFFFEF3C7),
                                     borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.4)),
+                                    border: Border.all(
+                                        color: const Color(0xFFF59E0B)
+                                            .withOpacity(0.4)),
                                   ),
                                   child: Row(
                                     children: [
-                                      const Icon(Icons.stars_rounded, color: Color(0xFFD97706), size: 28),
+                                      const Icon(Icons.stars_rounded,
+                                          color: Color(0xFFD97706), size: 28),
                                       const SizedBox(width: 12),
                                       Expanded(
                                         child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
-                                            const Text('ارزیابی و رتبه کلی ترم:', style: TextStyle(fontSize: 11, color: Colors.black87)),
+                                            const Text(
+                                                'ارزیابی و رتبه کلی ترم:',
+                                                style: TextStyle(
+                                                    fontSize: 11,
+                                                    color: Colors.black87)),
                                             Text(
                                               card.overallGrade,
                                               style: const TextStyle(
@@ -155,7 +178,9 @@ class _StudentReportCardScreenState
                                       ),
                                       Text(
                                         'تاریخ: ${card.evalDateJalali}',
-                                        style: TextStyle(fontSize: 10, color: Colors.grey.shade700),
+                                        style: TextStyle(
+                                            fontSize: 10,
+                                            color: Colors.grey.shade700),
                                       ),
                                     ],
                                   ),
@@ -163,27 +188,40 @@ class _StudentReportCardScreenState
 
                                 const SizedBox(height: 16),
 
-                                Text('دوره: ${card.courseTitle}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                Text('دوره: ${card.courseTitle}',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13)),
                                 const SizedBox(height: 4),
-                                Text('استاد ارزیاب: ${card.instructorName}', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                                Text('استاد ارزیاب: ${card.instructorName}',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.grey.shade700)),
 
                                 const Divider(height: 24),
 
                                 // Skills Breakdown
                                 const Text(
                                   'تفکیک ارزیابی مهارت‌های ۵ گانه:',
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0D9488)),
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: Color(0xFF0D9488)),
                                 ),
                                 const SizedBox(height: 14),
 
-                                ...card.skills.map((skill) => SkillRadarBarWidget(skill: skill)),
+                                ...card.skills.map((skill) =>
+                                    SkillRadarBarWidget(skill: skill)),
 
                                 const Divider(height: 20),
 
                                 // Teacher Qualitative Feedback
                                 const Text(
                                   'توضیحات و راهکارهای ارتقای استاد:',
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0D9488)),
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: Color(0xFF0D9488)),
                                 ),
                                 const SizedBox(height: 8),
                                 Container(
@@ -191,11 +229,15 @@ class _StudentReportCardScreenState
                                   decoration: BoxDecoration(
                                     color: Colors.grey.shade50,
                                     borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: Colors.grey.shade200),
+                                    border:
+                                        Border.all(color: Colors.grey.shade200),
                                   ),
                                   child: Text(
                                     card.overallFeedback,
-                                    style: TextStyle(fontSize: 12, height: 1.5, color: Colors.grey.shade800),
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        height: 1.5,
+                                        color: Colors.grey.shade800),
                                   ),
                                 ),
 
@@ -203,21 +245,29 @@ class _StudentReportCardScreenState
 
                                 // Digital Verification Seal
                                 Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
                                     Row(
                                       children: [
-                                        const Icon(Icons.verified, size: 16, color: Color(0xFF10B981)),
+                                        const Icon(Icons.verified,
+                                            size: 16, color: Color(0xFF10B981)),
                                         const SizedBox(width: 6),
                                         const Text(
                                           'مهر اصالت دیجیتال آکادمی',
-                                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF10B981)),
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFF10B981)),
                                         ),
                                       ],
                                     ),
                                     Text(
                                       card.teacherSignatureSeal,
-                                      style: TextStyle(fontSize: 8, fontFamily: 'monospace', color: Colors.grey.shade500),
+                                      style: TextStyle(
+                                          fontSize: 8,
+                                          fontFamily: 'monospace',
+                                          color: Colors.grey.shade500),
                                     ),
                                   ],
                                 ),
@@ -241,7 +291,8 @@ class _StudentReportCardScreenState
                         backgroundColor: const Color(0xFF0D9488),
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                   ),

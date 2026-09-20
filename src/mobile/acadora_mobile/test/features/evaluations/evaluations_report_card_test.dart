@@ -22,7 +22,7 @@ class _MockTeacherAlirezaAuthController extends AuthController {
         refreshToken: 'mock_refresh',
         tenant: TenantContextModel(
           tenantId: 'tenant-1',
-          brandName: 'آکادمی هنر آکادورا',
+          brandName: 'آکادمی هنر ',
         ),
         user: SessionUserModel(
           userId: 'tch-01',
@@ -47,8 +47,12 @@ EvaluationsRepository _createSeededEvalRepo() {
     termJalali: 'ترم پاییز ۱۴۰۵',
     overallGrade: 'خیلی خوب (A)',
     skills: [
-      SkillMetricModel(skillId: 's1', skillName: 'تکنیک و تسلط بر قلم‌نوری', scoreOutOf10: 9),
-      SkillMetricModel(skillId: 's2', skillName: 'ترکیب‌بندی و پرسپکتیو', scoreOutOf10: 8),
+      SkillMetricModel(
+          skillId: 's1',
+          skillName: 'تکنیک و تسلط بر قلم‌نوری',
+          scoreOutOf10: 9),
+      SkillMetricModel(
+          skillId: 's2', skillName: 'ترکیب‌بندی و پرسپکتیو', scoreOutOf10: 8),
     ],
     overallFeedback: 'هنرجوی بسیار مستعد و منظم با درک عالی از رنگ و نور.',
     publishDirectly: true,
@@ -62,7 +66,10 @@ EvaluationsRepository _createSeededEvalRepo() {
     termJalali: 'ترم پاییز ۱۴۰۵',
     overallGrade: 'خوب (B)',
     skills: [
-      SkillMetricModel(skillId: 's1', skillName: 'تکنیک و تسلط بر قلم‌نوری', scoreOutOf10: 8),
+      SkillMetricModel(
+          skillId: 's1',
+          skillName: 'تکنیک و تسلط بر قلم‌نوری',
+          scoreOutOf10: 8),
     ],
     overallFeedback: 'پیشرفت محسوس نسبت به ابتدای ترم.',
     publishDirectly: true,
@@ -72,11 +79,14 @@ EvaluationsRepository _createSeededEvalRepo() {
 
 void main() {
   group('Teacher Report Cards Management & Grading Tests', () {
-    testWidgets('StudentReportCardScreen renders skills breakdown and official certificate', (tester) async {
+    testWidgets(
+        'StudentReportCardScreen renders skills breakdown and official certificate',
+        (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            evaluationsRepositoryProvider.overrideWithValue(_createSeededEvalRepo()),
+            evaluationsRepositoryProvider
+                .overrideWithValue(_createSeededEvalRepo()),
           ],
           child: const MaterialApp(
             home: StudentReportCardScreen(),
@@ -87,7 +97,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('کارنامه توصیفی و رشد مهارتی هنرجو'), findsOneWidget);
-      expect(find.text('کارنامه رسمی ارزیابی مهارتی و شایستگی'), findsOneWidget);
+      expect(
+          find.text('کارنامه رسمی ارزیابی مهارتی و شایستگی'), findsOneWidget);
       expect(find.text('تکنیک و تسلط بر قلم‌نوری'), findsOneWidget);
       expect(find.text('چاپ و دریافت گواهی سطح (PDF)'), findsOneWidget);
 
@@ -105,10 +116,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      expect(find.text('لینک استعلام برخط کپی شد و آماده ارسال به اولیا می‌باشد.'), findsOneWidget);
+      expect(
+          find.text('لینک استعلام برخط کپی شد و آماده ارسال به اولیا می‌باشد.'),
+          findsOneWidget);
     });
 
-    testWidgets('TeacherReportCardsManagementScreen renders students and class selector', (tester) async {
+    testWidgets(
+        'TeacherReportCardsManagementScreen renders students and class selector',
+        (tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -116,8 +131,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            authControllerProvider.overrideWith((ref) => _MockTeacherAlirezaAuthController()),
-            evaluationsRepositoryProvider.overrideWithValue(_createSeededEvalRepo()),
+            authControllerProvider
+                .overrideWith((ref) => _MockTeacherAlirezaAuthController()),
+            evaluationsRepositoryProvider
+                .overrideWithValue(_createSeededEvalRepo()),
           ],
           child: const MaterialApp(
             home: TeacherReportCardsManagementScreen(),
@@ -134,7 +151,8 @@ void main() {
       expect(find.text('صدور کارنامه جدید'), findsOneWidget);
     });
 
-    testWidgets('Creates and submits new descriptive report card via dialog', (tester) async {
+    testWidgets('Creates and submits new descriptive report card via dialog',
+        (tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -142,8 +160,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            authControllerProvider.overrideWith((ref) => _MockTeacherAlirezaAuthController()),
-            evaluationsRepositoryProvider.overrideWithValue(_createSeededEvalRepo()),
+            authControllerProvider
+                .overrideWith((ref) => _MockTeacherAlirezaAuthController()),
+            evaluationsRepositoryProvider
+                .overrideWithValue(_createSeededEvalRepo()),
           ],
           child: const MaterialApp(
             home: TeacherReportCardsManagementScreen(),
@@ -171,7 +191,8 @@ void main() {
       expect(find.textContaining('با موفقیت صادر و ثبت شد'), findsOneWidget);
     });
 
-    testWidgets('Edits an existing report card and updates grades and feedback', (tester) async {
+    testWidgets('Edits an existing report card and updates grades and feedback',
+        (tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -179,8 +200,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            authControllerProvider.overrideWith((ref) => _MockTeacherAlirezaAuthController()),
-            evaluationsRepositoryProvider.overrideWithValue(_createSeededEvalRepo()),
+            authControllerProvider
+                .overrideWith((ref) => _MockTeacherAlirezaAuthController()),
+            evaluationsRepositoryProvider
+                .overrideWithValue(_createSeededEvalRepo()),
           ],
           child: const MaterialApp(
             home: TeacherReportCardsManagementScreen(),
@@ -209,7 +232,8 @@ void main() {
       expect(find.textContaining('با موفقیت ویرایش گردید'), findsOneWidget);
     });
 
-    testWidgets('Deletes a report card with confirmation dialog', (tester) async {
+    testWidgets('Deletes a report card with confirmation dialog',
+        (tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -217,8 +241,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            authControllerProvider.overrideWith((ref) => _MockTeacherAlirezaAuthController()),
-            evaluationsRepositoryProvider.overrideWithValue(_createSeededEvalRepo()),
+            authControllerProvider
+                .overrideWith((ref) => _MockTeacherAlirezaAuthController()),
+            evaluationsRepositoryProvider
+                .overrideWithValue(_createSeededEvalRepo()),
           ],
           child: const MaterialApp(
             home: TeacherReportCardsManagementScreen(),
@@ -264,8 +290,14 @@ void main() {
         termJalali: 'ترم پاییز ۱۴۰۵',
         overallGrade: 'خیلی خوب (ارتقا به سطح بعد)',
         skills: [
-          SkillMetricModel(skillId: 's1', skillName: 'طراحی فریم‌های کلیدی', scoreOutOf10: 9),
-          SkillMetricModel(skillId: 's2', skillName: 'قوانین ۱۲ گانه دیزنی', scoreOutOf10: 8),
+          SkillMetricModel(
+              skillId: 's1',
+              skillName: 'طراحی فریم‌های کلیدی',
+              scoreOutOf10: 9),
+          SkillMetricModel(
+              skillId: 's2',
+              skillName: 'قوانین ۱۲ گانه دیزنی',
+              scoreOutOf10: 8),
         ],
         strengths: ['خلاقیت داستانی'],
         areasToImprove: ['تایمینگ'],
@@ -286,15 +318,19 @@ void main() {
       );
       final updateRes = await controller.updateEvaluation(updatedCard);
       expect(updateRes.isSuccess, true);
-      expect(updateRes.value.overallFeedback, 'توضیحات ویرایش‌شده استاد پس از آزمون عملی.');
+      expect(updateRes.value.overallFeedback,
+          'توضیحات ویرایش‌شده استاد پس از آزمون عملی.');
 
       // 3. Delete
-      final deleteRes = await controller.deleteEvaluation(createdCard.reportCardId);
+      final deleteRes =
+          await controller.deleteEvaluation(createdCard.reportCardId);
       expect(deleteRes.isSuccess, true);
       expect(controller.state.reportCards.length, initialCount);
     });
 
-    testWidgets('CreateEditReportCardDialog for a class without defined students does not show mock test students and allows manual entry', (tester) async {
+    testWidgets(
+        'CreateEditReportCardDialog for a class without defined students does not show mock test students and allows manual entry',
+        (tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -304,7 +340,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            authControllerProvider.overrideWith((ref) => _MockTeacherAlirezaAuthController()),
+            authControllerProvider
+                .overrideWith((ref) => _MockTeacherAlirezaAuthController()),
             evaluationsRepositoryProvider.overrideWithValue(emptyRepo),
           ],
           child: const MaterialApp(
@@ -326,10 +363,12 @@ void main() {
       expect(find.text('روژان بهرامی'), findsNothing);
 
       // Verify empty state indicator in dropdown
-      expect(find.textContaining('هنرجویی برای این کلاس ثبت نشده است'), findsOneWidget);
+      expect(find.textContaining('هنرجویی برای این کلاس ثبت نشده است'),
+          findsOneWidget);
 
       // Verify manual student name entry field is automatically visible
-      final nameField = find.widgetWithText(TextField, 'نام و نام خانوادگی دستی هنرجو *');
+      final nameField =
+          find.widgetWithText(TextField, 'نام و نام خانوادگی دستی هنرجو *');
       expect(nameField, findsOneWidget);
 
       // Enter manual student name
@@ -340,7 +379,11 @@ void main() {
       await tester.tap(find.text('صدور و ثبت کارنامه رسمی'));
       await tester.pumpAndSettle();
 
-      expect(emptyRepo.getAllReportCards().any((rc) => rc.studentName == 'آرتین راد'), isTrue);
+      expect(
+          emptyRepo
+              .getAllReportCards()
+              .any((rc) => rc.studentName == 'آرتین راد'),
+          isTrue);
     });
   });
 }

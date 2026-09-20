@@ -80,13 +80,12 @@ class JitsiMeetService {
             ? config.serverUrl.trim()
             : 'https://meet.jit.si',
         room: fullRoomName,
-        token: config.jwtToken.trim().isNotEmpty
-            ? config.jwtToken.trim()
-            : null,
+        token:
+            config.jwtToken.trim().isNotEmpty ? config.jwtToken.trim() : null,
         configOverrides: {
           'startWithAudioMuted': audioMuted,
           'startWithVideoMuted': videoMuted,
-          'subject': subject ?? 'کلاس آنلاین آکادورا',
+          'subject': subject ?? 'کلاس آنلاین ',
           'prejoinPageEnabled': false,
         },
         featureFlags: {

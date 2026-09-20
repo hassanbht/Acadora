@@ -38,29 +38,31 @@ void main() {
       // Session cleared without throwing
     });
 
-    testWidgets('AdaptiveScaffold renders Bottom Navigation on Mobile screen size', (tester) async {
+    testWidgets(
+        'AdaptiveScaffold renders Bottom Navigation on Mobile screen size',
+        (tester) async {
       tester.view.physicalSize = const Size(400, 800);
       tester.view.devicePixelRatio = 1.0;
 
       await tester.pumpWidget(
         ProviderScope(
-                child: MaterialApp(
-          home: AdaptiveScaffold(
-            title: 'آکادورا',
-            selectedIndex: 0,
-            onDestinationSelected: (_) {},
-            destinations: const [
-              AdaptiveNavigationDestination(icon: Icons.home, label: 'خانه'),
-              AdaptiveNavigationDestination(icon: Icons.calendar_month, label: 'برنامه'),
-            ],
-            body: const Text('محتوای موبایل'),
+          child: MaterialApp(
+            home: AdaptiveScaffold(
+              title: '',
+              selectedIndex: 0,
+              onDestinationSelected: (_) {},
+              destinations: const [
+                AdaptiveNavigationDestination(icon: Icons.home, label: 'خانه'),
+                AdaptiveNavigationDestination(
+                    icon: Icons.calendar_month, label: 'برنامه'),
+              ],
+              body: const Text('محتوای موبایل'),
+            ),
           ),
         ),
-      
-              ),
-            );
+      );
 
-      expect(find.text('آکادورا'), findsOneWidget);
+      expect(find.text(''), findsOneWidget);
       expect(find.text('محتوای موبایل'), findsOneWidget);
       expect(find.byType(NavigationBar), findsOneWidget);
       expect(find.byType(NavigationRail), findsNothing);
@@ -68,29 +70,32 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
     });
 
-    testWidgets('AdaptiveScaffold renders Side NavigationRail on Desktop screen size', (tester) async {
+    testWidgets(
+        'AdaptiveScaffold renders Side NavigationRail on Desktop screen size',
+        (tester) async {
       tester.view.physicalSize = const Size(1200, 800);
       tester.view.devicePixelRatio = 1.0;
 
       await tester.pumpWidget(
         ProviderScope(
-                child: MaterialApp(
-          home: AdaptiveScaffold(
-            title: 'آکادورا - وب و دسکتاپ',
-            selectedIndex: 0,
-            onDestinationSelected: (_) {},
-            destinations: const [
-              AdaptiveNavigationDestination(icon: Icons.home, label: 'داشبورد'),
-              AdaptiveNavigationDestination(icon: Icons.people, label: 'هنرجویان'),
-            ],
-            body: const Text('محتوای دسکتاپ'),
+          child: MaterialApp(
+            home: AdaptiveScaffold(
+              title: ' - وب و دسکتاپ',
+              selectedIndex: 0,
+              onDestinationSelected: (_) {},
+              destinations: const [
+                AdaptiveNavigationDestination(
+                    icon: Icons.home, label: 'داشبورد'),
+                AdaptiveNavigationDestination(
+                    icon: Icons.people, label: 'هنرجویان'),
+              ],
+              body: const Text('محتوای دسکتاپ'),
+            ),
           ),
         ),
-      
-              ),
-            );
+      );
 
-      expect(find.text('آکادورا - وب و دسکتاپ'), findsOneWidget);
+      expect(find.text(' - وب و دسکتاپ'), findsOneWidget);
       expect(find.text('محتوای دسکتاپ'), findsOneWidget);
       expect(find.byType(NavigationRail), findsOneWidget);
       expect(find.byType(NavigationBar), findsNothing);
@@ -98,7 +103,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
     });
 
-    test('LocalAppDatabase enqueues commands and tracks pending status correctly', () async {
+    test(
+        'LocalAppDatabase enqueues commands and tracks pending status correctly',
+        () async {
       final db = LocalAppDatabase(AppDatabase(NativeDatabase.memory()));
       await db.clearAll();
 

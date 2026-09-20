@@ -9,7 +9,8 @@ import 'package:acadora_mobile/core/network/api_client.dart';
 
 void main() {
   group('App Phase 17 — Whitelabel Branding & Custom Domain Tests', () {
-    testWidgets('AcademyBrandingScreen renders live preview and color presets', (tester) async {
+    testWidgets('AcademyBrandingScreen renders live preview and color presets',
+        (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -20,14 +21,17 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('تنظیمات وایت‌لیبل، هویت بصری و دامنه اختصاصی'), findsOneWidget);
-      expect(find.text('انتخاب پالت رنگ سازمانی آموزشگاه (Theme Presets)'), findsOneWidget);
-      expect(find.text('فیروزه‌ای آکادورا'), findsOneWidget);
+      expect(find.text('تنظیمات وایت‌لیبل، هویت بصری و دامنه اختصاصی'),
+          findsOneWidget);
+      expect(find.text('انتخاب پالت رنگ سازمانی آموزشگاه (Theme Presets)'),
+          findsOneWidget);
+      expect(find.text('فیروزه‌ای '), findsOneWidget);
       expect(find.text('لاجوردی سلطنتی'), findsOneWidget);
       expect(find.text('ذخیره و اعمال تنظیمات برندینگ'), findsOneWidget);
     });
 
-    testWidgets('ColorPalettePicker triggers preset selection callback', (tester) async {
+    testWidgets('ColorPalettePicker triggers preset selection callback',
+        (tester) async {
       tester.view.physicalSize = const Size(1200, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -36,19 +40,18 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-                child: MaterialApp(
-          home: Scaffold(
-            body: ColorPalettePicker(
-              selectedHex: '#0D9488',
-              onSelectPreset: (preset) {
-                selectedHex = preset.primaryHex;
-              },
+          child: MaterialApp(
+            home: Scaffold(
+              body: ColorPalettePicker(
+                selectedHex: '#0D9488',
+                onSelectPreset: (preset) {
+                  selectedHex = preset.primaryHex;
+                },
+              ),
             ),
           ),
         ),
-      
-              ),
-            );
+      );
 
       await tester.pumpAndSettle();
 
@@ -63,7 +66,8 @@ void main() {
       expect(selectedHex, '#059669');
     });
 
-    test('BrandingController updates academy brand and verifies domain', () async {
+    test('BrandingController updates academy brand and verifies domain',
+        () async {
       final client = ApiClient();
       final repository = BrandingRepository(client);
       final controller = BrandingController(repository);
@@ -80,10 +84,12 @@ void main() {
       );
 
       expect(saveResult.isSuccess, true);
-      expect(controller.state.branding!.academyNamePersian, 'آموزشگاه هنرهای معاصر کمال‌الملک');
+      expect(controller.state.branding!.academyNamePersian,
+          'آموزشگاه هنرهای معاصر کمال‌الملک');
       expect(controller.state.branding!.customDomain, 'portal.kamalolmolk.ir');
 
-      final domainCheck = await controller.verifyCustomDomain('portal.kamalolmolk.ir');
+      final domainCheck =
+          await controller.verifyCustomDomain('portal.kamalolmolk.ir');
       expect(domainCheck.isSuccess, true);
       expect(controller.state.isDomainVerified, true);
     });

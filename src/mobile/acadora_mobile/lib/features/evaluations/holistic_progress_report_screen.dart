@@ -81,9 +81,13 @@ class HolisticProgressReportScreen extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AcadoraTheme.primary.withAlpha(80), width: 1.5),
+                border: Border.all(
+                    color: AcadoraTheme.primary.withAlpha(80), width: 1.5),
                 boxShadow: [
-                  BoxShadow(color: Colors.black.withAlpha(15), blurRadius: 10, offset: const Offset(0, 4)),
+                  BoxShadow(
+                      color: Colors.black.withAlpha(15),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4)),
                 ],
               ),
               child: Column(
@@ -96,20 +100,30 @@ class HolisticProgressReportScreen extends StatelessWidget {
                       const Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('آکادمی هنر و فناوری آکادورا', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AcadoraTheme.primaryDark)),
+                          Text('آکادمی هنر و فناوری ',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                  color: AcadoraTheme.primaryDark)),
                           SizedBox(height: 2),
-                          Text('گزارش رسمی سنجش و ارزیابی آموزشی', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                          Text('گزارش رسمی سنجش و ارزیابی آموزشی',
+                              style:
+                                  TextStyle(fontSize: 10, color: Colors.grey)),
                         ],
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
                           color: AcadoraTheme.successColor.withAlpha(25),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           report.termTitle,
-                          style: const TextStyle(color: AcadoraTheme.successColor, fontWeight: FontWeight.bold, fontSize: 11),
+                          style: const TextStyle(
+                              color: AcadoraTheme.successColor,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 11),
                         ),
                       ),
                     ],
@@ -123,9 +137,13 @@ class HolisticProgressReportScreen extends StatelessWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('هنرجو: ${report.studentName}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                          Text('هنرجو: ${report.studentName}',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 15)),
                           const SizedBox(height: 4),
-                          Text('مدرس: ${report.instructorName}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                          Text('مدرس: ${report.instructorName}',
+                              style: const TextStyle(
+                                  fontSize: 12, color: Colors.grey)),
                         ],
                       ),
                       Column(
@@ -133,9 +151,16 @@ class HolisticProgressReportScreen extends StatelessWidget {
                         children: [
                           Text(
                             'معدل: ${JalaliUtils.toPersianDigits(report.gpa.toString())}',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AcadoraTheme.primaryDark),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                                color: AcadoraTheme.primaryDark),
                           ),
-                          Text(report.overallGrade, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AcadoraTheme.successColor)),
+                          Text(report.overallGrade,
+                              style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: AcadoraTheme.successColor)),
                         ],
                       ),
                     ],
@@ -146,15 +171,20 @@ class HolisticProgressReportScreen extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _buildStatItem('ساعات حضور:', '${JalaliUtils.toPersianDigits(report.attendedHours.toString())} ساعت'),
-                      _buildStatItem('تعداد غیبت:', '${JalaliUtils.toPersianDigits(report.absenceCount.toString())} جلسه'),
-                      _buildStatItem('پروژه‌های تحویلی:', '${JalaliUtils.toPersianDigits(report.completedProjects.toString())} پروژه'),
+                      _buildStatItem('ساعات حضور:',
+                          '${JalaliUtils.toPersianDigits(report.attendedHours.toString())} ساعت'),
+                      _buildStatItem('تعداد غیبت:',
+                          '${JalaliUtils.toPersianDigits(report.absenceCount.toString())} جلسه'),
+                      _buildStatItem('پروژه‌های تحویلی:',
+                          '${JalaliUtils.toPersianDigits(report.completedProjects.toString())} پروژه'),
                     ],
                   ),
                   const SizedBox(height: 16),
 
                   // Subject Breakdown Table
-                  const Text('نمرات تفکیکی معیارهای آموزشی:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const Text('نمرات تفکیکی معیارهای آموزشی:',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 8),
                   Container(
                     decoration: BoxDecoration(
@@ -165,14 +195,19 @@ class HolisticProgressReportScreen extends StatelessWidget {
                     child: Column(
                       children: report.subjects.map((sub) {
                         return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(sub.subject, style: const TextStyle(fontSize: 12)),
+                              Text(sub.subject,
+                                  style: const TextStyle(fontSize: 12)),
                               Text(
                                 '${JalaliUtils.toPersianDigits(sub.score.toString())} از ۱۰۰',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AcadoraTheme.primaryDark),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                    color: AcadoraTheme.primaryDark),
                               ),
                             ],
                           ),
@@ -192,9 +227,17 @@ class HolisticProgressReportScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('توصیف روایی مربی دوره:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: AcadoraTheme.primary)),
+                        const Text('توصیف روایی مربی دوره:',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 11,
+                                color: AcadoraTheme.primary)),
                         const SizedBox(height: 4),
-                        Text(report.teacherNarrative, style: TextStyle(fontSize: 12, height: 1.5, color: Colors.grey[850])),
+                        Text(report.teacherNarrative,
+                            style: TextStyle(
+                                fontSize: 12,
+                                height: 1.5,
+                                color: Colors.grey[850])),
                       ],
                     ),
                   ),
@@ -212,7 +255,8 @@ class HolisticProgressReportScreen extends StatelessWidget {
       children: [
         Text(title, style: const TextStyle(fontSize: 10, color: Colors.grey)),
         const SizedBox(height: 2),
-        Text(val, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+        Text(val,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
       ],
     );
   }

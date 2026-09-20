@@ -506,13 +506,14 @@ class _InvoicesAndWalletScreenState
                 child: const Text('انصراف')),
             ElevatedButton(
               onPressed: () {
-                final topUp = ThousandsSeparatorInputFormatter.toInt(amountController.text);
+                final topUp = ThousandsSeparatorInputFormatter.toInt(
+                    amountController.text);
                 if (topUp > 0) {
                   Navigator.pop(dialogCtx);
                   PayPingPaymentSheet.show(
                     context,
                     amountTomans: topUp,
-                    title: 'شارژ کیف پول کاربری آکادورا',
+                    title: 'شارژ کیف پول کاربری ',
                     onPaymentSuccess: () {
                       ref.read(walletBalanceProvider.notifier).state += topUp;
                       ScaffoldMessenger.of(context).showSnackBar(

@@ -33,8 +33,10 @@ class AuthSessionResult {
     return AuthSessionResult(
       accessToken: json['accessToken'] as String? ?? '',
       refreshToken: json['refreshToken'] as String? ?? '',
-      user: SessionUserModel.fromJson(json['user'] as Map<String, dynamic>? ?? {}),
-      tenant: TenantContextModel.fromJson(json['tenant'] as Map<String, dynamic>? ?? {}),
+      user: SessionUserModel.fromJson(
+          json['user'] as Map<String, dynamic>? ?? {}),
+      tenant: TenantContextModel.fromJson(
+          json['tenant'] as Map<String, dynamic>? ?? {}),
       isInitialPassword: json['isInitialPassword'] as bool? ?? false,
     );
   }
@@ -55,7 +57,8 @@ class KioskQrModel {
     return KioskQrModel(
       qrContent: json['qrContent'] as String? ?? '',
       secondsRemaining: json['secondsRemaining'] as int? ?? 0,
-      expiresAtUtc: DateTime.tryParse(json['expiresAtUtc'] as String? ?? '') ?? DateTime.now(),
+      expiresAtUtc: DateTime.tryParse(json['expiresAtUtc'] as String? ?? '') ??
+          DateTime.now(),
     );
   }
 }
@@ -66,8 +69,10 @@ class AuthRepository {
 
   AuthRepository(this._apiClient, this._database);
 
-  Future<Result<AuthSessionResult>> loginWithPassword(String username, String password) async {
-    final cleanUsername = JalaliUtils.toEnglishDigits(username.trim().toLowerCase());
+  Future<Result<AuthSessionResult>> loginWithPassword(
+      String username, String password) async {
+    final cleanUsername =
+        JalaliUtils.toEnglishDigits(username.trim().toLowerCase());
     final cleanPassword = JalaliUtils.toEnglishDigits(password.trim());
 
     // 1. Try backend API first (clear old session tokens/tenant first to prevent cross-tenant header pollution)
@@ -80,7 +85,8 @@ class AuthRepository {
         'password': cleanPassword,
         'deviceId': deviceId,
       },
-      fromJson: (json) => AuthSessionResult.fromJson(json as Map<String, dynamic>),
+      fromJson: (json) =>
+          AuthSessionResult.fromJson(json as Map<String, dynamic>),
     );
 
     if (result.isSuccess) {
@@ -104,9 +110,11 @@ class AuthRepository {
     final localUser = await _database.getUserByUsername(cleanUsername);
 
     if (localUser != null) {
-      final isInitialAdmin = localUser.username == 'admin' && localUser.isInitialPassword;
+      final isInitialAdmin =
+          localUser.username == 'admin' && localUser.isInitialPassword;
       final isPasswordMatch = localUser.password == cleanPassword ||
-          (isInitialAdmin && (cleanPassword == 'admin' || cleanPassword == 'Admin@123456'));
+          (isInitialAdmin &&
+              (cleanPassword == 'admin' || cleanPassword == 'Admin@123456'));
       if (isPasswordMatch) {
         final caps = (jsonDecode(localUser.capabilitiesJson) as List<dynamic>?)
                 ?.map((e) => e.toString())
@@ -126,7 +134,7 @@ class AuthRepository {
           ),
           tenant: TenantContextModel(
             tenantId: 'tenant-academy-01',
-            brandName: 'آکادورا',
+            brandName: '',
           ),
           isInitialPassword: localUser.isInitialPassword,
         );
@@ -204,12 +212,14 @@ class AuthRepository {
     );
   }
 
-  Future<Result<AuthSessionResult>> verifyOtp(String phoneNumber, String otpCode) async {
+  Future<Result<AuthSessionResult>> verifyOtp(
+      String phoneNumber, String otpCode) async {
     final deviceId = await DeviceIdentity.instance.getOrCreateDeviceId();
     final result = await _apiClient.post<AuthSessionResult>(
       ApiEndpoints.verifyOtp,
       data: {'phoneNumber': phoneNumber, 'code': otpCode, 'deviceId': deviceId},
-      fromJson: (json) => AuthSessionResult.fromJson(json as Map<String, dynamic>),
+      fromJson: (json) =>
+          AuthSessionResult.fromJson(json as Map<String, dynamic>),
     );
 
     if (result.isSuccess) {
@@ -249,7 +259,7 @@ class AuthRepository {
         ),
         tenant: TenantContextModel(
           tenantId: 'tenant-academy-01',
-          brandName: 'آکادورا',
+          brandName: '',
         ),
         isInitialPassword: localUser.isInitialPassword,
       );

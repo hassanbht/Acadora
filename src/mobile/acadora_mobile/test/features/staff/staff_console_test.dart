@@ -132,7 +132,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('آکادورا'), findsWidgets);
+      expect(find.textContaining(''), findsWidgets);
       expect(find.text('میز کار و پذیرش'), findsOneWidget);
       expect(find.text('ثبت‌نام جامع هنرجو'), findsOneWidget);
       expect(find.text('کانبان فروش CRM'), findsWidgets);

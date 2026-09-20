@@ -9,7 +9,8 @@ import '../../staff/data/staff_repository.dart';
 /// اعتبار کد QR کیوسک: هر بازه ۵ دقیقه‌ای (KioskQrStepSeconds در بک‌اند) به‌علاوه
 /// یک بازه رواداری قبل و بعد — همان منطقی که سرور با ValidateDynamicToken چک می‌کند.
 const int _kioskQrStepSeconds = 300;
-const int _kioskQrToleranceSeconds = _kioskQrStepSeconds; // یک گام رواداری هر طرف
+const int _kioskQrToleranceSeconds =
+    _kioskQrStepSeconds; // یک گام رواداری هر طرف
 
 class KioskUserScanResultModel {
   final String userId;
@@ -28,10 +29,13 @@ class KioskUserScanResultModel {
     return KioskUserScanResultModel(
       userId: json['userId'] as String? ?? '',
       displayName: json['displayName'] as String? ?? '',
-      eventType: (json['eventType'] as String? ?? '').toLowerCase() == 'checkout'
-          ? AccessEventType.exit
-          : AccessEventType.entry,
-      recordedAtUtc: DateTime.tryParse(json['recordedAtUtc'] as String? ?? '') ?? DateTime.now().toUtc(),
+      eventType:
+          (json['eventType'] as String? ?? '').toLowerCase() == 'checkout'
+              ? AccessEventType.exit
+              : AccessEventType.entry,
+      recordedAtUtc:
+          DateTime.tryParse(json['recordedAtUtc'] as String? ?? '') ??
+              DateTime.now().toUtc(),
     );
   }
 }
@@ -186,7 +190,7 @@ class KioskRepository {
     if (uri == null || uri.host != 'kiosk' || !raw.startsWith('acad://kiosk')) {
       return Result.failure(const AppError(
         code: 'invalid_qr',
-        message: 'این کد QR متعلق به کیوسک آکادورا نیست.',
+        message: 'این کد QR متعلق به کیوسک  نیست.',
       ));
     }
 
@@ -195,7 +199,11 @@ class KioskRepository {
     final tsRaw = uri.queryParameters['ts'];
     final windowStartSeconds = int.tryParse(tsRaw ?? '');
 
-    if (userId == null || userId.isEmpty || token == null || token.isEmpty || windowStartSeconds == null) {
+    if (userId == null ||
+        userId.isEmpty ||
+        token == null ||
+        token.isEmpty ||
+        windowStartSeconds == null) {
       return Result.failure(const AppError(
         code: 'invalid_qr',
         message: 'ساختار کد QR نامعتبر است.',
@@ -203,7 +211,9 @@ class KioskRepository {
     }
 
     // بررسی محلی تاریخ/ساعت: قبل از تماس با سرور، ببین کد در بازه اعتبار (۵ دقیقه + رواداری) هست یا نه
-    final windowStart = DateTime.fromMillisecondsSinceEpoch(windowStartSeconds * 1000, isUtc: true);
+    final windowStart = DateTime.fromMillisecondsSinceEpoch(
+        windowStartSeconds * 1000,
+        isUtc: true);
     final nowUtc = DateTime.now().toUtc();
     final diffSeconds = nowUtc.difference(windowStart).inSeconds;
     final isWithinValidWindow = diffSeconds >= -_kioskQrToleranceSeconds &&
@@ -212,7 +222,8 @@ class KioskRepository {
     if (!isWithinValidWindow) {
       return Result.failure(const AppError(
         code: 'qr_expired',
-        message: 'کد QR منقضی شده است. کاربر باید کد جدید را از صفحه تغییر رمز باز کند.',
+        message:
+            'کد QR منقضی شده است. کاربر باید کد جدید را از صفحه تغییر رمز باز کند.',
       ));
     }
 
@@ -223,7 +234,8 @@ class KioskRepository {
         'method': 1, // AccessMethod.DynamicQR
         'dynamicToken': token,
       },
-      fromJson: (json) => KioskUserScanResultModel.fromJson(json as Map<String, dynamic>),
+      fromJson: (json) =>
+          KioskUserScanResultModel.fromJson(json as Map<String, dynamic>),
     );
   }
 }

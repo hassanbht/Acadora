@@ -69,8 +69,10 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
         if (widget.leadToEdit != null) {
           final lead = widget.leadToEdit!;
           ref.read(leadSourceProvider.notifier).state = lead.source;
-          ref.read(leadCourseTitleProvider.notifier).state = lead.interestedCourseTitle;
-          ref.read(leadAssignedStaffProvider.notifier).state = lead.assignedStaffName;
+          ref.read(leadCourseTitleProvider.notifier).state =
+              lead.interestedCourseTitle;
+          ref.read(leadAssignedStaffProvider.notifier).state =
+              lead.assignedStaffName;
           ref.read(leadTeacherNameProvider.notifier).state = lead.teacherName;
         } else {
           if (initialCourse != null) {
@@ -78,7 +80,8 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
           }
           final currentUser = ref.read(authControllerProvider).session?.user;
           if (currentUser != null && currentUser.fullName.trim().isNotEmpty) {
-            ref.read(leadAssignedStaffProvider.notifier).state = currentUser.fullName.trim();
+            ref.read(leadAssignedStaffProvider.notifier).state =
+                currentUser.fullName.trim();
           }
         }
         _fetchApiData();
@@ -239,11 +242,13 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
       staffOptions.add(widget.leadToEdit!.assignedStaffName.trim());
     }
 
-    final effectiveStaffValue = (assignedStaff != null && staffOptions.contains(assignedStaff))
-        ? assignedStaff
-        : (currentUser != null && staffOptions.contains(currentUser.fullName.trim()))
-            ? currentUser.fullName.trim()
-            : 'مسئول ثبت‌نام';
+    final effectiveStaffValue =
+        (assignedStaff != null && staffOptions.contains(assignedStaff))
+            ? assignedStaff
+            : (currentUser != null &&
+                    staffOptions.contains(currentUser.fullName.trim()))
+                ? currentUser.fullName.trim()
+                : 'مسئول ثبت‌نام';
 
     final isEditing = widget.leadToEdit != null;
 
@@ -548,7 +553,8 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                       ),
                     ),
                     const Spacer(),
-                    if (currentUser != null && currentUser.fullName.trim().isNotEmpty)
+                    if (currentUser != null &&
+                        currentUser.fullName.trim().isNotEmpty)
                       InkWell(
                         onTap: () {
                           ref.read(leadAssignedStaffProvider.notifier).state =
@@ -556,14 +562,17 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                         },
                         borderRadius: BorderRadius.circular(16),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
-                            color: effectiveStaffValue == currentUser.fullName.trim()
+                            color: effectiveStaffValue ==
+                                    currentUser.fullName.trim()
                                 ? const Color(0xFF0D9488).withOpacity(0.15)
                                 : Colors.grey.shade100,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
-                              color: effectiveStaffValue == currentUser.fullName.trim()
+                              color: effectiveStaffValue ==
+                                      currentUser.fullName.trim()
                                   ? const Color(0xFF0D9488)
                                   : Colors.grey.shade300,
                               width: 0.8,
@@ -575,7 +584,8 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                               Icon(
                                 Icons.person,
                                 size: 13,
-                                color: effectiveStaffValue == currentUser.fullName.trim()
+                                color: effectiveStaffValue ==
+                                        currentUser.fullName.trim()
                                     ? const Color(0xFF0D9488)
                                     : Colors.grey.shade700,
                               ),
@@ -584,10 +594,12 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                                 'من (${currentUser.fullName})',
                                 style: TextStyle(
                                   fontSize: 10.5,
-                                  fontWeight: effectiveStaffValue == currentUser.fullName.trim()
+                                  fontWeight: effectiveStaffValue ==
+                                          currentUser.fullName.trim()
                                       ? FontWeight.bold
                                       : FontWeight.normal,
-                                  color: effectiveStaffValue == currentUser.fullName.trim()
+                                  color: effectiveStaffValue ==
+                                          currentUser.fullName.trim()
                                       ? const Color(0xFF0D9488)
                                       : Colors.grey.shade800,
                                 ),
@@ -612,12 +624,15 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                         color: Color(0xFF0D9488), size: 20),
                   ),
                   items: staffOptions.map((opt) {
-                    Widget icon = const Icon(Icons.badge_outlined, size: 16, color: Colors.grey);
+                    Widget icon = const Icon(Icons.badge_outlined,
+                        size: 16, color: Colors.grey);
                     String label = opt;
 
-                    if (currentUser != null && opt == currentUser.fullName.trim()) {
-                      icon = const Icon(Icons.account_circle, size: 16, color: Color(0xFF0D9488));
-                      label = '$opt (من / کاربر لاگین شده)';
+                    if (currentUser != null &&
+                        opt == currentUser.fullName.trim()) {
+                      icon = const Icon(Icons.account_circle,
+                          size: 16, color: Color(0xFF0D9488));
+                      label = opt;
                     } else {
                       final staffMatch = staffUsers.firstWhere(
                         (u) => u.fullName.trim() == opt,
@@ -633,7 +648,8 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                         ),
                       );
                       if (staffMatch.userId.isNotEmpty) {
-                        icon = const Icon(Icons.badge, size: 16, color: Color(0xFF0D9488));
+                        icon = const Icon(Icons.badge,
+                            size: 16, color: Color(0xFF0D9488));
                         label = '$opt (${getStaffRoleLabel(staffMatch.role)})';
                       } else if (opt == 'مسئول ثبت‌نام') {
                         label = 'مسئول ثبت‌نام (پیش‌فرض)';
@@ -652,7 +668,8 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 13,
-                                fontWeight: (currentUser != null && opt == currentUser.fullName.trim())
+                                fontWeight: (currentUser != null &&
+                                        opt == currentUser.fullName.trim())
                                     ? FontWeight.bold
                                     : FontWeight.normal,
                               ),
@@ -755,9 +772,12 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                           Navigator.pop(context);
                         }
                       },
-                      icon: Icon(isEditing ? Icons.save : Icons.check, size: 18),
+                      icon:
+                          Icon(isEditing ? Icons.save : Icons.check, size: 18),
                       label: Text(
-                        isEditing ? 'ذخیره تغییرات' : 'ذخیره و ورود به پایپ‌لاین',
+                        isEditing
+                            ? 'ذخیره تغییرات'
+                            : 'ذخیره و ورود به پایپ‌لاین',
                         style: const TextStyle(fontSize: 12),
                       ),
                       style: ElevatedButton.styleFrom(

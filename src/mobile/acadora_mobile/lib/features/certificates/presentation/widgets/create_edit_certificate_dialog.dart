@@ -13,7 +13,7 @@ import '../../application/certificates_controller.dart';
 final certCourseIdProvider =
     StateProvider.autoDispose<String>((ref) => 'crs-general');
 final certCourseTitleProvider =
-    StateProvider.autoDispose<String>((ref) => 'دوره آموزشی آزاد آکادورا');
+    StateProvider.autoDispose<String>((ref) => 'دوره آموزشی آزاد');
 final certGradeProvider =
     StateProvider.autoDispose<String>((ref) => 'ممتاز (A+)');
 final certPublishedProvider = StateProvider.autoDispose<bool>((ref) => true);
@@ -156,7 +156,7 @@ class _CreateEditCertificateDialogState
             : ((widget.defaultCourseTitle != null &&
                     widget.defaultCourseTitle!.isNotEmpty)
                 ? widget.defaultCourseTitle!
-                : 'دوره آموزشی آزاد آکادورا');
+                : 'دوره آموزشی آزاد');
     var initGrade = cert?.grade ?? _gradeOptions.first;
     if (!_gradeOptions.contains(initGrade)) {
       _gradeOptions.insert(0, initGrade);
@@ -295,7 +295,9 @@ class _CreateEditCertificateDialogState
           effectiveTeacher = offering.teacherName.trim();
         } else {
           final matchedCls = academicRepo.classes
-              .where((cg) => cg.courseId == option.courseId || cg.courseTitle == option.courseTitle)
+              .where((cg) =>
+                  cg.courseId == option.courseId ||
+                  cg.courseTitle == option.courseTitle)
               .firstOrNull;
           if (matchedCls != null && matchedCls.teacherName.trim().isNotEmpty) {
             effectiveTeacher = matchedCls.teacherName.trim();
@@ -597,7 +599,8 @@ class _CreateEditCertificateDialogState
                           child: DropdownButtonFormField<String>(
                             value: (_selectedStudentId != null &&
                                     (_selectedStudentId == '__custom__' ||
-                                     _availableStudents.any((s) => s['id'] == _selectedStudentId)))
+                                        _availableStudents.any((s) =>
+                                            s['id'] == _selectedStudentId)))
                                 ? _selectedStudentId
                                 : (_availableStudents.isNotEmpty
                                     ? _availableStudents.first['id']
@@ -657,7 +660,8 @@ class _CreateEditCertificateDialogState
                           child: DropdownButtonFormField<String>(
                             value: (_selectedTeacher != null &&
                                     (_selectedTeacher == '__custom_teacher__' ||
-                                     _availableTeachers.contains(_selectedTeacher)))
+                                        _availableTeachers
+                                            .contains(_selectedTeacher)))
                                 ? _selectedTeacher
                                 : (_availableTeachers.isNotEmpty
                                     ? _availableTeachers.first
@@ -716,23 +720,28 @@ class _CreateEditCertificateDialogState
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          if (_selectedStudentId == '__custom__' || _availableStudents.isEmpty)
+                          if (_selectedStudentId == '__custom__' ||
+                              _availableStudents.isEmpty)
                             Expanded(
                               child: TextField(
                                 controller: _studentNameCtrl,
                                 decoration: InputDecoration(
                                   labelText: 'نام و نام خانوادگی هنرجو',
-                                  hintText: 'نام و نام خانوادگی هنرجو را وارد نمایید',
+                                  hintText:
+                                      'نام و نام خانوادگی هنرجو را وارد نمایید',
                                   prefixIcon: const Icon(Icons.person),
                                   border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12)),
                                 ),
                               ),
                             ),
-                          if ((_selectedStudentId == '__custom__' || _availableStudents.isEmpty) &&
-                              (_selectedTeacher == '__custom_teacher__' || _availableTeachers.isEmpty))
+                          if ((_selectedStudentId == '__custom__' ||
+                                  _availableStudents.isEmpty) &&
+                              (_selectedTeacher == '__custom_teacher__' ||
+                                  _availableTeachers.isEmpty))
                             const SizedBox(width: 12),
-                          if (_selectedTeacher == '__custom_teacher__' || _availableTeachers.isEmpty)
+                          if (_selectedTeacher == '__custom_teacher__' ||
+                              _availableTeachers.isEmpty)
                             Expanded(
                               child: TextField(
                                 controller: _instructorNameCtrl,
@@ -1005,7 +1014,8 @@ class _CreateEditCertificateDialogState
     final controller = ref.read(certificatesControllerProvider.notifier);
     final hours = int.tryParse(_hoursCtrl.text.trim()) ?? 36;
     final scoreText = _scoreCtrl.text.trim();
-    final score = scoreText.isNotEmpty ? (double.tryParse(scoreText) ?? 0.0) : 0.0;
+    final score =
+        scoreText.isNotEmpty ? (double.tryParse(scoreText) ?? 0.0) : 0.0;
     final studentId =
         (_selectedStudentId != null && _selectedStudentId != '__custom__')
             ? _selectedStudentId!

@@ -37,7 +37,8 @@ class AcademyBrandingModel {
   final String smsSenderPatternName;
   final String receiptWatermarkText;
   final bool isDarkModeAllowed;
-  final String studentLabel; // e.g. 'هنرجو', 'زبان‌آموز', 'دانش‌آموز', 'کارآموز'
+  final String
+      studentLabel; // e.g. 'هنرجو', 'زبان‌آموز', 'دانش‌آموز', 'کارآموز'
 
   AcademyBrandingModel({
     required this.tenantId,
@@ -93,12 +94,36 @@ class BrandingRepository {
   BrandingRepository(this._apiClient);
 
   static const List<ColorPreset> presets = [
-    ColorPreset(name: 'قرمز یاقوتی سیب', primaryHex: '#E11D48', secondaryHex: '#BE123C', color: Color(0xFFE11D48)),
-    ColorPreset(name: 'فیروزه‌ای آکادورا', primaryHex: '#0D9488', secondaryHex: '#0F766E', color: Color(0xFF0D9488)),
-    ColorPreset(name: 'لاجوردی سلطنتی', primaryHex: '#1E40AF', secondaryHex: '#1E3A8A', color: Color(0xFF1E40AF)),
-    ColorPreset(name: 'سبز زمردی', primaryHex: '#059669', secondaryHex: '#047857', color: Color(0xFF059669)),
-    ColorPreset(name: 'کهربایی طلایی', primaryHex: '#D97706', secondaryHex: '#B45309', color: Color(0xFFD97706)),
-    ColorPreset(name: 'بنفش خلاقیت', primaryHex: '#7C3AED', secondaryHex: '#6D28D9', color: Color(0xFF7C3AED)),
+    ColorPreset(
+        name: 'قرمز یاقوتی سیب',
+        primaryHex: '#E11D48',
+        secondaryHex: '#BE123C',
+        color: Color(0xFFE11D48)),
+    ColorPreset(
+        name: 'فیروزه‌ای',
+        primaryHex: '#0D9488',
+        secondaryHex: '#0F766E',
+        color: Color(0xFF0D9488)),
+    ColorPreset(
+        name: 'لاجوردی سلطنتی',
+        primaryHex: '#1E40AF',
+        secondaryHex: '#1E3A8A',
+        color: Color(0xFF1E40AF)),
+    ColorPreset(
+        name: 'سبز زمردی',
+        primaryHex: '#059669',
+        secondaryHex: '#047857',
+        color: Color(0xFF059669)),
+    ColorPreset(
+        name: 'کهربایی طلایی',
+        primaryHex: '#D97706',
+        secondaryHex: '#B45309',
+        color: Color(0xFFD97706)),
+    ColorPreset(
+        name: 'بنفش خلاقیت',
+        primaryHex: '#7C3AED',
+        secondaryHex: '#6D28D9',
+        color: Color(0xFF7C3AED)),
   ];
 
   Future<Result<AcademyBrandingModel>> getTenantBranding() async {
@@ -121,7 +146,8 @@ class BrandingRepository {
     );
   }
 
-  Future<Result<AcademyBrandingModel>> updateBranding(AcademyBrandingModel updated) async {
+  Future<Result<AcademyBrandingModel>> updateBranding(
+      AcademyBrandingModel updated) async {
     return Result.success(updated);
   }
 

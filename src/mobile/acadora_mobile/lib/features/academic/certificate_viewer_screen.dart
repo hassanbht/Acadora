@@ -44,14 +44,15 @@ class _CertificateViewerScreenState extends State<CertificateViewerScreen> {
   void _openShareSheet(BuildContext context, CertificateDetailsModel cert) {
     final shareMessage = '''
 گواهی‌نامه رسمی پایان دوره آموزشی
-آکادمی هنر و فناوری آکادورا
+آکادمی هنر و فناوری
 هنرجو: ${cert.studentName}
 دوره: ${cert.courseTitle}
 مدرس: ${cert.instructorName}
 نمره نهایی: ${JalaliUtils.toPersianDigits(cert.finalGrade.toString())} از ۱۰۰
 تاریخ صدور: ${JalaliUtils.toPersianDigits(cert.issueDateJalali)}
 شماره مدرک: ${cert.certificateCode}
-'''.trim();
+'''
+        .trim();
 
     DocumentExportService.showDocumentShareSheet(
       context: context,
@@ -61,7 +62,7 @@ class _CertificateViewerScreenState extends State<CertificateViewerScreen> {
           'Certificate_${cert.studentName.replaceAll(' ', '_')}_${cert.certificateCode}',
       verificationUrl: cert.qrVerificationUrl,
       shareMessage: shareMessage,
-      subject: 'گواهی‌نامه پایان دوره ${cert.studentName} - آکادمی آکادورا',
+      subject: 'گواهی‌نامه پایان دوره ${cert.studentName} - آکادمی',
       onPdfGeneratedHook: widget.onDownloadPdf,
     );
   }
@@ -130,7 +131,9 @@ class _CertificateViewerScreenState extends State<CertificateViewerScreen> {
                             fontSize: 16)),
                     const Text('ACADORA ACADEMY OF ART & ANIMATION',
                         style: TextStyle(
-                            color: Colors.grey, fontSize: 9, letterSpacing: 1.5)),
+                            color: Colors.grey,
+                            fontSize: 9,
+                            letterSpacing: 1.5)),
                     const Divider(height: 24, color: Color(0xFFD4AF37)),
 
                     const Text('بدین‌وسیله گواهی می‌شود که هنرجوی گرامی:',
@@ -169,14 +172,16 @@ class _CertificateViewerScreenState extends State<CertificateViewerScreen> {
                                   fontFamily: 'monospace',
                                   fontWeight: FontWeight.bold)),
                           const Text('اسکن جهت استعلام برخط اصالت مدرک',
-                              style: TextStyle(fontSize: 9, color: Colors.grey)),
+                              style:
+                                  TextStyle(fontSize: 9, color: Colors.grey)),
                           const SizedBox(height: 8),
                           OutlinedButton.icon(
                             onPressed: () {
                               DocumentExportService.copyVerificationLink(
                                 context,
                                 cert.qrVerificationUrl,
-                                message: 'لینک استعلام برخط گواهی‌نامه کپی گردید.',
+                                message:
+                                    'لینک استعلام برخط گواهی‌نامه کپی گردید.',
                               );
                             },
                             icon: const Icon(Icons.copy, size: 14),

@@ -40,14 +40,18 @@ class _MockTeacherAuthController extends AuthController {
         refreshToken: 'mock_refresh',
         tenant: TenantContextModel(
           tenantId: 'tenant-1',
-          brandName: 'آکادمی هنر آکادورا',
+          brandName: 'آکادمی هنر ',
         ),
         user: SessionUserModel(
           userId: 'tch-01',
           fullName: 'استاد علیرضا کاظمی',
           phoneNumber: '09121112233',
           role: 'teacher',
-          capabilities: ['attendance.mark', 'evaluations.create', 'assignments.manage'],
+          capabilities: [
+            'attendance.mark',
+            'evaluations.create',
+            'assignments.manage'
+          ],
         ),
       ),
     );
@@ -71,7 +75,9 @@ AssignmentsRepository _createSeededRepo() {
 
 void main() {
   group('Teacher Assignments Management & Grading Tests', () {
-    testWidgets('TeacherAssignmentsScreen renders assignments list, class selector, and progress', (tester) async {
+    testWidgets(
+        'TeacherAssignmentsScreen renders assignments list, class selector, and progress',
+        (tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -80,8 +86,10 @@ void main() {
         _wrapWithApp(
           const TeacherAssignmentsScreen(),
           [
-            authControllerProvider.overrideWith((ref) => _MockTeacherAuthController()),
-            assignmentsRepositoryProvider.overrideWithValue(_createSeededRepo()),
+            authControllerProvider
+                .overrideWith((ref) => _MockTeacherAuthController()),
+            assignmentsRepositoryProvider
+                .overrideWithValue(_createSeededRepo()),
           ],
         ),
       );
@@ -90,12 +98,14 @@ void main() {
 
       expect(find.text('مدیریت و صدور تکالیف کلاسی'), findsOneWidget);
       expect(find.text('استاد علیرضا کاظمی'), findsOneWidget);
-      expect(find.text('طراحی کاراکتر فانتزی با سایه‌زنی ملایم'), findsOneWidget);
+      expect(
+          find.text('طراحی کاراکتر فانتزی با سایه‌زنی ملایم'), findsOneWidget);
       expect(find.text('جلسه ۵'), findsOneWidget);
       expect(find.text('تعریف تکلیف جدید'), findsOneWidget);
     });
 
-    testWidgets('Creates and submits new assignment via dialog', (tester) async {
+    testWidgets('Creates and submits new assignment via dialog',
+        (tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -104,7 +114,8 @@ void main() {
         _wrapWithApp(
           const TeacherAssignmentsScreen(),
           [
-            authControllerProvider.overrideWith((ref) => _MockTeacherAuthController()),
+            authControllerProvider
+                .overrideWith((ref) => _MockTeacherAuthController()),
           ],
         ),
       );
@@ -123,7 +134,8 @@ void main() {
       expect(find.text('تعریف و انتشار تکلیف'), findsOneWidget);
 
       // Enter title
-      final titleField = find.widgetWithText(TextField, 'عنوان تکلیف یا تمرین کلاسی');
+      final titleField =
+          find.widgetWithText(TextField, 'عنوان تکلیف یا تمرین کلاسی');
       expect(titleField, findsOneWidget);
       await tester.enterText(titleField, 'تمرین نورپردازی محیطی در شب');
       await tester.pumpAndSettle();
@@ -135,7 +147,8 @@ void main() {
       expect(find.textContaining('با موفقیت تعریف و منتشر شد'), findsOneWidget);
     });
 
-    testWidgets('Edits an existing assignment and updates details', (tester) async {
+    testWidgets('Edits an existing assignment and updates details',
+        (tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -144,8 +157,10 @@ void main() {
         _wrapWithApp(
           const TeacherAssignmentsScreen(),
           [
-            authControllerProvider.overrideWith((ref) => _MockTeacherAuthController()),
-            assignmentsRepositoryProvider.overrideWithValue(_createSeededRepo()),
+            authControllerProvider
+                .overrideWith((ref) => _MockTeacherAuthController()),
+            assignmentsRepositoryProvider
+                .overrideWithValue(_createSeededRepo()),
           ],
         ),
       );
@@ -170,7 +185,8 @@ void main() {
       expect(find.textContaining('با موفقیت ویرایش گردید'), findsOneWidget);
     });
 
-    testWidgets('Deletes an assignment with confirmation dialog', (tester) async {
+    testWidgets('Deletes an assignment with confirmation dialog',
+        (tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -179,8 +195,10 @@ void main() {
         _wrapWithApp(
           const TeacherAssignmentsScreen(),
           [
-            authControllerProvider.overrideWith((ref) => _MockTeacherAuthController()),
-            assignmentsRepositoryProvider.overrideWithValue(_createSeededRepo()),
+            authControllerProvider
+                .overrideWith((ref) => _MockTeacherAuthController()),
+            assignmentsRepositoryProvider
+                .overrideWithValue(_createSeededRepo()),
           ],
         ),
       );
@@ -204,7 +222,8 @@ void main() {
       expect(find.textContaining('با موفقیت حذف گردید'), findsOneWidget);
     });
 
-    testWidgets('Opens submissions sheet and grades student submission', (tester) async {
+    testWidgets('Opens submissions sheet and grades student submission',
+        (tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -228,7 +247,8 @@ void main() {
         _wrapWithApp(
           const TeacherAssignmentsScreen(),
           [
-            authControllerProvider.overrideWith((ref) => _MockTeacherAuthController()),
+            authControllerProvider
+                .overrideWith((ref) => _MockTeacherAuthController()),
             assignmentsRepositoryProvider.overrideWithValue(submissionsRepo),
           ],
         ),
@@ -294,7 +314,8 @@ void main() {
       );
       final updateRes = await controller.updateAssignment(updatedAsg);
       expect(updateRes.isSuccess, true);
-      expect(updateRes.value.title, 'طراحی محیط جنگلی با بافت طبیعی (نسخه نهایی)');
+      expect(
+          updateRes.value.title, 'طراحی محیط جنگلی با بافت طبیعی (نسخه نهایی)');
       expect(updateRes.value.isClosed, true);
 
       // 3. Delete

@@ -33,7 +33,7 @@ void main() {
           BranchModel(
             branchId: 'br-03',
             name: 'شعبه نیاوران',
-            address: 'تهران، نیاوران، خیابان باهنر، مجتمع آموزشی آکادورا',
+            address: 'تهران، نیاوران، خیابان باهنر، مجتمع آموزشی ',
             phone: '۰۲۱-۲۶۱۱۸۸۰۰',
             roomsCount: 5,
             activeClassesCount: 11,
@@ -42,7 +42,7 @@ void main() {
           BranchModel(
             branchId: 'br-04',
             name: 'شعبه آموزش آنلاین و مجازی',
-            address: 'پلتفرم آموزش آنلاین اختصاصی آکادورا (WebRTC)',
+            address: 'پلتفرم آموزش آنلاین اختصاصی  (WebRTC)',
             phone: '۰۲۱-۸۸۸۸۱۰۹۹',
             roomsCount: 10,
             activeClassesCount: 22,

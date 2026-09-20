@@ -73,7 +73,10 @@ class DigitalCertificateViewerScreen extends StatelessWidget {
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: AcadoraTheme.accent, width: 3),
                 boxShadow: [
-                  BoxShadow(color: Colors.black.withAlpha(20), blurRadius: 10, offset: const Offset(0, 4)),
+                  BoxShadow(
+                      color: Colors.black.withAlpha(20),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4)),
                 ],
               ),
               child: Column(
@@ -82,11 +85,15 @@ class DigitalCertificateViewerScreen extends StatelessWidget {
                   const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.workspace_premium, color: AcadoraTheme.accent, size: 36),
+                      Icon(Icons.workspace_premium,
+                          color: AcadoraTheme.accent, size: 36),
                       SizedBox(width: 8),
                       Text(
-                        'آکادمی هنر و فناوری آکادورا',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AcadoraTheme.primaryDark),
+                        'آکادمی هنر و فناوری ',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                            color: AcadoraTheme.primaryDark),
                       ),
                     ],
                   ),
@@ -100,7 +107,10 @@ class DigitalCertificateViewerScreen extends StatelessWidget {
 
                   const Text(
                     'گواهی‌نامه موفقیت و پایان دوره آموزشی',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AcadoraTheme.primary),
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                        color: AcadoraTheme.primary),
                   ),
                   const SizedBox(height: 16),
 
@@ -111,7 +121,10 @@ class DigitalCertificateViewerScreen extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     cert.studentFullName,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: AcadoraTheme.primaryDark),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 20,
+                        color: AcadoraTheme.primaryDark),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -122,7 +135,10 @@ class DigitalCertificateViewerScreen extends StatelessWidget {
                   Text(
                     '«${cert.courseTitle}»',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black87),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: Colors.black87),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -130,7 +146,10 @@ class DigitalCertificateViewerScreen extends StatelessWidget {
                     children: [
                       Text(
                         'با رتبه: ${cert.grade} (نمره: ${JalaliUtils.toPersianDigits(cert.scorePercent.toString())}٪)',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AcadoraTheme.successColor),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: AcadoraTheme.successColor),
                       ),
                     ],
                   ),
@@ -143,24 +162,37 @@ class DigitalCertificateViewerScreen extends StatelessWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('مدرس دوره: ${cert.teacherName}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                          Text('مدرس دوره: ${cert.teacherName}',
+                              style: const TextStyle(
+                                  fontSize: 11, fontWeight: FontWeight.w600)),
                           const SizedBox(height: 4),
-                          Text('تاریخ صدور: ${JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(cert.issueDate))}', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                          Text(
+                              'تاریخ صدور: ${JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(cert.issueDate))}',
+                              style: const TextStyle(
+                                  fontSize: 11, color: Colors.grey)),
                           const SizedBox(height: 4),
-                          Text('شماره مدرک: ${cert.certificateNumber}', style: const TextStyle(fontSize: 10, color: Colors.grey)),
+                          Text('شماره مدرک: ${cert.certificateNumber}',
+                              style: const TextStyle(
+                                  fontSize: 10, color: Colors.grey)),
                         ],
                       ),
                       // QR Code Seal
                       Container(
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
-                          border: Border.all(color: AcadoraTheme.primary, width: 1.5),
+                          border: Border.all(
+                              color: AcadoraTheme.primary, width: 1.5),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: const Column(
                           children: [
-                            Icon(Icons.qr_code_2, size: 54, color: AcadoraTheme.primaryDark),
-                            Text('استعلام اصالت', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: AcadoraTheme.primary)),
+                            Icon(Icons.qr_code_2,
+                                size: 54, color: AcadoraTheme.primaryDark),
+                            Text('استعلام اصالت',
+                                style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold,
+                                    color: AcadoraTheme.primary)),
                           ],
                         ),
                       ),
@@ -174,10 +206,13 @@ class DigitalCertificateViewerScreen extends StatelessWidget {
             // Verification Info Card
             Card(
               child: ListTile(
-                leading: const Icon(Icons.verified, color: AcadoraTheme.successColor),
-                title: const Text('اصالت‌سنجی برخط گواهینامه', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                leading: const Icon(Icons.verified,
+                    color: AcadoraTheme.successColor),
+                title: const Text('اصالت‌سنجی برخط گواهینامه',
+                    style:
+                        TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                 subtitle: Text(
-                  'این گواهی دارای امضای دیجیتال و شناسه یکتا در سامانه سراسری آکادورا است.\nکد رهگیری: ${cert.certificateNumber}',
+                  'این گواهی دارای امضای دیجیتال و شناسه یکتا در سامانه سراسری  است.\nکد رهگیری: ${cert.certificateNumber}',
                   style: const TextStyle(fontSize: 11),
                 ),
               ),

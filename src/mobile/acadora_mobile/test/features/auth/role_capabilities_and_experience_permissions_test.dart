@@ -6,7 +6,9 @@ import 'package:acadora_mobile/features/academic/data/academic_repository.dart';
 
 void main() {
   group('Role Capabilities and Experience Isolation Tests', () {
-    test('Receptionist (Staff) has collection and registration capabilities but lacks executive finance reports', () {
+    test(
+        'Receptionist (Staff) has collection and registration capabilities but lacks executive finance reports',
+        () {
       final staffUser = SessionUserModel(
         userId: 'usr-staff-01',
         fullName: 'سارا رضایی',
@@ -23,7 +25,7 @@ void main() {
         accessToken: 'token-staff',
         refreshToken: 'refresh-staff',
         user: staffUser,
-        tenant: TenantContextModel(tenantId: 'tenant-1', brandName: 'آکادورا'),
+        tenant: TenantContextModel(tenantId: 'tenant-1', brandName: ''),
       );
 
       final authState = AuthState(session: session, activeExperience: 'staff');
@@ -37,12 +39,15 @@ void main() {
       // Inviolable Rule: Receptionist has NO executive financial reports, NO finance.view, and NO users management
       expect(staffUser.capabilities.contains('reports.finance'), isFalse);
       expect(staffUser.capabilities.contains('finance.view'), isFalse);
-      expect(staffUser.capabilities.contains('finance.report.executive'), isFalse);
+      expect(
+          staffUser.capabilities.contains('finance.report.executive'), isFalse);
       expect(staffUser.capabilities.contains('users.manage'), isFalse);
       expect(staffUser.capabilities.contains('academy.manage'), isFalse);
     });
 
-    test('Teacher has attendance capabilities but CANNOT create/manage events or view financial reports', () {
+    test(
+        'Teacher has attendance capabilities but CANNOT create/manage events or view financial reports',
+        () {
       final teacherUser = SessionUserModel(
         userId: 'usr-teacher-01',
         fullName: 'استاد علیرضا کاظمی',
@@ -58,10 +63,11 @@ void main() {
         accessToken: 'token-teacher',
         refreshToken: 'refresh-teacher',
         user: teacherUser,
-        tenant: TenantContextModel(tenantId: 'tenant-1', brandName: 'آکادورا'),
+        tenant: TenantContextModel(tenantId: 'tenant-1', brandName: ''),
       );
 
-      final authState = AuthState(session: session, activeExperience: 'teacher');
+      final authState =
+          AuthState(session: session, activeExperience: 'teacher');
 
       expect(authState.isAdmin, isFalse);
       expect(teacherUser.capabilities.contains('attendance.mark'), isTrue);
@@ -75,7 +81,9 @@ void main() {
       expect(teacherUser.capabilities.contains('users.manage'), isFalse);
     });
 
-    test('Academy Manager has full executive, financial report and event capabilities', () {
+    test(
+        'Academy Manager has full executive, financial report and event capabilities',
+        () {
       final managerUser = SessionUserModel(
         userId: 'usr-admin-01',
         fullName: 'مدیر ارشد آکادمی',
@@ -98,10 +106,11 @@ void main() {
         accessToken: 'token-admin',
         refreshToken: 'refresh-admin',
         user: managerUser,
-        tenant: TenantContextModel(tenantId: 'tenant-1', brandName: 'آکادورا'),
+        tenant: TenantContextModel(tenantId: 'tenant-1', brandName: ''),
       );
 
-      final authState = AuthState(session: session, activeExperience: 'manager');
+      final authState =
+          AuthState(session: session, activeExperience: 'manager');
 
       expect(authState.isAdmin, isTrue);
       expect(managerUser.capabilities.contains('reports.finance'), isTrue);
@@ -109,7 +118,9 @@ void main() {
       expect(managerUser.capabilities.contains('users.manage'), isTrue);
     });
 
-    test('Dynamic data loading in AcademicRepository starts clean and supports dynamic registration', () {
+    test(
+        'Dynamic data loading in AcademicRepository starts clean and supports dynamic registration',
+        () {
       final repo = AcademicRepository.instance;
       repo.resetForTesting();
       expect(repo.classGroups.isEmpty, isTrue);

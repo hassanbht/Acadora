@@ -670,8 +670,8 @@ tenants.MapGet("/current", async (AppDbContext db, ITenantContext tenant) =>
     var demoTenant = new
     {
         id = tenant.TenantId,
-        name = "آموزشگاه نمونه آکادورا",
-        displayName = "موسسه آموزشی و هنری آکادورا",
+        name = "آموزشگاه نمونه ",
+        displayName = "موسسه آموزشی و هنری ",
         slug = "acadora-central",
         status = "Active",
         contactPhone = "02188776655",
@@ -1091,7 +1091,7 @@ void MapUserEndpoints(RouteGroupBuilder group)
             var rawName = (dto.FullName ?? "کاربر سامانه").Trim();
             var parts = rawName.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
             var firstName = parts.Length > 0 ? parts[0] : "کاربر";
-            var lastName = parts.Length > 1 ? parts[1] : "آکادورا";
+            var lastName = parts.Length > 1 ? parts[1] : "";
             var phoneResult = PhoneNumber.Create(dto.PhoneNumber ?? "");
             var phone = phoneResult.IsSuccess ? phoneResult.Value : null;
 
@@ -1358,7 +1358,7 @@ people.MapGet("/students", async (AppDbContext db, ITenantContext tenant, ITenan
             {
                 id = s.Id,
                 personId = s.PersonId,
-                fullName = person != null ? $"{person.FirstName} {person.LastName}" : "هنرجوی آکادورا",
+                fullName = person != null ? $"{person.FirstName} {person.LastName}" : "هنرجوی",
                 mobile = person?.MobilePhone?.Value ?? "09120000000",
                 status = "Active",
                 studentNumber = $"STU-{s.Id.ToString()[..4].ToUpper()}",
@@ -1867,7 +1867,7 @@ people.MapGet("/teachers", async (AppDbContext db, ITenantContext tenant, ITenan
             {
                 id = t.Id,
                 personId = t.PersonId,
-                fullName = person != null ? $"{person.FirstName} {person.LastName}" : "استاد آکادورا",
+                fullName = person != null ? $"{person.FirstName} {person.LastName}" : "استاد",
                 mobile = person?.MobilePhone?.Value ?? "",
                 paymentModel = t.PaymentModel.ToString(),
                 skills = t.Skills,
@@ -2040,7 +2040,7 @@ people.MapGet("/staff", async (AppDbContext db, ITenantContext tenant) =>
         {
             id = s.Id,
             personId = s.PersonId,
-            fullName = person != null ? $"{person.FirstName} {person.LastName}" : "پرسنل آکادورا",
+            fullName = person != null ? $"{person.FirstName} {person.LastName}" : "پرسنل",
             mobile = person?.MobilePhone?.Value ?? "",
             roleType = s.RoleType.ToString(),
             jobTitle = s.JobTitle,
@@ -5233,7 +5233,7 @@ parentPortal.MapGet("/invoices/{id:guid}/receipt", async (Guid id, AppDbContext 
     {
         invoiceId = invoice.Id,
         invoiceNumber = invoice.InvoiceNumber,
-        studentFullName = student?.FullName ?? "هنرجوی آکادورا",
+        studentFullName = student?.FullName ?? "هنرجوی",
         discountTomans = invoice.DiscountAmount.ToTomans(),
         vatTomans = vatTomans,
         totalAmountTomans = invoice.TotalAmount.ToTomans(),
@@ -5329,7 +5329,7 @@ finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, AppDb
         invoice?.Id ?? Guid.Empty,
         invoice?.StudentPersonId ?? Guid.Empty,
         dto.PayerMobile,
-        dto.Description ?? (invoice != null ? $"پرداخت فاکتور {invoice.InvoiceNumber}" : "پرداخت آنلاین آکادورا"),
+        dto.Description ?? (invoice != null ? $"پرداخت فاکتور {invoice.InvoiceNumber}" : "پرداخت آنلاین"),
         dto.IdempotencyKey);
 
     string paymentCode;
@@ -5540,7 +5540,7 @@ finance.MapGet("/payments/callback", (string? code, string? paymentCode, string?
 <html lang=""fa"" dir=""rtl"">
 <head>
     <meta charset=""utf-8"">
-    <title>نتیجه پرداخت — آکادورا</title>
+    <title>نتیجه پرداخت /title>
     <meta name=""viewport"" content=""width=device-width, initial-scale=1"">
     <style>
         body {{ font-family: Tahoma, Vazirmatn, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #f3f4f6; }}
@@ -5558,7 +5558,7 @@ finance.MapGet("/payments/callback", (string? code, string? paymentCode, string?
         <h2>تراکنش درگاه پی‌پینگ انجام شد</h2>
         <p>عملیات پرداخت با موفقیت ثبت گردید. لطفاً به اپلیکیشن بازگردید.</p>
         <div class=""code-box"">کد پرداخت: {resolvedCode ?? "—"}</div>
-        <a class=""btn"" href=""acadora://payment/result?paymentCode={resolvedCode}&refId={refId}"">بازگشت به اپلیکیشن آکادورا</a>
+        <a class=""btn"" href=""acadora://payment/result?paymentCode={resolvedCode}&refId={refId}"">بازگشت به اپلیکیشن</a>
     </div>
 </body>
 </html>";
@@ -8319,7 +8319,7 @@ exhibition.MapGet("/{tenantSlug}/public-artworks", async (string tenantSlug, Pub
         artworks.Add(new
         {
             artworkId = artwork.Id,
-            studentName = namesByStudent.GetValueOrDefault(artwork.StudentPersonId, "هنرجوی آکادورا"),
+            studentName = namesByStudent.GetValueOrDefault(artwork.StudentPersonId, "هنرجوی"),
             title = artwork.Title,
             courseName = courseTitles.GetValueOrDefault(artwork.CourseId, string.Empty),
             mediaUrl = artwork.ImageUrl
@@ -10036,7 +10036,7 @@ parentOps.MapGet("/family-overview", async (AppDbContext db, ITenantContext tena
         {
             studentId = s.Id,
             personId = s.PersonId,
-            fullName = person != null ? $"{person.FirstName} {person.LastName}" : "هنرجوی آکادورا",
+            fullName = person != null ? $"{person.FirstName} {person.LastName}" : "هنرجوی",
             activeClassesCount = 2,
             outstandingBalanceTomans = 600000,
             hasPendingAbsence = false,
@@ -10072,7 +10072,7 @@ publicPortal.MapGet("/certificates/{certificateNumber}", async (string certifica
         finalGrade = cert.FinalGrade,
         issueDateUtc = cert.IssueDateUtc,
         verificationUrl = cert.QrCodeData,
-        message = "اصالت گواهینامه رسماً توسط سامانه آکادورا تأیید گردید."
+        message = "اصالت گواهینامه رسماً توسط سامانه تأیید گردید."
     });
 });
 
@@ -10299,7 +10299,7 @@ crmOps.MapGet("/referral/my-code", async (AppDbContext db, ITenantContext tenant
         discountPercentage = refCode.NewStudentDiscountPercentage,
         rewardTomans = refCode.ReferrerRewardAmount.ToTomans(),
         successfulInvitesCount = refCode.UsagesCount,
-        shareText = $"با کد معرف «{refCode.Code}» در آکادمی هنر و کامپیوتر آکادورا ۱۰٪ تخفیف ثبت‌نام بگیرید!"
+        shareText = $"با کد معرف «{refCode.Code}» در آکادمی هنر و کامپیوتر ۱۰٪ تخفیف ثبت‌نام بگیرید!"
     });
 });
 
@@ -10348,7 +10348,7 @@ crmOps.MapGet("/loyalty/points-summary", async (AppDbContext db, ITenantContext 
         availableRewards = new[]
         {
             new { id = "rew-1", title = "کد تخفیف ۵۰ هزار تومانی ثبت‌نام", costPoints = 500 },
-            new { id = "rew-2", title = "فلش مموری اختصاصی پروژه‌های آکادورا", costPoints = 800 },
+            new { id = "rew-2", title = "فلش مموری اختصاصی پروژه‌های ", costPoints = 800 },
             new { id = "rew-3", title = "یک جلسه کارگاه حضوری رایگان", costPoints = 1200 }
         }
     });
@@ -10547,7 +10547,7 @@ workshopOps.MapPost("/{id:guid}/register", async (Guid id, RegisterWorkshopDto d
     if (ev == null)
         return Results.NotFound(new { error = "ورکشاپ مورد نظر یافت نشد" });
 
-    var regRes = ev.RegisterAttendee(dto.StudentPersonId, "هنرجوی آکادورا", "09120000000", Money.FromTomans(dto.PaidAmountTomans));
+    var regRes = ev.RegisterAttendee(dto.StudentPersonId, "هنرجوی ", "09120000000", Money.FromTomans(dto.PaidAmountTomans));
     if (regRes.IsFailure)
         return Results.BadRequest(new { error = regRes.Error });
 
@@ -10579,7 +10579,7 @@ smsCampaignOps.MapGet("/templates", () =>
     return Results.Ok(new[]
     {
         new { id = "tpl-1", title = "یادآوری شهریه معوقه", pattern = "سلام %name% عزیز، لطفاً جهت تسویه مانده شهریه به پنل مراجعه فرمایید." },
-        new { id = "tpl-2", title = "تبریک تولد هنرجو با کد تخفیف", pattern = "%name% عزیز، تولدت مبارک! هدیه آکادورا کد تخفیف ۱۵ درصدی BDAY است." },
+        new { id = "tpl-2", title = "تبریک تولد هنرجو با کد تخفیف", pattern = "%name% عزیز، تولدت مبارک! هدیه  کد تخفیف ۱۵ درصدی BDAY است." },
         new { id = "tpl-3", title = "اطلاعیه تغییر ساعت کلاس", pattern = "هنرجوی گرامی کلاس %course%، کلاس امروز ساعت %time% تشکیل خواهد شد." },
         new { id = "tpl-4", title = "غیبت در جلسه کلاسی", pattern = "والد گرامی، هنرجو %name% در کلاس امروز غایب بوده‌اند." }
     });
@@ -10716,7 +10716,7 @@ galleryOps.MapGet("/featured", async (AppDbContext db) =>
         imageUrl = a.ImageUrl,
         likesCount = a.LikesCount,
         isFeaturedOfMonth = a.IsFeaturedOfMonth,
-        studentName = studentNames.GetValueOrDefault(a.StudentPersonId, "هنرجوی آکادورا"),
+        studentName = studentNames.GetValueOrDefault(a.StudentPersonId, "هنرجوی "),
         createdAtUtc = a.CreatedAtUtc
     }));
 });
@@ -11108,7 +11108,7 @@ contractOps.MapGet("/", async (AppDbContext db, ITenantContext tenant, ITenantCa
                 studentId = c.StudentId,
                 courseId = c.CourseId,
                 trackingCode = c.ContractTrackingCode,
-                studentFullName = string.IsNullOrWhiteSpace(c.StudentFullName) ? "هنرجوی آکادورا" : c.StudentFullName,
+                studentFullName = string.IsNullOrWhiteSpace(c.StudentFullName) ? "هنرجوی " : c.StudentFullName,
                 fatherName = c.FatherName,
                 studentNationalCode = c.StudentNationalCode,
                 studentBirthDateJalali = c.StudentBirthDateJalali,
@@ -11159,7 +11159,7 @@ contractOps.MapGet("/{studentId:guid}", async (Guid studentId, AppDbContext db, 
             tenant.TenantId,
             studentId,
             Guid.NewGuid(),
-            "اینجانب ولی قانونی هنرجو، ضمن مطالعه و پذیرش کلیه مقررات آموزشی، انضباطی و مالی آکادمی هنر و فناوری آکادورا، متعهد به رعایت نظم کلاسی، حفظ اموال کارگاهی و تسویه شهریه در سررسیدهای مقرر می‌باشم."
+            "اینجانب ولی قانونی هنرجو، ضمن مطالعه و پذیرش کلیه مقررات آموزشی، انضباطی و مالی آکادمی هنر و فناوری ، متعهد به رعایت نظم کلاسی، حفظ اموال کارگاهی و تسویه شهریه در سررسیدهای مقرر می‌باشم."
         );
         db.DigitalEnrollmentContracts.Add(contract);
         await db.SaveChangesAsync();

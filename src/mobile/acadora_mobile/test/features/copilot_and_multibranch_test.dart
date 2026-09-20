@@ -17,11 +17,14 @@ class _FakeAiCopilotRepository extends AiCopilotRepository {
 
   @override
   Future<Result<CopilotQueryResultModel>> query(String query) async {
-    if (query.contains('بدهکار') || query.contains('شهریه') || query.contains('مالی')) {
+    if (query.contains('بدهکار') ||
+        query.contains('شهریه') ||
+        query.contains('مالی')) {
       return Result.success(CopilotQueryResultModel(
         query: query,
         category: 'Finance',
-        response: 'بر اساس داده واقعی سامانه، در حال حاضر ۱۷ میلیون تومان بدهی معوق ثبت شده است.',
+        response:
+            'بر اساس داده واقعی سامانه، در حال حاضر ۱۷ میلیون تومان بدهی معوق ثبت شده است.',
         generatedAtUtc: DateTime.now().toUtc(),
       ));
     }
@@ -57,18 +60,21 @@ class _FakeSmartScheduleRepository extends SmartScheduleRepository {
           score: 98.2,
         ),
       ],
-      message: 'اسلات‌های زمانی پیشنهادی بدون تداخل با برنامه واقعی استاد/اتاق محاسبه شد',
+      message:
+          'اسلات‌های زمانی پیشنهادی بدون تداخل با برنامه واقعی استاد/اتاق محاسبه شد',
     ));
   }
 }
 
 void main() {
   group('AcademyAiCopilotScreen Tests', () {
-    testWidgets('Renders quick prompt chips and sends query to copilot', (tester) async {
+    testWidgets('Renders quick prompt chips and sends query to copilot',
+        (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            aiCopilotRepositoryProvider.overrideWithValue(_FakeAiCopilotRepository()),
+            aiCopilotRepositoryProvider
+                .overrideWithValue(_FakeAiCopilotRepository()),
           ],
           child: const MaterialApp(
             home: AcademyAiCopilotScreen(),
@@ -89,13 +95,15 @@ void main() {
   });
 
   group('SmartScheduleOptimizerScreen Tests', () {
-    testWidgets('Renders optimizer score and applies conflict-free schedule', (tester) async {
+    testWidgets('Renders optimizer score and applies conflict-free schedule',
+        (tester) async {
       bool applied = false;
 
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            smartScheduleRepositoryProvider.overrideWithValue(_FakeSmartScheduleRepository()),
+            smartScheduleRepositoryProvider
+                .overrideWithValue(_FakeSmartScheduleRepository()),
           ],
           child: MaterialApp(
             home: SmartScheduleOptimizerScreen(
@@ -109,7 +117,8 @@ void main() {
 
       expect(find.text('بهینه‌سازی هوشمند تقویم و زمان‌بندی'), findsOneWidget);
 
-      await tester.enterText(find.widgetWithText(TextField, 'شناسه استاد (Teacher ID)'), 'tch-01');
+      await tester.enterText(
+          find.widgetWithText(TextField, 'شناسه استاد (Teacher ID)'), 'tch-01');
       await tester.tap(find.text('دریافت پیشنهاد هوشمند اسلات'));
       await tester.pump();
       await tester.pump();
@@ -127,25 +136,26 @@ void main() {
   });
 
   group('PublicAcademyShowcaseScreen Tests', () {
-    testWidgets('Renders showcase banner and triggers direct registration', (tester) async {
+    testWidgets('Renders showcase banner and triggers direct registration',
+        (tester) async {
       bool registered = false;
 
       await tester.pumpWidget(
         ProviderScope(
-                child: MaterialApp(
-          home: PublicAcademyShowcaseScreen(
-            onRegisterDirectly: () {
-              registered = true;
-            },
+          child: MaterialApp(
+            home: PublicAcademyShowcaseScreen(
+              onRegisterDirectly: () {
+                registered = true;
+              },
+            ),
           ),
         ),
-      
-              ),
-            );
+      );
 
       expect(find.text('ویترین و پورتال عمومی آکادمی'), findsOneWidget);
-      expect(find.text('آکادمی هنر و فناوری‌های نوین آکادورا'), findsOneWidget);
-      expect(find.text('دوره جامع کانسپت‌آرت و تصویرسازی دیجیتال'), findsOneWidget);
+      expect(find.text('آکادمی هنر و فناوری‌های نوین '), findsOneWidget);
+      expect(find.text('دوره جامع کانسپت‌آرت و تصویرسازی دیجیتال'),
+          findsOneWidget);
 
       final regBtn = find.text('ثبت‌نام آنلاین مستقیم هنرجوی جدید');
       await tester.ensureVisible(regBtn);
@@ -158,21 +168,21 @@ void main() {
   });
 
   group('InterBranchSettlementScreen Tests', () {
-    testWidgets('Renders inter-branch ledger and opens student transfer dialog', (tester) async {
+    testWidgets('Renders inter-branch ledger and opens student transfer dialog',
+        (tester) async {
       String? transferredStudent;
 
       await tester.pumpWidget(
         ProviderScope(
-                child: MaterialApp(
-          home: InterBranchSettlementScreen(
-            onTransferStudent: (name, from, to, credits) {
-              transferredStudent = name;
-            },
+          child: MaterialApp(
+            home: InterBranchSettlementScreen(
+              onTransferStudent: (name, from, to, credits) {
+                transferredStudent = name;
+              },
+            ),
           ),
         ),
-      
-              ),
-            );
+      );
 
       expect(find.text('تراز و تسویه حساب‌های بین‌شعبه‌ای'), findsOneWidget);
       expect(find.textContaining('سعادت‌آباد'), findsWidgets);
@@ -183,7 +193,8 @@ void main() {
 
       expect(find.text('انتقال پرونده هنرجو بین شعب'), findsOneWidget);
 
-      await tester.enterText(find.widgetWithText(TextField, 'نام هنرجو'), 'دانش‌آموز آزمایشی');
+      await tester.enterText(
+          find.widgetWithText(TextField, 'نام هنرجو'), 'دانش‌آموز آزمایشی');
       await tester.tap(find.text('تأیید انتقال و تسویه بین‌شعبه‌ای'));
       await tester.pumpAndSettle();
 
@@ -197,16 +208,15 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-                child: MaterialApp(
-          home: SecurityAuditVaultScreen(
-            onResolveAlert: (id) {
-              resolvedAlertId = id;
-            },
+          child: MaterialApp(
+            home: SecurityAuditVaultScreen(
+              onResolveAlert: (id) {
+                resolvedAlertId = id;
+              },
+            ),
           ),
         ),
-      
-              ),
-            );
+      );
 
       expect(find.text('گاوصندوق ممیزی امنیتی و ضدتقلب'), findsOneWidget);
       expect(find.textContaining('Geofence Mismatch'), findsOneWidget);

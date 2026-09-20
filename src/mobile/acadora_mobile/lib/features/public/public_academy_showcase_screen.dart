@@ -24,7 +24,7 @@ class PublicAcademyShowcaseScreen extends StatelessWidget {
 
   const PublicAcademyShowcaseScreen({
     super.key,
-    this.academyName = 'آکادمی هنر و فناوری‌های نوین آکادورا',
+    this.academyName = 'آکادمی هنر و فناوری‌های نوین ',
     this.tagline = 'پرورش خلاقیت، مهارت‌های دیجیتال و هنر معاصر برای نسل آینده',
     this.branchesCount = 3,
     this.totalStudents = 450,
@@ -34,11 +34,21 @@ class PublicAcademyShowcaseScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final list = courses ?? [
-      ShowcaseCourseModel(title: 'دوره جامع کانسپت‌آرت و تصویرسازی دیجیتال', ageGroup: '۹ تا ۱۶ سال', tuitionTomans: 1800000),
-      ShowcaseCourseModel(title: 'کارگاه تخصصی انیمیشن استاپ‌موشن و عروسک‌سازی', ageGroup: '۷ تا ۱۴ سال', tuitionTomans: 1500000),
-      ShowcaseCourseModel(title: 'ورکشاپ طراحی کاراکتر و کمیک‌استریپ برداری', ageGroup: '۱۰ تا ۱۸ سال', tuitionTomans: 1400000),
-    ];
+    final list = courses ??
+        [
+          ShowcaseCourseModel(
+              title: 'دوره جامع کانسپت‌آرت و تصویرسازی دیجیتال',
+              ageGroup: '۹ تا ۱۶ سال',
+              tuitionTomans: 1800000),
+          ShowcaseCourseModel(
+              title: 'کارگاه تخصصی انیمیشن استاپ‌موشن و عروسک‌سازی',
+              ageGroup: '۷ تا ۱۴ سال',
+              tuitionTomans: 1500000),
+          ShowcaseCourseModel(
+              title: 'ورکشاپ طراحی کاراکتر و کمیک‌استریپ برداری',
+              ageGroup: '۱۰ تا ۱۸ سال',
+              tuitionTomans: 1400000),
+        ];
 
     return Scaffold(
       appBar: AppBar(
@@ -60,21 +70,32 @@ class PublicAcademyShowcaseScreen extends StatelessWidget {
                   end: Alignment.bottomRight,
                 ),
                 boxShadow: [
-                  BoxShadow(color: Colors.black.withAlpha(20), blurRadius: 10, offset: const Offset(0, 4)),
+                  BoxShadow(
+                      color: Colors.black.withAlpha(20),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4)),
                 ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(academyName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                  Text(academyName,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16)),
                   const SizedBox(height: 6),
-                  Text(tagline, style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4)),
+                  Text(tagline,
+                      style: const TextStyle(
+                          color: Colors.white70, fontSize: 12, height: 1.4)),
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      _buildPill('${JalaliUtils.formatNumber(branchesCount)} شعبه فعال در تهران'),
+                      _buildPill(
+                          '${JalaliUtils.formatNumber(branchesCount)} شعبه فعال در تهران'),
                       const SizedBox(width: 8),
-                      _buildPill('${JalaliUtils.formatNumber(totalStudents)}+ هنرجوی فعال'),
+                      _buildPill(
+                          '${JalaliUtils.formatNumber(totalStudents)}+ هنرجوی فعال'),
                     ],
                   ),
                 ],
@@ -82,7 +103,8 @@ class PublicAcademyShowcaseScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
 
-            const Text('دوره‌های آموزشی در حال ثبت‌نام:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            const Text('دوره‌های آموزشی در حال ثبت‌نام:',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
             const SizedBox(height: 10),
 
             ...list.map((c) => Card(
@@ -92,15 +114,23 @@ class PublicAcademyShowcaseScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(c.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                        Text(c.title,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 13)),
                         const SizedBox(height: 6),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('رده سنی: ${c.ageGroup}', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                            Text('رده سنی: ${c.ageGroup}',
+                                style: const TextStyle(
+                                    fontSize: 11, color: Colors.grey)),
                             Text(
-                              JalaliUtils.formatPrice(c.tuitionTomans, unit: 'تومان'),
-                              style: const TextStyle(fontWeight: FontWeight.bold, color: AcadoraTheme.primaryDark, fontSize: 13),
+                              JalaliUtils.formatPrice(c.tuitionTomans,
+                                  unit: 'تومان'),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: AcadoraTheme.primaryDark,
+                                  fontSize: 13),
                             ),
                           ],
                         ),
@@ -115,14 +145,16 @@ class PublicAcademyShowcaseScreen extends StatelessWidget {
                 onRegisterDirectly?.call();
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text('فرم ثبت‌نام آنلاین مستقیم با موفقیت باز شد.'),
+                    content:
+                        Text('فرم ثبت‌نام آنلاین مستقیم با موفقیت باز شد.'),
                     backgroundColor: AcadoraTheme.successColor,
                   ),
                 );
               },
               icon: const Icon(Icons.how_to_reg),
               label: const Text('ثبت‌نام آنلاین مستقیم هنرجوی جدید'),
-              style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+              style: ElevatedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46)),
             ),
           ],
         ),
@@ -137,7 +169,9 @@ class PublicAcademyShowcaseScreen extends StatelessWidget {
         color: Colors.white24,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Text(txt, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+      child: Text(txt,
+          style: const TextStyle(
+              color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
     );
   }
 }

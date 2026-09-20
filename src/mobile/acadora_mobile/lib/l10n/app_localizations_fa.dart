@@ -9,7 +9,7 @@ class AppLocalizationsFa extends AppLocalizations {
   AppLocalizationsFa([String locale = 'fa']) : super(locale);
 
   @override
-  String get appName => 'آکادورا';
+  String get appName => '';
 
   @override
   String get loading => 'در حال بارگذاری...';
@@ -82,7 +82,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get switch_experience => 'تغییر نقش';
 
   @override
-  String get login_title => 'ورود به آکادورا';
+  String get login_title => 'ورود به ';
 
   @override
   String get login_phone_hint => 'شماره موبایل خود را وارد کنید';

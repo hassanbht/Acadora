@@ -824,7 +824,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
       case 2:
         return 'کانبان فروش و فرصت‌های CRM';
       default:
-        return 'ماژول‌ها و ابزارهای سیستم آکادورا';
+        return 'ماژول‌ها و ابزارهای سیستم ';
     }
   }
 

@@ -21,7 +21,7 @@ class _MockManagerAuthController extends AuthController {
         refreshToken: 'mock_refresh',
         tenant: TenantContextModel(
           tenantId: 'tenant-1',
-          brandName: 'آکادمی هنر آکادورا',
+          brandName: 'آکادمی هنر ',
         ),
         user: SessionUserModel(
           userId: 'usr-mgr',
@@ -45,7 +45,7 @@ class _MockTeacherAuthController extends AuthController {
         refreshToken: 'mock_refresh',
         tenant: TenantContextModel(
           tenantId: 'tenant-1',
-          brandName: 'آکادمی هنر آکادورا',
+          brandName: 'آکادمی هنر ',
         ),
         user: SessionUserModel(
           userId: 'tch-01',
@@ -102,7 +102,8 @@ void main() {
       RequestsRepository.instance.resetForTesting();
     });
 
-    testWidgets('Renders parent requests tabs, active child header and leave list',
+    testWidgets(
+        'Renders parent requests tabs, active child header and leave list',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1200);
       tester.view.devicePixelRatio = 1.0;
@@ -139,7 +140,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify Screen Title & Tabs
-      expect(find.text('پرتال درخواست‌های اولیا و رزرو جبرانی'), findsOneWidget);
+      expect(
+          find.text('پرتال درخواست‌های اولیا و رزرو جبرانی'), findsOneWidget);
       expect(find.text('درخواست‌های مرخصی'), findsOneWidget);
       expect(find.text('رزرو جلسات جبرانی'), findsOneWidget);
 
@@ -151,7 +153,8 @@ void main() {
       expect(find.text('دوره جامع تصویرسازی دیجیتال و نقاشی'), findsWidgets);
     });
 
-    testWidgets('Opens create leave dialog, fills details and submits new leave request',
+    testWidgets(
+        'Opens create leave dialog, fills details and submits new leave request',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
@@ -167,7 +170,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Tap + ثبت درخواست مرخصی جدید
-      final newLeaveFab = find.widgetWithText(FloatingActionButton, 'ثبت درخواست مرخصی جدید');
+      final newLeaveFab =
+          find.widgetWithText(FloatingActionButton, 'ثبت درخواست مرخصی جدید');
       await tester.tap(newLeaveFab);
       await tester.pumpAndSettle();
 
@@ -182,7 +186,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify success snackbar
-      expect(find.textContaining('درخواست مرخصی با موفقیت ثبت شد'), findsOneWidget);
+      expect(find.textContaining('درخواست مرخصی با موفقیت ثبت شد'),
+          findsOneWidget);
     });
 
     testWidgets('Edits an existing pending leave request before approval',
@@ -218,10 +223,12 @@ void main() {
       await tester.tap(saveLeaveBtn);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('درخواست مرخصی با موفقیت ویرایش گردید'), findsOneWidget);
+      expect(find.textContaining('درخواست مرخصی با موفقیت ویرایش گردید'),
+          findsOneWidget);
     });
 
-    testWidgets('Switches to Makeup tab, opens create makeup dialog and submits booking',
+    testWidgets(
+        'Switches to Makeup tab, opens create makeup dialog and submits booking',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
@@ -257,7 +264,8 @@ void main() {
       await tester.tap(submitMakeupBtn);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('رزرو جلسه جبرانی با موفقیت ثبت شد'), findsOneWidget);
+      expect(find.textContaining('رزرو جلسه جبرانی با موفقیت ثبت شد'),
+          findsOneWidget);
     });
 
     testWidgets('Edits an existing pending makeup booking before approval',
@@ -321,7 +329,8 @@ void main() {
       await tester.tap(saveMakeupBtn);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('سانس جلسه جبرانی با موفقیت به‌روزرسانی شد'), findsOneWidget);
+      expect(find.textContaining('سانس جلسه جبرانی با موفقیت به‌روزرسانی شد'),
+          findsOneWidget);
     });
   });
 
@@ -377,7 +386,8 @@ void main() {
       RequestsRepository.instance.resetForTesting();
     });
 
-    testWidgets('Renders approval center for manager and allows approving a pending leave',
+    testWidgets(
+        'Renders approval center for manager and allows approving a pending leave',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
@@ -386,7 +396,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            authControllerProvider.overrideWith((ref) => _MockManagerAuthController()),
+            authControllerProvider
+                .overrideWith((ref) => _MockManagerAuthController()),
           ],
           child: const MaterialApp(
             home: RequestsApprovalCenterScreen(),
@@ -396,7 +407,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify Title
-      expect(find.text('کارتابل مدیریت و تایید درخواست‌های اولیا'), findsOneWidget);
+      expect(find.text('کارتابل مدیریت و تایید درخواست‌های اولیا'),
+          findsOneWidget);
       expect(find.text('مرخصی‌ها'), findsOneWidget);
       expect(find.text('رزروهای جبرانی'), findsOneWidget);
 
@@ -441,7 +453,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            authControllerProvider.overrideWith((ref) => _MockManagerAuthController()),
+            authControllerProvider
+                .overrideWith((ref) => _MockManagerAuthController()),
           ],
           child: const MaterialApp(
             home: RequestsApprovalCenterScreen(),
@@ -463,7 +476,8 @@ void main() {
       expect(find.textContaining('درخواست مرخصی رد شد'), findsOneWidget);
     });
 
-    testWidgets('Renders approval center for teacher and approves a makeup booking',
+    testWidgets(
+        'Renders approval center for teacher and approves a makeup booking',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(900, 1400);
       tester.view.devicePixelRatio = 1.0;
@@ -472,7 +486,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            authControllerProvider.overrideWith((ref) => _MockTeacherAuthController()),
+            authControllerProvider
+                .overrideWith((ref) => _MockTeacherAuthController()),
           ],
           child: const MaterialApp(
             home: RequestsApprovalCenterScreen(
@@ -495,7 +510,8 @@ void main() {
       await tester.tap(approveMakeupBtn);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('تایید و به لیست کلاس اضافه شد'), findsOneWidget);
+      expect(
+          find.textContaining('تایید و به لیست کلاس اضافه شد'), findsOneWidget);
     });
   });
 }

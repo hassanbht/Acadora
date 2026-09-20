@@ -2,7 +2,7 @@
   "@@locale": "fa",
   "@@last_modified": "2026-08-26",
 
-  "appName": "آکادورا",
+  "appName": "",
   "@appName": { "description": "نام اپلیکیشن" },
 
   "loading": "در حال بارگذاری...",
@@ -74,7 +74,7 @@
   "switch_experience": "تغییر نقش",
   "@switch_experience": { "description": "عنوان منوی تغییر نقش" },
 
-  "login_title": "ورود به آکادورا",
+  "login_title": "ورود به ",
   "@login_title": { "description": "عنوان صفحه ورود" },
 
   "login_phone_hint": "شماره موبایل خود را وارد کنید",
