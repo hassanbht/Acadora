@@ -205,6 +205,11 @@ class AcademicRepository extends ChangeNotifier {
   String? _coursesLoadError;
   String? get coursesLoadError => _coursesLoadError;
 
+  bool _isLoadingTeachers = false;
+  bool get isLoadingTeachers => _isLoadingTeachers;
+  String? _teachersLoadError;
+  String? get teachersLoadError => _teachersLoadError;
+
   final List<TeacherItem> _teachers = [];
   final List<CourseItem> _courses = [];
   final List<CourseOfferingDetailItem> _offerings = [];
@@ -1243,6 +1248,11 @@ class AcademicRepository extends ChangeNotifier {
       }
     } catch (_) {}
 
+    // ادغام اساتید موجود و تعریف‌شده قبلی که در سرور ممکن است هنوز ثبت نشده باشند
+    for (final existing in _teachers) {
+      addTeacherSafe(existing);
+    }
+
     if (fresh.isNotEmpty) {
       _teachers
         ..clear()
@@ -1250,9 +1260,34 @@ class AcademicRepository extends ChangeNotifier {
     }
   }
 
+  /// واکشی مستقیم و زنده اساتید از API سرور (پروفایل‌های آموزشی و مدیریت کاربران)
+  Future<Result<List<TeacherItem>>> loadTeachersFromApi({ApiClient? client}) async {
+    final effectiveClient = client ?? _apiClient;
+    if (effectiveClient == null) {
+      return Result.success(_teachers);
+    }
+    _isLoadingTeachers = true;
+    _teachersLoadError = null;
+    notifyListeners();
+
+    try {
+      await _loadTeachers(effectiveClient);
+      _isLoadingTeachers = false;
+      _teachersLoadError = null;
+      notifyListeners();
+      return Result.success(_teachers);
+    } catch (e) {
+      _isLoadingTeachers = false;
+      _teachersLoadError = e.toString();
+      notifyListeners();
+      return Result.failure(AppError(code: 'API_ERROR', message: e.toString()));
+    }
+  }
+
   /// واکشی مستقیم و ایزوله دوره‌ها از API سرور
-  Future<Result<List<CourseItem>>> loadCoursesFromApi() async {
-    if (_apiClient == null) {
+  Future<Result<List<CourseItem>>> loadCoursesFromApi({ApiClient? client}) async {
+    final effectiveClient = client ?? _apiClient;
+    if (effectiveClient == null) {
       return Result.success(_courses);
     }
     _isLoadingCourses = true;

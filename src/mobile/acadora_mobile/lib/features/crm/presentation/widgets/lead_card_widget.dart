@@ -6,6 +6,8 @@ class LeadCardWidget extends StatelessWidget {
   final List<PipelineStageInfo> stages;
   final ValueChanged<String> onStageChanged;
   final VoidCallback onAddNote;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   const LeadCardWidget({
     super.key,
@@ -13,6 +15,8 @@ class LeadCardWidget extends StatelessWidget {
     required this.stages,
     required this.onStageChanged,
     required this.onAddNote,
+    this.onEdit,
+    this.onDelete,
   });
 
   @override
@@ -31,7 +35,7 @@ class LeadCardWidget extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header Row (Name & Source Badge)
+            // Header Row (Name & Source Badge & Actions)
             Row(
               children: [
                 Expanded(
@@ -41,6 +45,46 @@ class LeadCardWidget extends StatelessWidget {
                   ),
                 ),
                 _buildSourceBadge(lead.source),
+                if (onEdit != null || onDelete != null) ...[
+                  const SizedBox(width: 4),
+                  PopupMenuButton<String>(
+                    icon: const Icon(Icons.more_vert, size: 18, color: Colors.grey),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    tooltip: 'عملیات سرنخ',
+                    onSelected: (val) {
+                      if (val == 'edit') {
+                        onEdit?.call();
+                      } else if (val == 'delete') {
+                        onDelete?.call();
+                      }
+                    },
+                    itemBuilder: (ctx) => [
+                      if (onEdit != null)
+                        const PopupMenuItem(
+                          value: 'edit',
+                          child: Row(
+                            children: [
+                              Icon(Icons.edit_outlined, size: 16, color: Color(0xFF0D9488)),
+                              SizedBox(width: 8),
+                              Text('ویرایش سرنخ', style: TextStyle(fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                      if (onDelete != null)
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Row(
+                            children: [
+                              Icon(Icons.delete_outline, size: 16, color: Colors.red),
+                              SizedBox(width: 8),
+                              Text('حذف سرنخ', style: TextStyle(fontSize: 12, color: Colors.red)),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
 
@@ -67,6 +111,22 @@ class LeadCardWidget extends StatelessWidget {
                 ),
               ],
             ),
+
+            if (lead.teacherName != null && lead.teacherName!.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  const Icon(Icons.person, size: 14, color: Color(0xFF0D9488)),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      'استاد: ${lead.teacherName}',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Colors.grey.shade800),
+                    ),
+                  ),
+                ],
+              ),
+            ],
 
             if (lead.notes != null) ...[
               const SizedBox(height: 8),

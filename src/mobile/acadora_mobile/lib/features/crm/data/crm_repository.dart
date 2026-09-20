@@ -27,6 +27,7 @@ class LeadModel {
   final String nextFollowupJalali;
   final String? notes;
   final String? lostReason;
+  final String? teacherName;
 
   LeadModel({
     required this.leadId,
@@ -39,6 +40,7 @@ class LeadModel {
     required this.nextFollowupJalali,
     this.notes,
     this.lostReason,
+    this.teacherName,
   });
 
   LeadModel copyWith({
@@ -46,6 +48,7 @@ class LeadModel {
     String? lostReason,
     String? nextFollowupJalali,
     String? notes,
+    String? teacherName,
   }) {
     return LeadModel(
       leadId: leadId,
@@ -58,6 +61,7 @@ class LeadModel {
       nextFollowupJalali: nextFollowupJalali ?? this.nextFollowupJalali,
       notes: notes ?? this.notes,
       lostReason: lostReason ?? this.lostReason,
+      teacherName: teacherName ?? this.teacherName,
     );
   }
 }
@@ -120,6 +124,7 @@ class CrmRepository {
                 nextFollowupJalali: map['nextFollowupJalali'] as String? ?? 'امروز',
                 notes: map['notes'] as String?,
                 lostReason: map['lostReason'] as String?,
+                teacherName: map['teacherName'] as String? ?? map['teacher'] as String?,
               );
             }).toList();
           }
@@ -171,6 +176,7 @@ class CrmRepository {
     required String interestedCourseTitle,
     required String assignedStaffName,
     required String nextFollowupJalali,
+    String? teacherName,
     String? notes,
   }) async {
     final newLead = LeadModel(
@@ -182,17 +188,24 @@ class CrmRepository {
       assignedStaffName: assignedStaffName,
       stage: 'new',
       nextFollowupJalali: nextFollowupJalali,
+      teacherName: teacherName,
       notes: notes,
     );
 
     try {
+      final effectiveNotes = [
+        if (teacherName != null && teacherName.isNotEmpty) '[مدرس مدنظر: $teacherName]',
+        if (notes != null && notes.isNotEmpty) notes,
+      ].join(' - ');
+
       final res = await _apiClient.post<dynamic>(
         ApiEndpoints.crmLeads,
         data: {
           'fullName': fullName,
           'mobile': phoneNumber,
           'source': source.index,
-          'notes': notes,
+          'notes': effectiveNotes.isNotEmpty ? effectiveNotes : null,
+          if (teacherName != null && teacherName.isNotEmpty) 'teacherName': teacherName,
         },
         fromJson: (json) => json,
       );
@@ -206,5 +219,83 @@ class CrmRepository {
 
     _leads.insert(0, newLead);
     return Result.success(newLead);
+  }
+
+  Future<Result<LeadModel>> updateLead({
+    required String leadId,
+    required String fullName,
+    required String phoneNumber,
+    required LeadSource source,
+    required String interestedCourseTitle,
+    required String assignedStaffName,
+    required String nextFollowupJalali,
+    String? teacherName,
+    String? notes,
+  }) async {
+    final idx = _leads.indexWhere((l) => l.leadId == leadId);
+    final existingStage = idx != -1 ? _leads[idx].stage : 'new';
+    final existingLostReason = idx != -1 ? _leads[idx].lostReason : null;
+
+    final updatedLead = LeadModel(
+      leadId: leadId,
+      fullName: fullName,
+      phoneNumber: phoneNumber,
+      source: source,
+      interestedCourseTitle: interestedCourseTitle,
+      assignedStaffName: assignedStaffName,
+      stage: existingStage,
+      nextFollowupJalali: nextFollowupJalali,
+      teacherName: teacherName,
+      notes: notes,
+      lostReason: existingLostReason,
+    );
+
+    if (idx != -1) {
+      _leads[idx] = updatedLead;
+    }
+
+    try {
+      final effectiveNotes = [
+        if (teacherName != null && teacherName.isNotEmpty) '[مدرس مدنظر: $teacherName]',
+        if (notes != null && notes.isNotEmpty) notes,
+      ].join(' - ');
+
+      await _apiClient.put<dynamic>(
+        ApiEndpoints.crmLeadDetail(leadId),
+        data: {
+          'fullName': fullName,
+          'mobile': phoneNumber,
+          'source': source.index,
+          'notes': effectiveNotes.isNotEmpty ? effectiveNotes : null,
+          if (teacherName != null && teacherName.isNotEmpty) 'teacherName': teacherName,
+          'interestedCourseTitle': interestedCourseTitle,
+          'assignedStaffName': assignedStaffName,
+          'nextFollowupJalali': nextFollowupJalali,
+        },
+        fromJson: (json) => json,
+      );
+    } catch (_) {
+      // حالت آفلاین
+    }
+
+    return Result.success(updatedLead);
+  }
+
+  Future<Result<bool>> deleteLead(String leadId) async {
+    _leads.removeWhere((l) => l.leadId == leadId);
+
+    try {
+      final res = await _apiClient.delete<dynamic>(
+        ApiEndpoints.crmLeadDetail(leadId),
+        fromJson: (json) => json,
+      );
+      if (!res.isSuccess) {
+        await updateLeadStage(leadId: leadId, newStage: 'lost', lostReason: 'حذف توسط کاربر');
+      }
+    } catch (_) {
+      await updateLeadStage(leadId: leadId, newStage: 'lost', lostReason: 'حذف توسط کاربر');
+    }
+
+    return Result.success(true);
   }
 }

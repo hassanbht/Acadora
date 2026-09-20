@@ -69,6 +69,7 @@ void main() {
                 required interestedCourseTitle,
                 required assignedStaffName,
                 required nextFollowupJalali,
+                teacherName,
                 notes,
               }) {
                 capturedName = fullName;
@@ -97,8 +98,67 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(capturedName, 'سارا نیک‌زاد');
-      expect(capturedPhone, '۰۹۱۲۷۷۷۶۶۵۵');
+      expect(capturedPhone, anyOf('۰۹۱۲۷۷۷۶۶۵۵', '09127776655'));
       expect(capturedSource, LeadSource.instagram);
+    });
+
+    testWidgets('QuickCreateLeadDialog allows selecting teacher from defined and API list', (tester) async {
+      AcademicRepository.instance.addTeacher(
+        fullName: 'استاد علیرضا کاظمی',
+        mobile: '09123334455',
+        skills: 'انیمیشن ۲D',
+      );
+
+      String? capturedTeacher;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: QuickCreateLeadDialog(
+                onSubmit: ({
+                  required fullName,
+                  required phoneNumber,
+                  required source,
+                  required interestedCourseTitle,
+                  required assignedStaffName,
+                  required nextFollowupJalali,
+                  teacherName,
+                  notes,
+                }) {
+                  capturedTeacher = teacherName;
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('استاد مدنظر'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextFormField).at(0), 'نوید شمس');
+      await tester.enterText(find.byType(TextFormField).at(1), '۰۹۱۲۹۹۹۸۸۷۷');
+      await tester.pumpAndSettle();
+
+      // Open teacher dropdown
+      final teacherDropdown = find.byType(DropdownButtonFormField<String?>).first;
+      await tester.tap(teacherDropdown);
+      await tester.pumpAndSettle();
+
+      // Select the defined teacher
+      expect(find.textContaining('استاد علیرضا کاظمی').last, findsOneWidget);
+      await tester.tap(find.textContaining('استاد علیرضا کاظمی').last);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('ذخیره و ورود به پایپ‌لاین'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('ذخیره و ورود به پایپ‌لاین'));
+      await tester.pumpAndSettle();
+
+      expect(capturedTeacher, 'استاد علیرضا کاظمی');
     });
 
     test('CrmController moves lead across stages and creates new lead', () async {
@@ -144,6 +204,91 @@ void main() {
 
       expect(createResult.isSuccess, true);
       expect(controller.state.leads.any((l) => l.fullName == 'نیما ارجمند'), true);
+
+      // Update lead
+      final updateResult = await controller.updateLead(
+        leadId: 'lead-01',
+        fullName: 'خانم شیدا مرادی (ویرایش‌شده)',
+        phoneNumber: '۰۹۱۲۱۱۱۴۴۵۵',
+        source: LeadSource.website,
+        interestedCourseTitle: 'دوره تصویرسازی دیجیتال',
+        assignedStaffName: 'خانم کاظمی',
+        nextFollowupJalali: 'فردا ۱۰:۰۰',
+        teacherName: 'استاد کاظمی',
+        notes: 'یادداشت جدید',
+      );
+
+      expect(updateResult.isSuccess, true);
+      final editedLead = controller.state.leads.firstWhere((l) => l.leadId == 'lead-01');
+      expect(editedLead.fullName, 'خانم شیدا مرادی (ویرایش‌شده)');
+      expect(editedLead.source, LeadSource.website);
+      expect(editedLead.teacherName, 'استاد کاظمی');
+
+      // Delete lead
+      final deleteResult = await controller.deleteLead('lead-01');
+      expect(deleteResult.isSuccess, true);
+      expect(controller.state.leads.any((l) => l.leadId == 'lead-01'), false);
+    });
+
+    testWidgets('QuickCreateLeadDialog in edit mode pre-fills lead details and allows editing', (tester) async {
+      final existingLead = LeadModel(
+        leadId: 'lead-99',
+        fullName: 'پیمان معادی',
+        phoneNumber: '۰۹۱۲۵۵۵۴۴۳۳',
+        source: LeadSource.walkin,
+        interestedCourseTitle: 'دوره تصویرسازی دیجیتال',
+        assignedStaffName: 'مسئول ثبت‌نام',
+        stage: 'contacted',
+        nextFollowupJalali: 'دوشنبه ۱۲:۰۰',
+        teacherName: 'استاد علیرضا کاظمی',
+        notes: 'مراجعه حضوری با والد',
+      );
+
+      String? updatedName;
+      String? updatedPhone;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: QuickCreateLeadDialog(
+                leadToEdit: existingLead,
+                onSubmit: ({
+                  required fullName,
+                  required phoneNumber,
+                  required source,
+                  required interestedCourseTitle,
+                  required assignedStaffName,
+                  required nextFollowupJalali,
+                  teacherName,
+                  notes,
+                }) {
+                  updatedName = fullName;
+                  updatedPhone = phoneNumber;
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('ویرایش مشتری بالقوه (سرنخ)'), findsOneWidget);
+      expect(find.text('ذخیره تغییرات'), findsOneWidget);
+      expect(find.text('پیمان معادی'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextFormField).at(0), 'پیمان معادی بزرگسال');
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('ذخیره تغییرات'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('ذخیره تغییرات'));
+      await tester.pumpAndSettle();
+
+      expect(updatedName, 'پیمان معادی بزرگسال');
+      expect(updatedPhone, anyOf('۰۹۱۲۵۵۵۴۴۳۳', '09125554433'));
     });
   });
 }

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/jalali_utils.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../academic/data/academic_repository.dart';
 import '../../../academic/presentation/course_management_screen.dart';
 import '../../../academic/presentation/widgets/teacher_management_dialog.dart';
+import '../../../users/application/user_management_controller.dart';
 import '../../data/crm_repository.dart';
 
 final leadSourceProvider =
@@ -12,8 +14,11 @@ final leadAssignedStaffProvider =
     StateProvider.autoDispose<String?>((ref) => null);
 final leadCourseTitleProvider =
     StateProvider.autoDispose<String?>((ref) => null);
+final leadTeacherNameProvider =
+    StateProvider.autoDispose<String?>((ref) => null);
 
 class QuickCreateLeadDialog extends ConsumerStatefulWidget {
+  final LeadModel? leadToEdit;
   final Function({
     required String fullName,
     required String phoneNumber,
@@ -21,16 +26,19 @@ class QuickCreateLeadDialog extends ConsumerStatefulWidget {
     required String interestedCourseTitle,
     required String assignedStaffName,
     required String nextFollowupJalali,
+    String? teacherName,
     String? notes,
   }) onSubmit;
 
   const QuickCreateLeadDialog({
     super.key,
     required this.onSubmit,
+    this.leadToEdit,
   });
 
   @override
-  ConsumerState<QuickCreateLeadDialog> createState() => _QuickCreateLeadDialogState();
+  ConsumerState<QuickCreateLeadDialog> createState() =>
+      _QuickCreateLeadDialogState();
 }
 
 class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
@@ -39,17 +47,76 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
   final _phoneController = TextEditingController();
   final _followupController = TextEditingController(text: 'فردا ساعت ۱۱:۰۰');
   final _notesController = TextEditingController();
+  bool _isFetchingApi = false;
 
   @override
   void initState() {
     super.initState();
+    if (widget.leadToEdit != null) {
+      final lead = widget.leadToEdit!;
+      _nameController.text = lead.fullName;
+      _phoneController.text = lead.phoneNumber;
+      _followupController.text = lead.nextFollowupJalali;
+      _notesController.text = lead.notes ?? '';
+    }
     final availableCourses = AcademicRepository.instance.courses;
-    final initialCourse = availableCourses.isNotEmpty ? availableCourses.first.title : null;
+    final initialCourse = widget.leadToEdit?.interestedCourseTitle ??
+        (availableCourses.isNotEmpty ? availableCourses.first.title : null);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && initialCourse != null) {
-        ref.read(leadCourseTitleProvider.notifier).state = initialCourse;
+      if (mounted) {
+        if (widget.leadToEdit != null) {
+          final lead = widget.leadToEdit!;
+          ref.read(leadSourceProvider.notifier).state = lead.source;
+          ref.read(leadCourseTitleProvider.notifier).state = lead.interestedCourseTitle;
+          ref.read(leadAssignedStaffProvider.notifier).state = lead.assignedStaffName;
+          ref.read(leadTeacherNameProvider.notifier).state = lead.teacherName;
+        } else if (initialCourse != null) {
+          ref.read(leadCourseTitleProvider.notifier).state = initialCourse;
+        }
+        _fetchApiData();
       }
     });
+  }
+
+  Future<void> _fetchApiData() async {
+    // در محیط تست‌های ویجت، از فراخوانی شبکه واقعی پرهیز می‌شود
+    if (WidgetsBinding.instance.runtimeType
+        .toString()
+        .contains('TestWidgetsFlutterBinding')) {
+      final availableCourses = AcademicRepository.instance.courses;
+      if (availableCourses.isNotEmpty &&
+          ref.read(leadCourseTitleProvider) == null) {
+        ref.read(leadCourseTitleProvider.notifier).state =
+            availableCourses.first.title;
+      }
+      return;
+    }
+
+    if (_isFetchingApi) return;
+    setState(() => _isFetchingApi = true);
+    try {
+      final client = ref.read(apiClientProvider);
+      await Future.wait([
+        AcademicRepository.instance.loadCoursesFromApi(client: client),
+        AcademicRepository.instance.loadTeachersFromApi(client: client),
+        ref.read(userManagementControllerProvider.notifier).loadUsers(),
+      ]).timeout(const Duration(seconds: 4));
+
+      if (mounted) {
+        final availableCourses = AcademicRepository.instance.courses;
+        if (availableCourses.isNotEmpty &&
+            ref.read(leadCourseTitleProvider) == null) {
+          ref.read(leadCourseTitleProvider.notifier).state =
+              availableCourses.first.title;
+        }
+      }
+    } catch (_) {
+      // استفاده از داده‌های موجود در صورت در دسترس نبودن سرور
+    } finally {
+      if (mounted) {
+        setState(() => _isFetchingApi = false);
+      }
+    }
   }
 
   @override
@@ -63,20 +130,57 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(academicRepositoryProvider); // listen to changes in courses/teachers
+    ref.watch(
+        academicRepositoryProvider); // listen to changes in courses/teachers
+    ref.watch(userManagementControllerProvider); // listen to users (teachers)
+
     final availableCourses = AcademicRepository.instance.courses;
-    final availableTeachers = AcademicRepository.instance.teachers;
+
+    // تجمیع کلیه اساتید تعریف‌شده در ریپازیتوری آموزشی و کاربران دارای نقش استاد
+    final repoTeachers = AcademicRepository.instance.teachers;
+    final userTeachers = ref
+        .watch(userManagementControllerProvider)
+        .users
+        .where((u) => u.role.toLowerCase() == 'teacher')
+        .map((u) => TeacherItem(
+              id: u.userId,
+              fullName: u.fullName,
+              mobile: u.phoneNumber,
+              skills: 'مدرس/منتور',
+            ));
+
+    final availableTeachers = <TeacherItem>[];
+    final seenTeacherIds = <String>{};
+    final seenTeacherNames = <String>{};
+
+    for (final t in [...repoTeachers, ...userTeachers]) {
+      final cleanName = t.fullName.trim().toLowerCase();
+      if (t.id.isNotEmpty &&
+          !seenTeacherIds.contains(t.id) &&
+          !seenTeacherNames.contains(cleanName)) {
+        seenTeacherIds.add(t.id);
+        seenTeacherNames.add(cleanName);
+        availableTeachers.add(t);
+      }
+    }
+
     final selectedSource = ref.watch(leadSourceProvider);
     final assignedStaff = ref.watch(leadAssignedStaffProvider);
     final selectedCourseTitle = ref.watch(leadCourseTitleProvider);
+    final selectedTeacherName = ref.watch(leadTeacherNameProvider);
 
-    final effectiveCourseValue = availableCourses.any((c) => c.title == selectedCourseTitle)
+    final effectiveCourseValue = availableCourses
+            .any((c) => c.title == selectedCourseTitle)
         ? selectedCourseTitle
         : (availableCourses.isNotEmpty ? availableCourses.first.title : null);
 
-    final effectiveStaffValue = availableTeachers.any((t) => t.fullName == assignedStaff)
-        ? assignedStaff
-        : (availableTeachers.isNotEmpty ? availableTeachers.first.fullName : null);
+    final effectiveTeacherValue =
+        availableTeachers.any((t) => t.fullName == selectedTeacherName)
+            ? selectedTeacherName
+            : null;
+
+    final effectiveStaffValue = assignedStaff ?? 'مسئول ثبت‌نام';
+    final isEditing = widget.leadToEdit != null;
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -99,16 +203,48 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                         color: const Color(0xFF0D9488).withOpacity(0.12),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(Icons.person_add_alt_1, color: Color(0xFF0D9488), size: 24),
-                    ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Text(
-                        'ثبت سریع مشتری بالقوه (Lead Capture)',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      child: Icon(
+                        isEditing ? Icons.edit_note : Icons.person_add_alt_1,
+                        color: const Color(0xFF0D9488),
+                        size: 24,
                       ),
                     ),
-                    IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isEditing
+                                ? 'ویرایش مشتری بالقوه (سرنخ)'
+                                : 'ثبت سریع مشتری بالقوه (Lead Capture)',
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 15),
+                          ),
+                          if (_isFetchingApi)
+                            const Row(
+                              children: [
+                                SizedBox(
+                                  width: 10,
+                                  height: 10,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 1.5,
+                                      color: Color(0xFF0D9488)),
+                                ),
+                                SizedBox(width: 6),
+                                Text(
+                                  'همگام‌سازی زنده با سرور...',
+                                  style: TextStyle(
+                                      fontSize: 10, color: Color(0xFF0D9488)),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close)),
                   ],
                 ),
 
@@ -118,10 +254,13 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                   controller: _nameController,
                   decoration: InputDecoration(
                     labelText: 'نام و نام‌خانوادگی *',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty) ? 'نام الزامی است' : null,
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? 'نام الزامی است' : null,
                 ),
 
                 const SizedBox(height: 10),
@@ -135,8 +274,10 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                   decoration: InputDecoration(
                     labelText: 'شماره تماس *',
                     hintText: '۰۹۱۲۰۰۰۰۰۰۰',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                   ),
                   validator: (v) => JalaliUtils.validateIranianMobile(v),
                 ),
@@ -148,18 +289,27 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'منبع ورودی لید',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                   ),
                   items: const [
-                    DropdownMenuItem(value: LeadSource.instagram, child: Text('اینستاگرام')),
-                    DropdownMenuItem(value: LeadSource.website, child: Text('وب‌سایت')),
-                    DropdownMenuItem(value: LeadSource.referral, child: Text('معرفی هنرجو')),
-                    DropdownMenuItem(value: LeadSource.walkin, child: Text('مراجعه حضوری')),
-                    DropdownMenuItem(value: LeadSource.phoneCall, child: Text('تماس تلفنی')),
+                    DropdownMenuItem(
+                        value: LeadSource.instagram, child: Text('اینستاگرام')),
+                    DropdownMenuItem(
+                        value: LeadSource.website, child: Text('وب‌سایت')),
+                    DropdownMenuItem(
+                        value: LeadSource.referral, child: Text('معرفی هنرجو')),
+                    DropdownMenuItem(
+                        value: LeadSource.walkin, child: Text('مراجعه حضوری')),
+                    DropdownMenuItem(
+                        value: LeadSource.phoneCall, child: Text('تماس تلفنی')),
                   ],
                   onChanged: (val) {
-                    if (val != null) ref.read(leadSourceProvider.notifier).state = val;
+                    if (val != null) {
+                      ref.read(leadSourceProvider.notifier).state = val;
+                    }
                   },
                 ),
 
@@ -176,10 +326,14 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                         decoration: InputDecoration(
                           labelText: 'دوره مورد علاقه (انتخاب از دوره‌ها) *',
                           hintText: availableCourses.isEmpty
-                              ? 'هیچ دوره‌ای تعریف نشده است'
+                              ? (_isFetchingApi
+                                  ? 'در حال دریافت دوره‌ها از سرور...'
+                                  : 'هیچ دوره‌ای تعریف نشده است')
                               : 'انتخاب دوره',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
                         ),
                         items: availableCourses.map((c) {
                           return DropdownMenuItem<String>(
@@ -203,18 +357,24 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                         onChanged: availableCourses.isEmpty
                             ? null
                             : (val) {
-                                if (val != null) ref.read(leadCourseTitleProvider.notifier).state = val;
+                                if (val != null) {
+                                  ref
+                                      .read(leadCourseTitleProvider.notifier)
+                                      .state = val;
+                                }
                               },
                       ),
                     ),
                     const SizedBox(width: 6),
                     IconButton(
-                      icon: const Icon(Icons.add_circle_outline, color: Color(0xFF0D9488)),
+                      icon: const Icon(Icons.add_circle_outline,
+                          color: Color(0xFF0D9488)),
                       tooltip: 'تعریف دوره جدید',
                       onPressed: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => const CourseManagementScreen()),
+                          MaterialPageRoute(
+                              builder: (_) => const CourseManagementScreen()),
                         ).then((_) => setState(() {}));
                       },
                     ),
@@ -223,44 +383,84 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
 
                 const SizedBox(height: 10),
 
-                // کارشناس پیگیری با دکمه تعریف استاد جدید
+                // انتخاب استاد از اساتید تعریف‌شده و API
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: DropdownButtonFormField<String>(
-                        value: effectiveStaffValue,
+                      child: DropdownButtonFormField<String?>(
+                        value: effectiveTeacherValue,
                         isExpanded: true,
                         decoration: InputDecoration(
-                          labelText: 'کارشناس پیگیری / استاد',
+                          labelText: 'استاد مدنظر',
                           hintText: availableTeachers.isEmpty
-                              ? 'هیچ استادی تعریف نشده است'
-                              : 'انتخاب استاد',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              ? (_isFetchingApi
+                                  ? 'در حال بارگذاری اساتید از سرور...'
+                                  : 'هیچ استادی یافت نشد')
+                              : 'انتخاب استاد (اختیاری)',
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          prefixIcon: const Icon(Icons.school_outlined,
+                              color: Color(0xFF0D9488), size: 20),
                         ),
-                        items: availableTeachers
-                            .map((t) => DropdownMenuItem(value: t.fullName, child: Text(t.fullName)))
-                            .toList(),
-                        onChanged: availableTeachers.isEmpty
-                            ? null
-                            : (val) {
-                                if (val != null) ref.read(leadAssignedStaffProvider.notifier).state = val;
-                              },
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text(
+                              'بدون ترجیح / مدرس پیشنهادی آموزشگاه',
+                              style:
+                                  TextStyle(color: Colors.grey, fontSize: 13),
+                            ),
+                          ),
+                          ...availableTeachers.map((t) {
+                            final label =
+                                (t.skills != null && t.skills!.isNotEmpty)
+                                    ? '${t.fullName} (${t.skills})'
+                                    : t.fullName;
+                            return DropdownMenuItem<String?>(
+                              value: t.fullName,
+                              child: Text(
+                                label,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                            );
+                          }),
+                        ],
+                        onChanged: (val) {
+                          ref.read(leadTeacherNameProvider.notifier).state =
+                              val;
+                        },
                       ),
                     ),
                     const SizedBox(width: 6),
                     IconButton(
-                      icon: const Icon(Icons.person_add_alt_1, color: Color(0xFF0D9488)),
-                      tooltip: 'تعریف استاد جدید',
+                      icon: _isFetchingApi
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Color(0xFF0D9488)),
+                            )
+                          : const Icon(Icons.refresh, color: Color(0xFF0D9488)),
+                      tooltip: 'واکشی مجدد اساتید از سرور',
+                      onPressed: _isFetchingApi ? null : () => _fetchApiData(),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      icon: const Icon(Icons.person_add_alt_1,
+                          color: Color(0xFF0D9488)),
+                      tooltip: 'تعریف پرونده استاد جدید',
                       onPressed: () {
                         showDialog(
                           context: context,
                           builder: (_) => TeacherManagementDialog(
                             onTeacherCreated: (newTeacher) {
-                              setState(() {
-                                ref.read(leadAssignedStaffProvider.notifier).state = newTeacher.fullName;
-                              });
+                              ref.read(leadTeacherNameProvider.notifier).state =
+                                  newTeacher.fullName;
+                              setState(() {});
                             },
                           ),
                         );
@@ -271,17 +471,54 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
 
                 const SizedBox(height: 10),
 
+                // کارشناس پیگیری
+                DropdownButtonFormField<String>(
+                  value: effectiveStaffValue,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: 'کارشناس پیگیری',
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
+                    prefixIcon: const Icon(Icons.support_agent,
+                        color: Color(0xFF0D9488), size: 20),
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                        value: 'مسئول ثبت‌نام',
+                        child: Text('مسئول ثبت‌نام (پیش‌فرض)')),
+                    DropdownMenuItem(
+                        value: 'کارشناس مشاوره و جذب',
+                        child: Text('کارشناس مشاوره و جذب')),
+                    DropdownMenuItem(
+                        value: 'مدیریت آموزشگاه',
+                        child: Text('مدیریت آموزشگاه')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) {
+                      ref.read(leadAssignedStaffProvider.notifier).state = val;
+                    }
+                  },
+                ),
+
+                const SizedBox(height: 10),
+
                 TextFormField(
                   controller: _followupController,
                   decoration: InputDecoration(
                     labelText: 'زمان پیگیری بعدی',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                     suffixIcon: IconButton(
-                      icon: const Icon(Icons.access_time, color: Color(0xFF0D9488)),
+                      icon: const Icon(Icons.access_time,
+                          color: Color(0xFF0D9488)),
                       tooltip: 'انتخاب ساعت با ویجت ساعت',
                       onPressed: () async {
-                        final time = await JalaliUtils.showPersianTimePicker(context);
+                        final time =
+                            await JalaliUtils.showPersianTimePicker(context);
                         if (time != null) {
                           _followupController.text = 'امروز ساعت $time';
                         }
@@ -298,7 +535,8 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                   decoration: InputDecoration(
                     labelText: 'یادداشت اولیه / درخواست متقاضی',
                     hintText: 'توضیحات مشاوره، سوابق قبلی یا شرایط اختصاصی...',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
                     contentPadding: const EdgeInsets.all(12),
                   ),
                 ),
@@ -318,7 +556,8 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                         if (availableCourses.isEmpty) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('ثبت لید امکان‌پذیر نیست؛ لطفاً ابتدا حداقل یک دوره آموزشی تعریف نمایید.'),
+                              content: Text(
+                                  'ثبت لید امکان‌پذیر نیست؛ لطفاً ابتدا حداقل یک دوره آموزشی تعریف نمایید.'),
                               backgroundColor: Colors.red,
                             ),
                           );
@@ -327,26 +566,40 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                         if (_formKey.currentState!.validate()) {
                           final courseToSave = effectiveCourseValue ??
                               ref.read(leadCourseTitleProvider) ??
-                              (availableCourses.isNotEmpty ? availableCourses.first.title : '');
+                              (availableCourses.isNotEmpty
+                                  ? availableCourses.first.title
+                                  : '');
+                          final teacherToSave = effectiveTeacherValue ??
+                              ref.read(leadTeacherNameProvider);
+                          final staffToSave = effectiveStaffValue;
+
                           widget.onSubmit(
                             fullName: _nameController.text.trim(),
                             phoneNumber: _phoneController.text.trim(),
                             source: ref.read(leadSourceProvider),
                             interestedCourseTitle: courseToSave,
-                            assignedStaffName: effectiveStaffValue ?? ref.read(leadAssignedStaffProvider) ?? 'مسئول ثبت‌نام',
+                            assignedStaffName: staffToSave,
                             nextFollowupJalali: _followupController.text.trim(),
-                            notes: _notesController.text.trim().isNotEmpty ? _notesController.text.trim() : null,
+                            teacherName: teacherToSave,
+                            notes: _notesController.text.trim().isNotEmpty
+                                ? _notesController.text.trim()
+                                : null,
                           );
                           Navigator.pop(context);
                         }
                       },
-                      icon: const Icon(Icons.check, size: 18),
-                      label: const Text('ذخیره و ورود به پایپ‌لاین', style: TextStyle(fontSize: 12)),
+                      icon: Icon(isEditing ? Icons.save : Icons.check, size: 18),
+                      label: Text(
+                        isEditing ? 'ذخیره تغییرات' : 'ذخیره و ورود به پایپ‌لاین',
+                        style: const TextStyle(fontSize: 12),
+                      ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF0D9488),
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 10),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
                   ],

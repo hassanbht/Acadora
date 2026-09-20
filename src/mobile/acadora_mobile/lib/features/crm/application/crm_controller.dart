@@ -93,6 +93,7 @@ class CrmController extends StateNotifier<CrmState> {
     required String interestedCourseTitle,
     required String assignedStaffName,
     required String nextFollowupJalali,
+    String? teacherName,
     String? notes,
   }) async {
     state = state.copyWith(isCreating: true);
@@ -104,6 +105,7 @@ class CrmController extends StateNotifier<CrmState> {
       interestedCourseTitle: interestedCourseTitle,
       assignedStaffName: assignedStaffName,
       nextFollowupJalali: nextFollowupJalali,
+      teacherName: teacherName,
       notes: notes,
     );
 
@@ -122,5 +124,48 @@ class CrmController extends StateNotifier<CrmState> {
       );
       return result;
     }
+  }
+
+  Future<Result<LeadModel>> updateLead({
+    required String leadId,
+    required String fullName,
+    required String phoneNumber,
+    required LeadSource source,
+    required String interestedCourseTitle,
+    required String assignedStaffName,
+    required String nextFollowupJalali,
+    String? teacherName,
+    String? notes,
+  }) async {
+    final result = await _repository.updateLead(
+      leadId: leadId,
+      fullName: fullName,
+      phoneNumber: phoneNumber,
+      source: source,
+      interestedCourseTitle: interestedCourseTitle,
+      assignedStaffName: assignedStaffName,
+      nextFollowupJalali: nextFollowupJalali,
+      teacherName: teacherName,
+      notes: notes,
+    );
+
+    if (result.isSuccess) {
+      final updated = result.value;
+      final newLeads = state.leads.map((l) => l.leadId == leadId ? updated : l).toList();
+      state = state.copyWith(leads: newLeads);
+    }
+
+    return result;
+  }
+
+  Future<Result<bool>> deleteLead(String leadId) async {
+    final result = await _repository.deleteLead(leadId);
+
+    if (result.isSuccess) {
+      final newLeads = state.leads.where((l) => l.leadId != leadId).toList();
+      state = state.copyWith(leads: newLeads);
+    }
+
+    return result;
   }
 }

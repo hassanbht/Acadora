@@ -84,6 +84,7 @@ class _CrmKanbanBoardScreenState extends ConsumerState<CrmKanbanBoardScreen> {
                     required interestedCourseTitle,
                     required assignedStaffName,
                     required nextFollowupJalali,
+                    teacherName,
                     notes,
                   }) {
                     ref.read(crmControllerProvider.notifier).createLead(
@@ -93,6 +94,7 @@ class _CrmKanbanBoardScreenState extends ConsumerState<CrmKanbanBoardScreen> {
                           interestedCourseTitle: interestedCourseTitle,
                           assignedStaffName: assignedStaffName,
                           nextFollowupJalali: nextFollowupJalali,
+                          teacherName: teacherName,
                           notes: notes,
                         );
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -252,17 +254,96 @@ class _CrmKanbanBoardScreenState extends ConsumerState<CrmKanbanBoardScreen> {
                                             itemCount: stageLeads.length,
                                             itemBuilder: (context, cardIndex) {
                                               final lead = stageLeads[cardIndex];
-                                              return LeadCardWidget(
-                                                lead: lead,
-                                                stages: state.stages,
-                                                onStageChanged: (newStage) {
-                                                  ref.read(crmControllerProvider.notifier).moveLead(
-                                                        leadId: lead.leadId,
-                                                        newStage: newStage,
-                                                      );
-                                                },
-                                                onAddNote: () {},
-                                              );
+                                                return LeadCardWidget(
+                                                  lead: lead,
+                                                  stages: state.stages,
+                                                  onStageChanged: (newStage) {
+                                                    ref.read(crmControllerProvider.notifier).moveLead(
+                                                          leadId: lead.leadId,
+                                                          newStage: newStage,
+                                                        );
+                                                  },
+                                                  onAddNote: () {},
+                                                  onEdit: () {
+                                                    showDialog(
+                                                      context: context,
+                                                      builder: (context) => QuickCreateLeadDialog(
+                                                        leadToEdit: lead,
+                                                        onSubmit: ({
+                                                          required fullName,
+                                                          required phoneNumber,
+                                                          required source,
+                                                          required interestedCourseTitle,
+                                                          required assignedStaffName,
+                                                          required nextFollowupJalali,
+                                                          teacherName,
+                                                          notes,
+                                                        }) {
+                                                          ref.read(crmControllerProvider.notifier).updateLead(
+                                                                leadId: lead.leadId,
+                                                                fullName: fullName,
+                                                                phoneNumber: phoneNumber,
+                                                                source: source,
+                                                                interestedCourseTitle: interestedCourseTitle,
+                                                                assignedStaffName: assignedStaffName,
+                                                                nextFollowupJalali: nextFollowupJalali,
+                                                                teacherName: teacherName,
+                                                                notes: notes,
+                                                              );
+                                                          ScaffoldMessenger.of(context).showSnackBar(
+                                                            const SnackBar(
+                                                              backgroundColor: Color(0xFF0D9488),
+                                                              content: Text('اطلاعات سرنخ با موفقیت ویرایش شد.'),
+                                                            ),
+                                                          );
+                                                        },
+                                                      ),
+                                                    );
+                                                  },
+                                                  onDelete: () {
+                                                    showDialog(
+                                                      context: context,
+                                                      builder: (ctx) => AlertDialog(
+                                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                                        title: const Row(
+                                                          children: [
+                                                            Icon(Icons.delete_forever, color: Colors.red, size: 24),
+                                                            SizedBox(width: 8),
+                                                            Text('حذف سرنخ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                                                          ],
+                                                        ),
+                                                        content: Text(
+                                                          'آیا از حذف سرنخ «${lead.fullName}» اطمینان دارید؟ این عملیات قابل بازگشت نیست.',
+                                                          style: const TextStyle(fontSize: 13),
+                                                        ),
+                                                        actions: [
+                                                          TextButton(
+                                                            onPressed: () => Navigator.pop(ctx),
+                                                            child: const Text('انصراف'),
+                                                          ),
+                                                          ElevatedButton.icon(
+                                                            onPressed: () {
+                                                              Navigator.pop(ctx);
+                                                              ref.read(crmControllerProvider.notifier).deleteLead(lead.leadId);
+                                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                                const SnackBar(
+                                                                  backgroundColor: Colors.red,
+                                                                  content: Text('سرنخ با موفقیت حذف شد.'),
+                                                                ),
+                                                              );
+                                                            },
+                                                            icon: const Icon(Icons.delete, size: 16),
+                                                            label: const Text('حذف سرنخ'),
+                                                            style: ElevatedButton.styleFrom(
+                                                              backgroundColor: Colors.red,
+                                                              foregroundColor: Colors.white,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    );
+                                                  },
+                                                );
                                             },
                                           ),
                                   ),
