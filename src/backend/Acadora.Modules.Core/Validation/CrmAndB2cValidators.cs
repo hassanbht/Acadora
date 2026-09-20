@@ -12,6 +12,20 @@ public sealed record CreateLeadDto(
     Guid? AssignedStaffPersonId = null,
     string? Email = null);
 
+public sealed record UpdateLeadDto(
+    string FullName,
+    string Mobile,
+    LeadSource? Source = null,
+    Guid? InterestedCourseId = null,
+    Guid? InterestedBranchId = null,
+    Guid? AssignedStaffPersonId = null,
+    string? Email = null,
+    string? Notes = null,
+    string? InterestedCourseTitle = null,
+    string? AssignedStaffName = null,
+    string? TeacherName = null,
+    string? NextFollowupJalali = null);
+
 public sealed record UpdateLeadStageDto(
     LeadPipelineStage Stage,
     LeadLostReason? LostReason = null,
@@ -59,6 +73,15 @@ public sealed record ApplyReferralCodeDto(
 public sealed class CreateLeadValidator : AbstractValidator<CreateLeadDto>
 {
     public CreateLeadValidator()
+    {
+        RuleFor(x => x.FullName).NotEmpty().WithMessage("نام و نام خانوادگی متقاضی الزامی است").MaximumLength(128);
+        RuleFor(x => x.Mobile).NotEmpty().WithMessage("شماره همراه الزامی است");
+    }
+}
+
+public sealed class UpdateLeadValidator : AbstractValidator<UpdateLeadDto>
+{
+    public UpdateLeadValidator()
     {
         RuleFor(x => x.FullName).NotEmpty().WithMessage("نام و نام خانوادگی متقاضی الزامی است").MaximumLength(128);
         RuleFor(x => x.Mobile).NotEmpty().WithMessage("شماره همراه الزامی است");

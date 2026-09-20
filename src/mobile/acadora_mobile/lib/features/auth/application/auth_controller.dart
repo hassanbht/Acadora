@@ -86,7 +86,8 @@ final authControllerProvider = StateNotifierProvider<AuthController, AuthState>(
 class AuthController extends StateNotifier<AuthState> {
   final AuthRepository _repository;
 
-  AuthController(this._repository) : super(const AuthState());
+  AuthController(this._repository, [AuthState? initialState])
+      : super(initialState ?? const AuthState());
 
   /// ورود با نام کاربری و کلمه عبور (با پشتیبانی از کاربر اولیه admin/admin)
   Future<Result<AuthSessionResult>> loginWithPassword(String username, String password) async {

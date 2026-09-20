@@ -147,6 +147,7 @@ class CrmRepository {
     required String leadId,
     required String newStage,
     String? lostReason,
+    String? lostNotes,
   }) async {
     final idx = _leads.indexWhere((l) => l.leadId == leadId);
     if (idx != -1) {
@@ -154,11 +155,24 @@ class CrmRepository {
     }
 
     try {
+      // نگاشت مقادیر به اینام معتبر سرور جهت جلوگیری از خطای ۴۰۰ (Bad Request)
+      const validEnums = {'price', 'schedule', 'nocapacity', 'competitor', 'noresponse', 'other'};
+      String? mappedReason = lostReason;
+      String? effectiveNotes = lostNotes;
+
+      if (lostReason != null && lostReason.isNotEmpty) {
+        if (!validEnums.contains(lostReason.toLowerCase())) {
+          mappedReason = 'Other';
+          effectiveNotes ??= lostReason;
+        }
+      }
+
       final res = await _apiClient.put<dynamic>(
         ApiEndpoints.crmLeadStage(leadId),
         data: {
           'stage': newStage,
-          if (lostReason != null) 'lostReason': lostReason,
+          if (mappedReason != null) 'lostReason': mappedReason,
+          if (effectiveNotes != null) 'lostNotes': effectiveNotes,
         },
         fromJson: (json) => json,
       );
@@ -203,9 +217,12 @@ class CrmRepository {
         data: {
           'fullName': fullName,
           'mobile': phoneNumber,
-          'source': source.index,
+          'source': source.index + 1,
           'notes': effectiveNotes.isNotEmpty ? effectiveNotes : null,
           if (teacherName != null && teacherName.isNotEmpty) 'teacherName': teacherName,
+          'interestedCourseTitle': interestedCourseTitle,
+          'assignedStaffName': assignedStaffName,
+          'nextFollowupJalali': nextFollowupJalali,
         },
         fromJson: (json) => json,
       );
@@ -265,7 +282,7 @@ class CrmRepository {
         data: {
           'fullName': fullName,
           'mobile': phoneNumber,
-          'source': source.index,
+          'source': source.index + 1,
           'notes': effectiveNotes.isNotEmpty ? effectiveNotes : null,
           if (teacherName != null && teacherName.isNotEmpty) 'teacherName': teacherName,
           'interestedCourseTitle': interestedCourseTitle,
@@ -290,10 +307,20 @@ class CrmRepository {
         fromJson: (json) => json,
       );
       if (!res.isSuccess) {
-        await updateLeadStage(leadId: leadId, newStage: 'lost', lostReason: 'حذف توسط کاربر');
+        await updateLeadStage(
+          leadId: leadId,
+          newStage: 'lost',
+          lostReason: 'Other',
+          lostNotes: 'حذف توسط کاربر',
+        );
       }
     } catch (_) {
-      await updateLeadStage(leadId: leadId, newStage: 'lost', lostReason: 'حذف توسط کاربر');
+      await updateLeadStage(
+        leadId: leadId,
+        newStage: 'lost',
+        lostReason: 'Other',
+        lostNotes: 'حذف توسط کاربر',
+      );
     }
 
     return Result.success(true);

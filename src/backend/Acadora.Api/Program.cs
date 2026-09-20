@@ -6576,6 +6576,69 @@ crm.MapPost("/leads/{id:guid}/activities", async (Guid id, AddLeadActivityDto dt
     });
 }).RequireCapability(AppPermissions.CrmLeadsManage);
 
+// Lead: Update details
+crm.MapPut("/leads/{id:guid}", async (Guid id, UpdateLeadDto dto, IValidator<UpdateLeadDto> validator, AppDbContext db, ITenantContext tenant) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var lead = await db.Leads.Include(l => l.Activities).FirstOrDefaultAsync(l => l.Id == id && l.TenantId == tenant.TenantId);
+    if (lead == null)
+        return Results.NotFound(new { error = "lead.not_found", message = "سرنخ یافت نشد" });
+
+    var mobileRes = PhoneNumber.Create(dto.Mobile);
+    if (mobileRes.IsFailure)
+        return Results.BadRequest(new { error = mobileRes.Error });
+
+    Guid? courseId = dto.InterestedCourseId;
+    if (courseId == null && !string.IsNullOrWhiteSpace(dto.InterestedCourseTitle))
+    {
+        var course = await db.Courses.FirstOrDefaultAsync(c => c.TenantId == tenant.TenantId && c.Title == dto.InterestedCourseTitle);
+        courseId = course?.Id;
+    }
+
+    Guid? staffId = dto.AssignedStaffPersonId;
+    if (staffId == null && !string.IsNullOrWhiteSpace(dto.AssignedStaffName))
+    {
+        var person = await db.Persons.FirstOrDefaultAsync(p => p.TenantId == tenant.TenantId && (p.FirstName + " " + p.LastName).Trim() == dto.AssignedStaffName);
+        staffId = person?.Id;
+    }
+
+    var source = dto.Source ?? lead.Source;
+    lead.UpdateDetails(dto.FullName, mobileRes.Value, source, courseId, dto.InterestedBranchId, staffId, dto.Email);
+
+    if (!string.IsNullOrWhiteSpace(dto.Notes))
+    {
+        lead.AddActivity(LeadActivityType.Note, dto.Notes, staffId ?? Guid.Empty);
+    }
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        leadId = lead.Id.ToString(),
+        fullName = lead.FullName,
+        phoneNumber = lead.Mobile.Value,
+        source = lead.Source.ToString().ToLowerInvariant(),
+        stage = lead.Stage.ToString().ToLowerInvariant(),
+        message = "اطلاعات سرنخ با موفقیت به‌روزرسانی شد"
+    });
+}).RequireCapability(AppPermissions.CrmLeadsManage);
+
+// Lead: Soft Delete (Rule 4: physical delete forbidden)
+crm.MapDelete("/leads/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant, IClock clock) =>
+{
+    var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id && l.TenantId == tenant.TenantId);
+    if (lead == null)
+        return Results.NotFound(new { error = "lead.not_found", message = "سرنخ یافت نشد" });
+
+    lead.SoftDelete(clock.UtcNow);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new { message = "سرنخ با موفقیت حذف شد", leadId = id });
+}).RequireCapability(AppPermissions.CrmLeadsManage);
+
 // Lead: Assign Staff
 crm.MapPut("/leads/{id:guid}/assign", async (Guid id, AssignLeadStaffDto dto, AppDbContext db, ITenantContext tenant) =>
 {

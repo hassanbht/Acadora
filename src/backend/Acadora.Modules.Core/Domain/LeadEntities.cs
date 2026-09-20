@@ -110,6 +110,30 @@ public sealed class Lead : AggregateRoot<Guid>
         UpdatedAtUtc = DateTime.UtcNow;
     }
 
+    public void UpdateDetails(
+        string fullName,
+        PhoneNumber mobile,
+        LeadSource source,
+        Guid? interestedCourseId = null,
+        Guid? interestedBranchId = null,
+        Guid? assignedStaffPersonId = null,
+        string? email = null)
+    {
+        if (!string.IsNullOrWhiteSpace(fullName))
+            FullName = fullName.Trim();
+        Mobile = mobile;
+        Source = source;
+        if (interestedCourseId.HasValue)
+            InterestedCourseId = interestedCourseId;
+        if (interestedBranchId.HasValue)
+            InterestedBranchId = interestedBranchId;
+        if (assignedStaffPersonId.HasValue)
+            AssignedStaffPersonId = assignedStaffPersonId;
+        if (email != null)
+            Email = email.Trim().ToLowerInvariant();
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+
     public void AssignStaff(Guid staffPersonId)
     {
         AssignedStaffPersonId = staffPersonId;

@@ -7,6 +7,9 @@ import 'package:acadora_mobile/features/crm/application/crm_controller.dart';
 import 'package:acadora_mobile/features/crm/data/crm_repository.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 import 'package:acadora_mobile/features/academic/data/academic_repository.dart';
+import 'package:acadora_mobile/features/auth/application/auth_controller.dart';
+import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
+import 'package:acadora_mobile/data/models/api_response.dart';
 
 void main() {
   group('App Phase 11 — Visual CRM Sales Kanban Board & Lead Tests', () {
@@ -289,6 +292,78 @@ void main() {
 
       expect(updatedName, 'پیمان معادی بزرگسال');
       expect(updatedPhone, anyOf('۰۹۱۲۵۵۵۴۴۳۳', '09125554433'));
+    });
+
+    testWidgets('QuickCreateLeadDialog allows selecting current logged-in user as assignee', (tester) async {
+      String? capturedStaff;
+
+      final dummySession = AuthSessionResult(
+        accessToken: 'dummy-token',
+        refreshToken: 'dummy-refresh',
+        tenant: TenantContextModel(
+          tenantId: 't-1',
+          brandName: 'آکادمی هنر',
+        ),
+        user: SessionUserModel(
+          userId: 'usr-1',
+          fullName: 'علی کارشناس',
+          phoneNumber: '09121234567',
+          role: 'staff',
+          capabilities: ['crm.leads.manage'],
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith((ref) {
+              return AuthController(
+                ref.watch(authRepositoryProvider),
+                AuthState(session: dummySession),
+              );
+            }),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: QuickCreateLeadDialog(
+                onSubmit: ({
+                  required fullName,
+                  required phoneNumber,
+                  required source,
+                  required interestedCourseTitle,
+                  required assignedStaffName,
+                  required nextFollowupJalali,
+                  teacherName,
+                  notes,
+                }) {
+                  capturedStaff = assignedStaffName;
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Should display the quick action chip for current user
+      expect(find.textContaining('من (علی کارشناس)'), findsWidgets);
+
+      await tester.enterText(find.byType(TextFormField).at(0), 'زهرا راد');
+      await tester.enterText(find.byType(TextFormField).at(1), '۰۹۱۲۸۸۸۳۳۲۲');
+      await tester.pumpAndSettle();
+
+      // Tap on the quick chip to assign to current logged-in user
+      await tester.tap(find.textContaining('من (علی کارشناس)').first);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('ذخیره و ورود به پایپ‌لاین'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('ذخیره و ورود به پایپ‌لاین'));
+      await tester.pumpAndSettle();
+
+      expect(capturedStaff, 'علی کارشناس');
     });
   });
 }

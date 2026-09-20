@@ -5,7 +5,9 @@ import '../../../../core/network/api_client.dart';
 import '../../../academic/data/academic_repository.dart';
 import '../../../academic/presentation/course_management_screen.dart';
 import '../../../academic/presentation/widgets/teacher_management_dialog.dart';
+import '../../../auth/application/auth_controller.dart';
 import '../../../users/application/user_management_controller.dart';
+import '../../../users/data/users_repository.dart';
 import '../../data/crm_repository.dart';
 
 final leadSourceProvider =
@@ -70,8 +72,14 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
           ref.read(leadCourseTitleProvider.notifier).state = lead.interestedCourseTitle;
           ref.read(leadAssignedStaffProvider.notifier).state = lead.assignedStaffName;
           ref.read(leadTeacherNameProvider.notifier).state = lead.teacherName;
-        } else if (initialCourse != null) {
-          ref.read(leadCourseTitleProvider.notifier).state = initialCourse;
+        } else {
+          if (initialCourse != null) {
+            ref.read(leadCourseTitleProvider.notifier).state = initialCourse;
+          }
+          final currentUser = ref.read(authControllerProvider).session?.user;
+          if (currentUser != null && currentUser.fullName.trim().isNotEmpty) {
+            ref.read(leadAssignedStaffProvider.notifier).state = currentUser.fullName.trim();
+          }
         }
         _fetchApiData();
       }
@@ -179,7 +187,64 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
             ? selectedTeacherName
             : null;
 
-    final effectiveStaffValue = assignedStaff ?? 'مسئول ثبت‌نام';
+    final currentUser = ref.watch(authControllerProvider).session?.user;
+    final usersState = ref.watch(userManagementControllerProvider);
+
+    // استخراج لیست کارمندان و پرسنل از سیستم کاربران
+    final staffUsers = usersState.users.where((u) {
+      final r = u.role.toLowerCase();
+      return r == 'staff' ||
+          r == 'admin' ||
+          r == 'manager' ||
+          r == 'academyowner' ||
+          r == 'owner' ||
+          r == 'teacher';
+    }).toList();
+
+    String getStaffRoleLabel(String role) {
+      switch (role.toLowerCase()) {
+        case 'admin':
+        case 'academyowner':
+        case 'owner':
+          return 'مدیر آموزشگاه';
+        case 'manager':
+          return 'مدیر اجرایی';
+        case 'staff':
+          return 'کارشناس/پرسنل';
+        case 'teacher':
+          return 'استاد';
+        default:
+          return role;
+      }
+    }
+
+    final staffOptions = <String>{};
+    if (currentUser != null && currentUser.fullName.trim().isNotEmpty) {
+      staffOptions.add(currentUser.fullName.trim());
+    }
+    for (final s in staffUsers) {
+      if (s.fullName.trim().isNotEmpty) {
+        staffOptions.add(s.fullName.trim());
+      }
+    }
+    staffOptions.add('مسئول ثبت‌نام');
+    staffOptions.add('کارشناس مشاوره و جذب');
+    staffOptions.add('مدیریت آموزشگاه');
+
+    if (assignedStaff != null && assignedStaff.trim().isNotEmpty) {
+      staffOptions.add(assignedStaff.trim());
+    }
+    if (widget.leadToEdit?.assignedStaffName != null &&
+        widget.leadToEdit!.assignedStaffName.trim().isNotEmpty) {
+      staffOptions.add(widget.leadToEdit!.assignedStaffName.trim());
+    }
+
+    final effectiveStaffValue = (assignedStaff != null && staffOptions.contains(assignedStaff))
+        ? assignedStaff
+        : (currentUser != null && staffOptions.contains(currentUser.fullName.trim()))
+            ? currentUser.fullName.trim()
+            : 'مسئول ثبت‌نام';
+
     final isEditing = widget.leadToEdit != null;
 
     return Dialog(
@@ -471,12 +536,74 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
 
                 const SizedBox(height: 10),
 
-                // کارشناس پیگیری
+                // کارشناس پیگیری لید
+                Row(
+                  children: [
+                    const Text(
+                      'کارشناس پیگیری لید',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (currentUser != null && currentUser.fullName.trim().isNotEmpty)
+                      InkWell(
+                        onTap: () {
+                          ref.read(leadAssignedStaffProvider.notifier).state =
+                              currentUser.fullName.trim();
+                        },
+                        borderRadius: BorderRadius.circular(16),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: effectiveStaffValue == currentUser.fullName.trim()
+                                ? const Color(0xFF0D9488).withOpacity(0.15)
+                                : Colors.grey.shade100,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: effectiveStaffValue == currentUser.fullName.trim()
+                                  ? const Color(0xFF0D9488)
+                                  : Colors.grey.shade300,
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.person,
+                                size: 13,
+                                color: effectiveStaffValue == currentUser.fullName.trim()
+                                    ? const Color(0xFF0D9488)
+                                    : Colors.grey.shade700,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'من (${currentUser.fullName})',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: effectiveStaffValue == currentUser.fullName.trim()
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                  color: effectiveStaffValue == currentUser.fullName.trim()
+                                      ? const Color(0xFF0D9488)
+                                      : Colors.grey.shade800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   value: effectiveStaffValue,
                   isExpanded: true,
                   decoration: InputDecoration(
-                    labelText: 'کارشناس پیگیری',
+                    labelText: 'انتخاب کارشناس / پرسنل مسئول',
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12)),
                     contentPadding: const EdgeInsets.symmetric(
@@ -484,17 +611,57 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                     prefixIcon: const Icon(Icons.support_agent,
                         color: Color(0xFF0D9488), size: 20),
                   ),
-                  items: const [
-                    DropdownMenuItem(
-                        value: 'مسئول ثبت‌نام',
-                        child: Text('مسئول ثبت‌نام (پیش‌فرض)')),
-                    DropdownMenuItem(
-                        value: 'کارشناس مشاوره و جذب',
-                        child: Text('کارشناس مشاوره و جذب')),
-                    DropdownMenuItem(
-                        value: 'مدیریت آموزشگاه',
-                        child: Text('مدیریت آموزشگاه')),
-                  ],
+                  items: staffOptions.map((opt) {
+                    Widget icon = const Icon(Icons.badge_outlined, size: 16, color: Colors.grey);
+                    String label = opt;
+
+                    if (currentUser != null && opt == currentUser.fullName.trim()) {
+                      icon = const Icon(Icons.account_circle, size: 16, color: Color(0xFF0D9488));
+                      label = '$opt (من / کاربر لاگین شده)';
+                    } else {
+                      final staffMatch = staffUsers.firstWhere(
+                        (u) => u.fullName.trim() == opt,
+                        orElse: () => UserModel(
+                          userId: '',
+                          username: '',
+                          fullName: '',
+                          phoneNumber: '',
+                          role: '',
+                          capabilities: [],
+                          createdAtUtc: DateTime.now(),
+                          updatedAtUtc: DateTime.now(),
+                        ),
+                      );
+                      if (staffMatch.userId.isNotEmpty) {
+                        icon = const Icon(Icons.badge, size: 16, color: Color(0xFF0D9488));
+                        label = '$opt (${getStaffRoleLabel(staffMatch.role)})';
+                      } else if (opt == 'مسئول ثبت‌نام') {
+                        label = 'مسئول ثبت‌نام (پیش‌فرض)';
+                      }
+                    }
+
+                    return DropdownMenuItem<String>(
+                      value: opt,
+                      child: Row(
+                        children: [
+                          icon,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              label,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: (currentUser != null && opt == currentUser.fullName.trim())
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
                   onChanged: (val) {
                     if (val != null) {
                       ref.read(leadAssignedStaffProvider.notifier).state = val;
