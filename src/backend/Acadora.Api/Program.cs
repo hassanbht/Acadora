@@ -101,6 +101,17 @@ builder.Services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantCon
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<ITenantCacheService, TenantCacheService>();
 
+// CORS: allow X-Tenant-ID and other headers from browser clients (preflight).
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("DefaultCorsPolicy", policy =>
+    {
+        policy.AllowAnyOrigin()
+              .AllowAnyMethod()
+              .AllowAnyHeader();
+    });
+});
+
 // FluentValidation
 builder.Services.AddValidatorsFromAssemblyContaining<CreateTenantValidator>();
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCourseValidator>();
@@ -215,6 +226,7 @@ app.UseSwaggerUI(c =>
 });
 
 app.UseHttpsRedirection();
+app.UseCors("DefaultCorsPolicy");
 app.UseAuthentication();
 app.UseMiddleware<TenantMiddleware>();
 app.UseMiddleware<RequestLoggingMiddleware>();
