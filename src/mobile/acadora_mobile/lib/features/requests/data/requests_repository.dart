@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
 import '../../../core/jalali_utils.dart';
 import '../../academic/data/academic_repository.dart';
@@ -53,6 +54,29 @@ extension RequestStatusX on RequestStatus {
   }
 }
 
+// ─── نگاشت دلیل مرخصی بین برچسب فارسی و نام enum سرور ──────────────────────
+// بک‌اند LeaveRequestReasonCategory را به‌صورت نام enum (Sickness, FamilyTravel,
+// SchoolExamConflict, PersonalFamilyMatters, Other) دریافت/برمی‌گرداند.
+const kLeaveReasonCategoryOptions = <({String label, String api})>[
+  (label: 'کسالت و بیماری', api: 'Sickness'),
+  (label: 'سفر خانوادگی', api: 'FamilyTravel'),
+  (label: 'تداخل آزمون مدرسه', api: 'SchoolExamConflict'),
+  (label: 'مسائل شخصی و خانوادگی', api: 'PersonalFamilyMatters'),
+  (label: 'سایر', api: 'Other'),
+];
+
+String leaveReasonCategoryToApi(String label) =>
+    kLeaveReasonCategoryOptions.firstWhere(
+      (o) => o.label == label,
+      orElse: () => kLeaveReasonCategoryOptions.last,
+    ).api;
+
+String leaveReasonCategoryToLabel(String? api) =>
+    kLeaveReasonCategoryOptions.firstWhere(
+      (o) => o.api == api,
+      orElse: () => kLeaveReasonCategoryOptions.first,
+    ).label;
+
 // ─── مدل درخواست مرخصی / غیبت موجه ──────────────────────────────────────────
 class LeaveRequestModel {
   final String id;
@@ -62,8 +86,10 @@ class LeaveRequestModel {
   final String parentName;
   final String parentPhone;
   final String classId;
+  final String teacherPersonId;
   final String courseTitle;
   final String teacherName;
+  final DateTime? leaveDateUtc;
   final String sessionDateJalali;
   final String sessionTime;
   final int sessionNumber;
@@ -85,8 +111,10 @@ class LeaveRequestModel {
     required this.parentName,
     this.parentPhone = '۰۹۱۲۱۱۱۰۰۰۱',
     required this.classId,
+    this.teacherPersonId = '',
     required this.courseTitle,
     required this.teacherName,
+    this.leaveDateUtc,
     required this.sessionDateJalali,
     required this.sessionTime,
     required this.sessionNumber,
@@ -114,6 +142,7 @@ class LeaveRequestModel {
     String? rejectionReason,
     String? reviewerName,
     String? reviewerNotes,
+    DateTime? leaveDateUtc,
     DateTime? updatedAt,
   }) {
     return LeaveRequestModel(
@@ -124,8 +153,10 @@ class LeaveRequestModel {
       parentName: parentName,
       parentPhone: parentPhone,
       classId: classId,
+      teacherPersonId: teacherPersonId,
       courseTitle: courseTitle ?? this.courseTitle,
       teacherName: teacherName ?? this.teacherName,
+      leaveDateUtc: leaveDateUtc ?? this.leaveDateUtc,
       sessionDateJalali: sessionDateJalali ?? this.sessionDateJalali,
       sessionTime: sessionTime ?? this.sessionTime,
       sessionNumber: sessionNumber ?? this.sessionNumber,
@@ -506,6 +537,199 @@ class RequestsRepository extends ChangeNotifier {
     }
 
     return Result.success(updated);
+  }
+
+  // ─── عملیات مرخصی استاد (Teacher Leave Requests) ─────────────────────────
+  // این دسته مستقیماً با /api/v1/academic/leave-requests در ارتباط است؛ آیتم‌های
+  // آن با جریان مرخصی هنرجو (شکل بالا) کاملاً جدا هستند.
+
+  LeaveRequestModel _parseTeacherLeaveFromApi(Map<String, dynamic> json) {
+    final id = json['id']?.toString() ?? '';
+    final classId = json['classGroupId']?.toString() ?? '';
+    final leaveDate =
+        DateTime.tryParse(json['leaveDateUtc']?.toString() ?? '')?.toLocal();
+
+    String courseTitle = '';
+    String teacherName = '';
+    String sessionTime = '';
+    try {
+      final cg = AcademicRepository.instance.classGroups
+          .firstWhere((c) => c.id == classId);
+      courseTitle = cg.courseTitle.isEmpty ? 'کلاس' : cg.courseTitle;
+      teacherName = cg.teacherName;
+      final schedule = cg.scheduleTimeFormatted;
+      if (!schedule.contains('تعریف نشده')) {
+        sessionTime = schedule;
+      }
+    } catch (_) {}
+
+    final statusRaw = json['status']?.toString() ?? 'Pending';
+    RequestStatus status;
+    switch (statusRaw.toLowerCase()) {
+      case 'approved':
+        status = RequestStatus.approved;
+      case 'rejected':
+        status = RequestStatus.rejected;
+      case 'cancelled':
+        status = RequestStatus.cancelled;
+      default:
+        status = RequestStatus.pending;
+    }
+
+    final createdAtStr = json['createdAt']?.toString();
+    final createdAt =
+        DateTime.tryParse(createdAtStr ?? '') ?? DateTime.now();
+
+    return LeaveRequestModel(
+      id: id,
+      teacherPersonId: json['teacherPersonId']?.toString() ?? '',
+      studentId: '',
+      studentName: '',
+      parentId: '',
+      parentName: '',
+      classId: classId,
+      courseTitle: courseTitle,
+      teacherName: teacherName,
+      leaveDateUtc: leaveDate,
+      sessionDateJalali:
+          leaveDate != null ? JalaliUtils.formatJalali(leaveDate) : 'بدون تاریخ',
+      sessionTime: sessionTime,
+      sessionNumber: (json['sessionNumber'] as num?)?.toInt() ?? 1,
+      reasonCategory: leaveReasonCategoryToLabel(json['reasonCategory']?.toString()),
+      description: json['description']?.toString() ?? '',
+      attachmentName: json['attachmentName']?.toString(),
+      status: status,
+      rejectionReason: json['rejectionReason']?.toString(),
+      reviewerNotes: json['reviewerNotes']?.toString(),
+      createdAt: createdAt,
+      updatedAt:
+          DateTime.tryParse(json['updatedAt']?.toString() ?? '') ?? createdAt,
+    );
+  }
+
+  /// واکشی مرخصی‌های استاد از سرور؛ سرور برای کاربرِ استاد فقط مرخصی‌های خودش را برمی‌گرداند.
+  Future<Result<List<LeaveRequestModel>>> fetchTeacherLeaveRequests() async {
+    if (_apiClient == null) {
+      return Result.failure(const AppError(
+          code: 'not_initialized', message: 'اتصال به سرور برقرار نیست'));
+    }
+    try {
+      final res = await _apiClient!.get<dynamic>(
+        ApiEndpoints.teacherLeaveRequests,
+        fromJson: (json) => json,
+      );
+      if (res.isFailure) return Result.failure(res.error);
+
+      final rawList = res.value is List ? (res.value as List) : const [];
+      final items = <LeaveRequestModel>[];
+      for (final item in rawList) {
+        if (item is Map) {
+          items.add(_parseTeacherLeaveFromApi(item.cast<String, dynamic>()));
+        }
+      }
+      return Result.success(items);
+    } catch (e) {
+      return Result.failure(AppError(
+          code: 'unknown_error', message: 'خطا در دریافت مرخصی‌ها: $e'));
+    }
+  }
+
+  /// ثبت درخواست مرخصی جدید توسط استاد.
+  Future<Result<LeaveRequestModel>> createTeacherLeaveRequest({
+    required String classGroupId,
+    required DateTime leaveDateUtc,
+    required int sessionNumber,
+    required String reasonCategoryLabel,
+    required String description,
+    String? attachmentName,
+  }) async {
+    if (_apiClient == null) {
+      return Result.failure(const AppError(
+          code: 'not_initialized', message: 'اتصال به سرور برقرار نیست'));
+    }
+    try {
+      final payload = <String, dynamic>{
+        'classGroupId': classGroupId,
+        'leaveDateUtc': leaveDateUtc.toUtc().toIso8601String(),
+        'sessionNumber': sessionNumber,
+        'reasonCategory': leaveReasonCategoryToApi(reasonCategoryLabel),
+        'description': description,
+      };
+      if (attachmentName != null && attachmentName.trim().isNotEmpty) {
+        payload['attachmentName'] = attachmentName.trim();
+      }
+
+      final res = await _apiClient!.post<dynamic>(
+        ApiEndpoints.teacherLeaveRequests,
+        data: payload,
+        fromJson: (json) => json,
+      );
+      if (res.isFailure) return Result.failure(res.error);
+
+      final created =
+          _parseTeacherLeaveFromApi(res.value is Map ? res.value.cast<String, dynamic>() : <String, dynamic>{});
+      return Result.success(created);
+    } catch (e) {
+      return Result.failure(AppError(
+          code: 'unknown_error', message: 'خطا در ثبت مرخصی: $e'));
+    }
+  }
+
+  /// ویرایش درخواست مرخصی در انتظار بررسی توسط استاد.
+  Future<Result<bool>> updateTeacherLeaveRequest({
+    required String id,
+    required DateTime leaveDateUtc,
+    required int sessionNumber,
+    required String reasonCategoryLabel,
+    required String description,
+    String? attachmentName,
+  }) async {
+    if (_apiClient == null) {
+      return Result.failure(const AppError(
+          code: 'not_initialized', message: 'اتصال به سرور برقرار نیست'));
+    }
+    try {
+      final payload = <String, dynamic>{
+        'leaveDateUtc': leaveDateUtc.toUtc().toIso8601String(),
+        'sessionNumber': sessionNumber,
+        'reasonCategory': leaveReasonCategoryToApi(reasonCategoryLabel),
+        'description': description,
+      };
+      if (attachmentName != null && attachmentName.trim().isNotEmpty) {
+        payload['attachmentName'] = attachmentName.trim();
+      }
+
+      final res = await _apiClient!.put<dynamic>(
+        ApiEndpoints.teacherLeaveRequestDetail(id),
+        data: payload,
+        fromJson: (json) => json,
+      );
+      if (res.isFailure) return Result.failure(res.error);
+      return Result.success(true);
+    } catch (e) {
+      return Result.failure(AppError(
+          code: 'unknown_error', message: 'خطا در ویرایش مرخصی: $e'));
+    }
+  }
+
+  /// لغو (حذف) درخواست مرخصی در انتظار بررسی توسط استاد.
+  /// سرور حذف فیزیکی نمی‌کند؛ وضعیت را به Cancelled تغییر می‌دهد.
+  Future<Result<bool>> cancelTeacherLeaveRequest(String id) async {
+    if (_apiClient == null) {
+      return Result.failure(const AppError(
+          code: 'not_initialized', message: 'اتصال به سرور برقرار نیست'));
+    }
+    try {
+      final res = await _apiClient!.delete<dynamic>(
+        ApiEndpoints.teacherLeaveRequestDetail(id),
+        fromJson: (json) => json,
+      );
+      if (res.isFailure) return Result.failure(res.error);
+      return Result.success(true);
+    } catch (e) {
+      return Result.failure(AppError(
+          code: 'unknown_error', message: 'خطا در حذف مرخصی: $e'));
+    }
   }
 
   // ─── عملیات رزرو جلسات جبرانی ─────────────────────────────────────────────

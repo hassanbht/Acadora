@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/jalali_utils.dart';
+import '../../auth/application/auth_controller.dart';
 import '../data/academic_repository.dart';
 import '../../branches/application/branches_controller.dart';
 import '../../branches/presentation/widgets/room_management_dialog.dart';
@@ -310,6 +311,17 @@ class _WeeklyScheduleReportScreenState
   @override
   Widget build(BuildContext context) {
     ref.watch(academicRepositoryProvider);
+    final authState = ref.watch(authControllerProvider);
+    final currentUser = authState.session?.user;
+    final currentUserPersonId = currentUser?.personId ?? '';
+    final userRole = currentUser?.role.toLowerCase() ?? '';
+    final userCapabilities = currentUser?.capabilities ?? [];
+
+    // Check if user is a teacher (not admin/manager)
+    final isTeacherOnly = userRole == 'teacher' &&
+        !userCapabilities.contains('academy.manage') &&
+        !userCapabilities.contains('*');
+
     final searchQuery = ref.watch(weeklyScheduleSearchProvider);
     final selectedCourseFilter = ref.watch(weeklyScheduleCourseFilterProvider);
     final selectedTeacherFilter =
@@ -346,8 +358,13 @@ class _WeeklyScheduleReportScreenState
         ? ((totalEnrolled / totalCapacity) * 100).toStringAsFixed(1)
         : '0';
 
-    // Apply search filter
+    // Apply search filter and teacher filter
     final filteredClasses = classesList.where((c) {
+      // For teachers, only show their own classes
+      if (isTeacherOnly && c.teacherId != currentUserPersonId) {
+        return false;
+      }
+
       final matchesSearch = searchQuery.isEmpty ||
           c.title.toLowerCase().contains(searchQuery.toLowerCase()) ||
           c.courseTitle.toLowerCase().contains(searchQuery.toLowerCase()) ||

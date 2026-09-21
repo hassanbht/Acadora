@@ -25,30 +25,49 @@ class TeacherReportCardsManagementScreen extends ConsumerStatefulWidget {
 
 class _TeacherReportCardsManagementScreenState
     extends ConsumerState<TeacherReportCardsManagementScreen> {
-
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
     final user = authState.session?.user;
     final teacherName = user?.fullName ?? '';
+    final currentUserPersonId = user?.personId ?? '';
+    final userRole = user?.role.toLowerCase() ?? '';
+    final userCapabilities = user?.capabilities ?? [];
 
-    final selectedClassId = ref.watch(teacherReportCardsSelectedClassIdProvider);
+    // Check if user is a teacher (not admin/manager)
+    final isTeacherOnly = userRole == 'teacher' &&
+        !userCapabilities.contains('academy.manage') &&
+        !userCapabilities.contains('*');
+
+    final selectedClassId =
+        ref.watch(teacherReportCardsSelectedClassIdProvider);
     final searchQuery = ref.watch(teacherReportCardsSearchQueryProvider);
     final academicRepo = ref.watch(academicRepositoryProvider);
     final classes = academicRepo.classes;
-    final effectiveClassId = (selectedClassId.isEmpty && classes.isNotEmpty)
-        ? classes.first.id
-        : (selectedClassId.isNotEmpty && !classes.any((c) => c.id == selectedClassId) && classes.isNotEmpty)
-            ? classes.first.id
-            : selectedClassId;
+
+    // Filter classes based on teacher access
+    final availableClasses = isTeacherOnly
+        ? classes.where((c) => c.teacherId == currentUserPersonId).toList()
+        : classes;
+
+    final effectiveClassId =
+        (selectedClassId.isEmpty && availableClasses.isNotEmpty)
+            ? availableClasses.first.id
+            : (selectedClassId.isNotEmpty &&
+                    !availableClasses.any((c) => c.id == selectedClassId) &&
+                    availableClasses.isNotEmpty)
+                ? availableClasses.first.id
+                : selectedClassId;
 
     final evalState = ref.watch(evaluationsControllerProvider);
     final reportCards = evalState.reportCards;
 
     final currentStudents = <Map<String, String>>[];
-    for (final rc in reportCards.where((r) => effectiveClassId.isEmpty || r.classId == effectiveClassId)) {
+    for (final rc in reportCards.where(
+        (r) => effectiveClassId.isEmpty || r.classId == effectiveClassId)) {
       if (!currentStudents.any((s) => s['name'] == rc.studentName)) {
-        currentStudents.add({'id': rc.studentId, 'name': rc.studentName, 'phone': ''});
+        currentStudents
+            .add({'id': rc.studentId, 'name': rc.studentName, 'phone': ''});
       }
     }
 
@@ -78,13 +97,16 @@ class _TeacherReportCardsManagementScreenState
       body: Column(
         children: [
           // ۱. نوار مشخصات استاد و انتخاب کلاس
-          _buildTeacherHeader(teacherName, currentStudents.length, reportCards, classes, effectiveClassId),
+          _buildTeacherHeader(teacherName, currentStudents.length, reportCards,
+              availableClasses, effectiveClassId),
 
           // ۲. نوار جستجو
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
-              onChanged: (val) => ref.read(teacherReportCardsSearchQueryProvider.notifier).state = val.trim(),
+              onChanged: (val) => ref
+                  .read(teacherReportCardsSearchQueryProvider.notifier)
+                  .state = val.trim(),
               decoration: InputDecoration(
                 hintText: 'جستجوی نام هنرجو جهت ثبت نمره یا مشاهده کارنامه...',
                 prefixIcon: const Icon(Icons.search, size: 20),
@@ -95,7 +117,8 @@ class _TeacherReportCardsManagementScreenState
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide(color: Colors.grey.shade300),
                 ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                contentPadding:
+                    const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
               ),
             ),
           ),
@@ -109,14 +132,18 @@ class _TeacherReportCardsManagementScreenState
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.assignment_outlined, size: 64, color: Colors.grey.shade400),
+                          Icon(Icons.assignment_outlined,
+                              size: 64, color: Colors.grey.shade400),
                           const SizedBox(height: 16),
                           Text(
                             searchQuery.isNotEmpty
                                 ? 'هنرجویی با این نام در این کلاس یافت نشد'
                                 : 'هنوز کارنامه‌ای برای این کلاس صادر نشده است.\nبا کلیک بر روی دکمه «صدور کارنامه جدید» اولین کارنامه را ثبت نمایید.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: Colors.grey.shade600, fontSize: 13, height: 1.6),
+                            style: TextStyle(
+                                color: Colors.grey.shade600,
+                                fontSize: 13,
+                                height: 1.6),
                           ),
                         ],
                       ),
@@ -126,38 +153,40 @@ class _TeacherReportCardsManagementScreenState
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
                     itemCount: filteredStudents.length,
                     itemBuilder: (context, index) {
-                final student = filteredStudents[index];
-                final studentId = student['id']!;
-                final studentName = student['name']!;
+                      final student = filteredStudents[index];
+                      final studentId = student['id']!;
+                      final studentName = student['name']!;
 
-                // پیدا کردن کارنامه موجود برای این هنرجو
-                final existingCard = reportCards.firstWhere(
-                  (rc) => rc.studentId == studentId || rc.studentName == studentName,
-                  orElse: () => ReportCardModel(
-                    reportCardId: '',
-                    studentId: '',
-                    studentName: '',
-                    courseTitle: '',
-                    instructorName: '',
-                    termJalali: '',
-                    overallGrade: '',
-                    evalDateJalali: '',
-                    skills: const [],
-                    overallFeedback: '',
-                    teacherSignatureSeal: '',
-                    isPublishedToParents: false,
+                      // پیدا کردن کارنامه موجود برای این هنرجو
+                      final existingCard = reportCards.firstWhere(
+                        (rc) =>
+                            rc.studentId == studentId ||
+                            rc.studentName == studentName,
+                        orElse: () => ReportCardModel(
+                          reportCardId: '',
+                          studentId: '',
+                          studentName: '',
+                          courseTitle: '',
+                          instructorName: '',
+                          termJalali: '',
+                          overallGrade: '',
+                          evalDateJalali: '',
+                          skills: const [],
+                          overallFeedback: '',
+                          teacherSignatureSeal: '',
+                          isPublishedToParents: false,
+                        ),
+                      );
+
+                      final hasCard = existingCard.reportCardId.isNotEmpty;
+
+                      return _buildStudentReportCardTile(
+                        student: student,
+                        existingCard: hasCard ? existingCard : null,
+                        teacherName: teacherName,
+                      );
+                    },
                   ),
-                );
-
-                final hasCard = existingCard.reportCardId.isNotEmpty;
-
-                return _buildStudentReportCardTile(
-                  student: student,
-                  existingCard: hasCard ? existingCard : null,
-                  teacherName: teacherName,
-                );
-              },
-            ),
           ),
         ],
       ),
@@ -165,7 +194,12 @@ class _TeacherReportCardsManagementScreenState
   }
 
   // --- نوار سربرگ استاد و انتخاب کلاس ---
-  Widget _buildTeacherHeader(String teacherName, int totalStudents, List<ReportCardModel> reportCards, List<ClassGroupItem> classes, String effectiveClassId) {
+  Widget _buildTeacherHeader(
+      String teacherName,
+      int totalStudents,
+      List<ReportCardModel> reportCards,
+      List<ClassGroupItem> classes,
+      String effectiveClassId) {
     final issuedCount = reportCards
         .where((r) => effectiveClassId.isEmpty || r.classId == effectiveClassId)
         .length;
@@ -239,7 +273,8 @@ class _TeacherReportCardsManagementScreenState
                               padding: EdgeInsets.symmetric(vertical: 4),
                               child: Text(
                                 'کلاسی در سامانه تعریف نشده است',
-                                style: TextStyle(fontSize: 11, color: Colors.grey),
+                                style:
+                                    TextStyle(fontSize: 11, color: Colors.grey),
                               ),
                             ),
                           ]
@@ -247,7 +282,9 @@ class _TeacherReportCardsManagementScreenState
                             .map((c) => Padding(
                                   padding: const EdgeInsets.only(left: 8),
                                   child: _buildClassChip(
-                                      c.id, '${c.courseTitle} (${c.title})', effectiveClassId),
+                                      c.id,
+                                      '${c.courseTitle} (${c.title})',
+                                      effectiveClassId),
                                 ))
                             .toList(),
                   ),
@@ -263,14 +300,20 @@ class _TeacherReportCardsManagementScreenState
   Widget _buildClassChip(String classId, String title, String currentClassId) {
     final isSelected = currentClassId == classId;
     return ChoiceChip(
-      label: Text(title, style: TextStyle(fontSize: 11, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+      label: Text(title,
+          style: TextStyle(
+              fontSize: 11,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
       selected: isSelected,
       selectedColor: const Color(0xFF0D9488).withOpacity(0.15),
       labelStyle: TextStyle(
         color: isSelected ? const Color(0xFF0F766E) : Colors.black87,
       ),
       onSelected: (val) {
-        if (val) ref.read(teacherReportCardsSelectedClassIdProvider.notifier).state = classId;
+        if (val) {
+          ref.read(teacherReportCardsSelectedClassIdProvider.notifier).state =
+              classId;
+        }
       },
     );
   }
@@ -289,7 +332,9 @@ class _TeacherReportCardsManagementScreenState
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: hasCard ? const Color(0xFF0D9488).withOpacity(0.35) : Colors.grey.shade200,
+          color: hasCard
+              ? const Color(0xFF0D9488).withOpacity(0.35)
+              : Colors.grey.shade200,
           width: 1.2,
         ),
       ),
@@ -318,18 +363,21 @@ class _TeacherReportCardsManagementScreenState
                     children: [
                       Text(
                         student['name']!,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 14),
                       ),
                       Text(
                         'شماره ولی: ${student['phone']}',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                        style: TextStyle(
+                            fontSize: 11, color: Colors.grey.shade600),
                       ),
                     ],
                   ),
                 ),
                 if (hasCard)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
                       color: const Color(0xFF10B981).withOpacity(0.12),
                       borderRadius: BorderRadius.circular(8),
@@ -337,7 +385,8 @@ class _TeacherReportCardsManagementScreenState
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.verified, size: 14, color: Color(0xFF10B981)),
+                        const Icon(Icons.verified,
+                            size: 14, color: Color(0xFF10B981)),
                         const SizedBox(width: 4),
                         Text(
                           'معدل: ${JalaliUtils.toPersianDigits(existingCard.gpaOutOf100.toString())}٪',
@@ -352,14 +401,16 @@ class _TeacherReportCardsManagementScreenState
                   )
                 else
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
                       color: Colors.amber.shade50,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       'در انتظار صدور کارنامه',
-                      style: TextStyle(color: Colors.amber.shade900, fontSize: 11),
+                      style:
+                          TextStyle(color: Colors.amber.shade900, fontSize: 11),
                     ),
                   ),
               ],
@@ -375,7 +426,10 @@ class _TeacherReportCardsManagementScreenState
                   Expanded(
                     child: Text(
                       'رتبه: ${existingCard.overallGrade}',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFFB45309)),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                          color: Color(0xFFB45309)),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -393,14 +447,16 @@ class _TeacherReportCardsManagementScreenState
                 runSpacing: 4,
                 children: existingCard.skills.take(3).map((s) {
                   return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
                       color: Colors.grey.shade100,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
                       '${s.skillName}: ${JalaliUtils.toPersianDigits(s.scoreOutOf10.toString())}',
-                      style: TextStyle(fontSize: 10, color: Colors.grey.shade800),
+                      style:
+                          TextStyle(fontSize: 10, color: Colors.grey.shade800),
                     ),
                   );
                 }).toList(),
@@ -425,34 +481,43 @@ class _TeacherReportCardsManagementScreenState
               children: [
                 if (hasCard) ...[
                   IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                    icon: const Icon(Icons.delete_outline,
+                        color: Colors.red, size: 20),
                     tooltip: 'حذف کارنامه',
                     onPressed: () => _confirmDeleteReportCard(existingCard),
                   ),
                   const SizedBox(width: 4),
                   OutlinedButton.icon(
                     onPressed: () {
-                      ref.read(evaluationsControllerProvider.notifier).selectReportCard(existingCard.reportCardId);
+                      ref
+                          .read(evaluationsControllerProvider.notifier)
+                          .selectReportCard(existingCard.reportCardId);
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const StudentReportCardScreen()),
+                        MaterialPageRoute(
+                            builder: (_) => const StudentReportCardScreen()),
                       );
                     },
                     icon: const Icon(Icons.visibility_outlined, size: 16),
-                    label: const Text('مشاهده رسمی', style: TextStyle(fontSize: 12)),
+                    label: const Text('مشاهده رسمی',
+                        style: TextStyle(fontSize: 12)),
                     style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
                     ),
                   ),
                   const SizedBox(width: 8),
                   ElevatedButton.icon(
-                    onPressed: () => _openEditDialog(existingCard, teacherName: teacherName),
+                    onPressed: () =>
+                        _openEditDialog(existingCard, teacherName: teacherName),
                     icon: const Icon(Icons.edit_note, size: 16),
-                    label: const Text('ویرایش نمرات', style: TextStyle(fontSize: 12)),
+                    label: const Text('ویرایش نمرات',
+                        style: TextStyle(fontSize: 12)),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF0D9488),
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 6),
                     ),
                   ),
                 ] else ...[
@@ -463,11 +528,13 @@ class _TeacherReportCardsManagementScreenState
                       teacherName: teacherName,
                     ),
                     icon: const Icon(Icons.post_add, size: 16),
-                    label: const Text('صدور و نمره‌دهی کارنامه', style: TextStyle(fontSize: 12)),
+                    label: const Text('صدور و نمره‌دهی کارنامه',
+                        style: TextStyle(fontSize: 12)),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF0D9488),
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 8),
                     ),
                   ),
                 ],
@@ -520,7 +587,8 @@ class _TeacherReportCardsManagementScreenState
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('حذف کارنامه توصیفی'),
-        content: Text('آیا از حذف کارنامه رسمی ${card.studentName} در ${card.termJalali} اطمینان دارید؟'),
+        content: Text(
+            'آیا از حذف کارنامه رسمی ${card.studentName} در ${card.termJalali} اطمینان دارید؟'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -528,15 +596,19 @@ class _TeacherReportCardsManagementScreenState
           ),
           ElevatedButton(
             onPressed: () async {
-              await ref.read(evaluationsControllerProvider.notifier).deleteEvaluation(card.reportCardId);
+              await ref
+                  .read(evaluationsControllerProvider.notifier)
+                  .deleteEvaluation(card.reportCardId);
               Navigator.pop(ctx);
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('کارنامه توصیفی با موفقیت حذف گردید')),
+                  const SnackBar(
+                      content: Text('کارنامه توصیفی با موفقیت حذف گردید')),
                 );
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red, foregroundColor: Colors.white),
             child: const Text('تایید حذف'),
           ),
         ],
@@ -553,7 +625,9 @@ class _TeacherReportCardsManagementScreenState
           'اساتید محترم می‌توانند برای هر دوره و هر هنرجو، شایستگی‌های مهارتی را از ۱ تا ۱۰ نمره‌دهی کرده و توصیفات کیفی، نقاط قوت و زمینه‌های رشد را ثبت نمایند. با فعال بودن گزینه انتشار، اولیا در پرتال خود کارنامه را به صورت زنده مشاهده می‌نمایند.',
         ),
         actions: [
-          ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('متوجه شدم')),
+          ElevatedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('متوجه شدم')),
         ],
       ),
     );

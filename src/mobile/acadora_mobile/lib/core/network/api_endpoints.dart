@@ -175,6 +175,11 @@ class ApiEndpoints {
   // Requests
   static const String leaveRequests = '/api/v1/requests/leaves';
   static String leaveRequestDetail(String id) => '/api/v1/requests/leaves/$id';
+  static const String teacherLeaveRequests = '/api/v1/academic/leave-requests';
+  static String teacherLeaveRequestDetail(String id) =>
+      '/api/v1/academic/leave-requests/$id';
+  static String teacherLeaveRequestReview(String id) =>
+      '/api/v1/academic/leave-requests/$id/review';
   static const String makeupBookings = '/api/v1/requests/makeups';
 
   // Portfolio

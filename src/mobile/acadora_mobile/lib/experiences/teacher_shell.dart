@@ -8,6 +8,7 @@ import '../features/auth/presentation/change_password_screen.dart';
 import '../features/attendance/presentation/teacher_attendance_screen.dart';
 import '../features/academic/presentation/weekly_schedule_report_screen.dart';
 import '../features/requests/presentation/requests_approval_center_screen.dart';
+import '../features/requests/presentation/teacher_leave_requests_screen.dart';
 import '../features/requests/data/requests_repository.dart';
 import '../features/evaluations/presentation/teacher_report_cards_management_screen.dart';
 import '../features/assignments/presentation/teacher_assignments_screen.dart';
@@ -31,7 +32,9 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
     final teacherName = user?.fullName;
 
     return Scaffold(
-      appBar: (selectedNavIndex == 2 || selectedNavIndex == 3)
+      appBar: (selectedNavIndex == 2 ||
+              selectedNavIndex == 3 ||
+              selectedNavIndex == 4)
           ? null // Those screens have their own rich AppBars
           : AppBar(
               title: const Text('میز کار استاد '),
@@ -61,6 +64,13 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
                     ref.read(teacherNavIndexProvider.notifier).state = 3;
                   },
                 ),
+                IconButton(
+                  icon: const Icon(Icons.event_busy_outlined),
+                  tooltip: 'مرخصی‌های من',
+                  onPressed: () {
+                    ref.read(teacherNavIndexProvider.notifier).state = 4;
+                  },
+                ),
                 const SizedBox(width: 8),
               ],
             ),
@@ -69,6 +79,7 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
         1 => const WeeklyScheduleReportScreen(),
         2 => const TeacherReportCardsManagementScreen(),
         3 => RequestsApprovalCenterScreen(filterTeacherName: teacherName),
+        4 => const TeacherLeaveRequestsScreen(),
         _ => _buildProfileView(),
       },
       bottomNavigationBar: NavigationBar(
@@ -95,6 +106,11 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
             icon: Icon(Icons.rule_folder_outlined),
             selectedIcon: Icon(Icons.rule_folder),
             label: 'مرخصی و جبرانی',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.event_busy_outlined),
+            selectedIcon: Icon(Icons.event_busy),
+            label: 'مرخصی‌های من',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
