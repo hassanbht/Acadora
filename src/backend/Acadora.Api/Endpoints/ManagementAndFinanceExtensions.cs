@@ -7,6 +7,7 @@ using Acadora.Modules.Finance.Domain;
 using Acadora.SharedKernel;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 namespace Acadora.Api.Endpoints;
 
@@ -879,9 +880,39 @@ public static class ManagementAndFinanceExtensions
             [FromQuery] string? studentId,
             [FromQuery] string? teacherName,
             AppDbContext db,
-            ITenantContext tenant) =>
+            ITenantContext tenant,
+            HttpContext httpContext) =>
         {
             var query = db.ProgressReportCards.AsNoTracking().Where(r => r.TenantId == tenant.TenantId);
+
+            // Get current user's person ID if they are a teacher
+            var subClaim = httpContext.User.FindFirst("sub")?.Value ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            Guid? currentPersonId = null;
+            if (Guid.TryParse(subClaim, out var userId))
+            {
+                var currentUser = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAtUtc == null);
+                if (currentUser != null)
+                {
+                    currentPersonId = currentUser.PersonId;
+                }
+            }
+
+            // If current user is a teacher, filter to their own classes
+            if (currentPersonId.HasValue)
+            {
+                var person = await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == currentPersonId.Value && p.DeletedAtUtc == null);
+                if (person != null && person.Type == PersonType.Teacher)
+                {
+                    // Get all class groups where this teacher is the instructor
+                    var teacherClassIds = await db.ClassGroups
+                        .AsNoTracking()
+                        .Where(c => c.TeacherPersonId == currentPersonId.Value && c.DeletedAtUtc == null)
+                        .Select(c => c.Id)
+                        .ToListAsync();
+
+                    query = query.Where(r => teacherClassIds.Contains(r.ClassGroupId));
+                }
+            }
 
             if (!string.IsNullOrWhiteSpace(studentId) && Guid.TryParse(studentId, out var sGuid))
             {

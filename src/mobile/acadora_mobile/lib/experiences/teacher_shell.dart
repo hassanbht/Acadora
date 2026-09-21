@@ -4,6 +4,7 @@ import '../core/theme.dart';
 import '../core/jalali_utils.dart';
 import '../features/auth/application/auth_controller.dart';
 import '../features/auth/presentation/widgets/profile_switcher_widget.dart';
+import '../features/auth/presentation/change_password_screen.dart';
 import '../features/attendance/presentation/teacher_attendance_screen.dart';
 import '../features/academic/presentation/weekly_schedule_report_screen.dart';
 import '../features/requests/presentation/requests_approval_center_screen.dart';
@@ -199,10 +200,17 @@ class _TeacherShellState extends ConsumerState<TeacherShell> {
                 },
               ),
               const Divider(height: 1),
-              const ListTile(
-                leading: Icon(Icons.lock_reset),
-                title: Text('تنظیمات امنیت و ورود بیومتریک'),
-                trailing: Icon(Icons.chevron_left),
+              ListTile(
+                leading: const Icon(Icons.lock_reset),
+                title: const Text('تنظیمات امنیت و ورود بیومتریک'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const ChangePasswordScreen()),
+                  );
+                },
               ),
             ],
           ),

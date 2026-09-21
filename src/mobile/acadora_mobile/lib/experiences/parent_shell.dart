@@ -29,9 +29,12 @@ class _ParentShellState extends ConsumerState<ParentShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final user = ref.read(authControllerProvider).session?.user;
       if (user != null) {
+        // For guardians, use personId (which points to the Guardian person record)
+        final guardianId =
+            user.personId.isNotEmpty ? user.personId : user.userId;
         ref
             .read(parentControllerProvider.notifier)
-            .loadChildren(guardianId: user.userId);
+            .loadChildren(guardianId: guardianId);
       }
     });
   }

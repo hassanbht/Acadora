@@ -50,6 +50,7 @@ public static class AppPermissions
     public const string FinanceCollect = "finance.collect";
     public const string FinanceRefund = "finance.refund";
     public const string FinancePayrollManage = "finance.payroll.manage";
+    public const string FinancePayrollViewOwn = "finance.payroll.view_own";
 
     // CRM & Leads
     public const string CrmLeadsRead = "crm.leads.read";
@@ -72,7 +73,7 @@ public static class AppPermissions
         ClassesRead, ClassesManage, ClassesSchedule,
         SessionsRead, SessionsManage,
         AttendanceRead, AttendanceMark, AttendanceFinalize, AttendanceCorrect,
-        FinanceRead, FinanceInvoicesManage, FinanceCollect, FinanceRefund, FinancePayrollManage,
+        FinanceRead, FinanceInvoicesManage, FinanceCollect, FinanceRefund, FinancePayrollManage, FinancePayrollViewOwn,
         CrmLeadsRead, CrmLeadsManage,
         ReportsView, ReportsFinance, AuditView
     ];

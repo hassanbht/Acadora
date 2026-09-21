@@ -383,7 +383,7 @@ auth.MapPost("/login", async (AuthLoginRequest req, AppDbContext db, IPasswordHa
 
     var person = await db.Persons.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == user.PersonId);
     var (role, permissions) = await ResolveRoleAndPermissionsAsync(user, db);
-    var (accessToken, expiresInSeconds) = IssueAccessToken(user.Id, user.TenantId, req.Username, role, permissions, keyBytes);
+    var (accessToken, expiresInSeconds) = IssueAccessToken(user.Id, user.TenantId, req.Username ?? string.Empty, role, permissions, keyBytes);
     var refreshToken = IssueRefreshToken(db, hasher, user.TenantId, user.Id, clock.UtcNow, req.DeviceId);
 
     user.RecordLogin(clock.UtcNow);
@@ -402,6 +402,7 @@ auth.MapPost("/login", async (AuthLoginRequest req, AppDbContext db, IPasswordHa
         user = new
         {
             userId = user.Id,
+            personId = user.PersonId,
             fullName = person?.FullName ?? req.Username,
             phoneNumber = person?.MobilePhone?.Value ?? string.Empty,
             role,
@@ -529,6 +530,7 @@ auth.MapPost("/verify-otp", async (VerifyOtpRequest req, AppDbContext db, IPassw
         user = new
         {
             userId = user.Id,
+            personId = user.PersonId,
             fullName = person.FullName,
             phoneNumber = phone,
             role,
@@ -538,6 +540,141 @@ auth.MapPost("/verify-otp", async (VerifyOtpRequest req, AppDbContext db, IPassw
         tenant = new { tenantId = user.TenantId, brandName = string.Empty }
     });
 }).WithName("VerifyOtp").AllowAnonymous();
+
+auth.MapPost("/register", async (RegisterRequest req, AppDbContext db, IPasswordHasher hasher, IClock clock, RateLimitingEngine rateLimiter) =>
+{
+    var phoneResult = PhoneNumber.Create(req.PhoneNumber);
+    if (phoneResult.IsFailure)
+    {
+        return ProblemWithCode(phoneResult.Error.Message, 400, phoneResult.Error.Code);
+    }
+    var phone = phoneResult.Value.Value;
+
+    var password = req.Password?.Trim() ?? string.Empty;
+    var confirmPassword = req.ConfirmPassword?.Trim() ?? string.Empty;
+
+    if (password.Length < 6)
+    {
+        return ProblemWithCode("رمز عبور باید حداقل ۶ کاراکتر باشد", 400, "auth.password_too_short");
+    }
+
+    if (password != confirmPassword)
+    {
+        return ProblemWithCode("رمز عبور و تکرار آن مطابقت ندارند", 400, "auth.password_mismatch");
+    }
+
+    var rateCheck = rateLimiter.CheckAndRecordAttempt($"register:{phone}", maxAttemptsPerWindow: 10, windowSeconds: 300);
+    if (!rateCheck.IsAllowed)
+    {
+        return ProblemWithCode("تعداد درخواست ثبت‌نام بیش از حد مجاز است. کمی صبر کنید", 429, "register.rate_limited");
+    }
+
+    var existingPerson = await db.Persons.IgnoreQueryFilters()
+        .FirstOrDefaultAsync(p => p.MobilePhone != null && p.MobilePhone.Value == phone && p.DeletedAtUtc == null);
+    
+    if (existingPerson != null)
+    {
+        var existingUser = await db.Users.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(u => u.PersonId == existingPerson.Id && u.DeletedAtUtc == null);
+        
+        if (existingUser != null)
+        {
+            return ProblemWithCode("کاربری با این شماره موبایل قبلاً ثبت‌نام کرده است", 409, "register.user_exists");
+        }
+    }
+
+    var tenant = await db.Tenants.IgnoreQueryFilters()
+        .FirstOrDefaultAsync(t => t.Status == TenantStatus.Active);
+    
+    if (tenant == null)
+    {
+        return ProblemWithCode("هیچ آموزشگاه فعالی یافت نشد", 400, "register.no_active_tenant");
+    }
+
+    var tenantId = tenant.Id;
+    var defaultRole = await db.Roles.IgnoreQueryFilters()
+        .FirstOrDefaultAsync(r => r.Name == "Member" && r.TenantId == tenantId);
+
+    Guid personId;
+    if (existingPerson == null)
+    {
+        var fullName = req.FullName?.Trim() ?? "کاربر";
+        var nameParts = fullName.Split(' ', 2);
+        var firstName = nameParts[0];
+        var lastName = nameParts.Length > 1 ? nameParts[1] : "";
+
+        var personResult = Person.Create(
+            tenantId,
+            firstName,
+            lastName,
+            PersonType.Guardian,
+            phoneResult.Value);
+        
+        if (personResult.IsFailure)
+        {
+            return ProblemWithCode(personResult.Error.Message, 400, personResult.Error.Code);
+        }
+
+        db.Persons.Add(personResult.Value);
+        await db.SaveChangesAsync();
+        personId = personResult.Value.Id;
+    }
+    else
+    {
+        personId = existingPerson.Id;
+    }
+
+    var username = phone;
+    var passwordHash = hasher.HashPassword(password);
+    var roleIds = defaultRole != null ? new List<Guid> { defaultRole.Id } : new List<Guid>();
+
+    var userResult = AppUser.Create(
+        tenantId,
+        personId,
+        username,
+        passwordHash,
+        null,
+        roleIds);
+
+    if (userResult.IsFailure)
+    {
+        return ProblemWithCode(userResult.Error.Message, 400, userResult.Error.Code);
+    }
+
+    db.Users.Add(userResult.Value);
+    await db.SaveChangesAsync();
+
+    var person = await db.Persons.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == personId);
+    var (role, permissions) = await ResolveRoleAndPermissionsAsync(userResult.Value, db);
+    var (accessToken, expiresInSeconds) = IssueAccessToken(userResult.Value.Id, userResult.Value.TenantId, username, role, permissions, keyBytes);
+    var refreshToken = IssueRefreshToken(db, hasher, userResult.Value.TenantId, userResult.Value.Id, clock.UtcNow, req.DeviceId);
+
+    userResult.Value.RecordLogin(clock.UtcNow);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        accessToken,
+        refreshToken,
+        expiresInSeconds,
+        tenantId = userResult.Value.TenantId,
+        username = username,
+        role,
+        permissions,
+        isInitialPassword = false,
+        user = new
+        {
+            userId = userResult.Value.Id,
+            personId = personId,
+            fullName = person?.FullName ?? username,
+            phoneNumber = phone,
+            role,
+            capabilities = permissions,
+            isInitialPassword = false
+        },
+        tenant = new { tenantId = userResult.Value.TenantId, brandName = string.Empty }
+    });
+}).WithName("Register").AllowAnonymous();
 
 auth.MapPost("/refresh", async (RefreshTokenRequestDto req, AppDbContext db, IPasswordHasher hasher, IClock clock) =>
 {
@@ -3454,11 +3591,34 @@ classes.MapPost("/sessions/{sessionId:guid}/reschedule", async (Guid sessionId, 
     });
 }).RequireCapability(AppPermissions.ClassesSchedule);
 
-classes.MapGet("/weekly-schedule", async (Guid? branchId, Guid? teacherId, Guid? courseId, AppDbContext db, ITenantContext tenant) =>
+classes.MapGet("/weekly-schedule", async (Guid? branchId, Guid? teacherId, Guid? courseId, AppDbContext db, ITenantContext tenant, HttpContext httpContext) =>
 {
     var query = db.ClassGroups
         .Include(c => c.SchedulePatterns)
         .Where(c => c.DeletedAtUtc == null);
+
+    // Get current user's person ID if they are a teacher
+    var subClaim = httpContext.User.FindFirst("sub")?.Value ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    Guid? currentPersonId = null;
+    if (Guid.TryParse(subClaim, out var userId))
+    {
+        var currentUser = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAtUtc == null);
+        if (currentUser != null)
+        {
+            currentPersonId = currentUser.PersonId;
+        }
+    }
+
+    // If teacherId is not provided but current user is a teacher, filter to their own classes
+    if (!teacherId.HasValue && currentPersonId.HasValue)
+    {
+        // Check if current user is a teacher by looking at their person type
+        var person = await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == currentPersonId.Value && p.DeletedAtUtc == null);
+        if (person != null && person.Type == PersonType.Teacher)
+        {
+            teacherId = currentPersonId.Value;
+        }
+    }
 
     if (branchId.HasValue) query = query.Where(c => c.BranchId == branchId.Value);
     if (teacherId.HasValue) query = query.Where(c => c.TeacherPersonId == teacherId.Value);
@@ -3525,6 +3685,249 @@ placements.MapPost("/", async (CreatePlacementTestDto dto, IValidator<CreatePlac
         message = "جلسه تعیین سطح با موفقیت در دیتابیس ثبت گردید"
     });
 }).RequireCapability(AppPermissions.StudentsCreate);
+
+// --- Teacher Leave Requests Endpoints ---
+var leaveRequests = app.MapGroup("/api/v1/academic/leave-requests").WithTags("Teacher Leave Requests");
+
+leaveRequests.MapGet("", async (AppDbContext db, ITenantContext tenant, HttpContext httpContext) =>
+{
+    var subClaim = httpContext.User.FindFirst("sub")?.Value ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    if (!Guid.TryParse(subClaim, out var userId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var currentUser = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAtUtc == null);
+    if (currentUser == null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var query = db.TeacherLeaveRequests.AsNoTracking().Where(r => r.TenantId == tenant.TenantId);
+
+    // If current user is a teacher, filter to their own requests
+    var person = await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == currentUser.PersonId && p.DeletedAtUtc == null);
+    if (person != null && person.Type == PersonType.Teacher)
+    {
+        query = query.Where(r => r.TeacherPersonId == currentUser.PersonId);
+    }
+
+    var list = await query.OrderByDescending(r => r.CreatedAtUtc).ToListAsync();
+
+    return Results.Ok(list.Select(r => new
+    {
+        id = r.Id,
+        teacherPersonId = r.TeacherPersonId,
+        classGroupId = r.ClassGroupId,
+        leaveDateUtc = r.LeaveDateUtc,
+        sessionNumber = r.SessionNumber,
+        reasonCategory = r.ReasonCategory.ToString(),
+        description = r.Description,
+        attachmentName = r.AttachmentName,
+        status = r.Status.ToString(),
+        rejectionReason = r.RejectionReason,
+        reviewedByPersonId = r.ReviewedByPersonId,
+        reviewerNotes = r.ReviewerNotes,
+        reviewedAtUtc = r.ReviewedAtUtc,
+        createdAt = r.CreatedAtUtc,
+        updatedAt = r.UpdatedAtUtc
+    }));
+}).RequireCapability(AppPermissions.AttendanceRead);
+
+leaveRequests.MapPost("", async (CreateTeacherLeaveRequestDto dto, IValidator<CreateTeacherLeaveRequestDto> validator, AppDbContext db, ITenantContext tenant, HttpContext httpContext) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var subClaim = httpContext.User.FindFirst("sub")?.Value ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    if (!Guid.TryParse(subClaim, out var userId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var currentUser = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAtUtc == null);
+    if (currentUser == null)
+    {
+        return Results.Unauthorized();
+    }
+
+    // Verify the class exists and belongs to this teacher
+    var classGroup = await db.ClassGroups.FirstOrDefaultAsync(c => c.Id == dto.ClassGroupId && c.TeacherPersonId == currentUser.PersonId && c.DeletedAtUtc == null);
+    if (classGroup == null)
+    {
+        return Results.BadRequest(new { error = "class.not_found_or_not_teacher", message = "کلاس یافت نشد یا شما مدرس این کلاس نیستید" });
+    }
+
+    var leaveRequest = TeacherLeaveRequest.Create(
+        tenant.TenantId,
+        currentUser.PersonId,
+        dto.ClassGroupId,
+        dto.LeaveDateUtc,
+        dto.SessionNumber,
+        dto.ReasonCategory,
+        dto.Description,
+        dto.AttachmentName);
+
+    db.TeacherLeaveRequests.Add(leaveRequest);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/api/v1/academic/leave-requests/{leaveRequest.Id}", new
+    {
+        id = leaveRequest.Id,
+        teacherPersonId = leaveRequest.TeacherPersonId,
+        classGroupId = leaveRequest.ClassGroupId,
+        leaveDateUtc = leaveRequest.LeaveDateUtc,
+        sessionNumber = leaveRequest.SessionNumber,
+        reasonCategory = leaveRequest.ReasonCategory.ToString(),
+        description = leaveRequest.Description,
+        status = leaveRequest.Status.ToString(),
+        message = "درخواست مرخصی با موفقیت ثبت شد"
+    });
+}).RequireCapability(AppPermissions.AttendanceMark);
+
+leaveRequests.MapPut("/{id:guid}", async (Guid id, UpdateTeacherLeaveRequestDto dto, IValidator<UpdateTeacherLeaveRequestDto> validator, AppDbContext db, ITenantContext tenant, HttpContext httpContext) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var subClaim = httpContext.User.FindFirst("sub")?.Value ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    if (!Guid.TryParse(subClaim, out var userId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var currentUser = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAtUtc == null);
+    if (currentUser == null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var leaveRequest = await db.TeacherLeaveRequests.FirstOrDefaultAsync(r => r.Id == id && r.TenantId == tenant.TenantId);
+    if (leaveRequest == null)
+    {
+        return Results.NotFound(new { error = "leave_request.not_found", message = "درخواست مرخصی یافت نشد" });
+    }
+
+    // Only the teacher who created the request can edit it
+    if (leaveRequest.TeacherPersonId != currentUser.PersonId)
+    {
+        return Results.Forbid();
+    }
+
+    var updateResult = leaveRequest.Update(
+        dto.LeaveDateUtc,
+        dto.SessionNumber,
+        dto.ReasonCategory,
+        dto.Description,
+        dto.AttachmentName);
+
+    if (updateResult.IsFailure)
+    {
+        return Results.BadRequest(new { error = updateResult.Error });
+    }
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        id = leaveRequest.Id,
+        status = leaveRequest.Status.ToString(),
+        message = "درخواست مرخصی با موفقیت ویرایش شد"
+    });
+}).RequireCapability(AppPermissions.AttendanceMark);
+
+leaveRequests.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant, HttpContext httpContext) =>
+{
+    var subClaim = httpContext.User.FindFirst("sub")?.Value ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    if (!Guid.TryParse(subClaim, out var userId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var currentUser = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAtUtc == null);
+    if (currentUser == null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var leaveRequest = await db.TeacherLeaveRequests.FirstOrDefaultAsync(r => r.Id == id && r.TenantId == tenant.TenantId);
+    if (leaveRequest == null)
+    {
+        return Results.NotFound(new { error = "leave_request.not_found", message = "درخواست مرخصی یافت نشد" });
+    }
+
+    // Only the teacher who created the request can cancel it
+    if (leaveRequest.TeacherPersonId != currentUser.PersonId)
+    {
+        return Results.Forbid();
+    }
+
+    var cancelResult = leaveRequest.Cancel();
+    if (cancelResult.IsFailure)
+    {
+        return Results.BadRequest(new { error = cancelResult.Error });
+    }
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        id = leaveRequest.Id,
+        status = leaveRequest.Status.ToString(),
+        message = "درخواست مرخصی با موفقیت لغو شد"
+    });
+}).RequireCapability(AppPermissions.AttendanceMark);
+
+leaveRequests.MapPost("/{id:guid}/review", async (Guid id, ReviewTeacherLeaveRequestDto dto, IValidator<ReviewTeacherLeaveRequestDto> validator, AppDbContext db, ITenantContext tenant, HttpContext httpContext) =>
+{
+    var validation = validator.Validate(dto);
+    if (!validation.IsValid)
+        return Results.BadRequest(validation.ToDictionary());
+
+    var subClaim = httpContext.User.FindFirst("sub")?.Value ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    if (!Guid.TryParse(subClaim, out var userId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var currentUser = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAtUtc == null);
+    if (currentUser == null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var leaveRequest = await db.TeacherLeaveRequests.FirstOrDefaultAsync(r => r.Id == id && r.TenantId == tenant.TenantId);
+    if (leaveRequest == null)
+    {
+        return Results.NotFound(new { error = "leave_request.not_found", message = "درخواست مرخصی یافت نشد" });
+    }
+
+    Result reviewResult;
+    if (dto.Approved)
+    {
+        reviewResult = leaveRequest.Approve(currentUser.PersonId, dto.ReviewerNotes);
+    }
+    else
+    {
+        reviewResult = leaveRequest.Reject(dto.RejectionReason ?? "", currentUser.PersonId, dto.ReviewerNotes);
+    }
+
+    if (reviewResult.IsFailure)
+    {
+        return Results.BadRequest(new { error = reviewResult.Error });
+    }
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        id = leaveRequest.Id,
+        status = leaveRequest.Status.ToString(),
+        message = dto.Approved ? "درخواست مرخصی تایید شد" : "درخواست مرخصی رد شد"
+    });
+}).RequireCapability(AppPermissions.ClassesManage);
 
 var enrollments = app.MapGroup("/api/v1/academic/enrollments").WithTags("Enrollments");
 
@@ -6748,37 +7151,89 @@ crm.MapGet("/leads/scored", async (AppDbContext db, LeadScoringEngine engine, IC
 // B2C Portals
 var b2c = app.MapGroup("/api/v1/b2c").WithTags("B2C Portals");
 
-b2c.MapGet("/parents/{guardianId:guid}/dashboard", (Guid guardianId, ITenantContext tenant) =>
+b2c.MapGet("/parents/{guardianId:guid}/dashboard", async (Guid guardianId, AppDbContext db, ITenantContext tenant) =>
 {
-    var parentDashboard = new
+    // Get the guardian person record
+    var guardianPerson = await db.Persons.AsNoTracking()
+        .FirstOrDefaultAsync(p => p.Id == guardianId && p.DeletedAtUtc == null);
+
+    if (guardianPerson == null)
+    {
+        return Results.NotFound(new { error = "guardian.not_found", message = "ولی مورد نظر یافت نشد" });
+    }
+
+    // Get all children linked to this guardian
+    var guardianStudentLinks = await db.GuardianStudentLinks
+        .AsNoTracking()
+        .Where(gsl => gsl.GuardianPersonId == guardianId && gsl.TenantId == tenant.TenantId)
+        .ToListAsync();
+
+    if (!guardianStudentLinks.Any())
+    {
+        return Results.Ok(new
+        {
+            guardianId,
+            childrenCount = 0,
+            children = new object[] { }
+        });
+    }
+
+    var studentIds = guardianStudentLinks.Select(gsl => gsl.StudentPersonId).ToList();
+
+    // Get the student profiles
+    var students = await db.Persons
+        .AsNoTracking()
+        .Where(p => studentIds.Contains(p.Id) && p.DeletedAtUtc == null)
+        .ToListAsync();
+
+    // Get active enrollments for these students
+    var enrollments = await db.Enrollments
+        .AsNoTracking()
+        .Where(e => studentIds.Contains(e.StudentPersonId) && e.Status == EnrollmentStatus.Confirmed)
+        .ToListAsync();
+
+    var enrollmentClassIds = enrollments.Select(e => e.ClassGroupId).Distinct().ToList();
+
+    var classGroups = await db.ClassGroups
+        .AsNoTracking()
+        .Where(cg => enrollmentClassIds.Contains(cg.Id))
+        .ToListAsync();
+
+    var classGroupDictionary = classGroups.ToDictionary(cg => cg.Id);
+
+    var children = students.Select(student =>
+    {
+        var studentEnrollments = enrollments.Where(e => e.StudentPersonId == student.Id).ToList();
+        var activeCourses = studentEnrollments
+            .Select(e => classGroupDictionary.TryGetValue(e.ClassGroupId, out var cg) ? cg.Title : "دوره آموزشی")
+            .ToList();
+
+        // Calculate attendance percentage (simplified)
+        var attendancePercentage = 95.0; // Default, could be calculated from attendance records
+
+        // Get today's schedule (simplified)
+        var todaySchedule = activeCourses.Any()
+            ? activeCourses.First()
+            : "بدون کلاس امروز";
+
+        return new
+        {
+            studentId = student.Id,
+            studentName = student.FullName,
+            activeCourses = activeCourses.ToArray(),
+            todaySchedule = todaySchedule,
+            attendancePercentage = attendancePercentage,
+            overdueInstallmentsCount = 0, // Could be calculated from invoices
+            remainingDebtTomans = 0 // Could be calculated from billing accounts
+        };
+    }).ToList();
+
+    return Results.Ok(new
     {
         guardianId,
-        childrenCount = 2,
-        children = new object[]
-        {
-            new
-            {
-                studentId = Guid.NewGuid(),
-                studentName = "آراد بهتویی",
-                activeCourses = new[] { "نقاشی آبرنگ مقدماتی", "انیمیشن دوبعدی" },
-                todaySchedule = "نقاشی آبرنگ مقدماتی (16:00 - 17:30)",
-                attendancePercentage = 95.0,
-                overdueInstallmentsCount = 0,
-                remainingDebtTomans = 500000
-            },
-            new
-            {
-                studentId = Guid.NewGuid(),
-                studentName = "آوا بهتویی",
-                activeCourses = new[] { "سفالگری و حجم‌سازی" },
-                todaySchedule = "بدون کلاس امروز",
-                attendancePercentage = 100.0,
-                overdueInstallmentsCount = 0,
-                remainingDebtTomans = 0
-            }
-        }
-    };
-    return Results.Ok(parentDashboard);
+        childrenCount = children.Count,
+        children = children.ToArray()
+    });
 }).RequireCapability(AppPermissions.StudentsRead);
 
 b2c.MapPost("/requests", async (SubmitB2cRequestDto dto, IValidator<SubmitB2cRequestDto> validator, AppDbContext db, ITenantContext tenant) =>
@@ -10781,6 +11236,9 @@ galleryOps.MapPost("/artworks/{id:guid}/featured", async (Guid id, SetArtworkFea
 // used here since it's the only payroll-related capability that exists.
 var payrollOps = app.MapGroup("/api/v1/finance/payroll").WithTags("Teacher Payroll & Payslips").RequireCapability(AppPermissions.FinancePayrollManage);
 
+// Separate endpoint for teachers to view their own payslips
+var payrollTeacher = app.MapGroup("/api/v1/finance/payroll/teacher").WithTags("Teacher Payroll & Payslips").RequireCapability(AppPermissions.FinancePayrollViewOwn);
+
 payrollOps.MapGet("/teacher/{teacherId:guid}/current", async (Guid teacherId, AppDbContext db, ITenantContext tenant) =>
 {
     var payslip = await db.TeacherPayslips.FirstOrDefaultAsync(p => p.TeacherPersonId == teacherId);
@@ -10867,6 +11325,48 @@ payrollOps.MapPost("/payslips/{id:guid}/pay", async (Guid id, AppDbContext db, I
         status = payslip.Status.ToString(),
         message = "پرداخت فیش حقوقی مدرس ثبت شد."
     });
+});
+
+// Teacher-specific endpoint to view their own payslips
+payrollTeacher.MapGet("/my-payslips", async (AppDbContext db, ITenantContext tenant, HttpContext httpContext) =>
+{
+    var subClaim = httpContext.User.FindFirst("sub")?.Value ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    if (!Guid.TryParse(subClaim, out var userId))
+    {
+        return Results.Unauthorized();
+    }
+
+    var currentUser = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAtUtc == null);
+    if (currentUser == null)
+    {
+        return Results.Unauthorized();
+    }
+
+    var payslips = await db.TeacherPayslips
+        .AsNoTracking()
+        .Where(p => p.TeacherPersonId == currentUser.PersonId && p.TenantId == tenant.TenantId)
+        .OrderByDescending(p => p.CreatedAtUtc)
+        .ToListAsync();
+
+    return Results.Ok(payslips.Select(p => new
+    {
+        id = p.Id,
+        teacherPersonId = p.TeacherPersonId,
+        payrollPeriodId = p.PayrollPeriodId,
+        payrollModel = p.PayrollModel.ToString(),
+        grossAmountTomans = p.GrossAmount.ToTomans(),
+        bonusAmountTomans = p.BonusAmount.ToTomans(),
+        deductionAmountTomans = p.DeductionAmount.ToTomans(),
+        taxAmountTomans = p.TaxAmount.ToTomans(),
+        insuranceAmountTomans = p.InsuranceAmount.ToTomans(),
+        netAmountTomans = p.NetAmount.ToTomans(),
+        totalSessionsCount = p.TotalSessionsCount,
+        totalMinutes = p.TotalMinutes,
+        pendingUnconfirmedSessionsCount = p.PendingUnconfirmedSessionsCount,
+        status = p.Status.ToString(),
+        createdAt = p.CreatedAtUtc,
+        updatedAt = p.UpdatedAtUtc
+    }));
 });
 
 // --- Teacher Payroll Contracts (ACD-10001) ---
@@ -12937,6 +13437,7 @@ public sealed record AuthLoginRequest(string Username, string Password, string? 
 public sealed record SendOtpRequest(string PhoneNumber);
 public sealed record ChangePasswordRequest(string? OldPassword, string? NewPassword);
 public sealed record VerifyOtpRequest(string PhoneNumber, string Code, string? DeviceId = null);
+public sealed record RegisterRequest(string PhoneNumber, string Password, string ConfirmPassword, string? FullName = null, string? DeviceId = null);
 public sealed record RefreshTokenRequestDto(string RefreshToken, string? DeviceId = null);
 public sealed record ChangeTenantStatusRequest(TenantStatus Status);
 public sealed record InitiatePaymentRequest(Guid InvoiceId, long AmountRials, string? Gateway);

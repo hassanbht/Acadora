@@ -179,7 +179,8 @@ public sealed class AppRole : AggregateRoot<Guid>
                 [
                     AppPermissions.ClassesRead,
                     AppPermissions.SessionsRead,
-                    AppPermissions.AttendanceRead, AppPermissions.AttendanceMark, AppPermissions.AttendanceFinalize
+                    AppPermissions.AttendanceRead, AppPermissions.AttendanceMark, AppPermissions.AttendanceFinalize,
+                    AppPermissions.FinancePayrollViewOwn
                 ]),
 
             CreateSystemRole(tenantId, "Student", "هنرجو / دانش‌آموز", "مشاهده دوره‌ها، جلسات، وضعیت حضور و پرداخت فاکتورها",

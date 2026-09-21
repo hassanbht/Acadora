@@ -127,10 +127,17 @@ class ParentRepository {
     if (_mockChildren.isNotEmpty) {
       return Result.success(List.from(_mockChildren));
     }
+
+    if (guardianId == null || guardianId.isEmpty) {
+      return Result.failure(const AppError(
+        code: 'guardian.id_required',
+        message: 'شناسه ولی الزامی است',
+      ));
+    }
+
     try {
-      final gid = guardianId ?? '00000000-0000-0000-0000-000000000001';
       final result = await _apiClient.get<List<ChildProfileModel>>(
-        ApiEndpoints.parentDashboard(gid),
+        ApiEndpoints.parentDashboard(guardianId),
         fromJson: (json) {
           if (json is Map<String, dynamic> && json['children'] is List) {
             return (json['children'] as List)
@@ -145,26 +152,12 @@ class ParentRepository {
       if (result.isSuccess) {
         return result;
       }
-
-      // Fallback به اندپوینت /students
-      final studentsResult = await _apiClient.get<List<ChildProfileModel>>(
-        '/api/v1/people/students',
-        fromJson: (json) {
-          if (json is List) {
-            return json
-                .map((e) =>
-                    ChildProfileModel.fromJson(e as Map<String, dynamic>))
-                .toList();
-          }
-          return [];
-        },
-      );
-
-      if (studentsResult.isSuccess) {
-        return studentsResult;
-      }
-    } catch (_) {
+    } catch (e) {
       // حالت آفلاین / بدون اتصال
+      return Result.failure(AppError(
+        code: 'network.error',
+        message: 'خطا در اتصال به سرور: ${e.toString()}',
+      ));
     }
 
     return Result.success(const <ChildProfileModel>[]);

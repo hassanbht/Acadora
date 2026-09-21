@@ -6,7 +6,8 @@ class AuthState {
   final bool isLoading;
   final String? errorMessage;
   final AuthSessionResult? session;
-  final String activeExperience; // 'teacher', 'parent', 'student', 'staff', 'manager', 'kiosk'
+  final String
+      activeExperience; // 'teacher', 'parent', 'student', 'staff', 'manager', 'kiosk'
   final bool isOtpSent;
   final bool isInitialPassword;
 
@@ -33,17 +34,25 @@ class AuthState {
   List<String> get allowedExperiences {
     final caps = session?.user.capabilities ?? [];
     final role = session?.user.role.toLowerCase() ?? '';
-    final isFullAdmin = isAdmin || role == 'admin' || role == 'academyowner' || role == 'owner' || role == 'manager';
+    final isFullAdmin = isAdmin ||
+        role == 'admin' ||
+        role == 'academyowner' ||
+        role == 'owner' ||
+        role == 'manager';
 
     if (isFullAdmin) {
       return ['staff', 'manager', 'kiosk'];
     }
 
-    if (role == 'staff' || caps.contains('student.manage') || caps.contains('finance.collect')) {
+    if (role == 'staff' ||
+        caps.contains('student.manage') ||
+        caps.contains('finance.collect')) {
       return ['staff', 'kiosk'];
     }
 
-    if (role == 'teacher' || caps.contains('attendance.mark') || caps.contains('attendance.finalize')) {
+    if (role == 'teacher' ||
+        caps.contains('attendance.mark') ||
+        caps.contains('attendance.finalize')) {
       return ['teacher'];
     }
 
@@ -78,7 +87,8 @@ class AuthState {
   }
 }
 
-final authControllerProvider = StateNotifierProvider<AuthController, AuthState>((ref) {
+final authControllerProvider =
+    StateNotifierProvider<AuthController, AuthState>((ref) {
   final repository = ref.watch(authRepositoryProvider);
   return AuthController(repository);
 });
@@ -90,7 +100,8 @@ class AuthController extends StateNotifier<AuthState> {
       : super(initialState ?? const AuthState());
 
   /// ورود با نام کاربری و کلمه عبور (با پشتیبانی از کاربر اولیه admin/admin)
-  Future<Result<AuthSessionResult>> loginWithPassword(String username, String password) async {
+  Future<Result<AuthSessionResult>> loginWithPassword(
+      String username, String password) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     final result = await _repository.loginWithPassword(username, password);
 
@@ -106,13 +117,15 @@ class AuthController extends StateNotifier<AuthState> {
       );
       return Result.success(session);
     } else {
-      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+      state =
+          state.copyWith(isLoading: false, errorMessage: result.error.message);
       return Result.failure(result.error);
     }
   }
 
   /// تغییر رمز عبور کاربر جاری
-  Future<Result<bool>> changePassword(String oldPassword, String newPassword) async {
+  Future<Result<bool>> changePassword(
+      String oldPassword, String newPassword) async {
     final currentUserId = state.session?.user.userId;
     if (currentUserId == null) {
       return Result.failure(const AppError(
@@ -132,7 +145,8 @@ class AuthController extends StateNotifier<AuthState> {
       state = state.copyWith(isLoading: false, isInitialPassword: false);
       return Result.success(true);
     } else {
-      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+      state =
+          state.copyWith(isLoading: false, errorMessage: result.error.message);
       return Result.failure(result.error);
     }
   }
@@ -145,12 +159,14 @@ class AuthController extends StateNotifier<AuthState> {
       state = state.copyWith(isLoading: false, isOtpSent: true);
       return Result.success(true);
     } else {
-      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+      state =
+          state.copyWith(isLoading: false, errorMessage: result.error.message);
       return Result.failure(result.error);
     }
   }
 
-  Future<Result<AuthSessionResult>> verifyOtp(String phoneNumber, String otpCode) async {
+  Future<Result<AuthSessionResult>> verifyOtp(
+      String phoneNumber, String otpCode) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     final result = await _repository.verifyOtp(phoneNumber, otpCode);
 
@@ -166,7 +182,36 @@ class AuthController extends StateNotifier<AuthState> {
       );
       return Result.success(session);
     } else {
-      state = state.copyWith(isLoading: false, errorMessage: result.error.message);
+      state =
+          state.copyWith(isLoading: false, errorMessage: result.error.message);
+      return Result.failure(result.error);
+    }
+  }
+
+  Future<Result<AuthSessionResult>> register(String phoneNumber,
+      String password, String confirmPassword, String? fullName) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    final result = await _repository.register(
+      phoneNumber: phoneNumber,
+      password: password,
+      confirmPassword: confirmPassword,
+      fullName: fullName,
+    );
+
+    if (result.isSuccess) {
+      final session = result.value;
+      final initialExp = _resolveInitialExperience(session);
+
+      state = state.copyWith(
+        isLoading: false,
+        session: session,
+        activeExperience: initialExp,
+        isInitialPassword: session.isInitialPassword,
+      );
+      return Result.success(session);
+    } else {
+      state =
+          state.copyWith(isLoading: false, errorMessage: result.error.message);
       return Result.failure(result.error);
     }
   }
@@ -175,10 +220,14 @@ class AuthController extends StateNotifier<AuthState> {
     final role = session.user.role.toLowerCase();
     final caps = session.user.capabilities;
 
-    if (role == 'admin' || role == 'academyowner' || role == 'owner') return 'staff';
+    if (role == 'admin' || role == 'academyowner' || role == 'owner') {
+      return 'staff';
+    }
     if (role == 'manager' || caps.contains('academy.manage')) return 'manager';
     if (role == 'staff' || caps.contains('student.manage')) return 'staff';
-    if (role == 'teacher' || caps.contains('attendance.finalize')) return 'teacher';
+    if (role == 'teacher' || caps.contains('attendance.finalize')) {
+      return 'teacher';
+    }
     if (role == 'kiosk' || caps.contains('kiosk.access')) return 'kiosk';
     if (role == 'student') return 'student';
     return 'parent';

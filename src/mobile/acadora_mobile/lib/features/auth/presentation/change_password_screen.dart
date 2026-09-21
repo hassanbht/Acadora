@@ -9,12 +9,16 @@ class ChangePasswordScreen extends ConsumerStatefulWidget {
   const ChangePasswordScreen({super.key});
 
   @override
-  ConsumerState<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
+  ConsumerState<ChangePasswordScreen> createState() =>
+      _ChangePasswordScreenState();
 }
 
-final obscureOldPasswordProvider = StateProvider.autoDispose<bool>((ref) => true);
-final obscureNewPasswordProvider = StateProvider.autoDispose<bool>((ref) => true);
-final obscureConfirmPasswordProvider = StateProvider.autoDispose<bool>((ref) => true);
+final obscureOldPasswordProvider =
+    StateProvider.autoDispose<bool>((ref) => true);
+final obscureNewPasswordProvider =
+    StateProvider.autoDispose<bool>((ref) => true);
+final obscureConfirmPasswordProvider =
+    StateProvider.autoDispose<bool>((ref) => true);
 
 class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   final _formKey = GlobalKey<FormState>();
@@ -36,7 +40,9 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     final oldPass = _oldPasswordController.text.trim();
     final newPass = _newPasswordController.text.trim();
 
-    final result = await ref.read(authControllerProvider.notifier).changePassword(oldPass, newPass);
+    final result = await ref
+        .read(authControllerProvider.notifier)
+        .changePassword(oldPass, newPass);
 
     if (mounted) {
       if (result.isSuccess) {
@@ -84,7 +90,8 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
             child: Card(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24)),
               elevation: 3,
               child: Padding(
                 padding: const EdgeInsets.all(28),
@@ -122,7 +129,8 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                             ? 'کاربر: ${user.fullName} (${user.phoneNumber.isNotEmpty ? user.phoneNumber : user.userId})'
                             : 'لطفاً رمز عبور فعلی و جدید خود را وارد نمایید.',
                         textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(color: Colors.grey.shade600),
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: Colors.grey.shade600),
                       ),
                       const SizedBox(height: 24),
 
@@ -137,12 +145,15 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                           ),
                           child: Row(
                             children: [
-                              Icon(Icons.info_outline, color: Colors.amber.shade900, size: 22),
+                              Icon(Icons.info_outline,
+                                  color: Colors.amber.shade900, size: 22),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
                                   'شما در حال حاضر با «رمز عبور اولیه» وارد شده‌اید. جهت ارتقای امنیت حساب، رمز خود را تغییر دهید.',
-                                  style: TextStyle(fontSize: 12, color: Colors.amber.shade900),
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.amber.shade900),
                                 ),
                               ),
                             ],
@@ -158,14 +169,19 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                           labelText: 'رمز عبور فعلی',
                           prefixIcon: const Icon(Icons.password),
                           suffixIcon: IconButton(
-                            icon: Icon(obscureOld ? Icons.visibility_off : Icons.visibility),
-                            onPressed: () => ref.read(obscureOldPasswordProvider.notifier).state = !obscureOld,
+                            icon: Icon(obscureOld
+                                ? Icons.visibility_off
+                                : Icons.visibility),
+                            onPressed: () => ref
+                                .read(obscureOldPasswordProvider.notifier)
+                                .state = !obscureOld,
                           ),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14)),
                         ),
                         validator: (val) {
                           if (val == null || val.trim().isEmpty) {
-                             return 'رمز عبور فعلی را وارد نمایید';
+                            return 'رمز عبور فعلی را وارد نمایید';
                           }
                           return null;
                         },
@@ -181,17 +197,22 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                           labelText: 'رمز عبور جدید',
                           prefixIcon: const Icon(Icons.lock_outline),
                           suffixIcon: IconButton(
-                            icon: Icon(obscureNew ? Icons.visibility_off : Icons.visibility),
-                            onPressed: () => ref.read(obscureNewPasswordProvider.notifier).state = !obscureNew,
+                            icon: Icon(obscureNew
+                                ? Icons.visibility_off
+                                : Icons.visibility),
+                            onPressed: () => ref
+                                .read(obscureNewPasswordProvider.notifier)
+                                .state = !obscureNew,
                           ),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14)),
                         ),
                         validator: (val) {
                           if (val == null || val.trim().isEmpty) {
                             return 'رمز عبور جدید را وارد نمایید';
                           }
-                          if (val.trim().length < 4) {
-                            return 'رمز عبور جدید باید حداقل ۴ کاراکتر باشد';
+                          if (val.trim().length < 6) {
+                            return 'رمز عبور جدید باید حداقل ۶ کاراکتر باشد';
                           }
                           return null;
                         },
@@ -207,10 +228,15 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                           labelText: 'تکرار رمز عبور جدید',
                           prefixIcon: const Icon(Icons.lock_clock_outlined),
                           suffixIcon: IconButton(
-                            icon: Icon(obscureConfirm ? Icons.visibility_off : Icons.visibility),
-                            onPressed: () => ref.read(obscureConfirmPasswordProvider.notifier).state = !obscureConfirm,
+                            icon: Icon(obscureConfirm
+                                ? Icons.visibility_off
+                                : Icons.visibility),
+                            onPressed: () => ref
+                                .read(obscureConfirmPasswordProvider.notifier)
+                                .state = !obscureConfirm,
                           ),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14)),
                         ),
                         validator: (val) {
                           if (val != _newPasswordController.text) {
@@ -226,17 +252,20 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                         onPressed: authState.isLoading ? null : _submit,
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14)),
                         ),
                         child: authState.isLoading
                             ? const SizedBox(
                                 height: 20,
                                 width: 20,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.white),
                               )
                             : const Text(
                                 'ثبت و ذخیره رمز جدید',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 15),
                               ),
                       ),
                       const SizedBox(height: 28),
@@ -296,7 +325,8 @@ class _KioskQrSectionState extends ConsumerState<_KioskQrSection> {
         _qr = result.value;
         _error = null;
       });
-      final refreshIn = result.value.secondsRemaining > 0 ? result.value.secondsRemaining : 1;
+      final refreshIn =
+          result.value.secondsRemaining > 0 ? result.value.secondsRemaining : 1;
       if (!_isDisposed) {
         _timer = Timer(Duration(seconds: refreshIn), _load);
       }
@@ -316,13 +346,15 @@ class _KioskQrSectionState extends ConsumerState<_KioskQrSection> {
       children: [
         Text(
           'کد ورود/خروج کیوسک',
-          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+          style:
+              theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 4),
         Text(
           'این کد هر ۵ دقیقه تغییر می‌کند. آن را جلوی دستگاه کیوسک بگیرید تا ورود یا خروج شما ثبت شود.',
           textAlign: TextAlign.center,
-          style: theme.textTheme.bodySmall?.copyWith(color: Colors.grey.shade600),
+          style:
+              theme.textTheme.bodySmall?.copyWith(color: Colors.grey.shade600),
         ),
         const SizedBox(height: 16),
         if (_qr != null)

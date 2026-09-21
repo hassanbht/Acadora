@@ -148,6 +148,7 @@ public sealed class AppDbContext : DbContext
     // Makeup Sessions & Safety Alerts (Phase 6)
     public DbSet<MakeupSessionRequest> MakeupSessionRequests => Set<MakeupSessionRequest>();
     public DbSet<SafetyAlert> SafetyAlerts => Set<SafetyAlert>();
+    public DbSet<TeacherLeaveRequest> TeacherLeaveRequests => Set<TeacherLeaveRequest>();
 
     // Finance & Billing (Phase 7)
     public DbSet<BillingAccount> BillingAccounts => Set<BillingAccount>();

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/auth_controller.dart';
@@ -13,8 +12,9 @@ class OtpLoginScreen extends ConsumerStatefulWidget {
   ConsumerState<OtpLoginScreen> createState() => _OtpLoginScreenState();
 }
 
-final otpCountdownProvider = StateProvider.autoDispose<int>((ref) => 120);
 final obscurePasswordProvider = StateProvider.autoDispose<bool>((ref) => true);
+final obscureConfirmPasswordProvider =
+    StateProvider.autoDispose<bool>((ref) => true);
 
 class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
     with SingleTickerProviderStateMixin {
@@ -24,10 +24,10 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
 
-  // OTP Login Controllers
+  // Registration Controllers
   final _phoneController = TextEditingController();
-  final _otpController = TextEditingController();
-  Timer? _timer;
+  final _confirmPasswordController = TextEditingController();
+  final _fullNameController = TextEditingController();
 
   @override
   void initState() {
@@ -41,22 +41,9 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
     _usernameController.dispose();
     _passwordController.dispose();
     _phoneController.dispose();
-    _otpController.dispose();
-    _timer?.cancel();
+    _confirmPasswordController.dispose();
+    _fullNameController.dispose();
     super.dispose();
-  }
-
-  void _startTimer() {
-    _timer?.cancel();
-    ref.read(otpCountdownProvider.notifier).state = 120;
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      final current = ref.read(otpCountdownProvider);
-      if (current > 0) {
-        ref.read(otpCountdownProvider.notifier).state = current - 1;
-      } else {
-        timer.cancel();
-      }
-    });
   }
 
   Future<void> _handlePasswordLogin() async {
@@ -84,9 +71,13 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
     }
   }
 
-  Future<void> _handleSendOtp() async {
+  Future<void> _handleRegister() async {
     if (ref.read(authControllerProvider).isLoading) return;
     final phone = _phoneController.text.trim();
+    final password = _passwordController.text.trim();
+    final confirmPassword = _confirmPasswordController.text.trim();
+    final fullName = _fullNameController.text.trim();
+
     if (phone.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('لطفاً شماره همراه را وارد نمایید')),
@@ -105,20 +96,28 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
       return;
     }
 
-    final result =
-        await ref.read(authControllerProvider.notifier).sendOtp(phone);
-    if (result.isSuccess) {
-      _startTimer();
+    if (password.isEmpty || confirmPassword.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('لطفاً رمز عبور و تکرار آن را وارد نمایید')),
+      );
+      return;
     }
-  }
 
-  Future<void> _handleVerifyOtp() async {
-    if (ref.read(authControllerProvider).isLoading) return;
-    final otp = _otpController.text.trim();
-    if (otp.isEmpty) return;
-    final result = await ref
-        .read(authControllerProvider.notifier)
-        .verifyOtp(_phoneController.text.trim(), otp);
+    if (password.length < 6) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('رمز عبور باید حداقل ۶ کاراکتر باشد')),
+      );
+      return;
+    }
+
+    final result = await ref.read(authControllerProvider.notifier).register(
+          phone,
+          password,
+          confirmPassword,
+          fullName.isEmpty ? null : fullName,
+        );
+
     if (result.isSuccess) {
       widget.onLoginSuccess?.call();
     }
@@ -207,11 +206,11 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
                         tabs: const [
                           Tab(
                             icon: Icon(Icons.password, size: 18),
-                            text: 'نام کاربری و رمز',
+                            text: 'ورود',
                           ),
                           Tab(
-                            icon: Icon(Icons.sms_outlined, size: 18),
-                            text: 'کد تایید پیامکی',
+                            icon: Icon(Icons.person_add, size: 18),
+                            text: 'ثبت نام',
                           ),
                         ],
                       ),
@@ -249,7 +248,7 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
                       builder: (context, _) {
                         return _tabController.index == 0
                             ? _buildPasswordLoginForm(authState, theme)
-                            : _buildOtpLoginForm(authState, theme);
+                            : _buildRegistrationForm(authState, theme);
                       },
                     ),
                   ],
@@ -339,115 +338,123 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
     );
   }
 
-  Widget _buildOtpLoginForm(AuthState authState, ThemeData theme) {
-    final countdown = ref.watch(otpCountdownProvider);
-    if (!authState.isOtpSent) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: _phoneController,
-            keyboardType: TextInputType.phone,
-            textDirection: TextDirection.ltr,
-            textInputAction: TextInputAction.done,
-            maxLength: 11,
-            inputFormatters: [
-              const IranDigitsOnlyFormatter(maxLength: 11),
-            ],
-            onSubmitted: (_) => _handleSendOtp(),
-            decoration: InputDecoration(
-              labelText: 'Phone Number (شماره موبایل)',
-              hintText: '۰۹۱۲۳۴۵۶۷۸۹',
-              prefixIcon: const Icon(Icons.phone_android),
-              border:
-                  OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-              counterText: '',
-            ),
+  Widget _buildRegistrationForm(AuthState authState, ThemeData theme) {
+    final obscurePassword = ref.watch(obscurePasswordProvider);
+    final obscureConfirmPassword = ref.watch(obscureConfirmPasswordProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _fullNameController,
+          textDirection: TextDirection.rtl,
+          textAlign: TextAlign.right,
+          keyboardType: TextInputType.name,
+          textInputAction: TextInputAction.next,
+          onSubmitted: (_) => FocusScope.of(context).nextFocus(),
+          decoration: InputDecoration(
+            labelText: 'نام و نام خانوادگی (اختیاری)',
+            hintText: 'علی محمدی',
+            prefixIcon: const Icon(Icons.person_outline),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
-          const SizedBox(height: 20),
-          ElevatedButton(
-            onPressed: authState.isLoading ? null : _handleSendOtp,
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
-            ),
-            child: authState.isLoading
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
-                  )
-                : const Text('دریافت کد تایید'),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _phoneController,
+          keyboardType: TextInputType.phone,
+          textDirection: TextDirection.ltr,
+          textAlign: TextAlign.left,
+          textInputAction: TextInputAction.next,
+          maxLength: 11,
+          inputFormatters: [
+            const IranDigitsOnlyFormatter(maxLength: 11),
+          ],
+          onSubmitted: (_) => FocusScope.of(context).nextFocus(),
+          decoration: InputDecoration(
+            labelText: 'شماره موبایل (نام کاربری)',
+            hintText: '۰۹۱۲۳۴۵۶۷۸۹',
+            prefixIcon: const Icon(Icons.phone_android),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+            counterText: '',
           ),
-        ],
-      );
-    } else {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: _otpController,
-            keyboardType: TextInputType.number,
-            textDirection: TextDirection.ltr,
-            textInputAction: TextInputAction.done,
-            maxLength: 5,
-            inputFormatters: [
-              const IranDigitsOnlyFormatter(maxLength: 5),
-            ],
-            onSubmitted: (_) => _handleVerifyOtp(),
-            decoration: InputDecoration(
-              labelText: 'کد تایید ۵ رقمی',
-              hintText: '-----',
-              prefixIcon: const Icon(Icons.lock_clock),
-              border:
-                  OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-              counterText: '',
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _passwordController,
+          obscureText: obscurePassword,
+          textDirection: TextDirection.ltr,
+          textAlign: TextAlign.left,
+          keyboardType: TextInputType.visiblePassword,
+          textInputAction: TextInputAction.next,
+          textCapitalization: TextCapitalization.none,
+          autocorrect: false,
+          enableSuggestions: false,
+          onSubmitted: (_) => FocusScope.of(context).nextFocus(),
+          decoration: InputDecoration(
+            labelText: 'رمز عبور',
+            hintText: 'حداقل ۶ کاراکتر',
+            helperStyle: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            prefixIcon: const Icon(Icons.lock_outline),
+            suffixIcon: IconButton(
+              icon: Icon(
+                  obscurePassword ? Icons.visibility_off : Icons.visibility),
+              onPressed: () => ref
+                  .read(obscurePasswordProvider.notifier)
+                  .state = !obscurePassword,
             ),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                countdown > 0
-                    ? 'ارسال مجدد تا ${JalaliUtils.toPersianDigits(countdown.toString())} ثانیه'
-                    : 'کد را دریافت نکردید؟',
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-              ),
-              if (countdown == 0)
-                TextButton(
-                  onPressed: () {
-                    ref
-                        .read(authControllerProvider.notifier)
-                        .sendOtp(_phoneController.text.trim());
-                    _startTimer();
-                  },
-                  child: const Text('ارسال دوباره کد',
-                      style: TextStyle(fontSize: 12)),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _confirmPasswordController,
+          obscureText: obscureConfirmPassword,
+          textDirection: TextDirection.ltr,
+          textAlign: TextAlign.left,
+          keyboardType: TextInputType.visiblePassword,
+          textInputAction: TextInputAction.done,
+          textCapitalization: TextCapitalization.none,
+          autocorrect: false,
+          enableSuggestions: false,
+          onSubmitted: (_) => _handleRegister(),
+          decoration: InputDecoration(
+            labelText: 'تکرار رمز عبور',
+            hintText: 'تکرار رمز عبور',
+            helperStyle: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            prefixIcon: const Icon(Icons.lock_outline),
+            suffixIcon: IconButton(
+              icon: Icon(obscureConfirmPassword
+                  ? Icons.visibility_off
+                  : Icons.visibility),
+              onPressed: () => ref
+                  .read(obscureConfirmPasswordProvider.notifier)
+                  .state = !obscureConfirmPassword,
+            ),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+        const SizedBox(height: 20),
+        ElevatedButton(
+          onPressed: authState.isLoading ? null : _handleRegister,
+          style: ElevatedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+          child: authState.isLoading
+              ? const SizedBox(
+                  height: 20,
+                  width: 20,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: Colors.white),
+                )
+              : const Text(
+                  'ثبت نام',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                 ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          ElevatedButton(
-            onPressed: authState.isLoading ? null : _handleVerifyOtp,
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
-            ),
-            child: authState.isLoading
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
-                  )
-                : const Text('ورود به سامانه'),
-          ),
-        ],
-      );
-    }
+        ),
+      ],
+    );
   }
 }

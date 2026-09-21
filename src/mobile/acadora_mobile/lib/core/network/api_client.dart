@@ -142,7 +142,8 @@ class ApiClient {
           return handler.next(options);
         },
         onResponse: (response, handler) {
-          AppLogger.debug('HTTP', '<-- ${response.statusCode} ${response.requestOptions.method} ${response.requestOptions.uri}');
+          AppLogger.debug('HTTP',
+              '<-- ${response.statusCode} ${response.requestOptions.method} ${response.requestOptions.uri}');
           return handler.next(response);
         },
         onError: (DioException error, handler) async {
@@ -150,12 +151,18 @@ class ApiClient {
           final uri = error.requestOptions.uri;
           final method = error.requestOptions.method;
           final payloadStr = _formatPayloadForLog(error.requestOptions.data);
-          AppLogger.error('HTTP', '<-- ERROR $statusCode $method $uri\n   ↳ Sent Payload: $payloadStr\n   ↳ Error: ${error.message}', error);
+          AppLogger.error(
+              'HTTP',
+              '<-- ERROR $statusCode $method $uri\n   ↳ Sent Payload: $payloadStr\n   ↳ Error: ${error.message}',
+              error);
 
           // خودکارسازی بازیابی نشست کاربری (401 Refresh Token Recovery)
-          if (statusCode == 401 && !error.requestOptions.path.contains('/auth/')) {
+          if (statusCode == 401 &&
+              !error.requestOptions.path.contains('/auth/')) {
             final refreshToken = await SecureTokenStorage.getRefreshToken();
-            if (refreshToken != null && refreshToken.isNotEmpty && refreshToken.contains('.')) {
+            if (refreshToken != null &&
+                refreshToken.isNotEmpty &&
+                refreshToken.contains('.')) {
               final refreshed = await _tryRefreshToken(refreshToken);
               if (refreshed) {
                 final options = error.requestOptions;
@@ -176,10 +183,13 @@ class ApiClient {
           }
 
           if (_shouldRetry(error)) {
-            final retryCount = error.requestOptions.extra['retryCount'] as int? ?? 0;
+            final retryCount =
+                error.requestOptions.extra['retryCount'] as int? ?? 0;
             if (retryCount < 3) {
-              final delayMs = 300 * (1 << retryCount); // 300ms, 600ms, 1200ms exponential backoff
-              AppLogger.warning('HTTP', 'Retrying request ($retryCount/3) in ${delayMs}ms: $uri');
+              final delayMs = 300 *
+                  (1 << retryCount); // 300ms, 600ms, 1200ms exponential backoff
+              AppLogger.warning('HTTP',
+                  'Retrying request ($retryCount/3) in ${delayMs}ms: $uri');
               await Future.delayed(Duration(milliseconds: delayMs));
 
               final options = error.requestOptions;
@@ -203,7 +213,8 @@ class ApiClient {
     if (_isRefreshing) return false;
     _isRefreshing = true;
     try {
-      AppLogger.info('HTTP', 'Token expired (401). Attempting automatic refresh with server...');
+      AppLogger.info('HTTP',
+          'Token expired (401). Attempting automatic refresh with server...');
       final refreshDio = Dio(BaseOptions(
         baseUrl: _dio.options.baseUrl,
         connectTimeout: const Duration(seconds: 10),
@@ -283,7 +294,8 @@ class ApiClient {
     required T Function(dynamic json) fromJson,
   }) async {
     if (_isTesting) {
-      return Result.failure(const AppError(code: 'test_offline', message: 'Test offline environment'));
+      return Result.failure(const AppError(
+          code: 'test_offline', message: 'Test offline environment'));
     }
     try {
       final response = await _dio.get(path, queryParameters: queryParameters);
@@ -291,7 +303,8 @@ class ApiClient {
     } on DioException catch (e) {
       return _handleDioError<T>(e);
     } catch (e) {
-      return Result.failure(AppError(code: 'unknown_error', message: e.toString()));
+      return Result.failure(
+          AppError(code: 'unknown_error', message: e.toString()));
     }
   }
 
@@ -301,7 +314,8 @@ class ApiClient {
     required T Function(dynamic json) fromJson,
   }) async {
     if (_isTesting) {
-      return Result.failure(const AppError(code: 'test_offline', message: 'Test offline environment'));
+      return Result.failure(const AppError(
+          code: 'test_offline', message: 'Test offline environment'));
     }
     try {
       final response = await _dio.post(path, data: data);
@@ -309,7 +323,8 @@ class ApiClient {
     } on DioException catch (e) {
       return _handleDioError<T>(e);
     } catch (e) {
-      return Result.failure(AppError(code: 'unknown_error', message: e.toString()));
+      return Result.failure(
+          AppError(code: 'unknown_error', message: e.toString()));
     }
   }
 
@@ -319,7 +334,8 @@ class ApiClient {
     required T Function(dynamic json) fromJson,
   }) async {
     if (_isTesting) {
-      return Result.failure(const AppError(code: 'test_offline', message: 'Test offline environment'));
+      return Result.failure(const AppError(
+          code: 'test_offline', message: 'Test offline environment'));
     }
     try {
       final response = await _dio.put(path, data: data);
@@ -327,7 +343,8 @@ class ApiClient {
     } on DioException catch (e) {
       return _handleDioError<T>(e);
     } catch (e) {
-      return Result.failure(AppError(code: 'unknown_error', message: e.toString()));
+      return Result.failure(
+          AppError(code: 'unknown_error', message: e.toString()));
     }
   }
 
@@ -336,7 +353,8 @@ class ApiClient {
     required T Function(dynamic json) fromJson,
   }) async {
     if (_isTesting) {
-      return Result.failure(const AppError(code: 'test_offline', message: 'Test offline environment'));
+      return Result.failure(const AppError(
+          code: 'test_offline', message: 'Test offline environment'));
     }
     try {
       final response = await _dio.delete(path);
@@ -344,7 +362,8 @@ class ApiClient {
     } on DioException catch (e) {
       return _handleDioError<T>(e);
     } catch (e) {
-      return Result.failure(AppError(code: 'unknown_error', message: e.toString()));
+      return Result.failure(
+          AppError(code: 'unknown_error', message: e.toString()));
     }
   }
 
@@ -375,7 +394,8 @@ class ApiClient {
     }
 
     if (value is Map) {
-      return value.map((k, v) => MapEntry(k.toString(), _sanitizeValue(v, k.toString())));
+      return value.map(
+          (k, v) => MapEntry(k.toString(), _sanitizeValue(v, k.toString())));
     }
     if (value is List) {
       return value.map((item) => _sanitizeValue(item, keyName)).toList();
@@ -386,7 +406,8 @@ class ApiClient {
         map[field.key] = _sanitizeValue(field.value, field.key);
       }
       for (final file in value.files) {
-        map[file.key] = '[File: ${file.value.filename} (${file.value.length} bytes)]';
+        map[file.key] =
+            '[File: ${file.value.filename} (${file.value.length} bytes)]';
       }
       return map;
     }
@@ -416,7 +437,10 @@ class ApiClient {
         code: 'network.timeout',
         message: ErrorMapper.mapToMessage('network.timeout'),
       );
-      AppLogger.error('API_CLIENT', 'Network timeout: $method $uri\n   ↳ Sent Payload: $payloadStr', appErr.message);
+      AppLogger.error(
+          'API_CLIENT',
+          'Network timeout: $method $uri\n   ↳ Sent Payload: $payloadStr',
+          appErr.message);
       return Result.failure(appErr);
     }
 
@@ -430,19 +454,29 @@ class ApiClient {
           code: errorCode,
           message: ErrorMapper.mapToMessage(errorCode, customMsg),
         );
-        AppLogger.error('API_CLIENT', 'API Error response [$errorCode]: ${appErr.message}\n   ↳ Request: $method $uri\n   ↳ Sent Payload: $payloadStr', data);
+        AppLogger.error(
+            'API_CLIENT',
+            'API Error response [$errorCode]: ${appErr.message}\n   ↳ Request: $method $uri\n   ↳ Sent Payload: $payloadStr',
+            data);
         return Result.failure(appErr);
       }
 
-      // 2. ASP.NET RFC7807 ProblemDetails: {"title": "...", "detail": "...", "status": 500}
+      // 2. ASP.NET RFC7807 ProblemDetails: {"title": "...", "detail": "...", "status": 500, "error": "..."}
       if (data.containsKey('detail') || data.containsKey('title')) {
-        final detail = data['detail']?.toString() ?? data['title']?.toString() ?? 'خطای سمت سرور';
-        final status = data['status']?.toString() ?? '${error.response?.statusCode ?? 500}';
+        final detail = data['detail']?.toString() ??
+            data['title']?.toString() ??
+            'خطای سمت سرور';
+        final status = data['status']?.toString() ??
+            '${error.response?.statusCode ?? 500}';
+        final errorCode = data['error']?.toString() ?? 'server.problem_details';
         final appErr = AppError(
-          code: 'server.problem_details',
-          message: '$detail ($status)',
+          code: errorCode,
+          message: detail,
         );
-        AppLogger.error('API_CLIENT', 'ProblemDetails from server: ${appErr.message}\n   ↳ Request: $method $uri\n   ↳ Sent Payload: $payloadStr', data);
+        AppLogger.error(
+            'API_CLIENT',
+            'ProblemDetails from server: ${appErr.message}\n   ↳ Request: $method $uri\n   ↳ Sent Payload: $payloadStr',
+            data);
         return Result.failure(appErr);
       }
 
@@ -460,7 +494,10 @@ class ApiClient {
         if (errorMessages.isNotEmpty) {
           final msg = errorMessages.join(' | ');
           final appErr = AppError(code: 'validation.error', message: msg);
-          AppLogger.error('API_CLIENT', 'Validation error from server: $msg\n   ↳ Request: $method $uri\n   ↳ Sent Payload: $payloadStr', data);
+          AppLogger.error(
+              'API_CLIENT',
+              'Validation error from server: $msg\n   ↳ Request: $method $uri\n   ↳ Sent Payload: $payloadStr',
+              data);
           return Result.failure(appErr);
         }
       }
@@ -475,7 +512,10 @@ class ApiClient {
       if (validationMsgs.isNotEmpty) {
         final msg = validationMsgs.join(' | ');
         final appErr = AppError(code: 'validation.error', message: msg);
-        AppLogger.error('API_CLIENT', 'Validation error from server: $msg\n   ↳ Request: $method $uri\n   ↳ Sent Payload: $payloadStr', data);
+        AppLogger.error(
+            'API_CLIENT',
+            'Validation error from server: $msg\n   ↳ Request: $method $uri\n   ↳ Sent Payload: $payloadStr',
+            data);
         return Result.failure(appErr);
       }
     }
@@ -484,9 +524,13 @@ class ApiClient {
     if (statusCode == 401) {
       final authErr = const AppError(
         code: 'auth.unauthorized',
-        message: 'نشست کاربری شما منقضی شده است. لطفاً مجدداً وارد حساب کاربری خود شوید.',
+        message:
+            'نشست کاربری شما منقضی شده است. لطفاً مجدداً وارد حساب کاربری خود شوید.',
       );
-      AppLogger.error('API_CLIENT', 'Unauthorized (401): $method $uri\n   ↳ Sent Payload: $payloadStr', authErr.message);
+      AppLogger.error(
+          'API_CLIENT',
+          'Unauthorized (401): $method $uri\n   ↳ Sent Payload: $payloadStr',
+          authErr.message);
       return Result.failure(authErr);
     }
     if (statusCode == 403) {
@@ -494,15 +538,32 @@ class ApiClient {
         code: 'auth.forbidden',
         message: 'شما دسترسی لازم برای انجام این عملیات را ندارید.',
       );
-      AppLogger.error('API_CLIENT', 'Forbidden (403): $method $uri\n   ↳ Sent Payload: $payloadStr', forbidErr.message);
+      AppLogger.error(
+          'API_CLIENT',
+          'Forbidden (403): $method $uri\n   ↳ Sent Payload: $payloadStr',
+          forbidErr.message);
       return Result.failure(forbidErr);
+    }
+    if (statusCode == 400) {
+      final badRequestErr = AppError(
+        code: 'client_error',
+        message: 'درخواست نامعتبر است. لطفاً اطلاعات وارد شده را بررسی کنید.',
+      );
+      AppLogger.error(
+          'API_CLIENT',
+          'Bad Request (400): $method $uri\n   ↳ Sent Payload: $payloadStr',
+          badRequestErr.message);
+      return Result.failure(badRequestErr);
     }
 
     final fallbackErr = AppError(
       code: 'server_error',
       message: 'خطا در ارتباط با سرور (${statusCode ?? 500})',
     );
-    AppLogger.error('API_CLIENT', 'Unhandled API server error: ${error.message}\n   ↳ Request: $method $uri\n   ↳ Sent Payload: $payloadStr', fallbackErr.message);
+    AppLogger.error(
+        'API_CLIENT',
+        'Unhandled API server error: ${error.message}\n   ↳ Request: $method $uri\n   ↳ Sent Payload: $payloadStr',
+        fallbackErr.message);
     return Result.failure(fallbackErr);
   }
 }

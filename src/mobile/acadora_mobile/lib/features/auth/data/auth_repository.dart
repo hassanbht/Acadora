@@ -126,6 +126,8 @@ class AuthRepository {
           refreshToken: 'local-refresh-token-${localUser.userId}',
           user: SessionUserModel(
             userId: localUser.userId,
+            personId: localUser
+                .userId, // In offline mode, userId and personId are the same
             fullName: localUser.fullName,
             phoneNumber: localUser.phoneNumber,
             role: localUser.role,
@@ -185,15 +187,15 @@ class AuthRepository {
       fromJson: (json) => true,
     );
 
-    // Update local database
-    if (localUser != null) {
-      await _database.updateUserPassword(userId, cleanNew, isInitial: false);
-    }
-
-    if (result.isSuccess || localUser != null) {
+    if (result.isSuccess) {
+      // Update local database only on successful API call
+      if (localUser != null) {
+        await _database.updateUserPassword(userId, cleanNew, isInitial: false);
+      }
       return Result.success(true);
     }
 
+    // Return the API error
     return result;
   }
 
@@ -267,6 +269,57 @@ class AuthRepository {
       _apiClient.setAuthToken(session.accessToken);
       _apiClient.setTenantId(session.tenant.tenantId);
       return Result.success(session);
+    }
+
+    return result;
+  }
+
+  Future<Result<AuthSessionResult>> register({
+    required String phoneNumber,
+    required String password,
+    required String confirmPassword,
+    String? fullName,
+  }) async {
+    final cleanPhone = JalaliUtils.toEnglishDigits(phoneNumber.trim());
+    final cleanPassword = JalaliUtils.toEnglishDigits(password.trim());
+    final cleanConfirmPassword =
+        JalaliUtils.toEnglishDigits(confirmPassword.trim());
+
+    if (cleanPassword.length < 6) {
+      return Result.failure(const AppError(
+        code: 'auth.password_too_short',
+        message: 'رمز عبور باید حداقل ۶ کاراکتر باشد',
+      ));
+    }
+
+    if (cleanPassword != cleanConfirmPassword) {
+      return Result.failure(const AppError(
+        code: 'auth.password_mismatch',
+        message: 'رمز عبور و تکرار آن مطابقت ندارند',
+      ));
+    }
+
+    final deviceId = await DeviceIdentity.instance.getOrCreateDeviceId();
+    final result = await _apiClient.post<AuthSessionResult>(
+      ApiEndpoints.register,
+      data: {
+        'phoneNumber': cleanPhone,
+        'password': cleanPassword,
+        'confirmPassword': cleanConfirmPassword,
+        if (fullName != null) 'fullName': fullName.trim(),
+        'deviceId': deviceId,
+      },
+      fromJson: (json) =>
+          AuthSessionResult.fromJson(json as Map<String, dynamic>),
+    );
+
+    if (result.isSuccess) {
+      _apiClient.setAuthToken(result.value.accessToken);
+      _apiClient.setTenantId(result.value.tenant.tenantId);
+      if (result.value.refreshToken.isNotEmpty) {
+        await SecureTokenStorage.saveRefreshToken(result.value.refreshToken);
+      }
+      return result;
     }
 
     return result;
