@@ -27,7 +27,8 @@ class EquipmentLoanItemModel {
   });
 }
 
-class EquipmentLoanListNotifier extends StateNotifier<List<EquipmentLoanItemModel>> {
+class EquipmentLoanListNotifier
+    extends StateNotifier<List<EquipmentLoanItemModel>> {
   EquipmentLoanListNotifier() : super(const []);
 
   void addLoan(EquipmentLoanItemModel loan) {
@@ -44,8 +45,8 @@ class EquipmentLoanListNotifier extends StateNotifier<List<EquipmentLoanItemMode
   }
 }
 
-final equipmentLoanListProvider =
-    StateNotifierProvider.autoDispose<EquipmentLoanListNotifier, List<EquipmentLoanItemModel>>((ref) {
+final equipmentLoanListProvider = StateNotifierProvider.autoDispose<
+    EquipmentLoanListNotifier, List<EquipmentLoanItemModel>>((ref) {
   return EquipmentLoanListNotifier();
 });
 
@@ -62,35 +63,18 @@ class EquipmentLoanManagerScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<EquipmentLoanManagerScreen> createState() => _EquipmentLoanManagerScreenState();
+  ConsumerState<EquipmentLoanManagerScreen> createState() =>
+      _EquipmentLoanManagerScreenState();
 }
 
-class _EquipmentLoanManagerScreenState extends ConsumerState<EquipmentLoanManagerScreen> {
+class _EquipmentLoanManagerScreenState
+    extends ConsumerState<EquipmentLoanManagerScreen> {
   late List<EquipmentLoanItemModel> _loans;
 
   @override
   void initState() {
     super.initState();
-    _loans = widget.sampleLoans ?? [
-      EquipmentLoanItemModel(
-        id: 'loan-101',
-        assetName: 'قلم نوری وکام حرفه‌ای Wacom Intuos Pro M',
-        assetCode: 'EQ-WAC-01',
-        borrowerName: 'آرتین بهتویی',
-        borrowedDate: DateTime.now().subtract(const Duration(days: 3)),
-        dueDate: DateTime.now().add(const Duration(days: 4)),
-        isOverdue: false,
-      ),
-      EquipmentLoanItemModel(
-        id: 'loan-102',
-        assetName: 'دوربین عکاسی و استاپ‌موشن Canon EOS 80D',
-        assetCode: 'EQ-CAM-03',
-        borrowerName: 'رونیکا بهتویی',
-        borrowedDate: DateTime.now().subtract(const Duration(days: 10)),
-        dueDate: DateTime.now().subtract(const Duration(days: 2)),
-        isOverdue: true,
-      ),
-    ];
+    _loans = widget.sampleLoans ?? [];
   }
 
   void _showCheckoutDialog() {
@@ -122,10 +106,12 @@ class _EquipmentLoanManagerScreenState extends ConsumerState<EquipmentLoanManage
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
           ElevatedButton(
             onPressed: () {
-              if (assetCodeCtrl.text.trim().isNotEmpty && borrowerCtrl.text.trim().isNotEmpty) {
+              if (assetCodeCtrl.text.trim().isNotEmpty &&
+                  borrowerCtrl.text.trim().isNotEmpty) {
                 final newLoan = EquipmentLoanItemModel(
                   id: 'loan-${DateTime.now().millisecondsSinceEpoch}',
                   assetName: 'قلم نوری وکام قلم متوسط',
@@ -135,11 +121,13 @@ class _EquipmentLoanManagerScreenState extends ConsumerState<EquipmentLoanManage
                   dueDate: DateTime.now().add(const Duration(days: 7)),
                 );
                 ref.read(equipmentLoanListProvider.notifier).addLoan(newLoan);
-                widget.onCheckout?.call(assetCodeCtrl.text.trim(), borrowerCtrl.text.trim());
+                widget.onCheckout
+                    ?.call(assetCodeCtrl.text.trim(), borrowerCtrl.text.trim());
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('تجهیز «${assetCodeCtrl.text.trim()}» به ${borrowerCtrl.text.trim()} امانت داده شد.'),
+                    content: Text(
+                        'تجهیز «${assetCodeCtrl.text.trim()}» به ${borrowerCtrl.text.trim()} امانت داده شد.'),
                     backgroundColor: AcadoraTheme.successColor,
                   ),
                 );
@@ -157,7 +145,8 @@ class _EquipmentLoanManagerScreenState extends ConsumerState<EquipmentLoanManage
     widget.onReturn?.call(loan.id);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('تجهیز «${loan.assetCode}» با تایید سلامت فیزیکی استرداد گردید.'),
+        content: Text(
+            'تجهیز «${loan.assetCode}» با تایید سلامت فیزیکی استرداد گردید.'),
         backgroundColor: AcadoraTheme.successColor,
       ),
     );
@@ -175,7 +164,8 @@ class _EquipmentLoanManagerScreenState extends ConsumerState<EquipmentLoanManage
         onPressed: _showCheckoutDialog,
         backgroundColor: AcadoraTheme.primary,
         icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text('امانت جدید', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        label: const Text('امانت جدید',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
       body: ListView.builder(
         padding: const EdgeInsets.all(16),
@@ -187,7 +177,9 @@ class _EquipmentLoanManagerScreenState extends ConsumerState<EquipmentLoanManage
             margin: const EdgeInsets.only(bottom: 14),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: loan.isOverdue ? const BorderSide(color: AcadoraTheme.errorColor, width: 1.5) : BorderSide.none,
+              side: loan.isOverdue
+                  ? const BorderSide(color: AcadoraTheme.errorColor, width: 1.5)
+                  : BorderSide.none,
             ),
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -200,19 +192,25 @@ class _EquipmentLoanManagerScreenState extends ConsumerState<EquipmentLoanManage
                       Expanded(
                         child: Text(
                           loan.assetName,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 13),
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: loan.isOverdue ? AcadoraTheme.errorColor.withAlpha(25) : AcadoraTheme.successColor.withAlpha(25),
+                          color: loan.isOverdue
+                              ? AcadoraTheme.errorColor.withAlpha(25)
+                              : AcadoraTheme.successColor.withAlpha(25),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
                           loan.isOverdue ? 'دارای دیرکرد عودت' : 'امانت جاری',
                           style: TextStyle(
-                            color: loan.isOverdue ? AcadoraTheme.errorColor : AcadoraTheme.successColor,
+                            color: loan.isOverdue
+                                ? AcadoraTheme.errorColor
+                                : AcadoraTheme.successColor,
                             fontWeight: FontWeight.bold,
                             fontSize: 10,
                           ),
@@ -225,11 +223,16 @@ class _EquipmentLoanManagerScreenState extends ConsumerState<EquipmentLoanManage
                     children: [
                       const Icon(Icons.qr_code, size: 16, color: Colors.grey),
                       const SizedBox(width: 4),
-                      Text('شناسه بارکد: ${loan.assetCode}', style: const TextStyle(fontSize: 11, fontFamily: 'monospace', fontWeight: FontWeight.bold)),
+                      Text('شناسه بارکد: ${loan.assetCode}',
+                          style: const TextStyle(
+                              fontSize: 11,
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.bold)),
                       const SizedBox(width: 16),
                       const Icon(Icons.person, size: 16, color: Colors.grey),
                       const SizedBox(width: 4),
-                      Text('امانت‌گیرنده: ${loan.borrowerName}', style: const TextStyle(fontSize: 11)),
+                      Text('امانت‌گیرنده: ${loan.borrowerName}',
+                          style: const TextStyle(fontSize: 11)),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -237,7 +240,13 @@ class _EquipmentLoanManagerScreenState extends ConsumerState<EquipmentLoanManage
                     children: [
                       const Icon(Icons.event, size: 16, color: Colors.grey),
                       const SizedBox(width: 4),
-                      Text('مهلت عودت: ${JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(loan.dueDate))}', style: TextStyle(fontSize: 11, color: loan.isOverdue ? AcadoraTheme.errorColor : Colors.grey[800])),
+                      Text(
+                          'مهلت عودت: ${JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(loan.dueDate))}',
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: loan.isOverdue
+                                  ? AcadoraTheme.errorColor
+                                  : Colors.grey[800])),
                     ],
                   ),
                   const Divider(height: 18),

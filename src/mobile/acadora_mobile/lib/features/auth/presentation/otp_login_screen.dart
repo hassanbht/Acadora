@@ -205,12 +205,12 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
                             fontWeight: FontWeight.bold, fontSize: 13),
                         tabs: const [
                           Tab(
-                            icon: Icon(Icons.password, size: 18),
-                            text: 'ورود',
+                            icon: Icon(Icons.login, size: 18),
+                            text: ' ورود ',
                           ),
                           Tab(
                             icon: Icon(Icons.person_add, size: 18),
-                            text: 'ثبت نام',
+                            text: ' ثبت نام ',
                           ),
                         ],
                       ),

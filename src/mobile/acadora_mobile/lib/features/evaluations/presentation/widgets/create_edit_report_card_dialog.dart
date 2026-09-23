@@ -29,6 +29,8 @@ class CreateEditReportCardDialog extends ConsumerStatefulWidget {
   final String? defaultClassId;
   final String? defaultCourseTitle;
   final String? instructorName;
+  // اگر مقدار داشته باشد، فقط کلاس‌های این استاد نمایش داده می‌شوند
+  final String? teacherPersonId;
 
   const CreateEditReportCardDialog({
     super.key,
@@ -38,6 +40,7 @@ class CreateEditReportCardDialog extends ConsumerStatefulWidget {
     this.defaultClassId,
     this.defaultCourseTitle,
     this.instructorName,
+    this.teacherPersonId,
   });
 
   @override
@@ -105,7 +108,11 @@ class _CreateEditReportCardDialogState
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         final academicRepo = ref.read(academicRepositoryProvider);
-        final classes = academicRepo.classes;
+        // اگر teacherPersonId داده شده، فقط کلاس‌های آن استاد را نشان بده
+        final allClasses = academicRepo.classes;
+        final classes = (widget.teacherPersonId != null && widget.teacherPersonId!.isNotEmpty)
+            ? allClasses.where((c) => c.teacherId == widget.teacherPersonId).toList()
+            : allClasses;
         if ((_selectedClassId == null || _selectedClassId!.isEmpty) && classes.isNotEmpty) {
           _selectedClassId = classes.first.id;
         }
@@ -299,7 +306,11 @@ class _CreateEditReportCardDialogState
     final gpa = _calculateCurrentGpa(skills);
 
     final academicRepo = ref.watch(academicRepositoryProvider);
-    final classes = academicRepo.classes;
+    // اگر teacherPersonId داده شده، فقط کلاس‌های آن استاد را نشان بده
+    final allClasses = academicRepo.classes;
+    final classes = (widget.teacherPersonId != null && widget.teacherPersonId!.isNotEmpty)
+        ? allClasses.where((c) => c.teacherId == widget.teacherPersonId).toList()
+        : allClasses;
     if ((_selectedClassId == null || _selectedClassId!.isEmpty || !classes.any((c) => c.id == _selectedClassId)) && classes.isNotEmpty) {
       _selectedClassId = classes.first.id;
     }

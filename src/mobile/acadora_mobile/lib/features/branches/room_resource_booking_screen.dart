@@ -41,41 +41,14 @@ class RoomResourceBookingScreen extends ConsumerStatefulWidget {
       _RoomResourceBookingScreenState();
 }
 
-class _RoomResourceBookingScreenState extends ConsumerState<RoomResourceBookingScreen> {
+class _RoomResourceBookingScreenState
+    extends ConsumerState<RoomResourceBookingScreen> {
   late List<RoomResourceModel> _rooms;
-
 
   @override
   void initState() {
     super.initState();
-    _rooms = widget.sampleRooms ??
-        [
-          RoomResourceModel(
-            id: 'rm-101',
-            name: 'اتاق طراحی و نقاشی کمال‌الملک',
-            code: 'A-101',
-            type: 'اتاق هنری',
-            capacity: 15,
-            isOccupied: true,
-            currentClassTitle: 'کلاس نقاشی خلاق کودک (۱۶:۰۰ الی ۱۷:۳۰)',
-          ),
-          RoomResourceModel(
-            id: 'rm-102',
-            name: 'لابراتوار انیمیشن و کامپیوتر تورینگ',
-            code: 'LAB-2',
-            type: 'کارگاه کامپیوتر',
-            capacity: 12,
-            isOccupied: false,
-          ),
-          RoomResourceModel(
-            id: 'rm-103',
-            name: 'استودیو صداگذاری و تدوین پیکسار',
-            code: 'ST-3',
-            type: 'استودیو تخصصی',
-            capacity: 6,
-            isOccupied: false,
-          ),
-        ];
+    _rooms = widget.sampleRooms ?? [];
   }
 
   void _showBookingDialog(RoomResourceModel room) {
@@ -179,7 +152,11 @@ class _RoomResourceBookingScreenState extends ConsumerState<RoomResourceBookingS
                       selected: isSelected,
                       selectedColor: AcadoraTheme.primary.withAlpha(40),
                       onSelected: (val) {
-                        if (val) ref.read(roomBookingSelectedBranchProvider.notifier).state = b;
+                        if (val) {
+                          ref
+                              .read(roomBookingSelectedBranchProvider.notifier)
+                              .state = b;
+                        }
                       },
                     ),
                   );

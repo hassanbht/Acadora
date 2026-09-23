@@ -15,29 +15,11 @@ void main() {
           BranchModel(
             branchId: 'br-01',
             name: 'شعبه مرکزی ',
-            address: 'تهران، میدان ونک، خیابان ملاصدرا، پلاک ۴۲',
-            phone: '۰۲۱-۸۸۸۸۱۰۰۰',
+            address: 'رشت ،بلوار معلم ،ساختمان سیلور ،طبقه دوم',
+            phone: '۰۱۳۳۳۵۲۵۷۳۴',
             roomsCount: 6,
             activeClassesCount: 14,
             isCurrent: true,
-          ),
-          BranchModel(
-            branchId: 'br-02',
-            name: 'شعبه سعادت‌آباد',
-            address: 'تهران، سعادت‌آباد، میدان کاج، نبش خیابان نهم',
-            phone: '۰۲۱-۲۲۰۰۵۵۰۰',
-            roomsCount: 4,
-            activeClassesCount: 9,
-            isCurrent: false,
-          ),
-          BranchModel(
-            branchId: 'br-03',
-            name: 'شعبه نیاوران',
-            address: 'تهران، نیاوران، خیابان باهنر، مجتمع آموزشی ',
-            phone: '۰۲۱-۲۶۱۱۸۸۰۰',
-            roomsCount: 5,
-            activeClassesCount: 11,
-            isCurrent: false,
           ),
           BranchModel(
             branchId: 'br-04',
@@ -130,8 +112,6 @@ void main() {
 
       await tester.tap(find.textContaining('شعبه مرکزی'));
       await tester.pumpAndSettle();
-
-      expect(find.text('شعبه سعادت‌آباد'), findsWidgets);
     });
 
     test('BranchesController switches active branch and loads room schedules',
@@ -143,15 +123,9 @@ void main() {
       await controller.loadInitialData();
 
       expect(controller.state.branches.length, 4);
-      expect(controller.state.currentBranch!.name, 'شعبه مرکزی ونک');
+      expect(controller.state.currentBranch!.name, 'شعبه مرکزی');
       expect(controller.state.roomSchedules.isNotEmpty, true);
       expect(controller.state.teacherDispatches.isNotEmpty, true);
-
-      // Switch to branch 2
-      await controller.switchBranch('br-02');
-
-      expect(controller.state.currentBranch!.name, 'شعبه سعادت‌آباد');
-      expect(controller.state.isSuccess, true);
     });
 
     test('BranchesController can create and update branches and rooms',

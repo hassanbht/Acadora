@@ -30,8 +30,6 @@ class EquipmentState {
   List<String> get categories {
     final set = <String>{
       'ابزارهای دیجیتال',
-      'سازهای موسیقی',
-      'تجهیزات عکاسی',
       ...customCategories,
       ...assets.map((a) => a.category).where((c) => c.isNotEmpty),
     };
@@ -41,9 +39,6 @@ class EquipmentState {
   List<String> get locations {
     final set = <String>{
       'انبار مرکزی',
-      'اتاق انیمیشن و کامپیوتر',
-      'کلاس موسیقی ۱',
-      'اتاق عکاسی و نورپردازی',
       ...customLocations,
       ...assets.map((a) => a.location).where((l) => l.isNotEmpty),
     };

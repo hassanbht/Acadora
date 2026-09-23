@@ -552,6 +552,7 @@ class _TeacherReportCardsManagementScreenState
       builder: (ctx) => CreateEditReportCardDialog(
         defaultClassId: ref.read(teacherReportCardsSelectedClassIdProvider),
         instructorName: teacherName,
+        teacherPersonId: ref.read(authControllerProvider).session?.user.personId,
       ),
     );
   }
@@ -568,6 +569,7 @@ class _TeacherReportCardsManagementScreenState
         defaultStudentName: studentName,
         defaultClassId: ref.read(teacherReportCardsSelectedClassIdProvider),
         instructorName: teacherName,
+        teacherPersonId: ref.read(authControllerProvider).session?.user.personId,
       ),
     );
   }
@@ -578,6 +580,7 @@ class _TeacherReportCardsManagementScreenState
       builder: (ctx) => CreateEditReportCardDialog(
         existingCard: card,
         instructorName: teacherName,
+        teacherPersonId: ref.read(authControllerProvider).session?.user.personId,
       ),
     );
   }

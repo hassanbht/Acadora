@@ -99,9 +99,9 @@ class AuthRepository {
     }
 
     // اصلاح امنیتی: فقط در صورت قطعی واقعی شبکه به دیتابیس محلی offline سوییچ کن.
-    // استثناء: در صورتی که کاربر admin باشد، جهت جلوگیری از قفل‌شدن دسترسی مدیر کل در شرایط اضطراری یا حذف ناخواسته،
-    // بازخوانی و احراز هویت با دیتابیس محلی انجام می‌شود.
-    if (!result.error.isConnectivityFailure && cleanUsername != 'admin') {
+    // در صورت قطعی شبکه، هر کاربری که در دیتابیس محلی موجود باشد می‌تواند
+    // با رمز ذخیره‌شده (رمز اولیه یا رمز تغییر داده‌شده) وارد شود.
+    if (!result.error.isConnectivityFailure) {
       return result;
     }
 
@@ -112,9 +112,11 @@ class AuthRepository {
     if (localUser != null) {
       final isInitialAdmin =
           localUser.username == 'admin' && localUser.isInitialPassword;
+      // تطابق رمز عبور: رمز ذخیره‌شده مستقیم، یا رمز اولیه admin، یا رمز اولیه پیش‌فرض ۱۲۳۴۵۶ برای کاربران جدید
       final isPasswordMatch = localUser.password == cleanPassword ||
           (isInitialAdmin &&
-              (cleanPassword == 'admin' || cleanPassword == 'Admin@123456'));
+              (cleanPassword == 'admin' || cleanPassword == 'Admin@123456')) ||
+          (localUser.isInitialPassword && cleanPassword == '123456');
       if (isPasswordMatch) {
         final caps = (jsonDecode(localUser.capabilitiesJson) as List<dynamic>?)
                 ?.map((e) => e.toString())

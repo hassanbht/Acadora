@@ -1,6 +1,7 @@
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/logging/app_logger.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
@@ -159,6 +160,43 @@ class ClassGroupItem {
 class AcademicRepository extends ChangeNotifier {
   static final AcademicRepository instance = AcademicRepository._();
   AcademicRepository._();
+
+  // هفته ایرانی: شنبه اول است (شاخص ۰ تا ۶)
+  static const List<String> _weekDaysNames = [
+    'شنبه',
+    'یکشنبه',
+    'دوشنبه',
+    'سه‌شنبه',
+    'چهارشنبه',
+    'پنج‌شنبه',
+    'جمعه',
+  ];
+
+  /// تبدیل برنامه‌های زمان‌بندی دریافتی از سرور (با فیلد schedulePatterns)
+  /// به مدل کلاینت. dayOfWeek دریافتی از سرور با قرارداد هفته ایرانی (۰=شنبه) است.
+  static List<ClassSchedulePatternModel> _parseSchedulePatterns(dynamic raw) {
+    final patterns = <ClassSchedulePatternModel>[];
+    if (raw is! List) return patterns;
+    for (final item in raw) {
+      if (item is! Map<String, dynamic>) continue;
+      final dayOfWeek = (item['dayOfWeek'] as num?)?.toInt() ?? 0;
+      final safeDay = dayOfWeek >= 0 && dayOfWeek < _weekDaysNames.length
+          ? dayOfWeek
+          : 0;
+      final rawDayName = item['dayName'] as String?;
+      patterns.add(ClassSchedulePatternModel(
+        id: item['id']?.toString() ?? '',
+        dayOfWeek: safeDay,
+        dayName: (rawDayName != null && rawDayName.trim().isNotEmpty)
+            ? rawDayName.trim()
+            : _weekDaysNames[safeDay],
+        startTime: item['startTime'] as String? ?? '00:00',
+        endTime: item['endTime'] as String? ?? '00:00',
+        roomName: (item['roomName'] as String?)?.trim() ?? '',
+      ));
+    }
+    return patterns;
+  }
 
   ApiClient? _apiClient;
   bool _isInitialized = false;
@@ -476,6 +514,8 @@ class AcademicRepository extends ChangeNotifier {
             'description': newCourse.description,
             'syllabus': newCourse.syllabus,
             'capacity': capacity,
+            'standardCapacity': capacity,
+            'maxCapacity': capacity,
             'tuitionFeeTomans': tuitionFeeTomans,
             'defaultDurationMinutes': 90,
             'defaultSessionsCount': 12,
@@ -559,9 +599,9 @@ class AcademicRepository extends ChangeNotifier {
             'description': description?.trim(),
             'syllabus': syllabus?.trim(),
             if (capacity != null) 'capacity': capacity,
+            if (capacity != null) 'standardCapacity': capacity,
+            if (capacity != null) 'maxCapacity': capacity,
             if (tuitionFeeTomans != null) 'tuitionFeeTomans': tuitionFeeTomans,
-            'defaultDurationMinutes': 90,
-            'defaultSessionsCount': 12,
             'certificateEnabled': true,
           },
           fromJson: (json) => json,
@@ -594,9 +634,9 @@ class AcademicRepository extends ChangeNotifier {
             'description': description?.trim(),
             'syllabus': syllabus?.trim(),
             if (capacity != null) 'capacity': capacity,
+            if (capacity != null) 'standardCapacity': capacity,
+            if (capacity != null) 'maxCapacity': capacity,
             if (tuitionFeeTomans != null) 'tuitionFeeTomans': tuitionFeeTomans,
-            'defaultDurationMinutes': 90,
-            'defaultSessionsCount': 12,
             'certificateEnabled': true,
           },
           fromJson: (json) => json,
@@ -1022,18 +1062,18 @@ class AcademicRepository extends ChangeNotifier {
               }
               notifyListeners();
 
-              // Add schedule patterns to backend
-              for (final pat in schedulePatterns) {
-                _apiClient!.post<dynamic>(
-                  '${ApiEndpoints.classes}/$serverId/patterns',
-                  data: {
-                    'dayOfWeek': pat.dayOfWeek,
-                    'startTime': pat.startTime,
-                    'endTime': pat.endTime,
-                    'roomId': roomId,
-                  },
-                  fromJson: (json) => json,
-                ).catchError((_) => Result.failure<dynamic>(const AppError(code: 'API_ERROR', message: '')));
+              // Add schedule patterns to backend (جایگزینی یکجا با PUT تا همه الگوها پایدار شوند)
+              if (schedulePatterns.isNotEmpty) {
+                _syncPatternsToServer(
+                  serverId,
+                  schedulePatterns,
+                  roomId: roomId,
+                ).catchError((Object e) {
+                  AppLogger.error(
+                    'ACADEMIC',
+                    'ذخیره الگوهای زمانی کلاس $serverId روی سرور ناموفق بود.',
+                  );
+                });
               }
             }
           }
@@ -1109,7 +1149,50 @@ class AcademicRepository extends ChangeNotifier {
           },
           fromJson: (json) => json,
         ).catchError((_) => Result.failure<dynamic>(const AppError(code: 'API_ERROR', message: '')));
+
+        // همگام‌سازی الگوهای زمان‌بندی هفتگی با جایگزینی یکجا
+        if (schedulePatterns.isNotEmpty) {
+          _syncPatternsToServer(classId, schedulePatterns, roomId: roomId)
+              .catchError((Object e) {
+            AppLogger.error(
+              'ACADEMIC',
+              'به‌روزرسانی الگوهای زمانی کلاس $classId روی سرور ناموفق بود.',
+            );
+          });
+        }
       }
+    }
+  }
+
+  /// ارسال/جایگزینی یکجای الگوهای زمانی هفتگی کلاس روی سرور.
+  /// هر الگو با قرارداد هفته ایرانی (dayOfWeek: 0=شنبه، ...، 6=جمعه) ارسال می‌شود.
+  Future<void> _syncPatternsToServer(
+    String classId,
+    List<ClassSchedulePatternModel> patterns, {
+    String? roomId,
+  }) async {
+    if (_apiClient == null || classId.isEmpty || patterns.isEmpty) return;
+
+    final data = patterns.map((pat) {
+      return <String, dynamic>{
+        'dayOfWeek': pat.dayOfWeek,
+        'startTime': pat.startTime,
+        'endTime': pat.endTime,
+        if (roomId != null && roomId.trim().isNotEmpty) 'roomId': roomId.trim(),
+      };
+    }).toList();
+
+    final res = await _apiClient!.put<dynamic>(
+      '${ApiEndpoints.classes}/$classId/patterns',
+      data: data,
+      fromJson: (json) => json,
+    );
+
+    if (res.isFailure) {
+      AppLogger.error(
+        'ACADEMIC',
+        'خطا در ذخیره‌سازی الگوهای زمانی کلاس $classId: ${res.error.message}',
+      );
     }
   }
 
@@ -1316,7 +1399,10 @@ class AcademicRepository extends ChangeNotifier {
                 description: item['description'] as String?,
                 syllabus: item['syllabus'] as String?,
                 capacity: (item['capacity'] as num?)?.toInt() ??
+                    (item['standardCapacity'] as num?)?.toInt() ??
+                    (item['maxCapacity'] as num?)?.toInt() ??
                     (item['defaultCapacity'] as num?)?.toInt() ??
+                    (item['defaultSessionsCount'] as num?)?.toInt() ??
                     12,
                 tuitionFeeTomans: (item['tuitionFeeTomans'] as num?)?.toInt() ??
                     (item['price'] as num?)?.toInt() ??
@@ -1378,6 +1464,8 @@ class AcademicRepository extends ChangeNotifier {
             (item['maxCapacity'] as num?)?.toInt() ??
                 (item['capacity'] as num?)?.toInt() ??
                 12;
+        final schedulePatterns =
+            _parseSchedulePatterns(item['schedulePatterns']);
 
         freshClasses.add(ClassGroupItem(
           id: id,
@@ -1394,7 +1482,7 @@ class AcademicRepository extends ChangeNotifier {
           durationHours: durationHours,
           roomName: roomName,
           syllabus: syllabus,
-          schedulePatterns: [],
+          schedulePatterns: schedulePatterns,
         ));
         freshOfferings.add(CourseOfferingDetailItem(
           id: id,
@@ -1409,6 +1497,7 @@ class AcademicRepository extends ChangeNotifier {
           startDateJalali: startDateJalali,
           capacity: capacity,
           roomName: roomName,
+          schedulePatterns: schedulePatterns,
         ));
       }
       _classGroups

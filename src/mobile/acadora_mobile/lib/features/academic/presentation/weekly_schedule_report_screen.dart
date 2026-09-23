@@ -380,18 +380,21 @@ class _WeeklyScheduleReportScreenState
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('برنامه هفتگی و گزارش کلاس‌ها'),
+        title: Text(isTeacherOnly ? 'برنامه هفتگی کلاس‌های من' : 'برنامه هفتگی و گزارش کلاس‌ها'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.print_outlined),
-            tooltip: 'پرینت و گزارش رسمی هفتگی',
-            onPressed: () => _showPrintableReportDialog(),
-          ),
-          IconButton(
-            icon: const Icon(Icons.add_card),
-            tooltip: 'تعریف کلاس جدید',
-            onPressed: () => _showAddOrEditClassDialog(),
-          ),
+          if (!isTeacherOnly) ...
+            [
+              IconButton(
+                icon: const Icon(Icons.print_outlined),
+                tooltip: 'پرینت و گزارش رسمی هفتگی',
+                onPressed: () => _showPrintableReportDialog(),
+              ),
+              IconButton(
+                icon: const Icon(Icons.add_card),
+                tooltip: 'تعریف کلاس جدید',
+                onPressed: () => _showAddOrEditClassDialog(),
+              ),
+            ],
           const SizedBox(width: 8),
         ],
         bottom: TabBar(
@@ -451,20 +454,21 @@ class _WeeklyScheduleReportScreenState
                   subtitle: '$totalEnrolled از $totalCapacity نفر ظرفیت',
                 ),
                 const SizedBox(width: 12),
-                ElevatedButton.icon(
-                  onPressed: () => _showAddOrEditClassDialog(),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('تعریف کلاس',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: const Color(0xFF0D9488),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 12),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                if (!isTeacherOnly)
+                  ElevatedButton.icon(
+                    onPressed: () => _showAddOrEditClassDialog(),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('تعریف کلاس',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: const Color(0xFF0D9488),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 12),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -493,72 +497,74 @@ class _WeeklyScheduleReportScreenState
                 ),
                 const SizedBox(width: 10),
 
-                // Filter by course
-                Expanded(
-                  flex: 1,
-                  child: DropdownButtonFormField<String?>(
-                    value: effectiveCourseFilter,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      hintText: 'همه دوره‌ها',
-                      isDense: true,
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 8),
+                // Filter by course — only visible to staff/manager (not teacher)
+                if (!isTeacherOnly) ...[
+                  Expanded(
+                    flex: 1,
+                    child: DropdownButtonFormField<String?>(
+                      value: effectiveCourseFilter,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        hintText: 'همه دوره‌ها',
+                        isDense: true,
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                      ),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('همه دوره‌ها',
+                                style: TextStyle(fontSize: 12),
+                                overflow: TextOverflow.ellipsis)),
+                        ...uniqueFilterCourses.map((c) =>
+                            DropdownMenuItem<String?>(
+                                value: c.id,
+                                child: Text(c.title,
+                                    style: const TextStyle(fontSize: 12),
+                                    overflow: TextOverflow.ellipsis))),
+                      ],
+                      onChanged: (val) => ref
+                          .read(weeklyScheduleCourseFilterProvider.notifier)
+                          .state = val,
                     ),
-                    items: [
-                      const DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text('همه دوره‌ها',
-                              style: TextStyle(fontSize: 12),
-                              overflow: TextOverflow.ellipsis)),
-                      ...uniqueFilterCourses.map((c) =>
-                          DropdownMenuItem<String?>(
-                              value: c.id,
-                              child: Text(c.title,
-                                  style: const TextStyle(fontSize: 12),
-                                  overflow: TextOverflow.ellipsis))),
-                    ],
-                    onChanged: (val) => ref
-                        .read(weeklyScheduleCourseFilterProvider.notifier)
-                        .state = val,
                   ),
-                ),
-                const SizedBox(width: 8),
+                  const SizedBox(width: 8),
 
-                // Filter by teacher
-                Expanded(
-                  flex: 1,
-                  child: DropdownButtonFormField<String?>(
-                    value: effectiveTeacherFilter,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      hintText: 'همه اساتید',
-                      isDense: true,
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 8),
+                  // Filter by teacher
+                  Expanded(
+                    flex: 1,
+                    child: DropdownButtonFormField<String?>(
+                      value: effectiveTeacherFilter,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        hintText: 'همه اساتید',
+                        isDense: true,
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                      ),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('همه اساتید',
+                                style: TextStyle(fontSize: 12),
+                                overflow: TextOverflow.ellipsis)),
+                        ...uniqueFilterTeachers.map((t) =>
+                            DropdownMenuItem<String?>(
+                                value: t.id,
+                                child: Text(t.fullName,
+                                    style: const TextStyle(fontSize: 12),
+                                    overflow: TextOverflow.ellipsis))),
+                      ],
+                      onChanged: (val) => ref
+                          .read(weeklyScheduleTeacherFilterProvider.notifier)
+                          .state = val,
                     ),
-                    items: [
-                      const DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text('همه اساتید',
-                              style: TextStyle(fontSize: 12),
-                              overflow: TextOverflow.ellipsis)),
-                      ...uniqueFilterTeachers.map((t) =>
-                          DropdownMenuItem<String?>(
-                              value: t.id,
-                              child: Text(t.fullName,
-                                  style: const TextStyle(fontSize: 12),
-                                  overflow: TextOverflow.ellipsis))),
-                    ],
-                    onChanged: (val) => ref
-                        .read(weeklyScheduleTeacherFilterProvider.notifier)
-                        .state = val,
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -569,22 +575,27 @@ class _WeeklyScheduleReportScreenState
             child: TabBarView(
               controller: _tabController,
               children: [
-                _buildByCourseTab(filteredClasses, coursesList),
-                _buildByTeacherTab(filteredClasses, teachersList),
-                _buildByRoomTab(filteredClasses),
+                _buildByCourseTab(filteredClasses, coursesList,
+                    isTeacherOnly: isTeacherOnly),
+                _buildByTeacherTab(filteredClasses, teachersList,
+                    isTeacherOnly: isTeacherOnly),
+                _buildByRoomTab(filteredClasses,
+                    isTeacherOnly: isTeacherOnly),
                 _buildWeeklyMatrixTab(filteredClasses),
               ],
             ),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showAddOrEditClassDialog(),
-        icon: const Icon(Icons.add_alarm),
-        label: const Text('تعریف و زمان‌بندی کلاس جدید'),
-        backgroundColor: const Color(0xFF0D9488),
-        foregroundColor: Colors.white,
-      ),
+      floatingActionButton: isTeacherOnly
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _showAddOrEditClassDialog(),
+              icon: const Icon(Icons.add_alarm),
+              label: const Text('تعریف و زمان‌بندی کلاس جدید'),
+              backgroundColor: const Color(0xFF0D9488),
+              foregroundColor: Colors.white,
+            ),
     );
   }
 
@@ -642,7 +653,8 @@ class _WeeklyScheduleReportScreenState
 
   // --- Tab 1: By Course ---
   Widget _buildByCourseTab(
-      List<ClassGroupItem> classes, List<CourseItem> courses) {
+      List<ClassGroupItem> classes, List<CourseItem> courses,
+      {bool isTeacherOnly = false}) {
     if (classes.isEmpty) {
       return const Center(child: Text('هیچ کلاسی طبق فیلتر یافت نشد'));
     }
@@ -713,7 +725,7 @@ class _WeeklyScheduleReportScreenState
                   ],
                 ),
                 const Divider(height: 20),
-                ...courseClasses.map((item) => _buildClassCardItem(item)),
+                ...courseClasses.map((item) => _buildClassCardItem(item, isTeacherOnly: isTeacherOnly)),
               ],
             ),
           ),
@@ -724,7 +736,8 @@ class _WeeklyScheduleReportScreenState
 
   // --- Tab 2: By Teacher ---
   Widget _buildByTeacherTab(
-      List<ClassGroupItem> classes, List<TeacherItem> teachers) {
+      List<ClassGroupItem> classes, List<TeacherItem> teachers,
+      {bool isTeacherOnly = false}) {
     if (classes.isEmpty) {
       return const Center(child: Text('هیچ کلاسی طبق فیلتر یافت نشد'));
     }
@@ -790,7 +803,7 @@ class _WeeklyScheduleReportScreenState
                   ],
                 ),
                 const Divider(height: 20),
-                ...teacherClasses.map((item) => _buildClassCardItem(item)),
+                ...teacherClasses.map((item) => _buildClassCardItem(item, isTeacherOnly: isTeacherOnly)),
               ],
             ),
           ),
@@ -800,7 +813,8 @@ class _WeeklyScheduleReportScreenState
   }
 
   // --- Tab 3: By Room / Atelier ---
-  Widget _buildByRoomTab(List<ClassGroupItem> classes) {
+  Widget _buildByRoomTab(List<ClassGroupItem> classes,
+      {bool isTeacherOnly = false}) {
     if (classes.isEmpty) {
       return const Center(child: Text('هیچ کلاسی طبق فیلتر یافت نشد'));
     }
@@ -861,13 +875,25 @@ class _WeeklyScheduleReportScreenState
                   ],
                 ),
                 const Divider(height: 20),
-                ...roomClasses.map((item) => _buildClassCardItem(item)),
+                ...roomClasses.map((item) => _buildClassCardItem(item, isTeacherOnly: isTeacherOnly)),
               ],
             ),
           ),
         );
       }).toList(),
     );
+  }
+
+  int _parseTimeToMinutes(String timeStr) {
+    if (timeStr.isEmpty) return 0;
+    final english = JalaliUtils.toEnglishDigits(timeStr).trim();
+    final parts = english.split(':');
+    if (parts.isEmpty) return 0;
+    final h = int.tryParse(parts[0].replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+    final m = parts.length > 1
+        ? (int.tryParse(parts[1].replaceAll(RegExp(r'[^0-9]'), '')) ?? 0)
+        : 0;
+    return h * 60 + m;
   }
 
   // --- Tab 4: Weekly Matrix Grid ---
@@ -891,6 +917,22 @@ class _WeeklyScheduleReportScreenState
           }
         }
 
+        // مرتب‌سازی کلاس‌ها بر اساس ساعت شروع از کوچک‌ترین به بزرگ‌ترین (صعودی).
+        // با توجه به چیدمان راست‌به‌چپ (RTL)، اولین آیتم در سمت راست قرار می‌گیرد و
+        // کلاس‌ها از راست به چپ به ترتیب از کوچک‌ترین ساعت به بزرگ‌ترین ساعت چیده می‌شوند.
+        daySlots.sort((a, b) {
+          final ClassSchedulePatternModel pA = a['pattern'];
+          final ClassSchedulePatternModel pB = b['pattern'];
+          final startA = _parseTimeToMinutes(pA.startTime);
+          final startB = _parseTimeToMinutes(pB.startTime);
+          if (startA != startB) {
+            return startA.compareTo(startB);
+          }
+          final endA = _parseTimeToMinutes(pA.endTime);
+          final endB = _parseTimeToMinutes(pB.endTime);
+          return endA.compareTo(endB);
+        });
+
         return Card(
           margin: const EdgeInsets.only(bottom: 14),
           shape:
@@ -912,7 +954,7 @@ class _WeeklyScheduleReportScreenState
                             color: daySlots.isNotEmpty
                                 ? const Color(0xFF0D9488)
                                 : Colors.grey,
-                            borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(10),
                           ),
                           child: const Icon(Icons.today,
                               color: Colors.white, size: 20),
@@ -958,6 +1000,7 @@ class _WeeklyScheduleReportScreenState
                   Wrap(
                     spacing: 12,
                     runSpacing: 10,
+                    textDirection: TextDirection.rtl,
                     children: daySlots.map((slot) {
                       final ClassGroupItem c = slot['class'];
                       final ClassSchedulePatternModel p = slot['pattern'];
@@ -1045,7 +1088,7 @@ class _WeeklyScheduleReportScreenState
   }
 
   // --- Helper Widget for Class Item ---
-  Widget _buildClassCardItem(ClassGroupItem item) {
+  Widget _buildClassCardItem(ClassGroupItem item, {bool isTeacherOnly = false}) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
@@ -1096,18 +1139,20 @@ class _WeeklyScheduleReportScreenState
                   ],
                 ),
               ),
-              IconButton(
-                icon: const Icon(Icons.edit_outlined,
-                    color: Colors.indigo, size: 20),
-                tooltip: 'ویرایش کلاس',
-                onPressed: () => _showAddOrEditClassDialog(classToEdit: item),
-              ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline,
-                    color: Colors.red, size: 20),
-                tooltip: 'حذف کلاس',
-                onPressed: () => _confirmDeleteClass(item),
-              ),
+              if (!isTeacherOnly) ...[
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined,
+                      color: Colors.indigo, size: 20),
+                  tooltip: 'ویرایش کلاس',
+                  onPressed: () => _showAddOrEditClassDialog(classToEdit: item),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline,
+                      color: Colors.red, size: 20),
+                  tooltip: 'حذف کلاس',
+                  onPressed: () => _confirmDeleteClass(item),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 8),

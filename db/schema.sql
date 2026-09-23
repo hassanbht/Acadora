@@ -179,7 +179,8 @@ CREATE TABLE staff (
 CREATE TABLE course (
   id uuid PRIMARY KEY, tenant_id uuid NOT NULL,
   name text NOT NULL, code text, description text,
-  department text, is_active boolean NOT NULL DEFAULT true
+  department text, is_active boolean NOT NULL DEFAULT true,
+  capacity int NOT NULL DEFAULT 12              -- standard seats per class for this course
 );
 CREATE TABLE course_level (
   id uuid PRIMARY KEY, tenant_id uuid NOT NULL,

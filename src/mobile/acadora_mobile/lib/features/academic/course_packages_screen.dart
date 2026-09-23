@@ -67,7 +67,7 @@ class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
   @override
   void initState() {
     super.initState();
-    _packages = widget.samplePackages ?? _getDefaultPackages();
+    _packages = widget.samplePackages ?? [];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _packages.isNotEmpty) {
         final mandatory = _packages[0]
@@ -78,54 +78,6 @@ class _CoursePackagesScreenState extends ConsumerState<CoursePackagesScreen> {
         ref.read(coursePackageAddonsProvider.notifier).state = mandatory;
       }
     });
-  }
-
-  List<CoursePackageModel> _getDefaultPackages() {
-    return [
-      CoursePackageModel(
-        id: 'pkg-1',
-        title: 'پکیج طلایی نقاشی و کاراکترسازی دیجیتال',
-        sessionCount: 16,
-        validityDays: 120,
-        basePriceTomans: 1500000,
-        discountTomans: 200000,
-        addons: [
-          PackageAddonModel(
-              id: 'add-1',
-              title: 'قلم نوری تخصصی کودک',
-              priceTomans: 350000,
-              isMandatory: false,
-              description: 'سازگار با نرم‌افزارهای تبلت '),
-          PackageAddonModel(
-              id: 'add-2',
-              title: 'کتابچه تمرین و کاراکترسازی',
-              priceTomans: 100000,
-              isMandatory: true,
-              description: 'محتوای رسمی آکادمی'),
-          PackageAddonModel(
-              id: 'add-3',
-              title: 'اشتراک گالری آنلاین آثار',
-              priceTomans: 80000,
-              isMandatory: false,
-              description: 'نمایش دائمی آثار در پورتال والدین'),
-        ],
-      ),
-      CoursePackageModel(
-        id: 'pkg-2',
-        title: 'پکیج استاندارد انیمیشن دوبعدی',
-        sessionCount: 12,
-        validityDays: 90,
-        basePriceTomans: 1100000,
-        discountTomans: 0,
-        addons: [
-          PackageAddonModel(
-              id: 'add-4',
-              title: 'فلش مموری پروژه‌ها و استوری‌بورد',
-              priceTomans: 120000,
-              isMandatory: false),
-        ],
-      ),
-    ];
   }
 
   int _calculateTotalTomans(

@@ -27,9 +27,11 @@ class _ParentShellState extends ConsumerState<ParentShell> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final user = ref.read(authControllerProvider).session?.user;
+      final authState = ref.read(authControllerProvider);
+      final user = authState.session?.user;
       if (user != null) {
-        // For guardians, use personId (which points to the Guardian person record)
+        // اگر کاربر هنرجو بود، نباید به ParentShell بیاید — این حالت نباید رخ دهد
+        // ولی اگر به هر دلیلی رخ داد، guardianId را از userId بگیر
         final guardianId =
             user.personId.isNotEmpty ? user.personId : user.userId;
         ref
@@ -100,10 +102,38 @@ class _ParentShellState extends ConsumerState<ParentShell> {
 
   Widget _buildHomeView() {
     final parentState = ref.watch(parentControllerProvider);
+    final authState = ref.watch(authControllerProvider);
+    final userRole = authState.session?.user.role.toLowerCase() ?? '';
     final theme = Theme.of(context);
     final activeChild = parentState.activeChild;
 
     if (parentState.children.isEmpty) {
+      // اگر کاربر هنرجو بود ولی به اشتباه به پرتال اولیا آمد
+      if (userRole == 'student') {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.school_outlined,
+                    size: 64, color: Colors.teal.shade300),
+                const SizedBox(height: 16),
+                const Text(
+                  'شما به‌عنوان هنرجو وارد شده‌اید',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'برای مشاهده پرتال هنرجو، از منوی تغییر نقش استفاده کنید.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24.0),

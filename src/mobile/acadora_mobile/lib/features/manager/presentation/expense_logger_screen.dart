@@ -1,8 +1,11 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/manager_controller.dart';
 import '../../../../core/jalali_utils.dart';
 import '../../../../core/widgets/thousands_separator_input_formatter.dart';
+import '../../../../core/network/file_storage_repository.dart';
+import '../../../../core/network/api_endpoints.dart';
 
 final customExpenseCategoriesProvider =
     StateProvider.autoDispose<List<String>>((ref) => []);
@@ -35,6 +38,12 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
   final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _descController = TextEditingController();
+
+  PlatformFile? _pickedFile;
+  bool _isUploading = false;
+  double _uploadProgress = 0.0;
+  String? _uploadedReceiptUrl;
+  String? _uploadError;
 
   @override
   void dispose() {
@@ -218,6 +227,252 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
     );
   }
 
+  Future<void> _pickAndUploadReceipt() async {
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+        withData: true,
+      );
+
+      if (result == null || result.files.isEmpty) return;
+
+      final file = result.files.first;
+      if (file.bytes == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('خطا در خواندن بایت‌های فایل انتخاب شده')),
+          );
+        }
+        return;
+      }
+
+      setState(() {
+        _pickedFile = file;
+        _isUploading = true;
+        _uploadProgress = 0.05;
+        _uploadError = null;
+      });
+
+      final storageRepo = ref.read(fileStorageRepositoryProvider);
+      final uploadRes = await storageRepo.uploadBytes(
+        bytes: file.bytes!,
+        fileName: file.name,
+        category: 'receipts',
+        onProgress: (sent, total) {
+          if (total > 0 && mounted) {
+            setState(() {
+              _uploadProgress = sent / total;
+            });
+          }
+        },
+      );
+
+      if (!mounted) return;
+
+      if (uploadRes.isSuccess) {
+        setState(() {
+          _isUploading = false;
+          _uploadProgress = 1.0;
+          _uploadedReceiptUrl = uploadRes.value.downloadUrl;
+        });
+        ref.read(expenseHasReceiptAttachmentProvider.notifier).state = true;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: Color(0xFF10B981),
+            content: Text('تصویر فاکتور با موفقیت در سرور آپلود شد'),
+          ),
+        );
+      } else {
+        setState(() {
+          _isUploading = false;
+          _uploadError = uploadRes.error.message;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.red.shade700,
+            content: Text(_uploadError!),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isUploading = false;
+          _uploadError = 'خطا در پردازش فایل: $e';
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.red.shade700,
+            content: Text('خطا: $e'),
+          ),
+        );
+      }
+    }
+  }
+
+  void _removeReceipt() {
+    setState(() {
+      _pickedFile = null;
+      _uploadedReceiptUrl = null;
+      _uploadProgress = 0.0;
+      _uploadError = null;
+    });
+    ref.read(expenseHasReceiptAttachmentProvider.notifier).state = false;
+  }
+
+  void _showReceiptDialog(String receiptUrl, {String? title}) {
+    final fullUrl = ApiEndpoints.resolveUrl(receiptUrl);
+    final isPdf = receiptUrl.toLowerCase().contains('.pdf');
+
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 550, maxHeight: 650),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        const Icon(Icons.receipt_long,
+                            color: Color(0xFF0D9488)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            title ?? 'مشاهده تصویر فاکتور / رسید',
+                            style: const TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.bold),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              const Divider(),
+              const SizedBox(height: 8),
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    color: Colors.grey.shade100,
+                    child: isPdf
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.picture_as_pdf,
+                                      size: 64, color: Colors.red),
+                                  const SizedBox(height: 12),
+                                  const Text(
+                                    'فایل فاکتور بصورت PDF پیوست شده است',
+                                    style:
+                                        TextStyle(fontWeight: FontWeight.bold),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  SelectableText(
+                                    fullUrl,
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.blue.shade700),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : InteractiveViewer(
+                            panEnabled: true,
+                            boundaryMargin: const EdgeInsets.all(20),
+                            minScale: 0.5,
+                            maxScale: 4.0,
+                            child: Center(
+                              child: Image.network(
+                                fullUrl,
+                                fit: BoxFit.contain,
+                                loadingBuilder:
+                                    (context, child, loadingProgress) {
+                                  if (loadingProgress == null) return child;
+                                  return Center(
+                                    child: CircularProgressIndicator(
+                                      value: loadingProgress
+                                                  .expectedTotalBytes !=
+                                              null
+                                          ? loadingProgress
+                                                  .cumulativeBytesLoaded /
+                                              loadingProgress
+                                                  .expectedTotalBytes!
+                                          : null,
+                                    ),
+                                  );
+                                },
+                                errorBuilder: (context, error, stackTrace) =>
+                                    Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                            Icons.broken_image_outlined,
+                                            size: 48,
+                                            color: Colors.redAccent),
+                                        const SizedBox(height: 8),
+                                        const Text(
+                                            'خطا در بارگذاری تصویر فاکتور'),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          fullUrl,
+                                          style: const TextStyle(
+                                              fontSize: 10,
+                                              color: Colors.grey),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0D9488),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => Navigator.pop(ctx),
+                  icon: const Icon(Icons.check, size: 18),
+                  label: const Text('بستن'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(managerControllerProvider);
@@ -369,64 +624,197 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
 
                       const SizedBox(height: 14),
 
-                      // Receipt Attachment Simulator
-                      InkWell(
-                        onTap: () {
-                          final newVal = !hasReceiptAttachment;
-                          ref
-                              .read(
-                                  expenseHasReceiptAttachmentProvider.notifier)
-                              .state = newVal;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(newVal
-                                  ? 'تصویر فاکتور ضمیمه شد'
-                                  : 'تصویر حذف شد'),
-                              duration: const Duration(seconds: 1),
-                            ),
-                          );
-                        },
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: hasReceiptAttachment
-                                ? Colors.green.shade50
-                                : Colors.grey.shade100,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: hasReceiptAttachment
-                                  ? Colors.green.shade400
-                                  : Colors.grey.shade300,
-                            ),
+                      // Real Receipt File Upload Section
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: _uploadedReceiptUrl != null
+                              ? const Color(0xFFF0FDF4)
+                              : (_isUploading
+                                  ? const Color(0xFFF0FDF9)
+                                  : Colors.grey.shade50),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: _uploadedReceiptUrl != null
+                                ? const Color(0xFF86EFAC)
+                                : (_isUploading
+                                    ? const Color(0xFF0D9488)
+                                    : Colors.grey.shade300),
+                            width: 1.2,
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                hasReceiptAttachment
-                                    ? Icons.check_circle
-                                    : Icons.camera_alt_outlined,
-                                size: 18,
-                                color: hasReceiptAttachment
-                                    ? Colors.green
-                                    : Colors.grey.shade700,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (_isUploading) ...[
+                              Row(
+                                children: [
+                                  const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                          Color(0xFF0D9488)),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'در حال آپلود فاکتور به سرور... (${(_uploadProgress * 100).toInt()}٪)',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF0D9488),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 8),
-                              Text(
-                                hasReceiptAttachment
-                                    ? 'عکس فاکتور ضمیمه است'
-                                    : 'ضمیمه عکس فاکتور / رسید خرید',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: hasReceiptAttachment
-                                      ? Colors.green.shade800
-                                      : Colors.grey.shade700,
+                              const SizedBox(height: 8),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: LinearProgressIndicator(
+                                  value: _uploadProgress,
+                                  backgroundColor: Colors.teal.shade50,
+                                  valueColor: const AlwaysStoppedAnimation<Color>(
+                                      Color(0xFF0D9488)),
+                                  minHeight: 6,
+                                ),
+                              ),
+                            ] else if (_uploadedReceiptUrl != null) ...[
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(6),
+                                    decoration: BoxDecoration(
+                                      color: Colors.green.shade100,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.check,
+                                      size: 16,
+                                      color: Color(0xFF16A34A),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          'عکس فاکتور با موفقیت ضمیمه شد',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFF15803D),
+                                          ),
+                                        ),
+                                        if (_pickedFile != null)
+                                          Text(
+                                            _pickedFile!.name,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: Colors.grey.shade600,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: const Color(0xFF0D9488),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 4),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    onPressed: () => _showReceiptDialog(
+                                      _uploadedReceiptUrl!,
+                                      title: 'فاکتور ضمیمه‌شده',
+                                    ),
+                                    icon: const Icon(Icons.visibility_outlined,
+                                        size: 16),
+                                    label: const Text('پیش‌نمایش',
+                                        style: TextStyle(fontSize: 12)),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.delete_outline,
+                                        size: 18, color: Colors.red),
+                                    tooltip: 'حذف تصویر ضمیمه',
+                                    onPressed: _removeReceipt,
+                                  ),
+                                ],
+                              ),
+                            ] else ...[
+                              InkWell(
+                                onTap: _pickAndUploadReceipt,
+                                borderRadius: BorderRadius.circular(8),
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 4),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.all(8),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFCCFBF1),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                        child: const Icon(
+                                          Icons.cloud_upload_outlined,
+                                          color: Color(0xFF0D9488),
+                                          size: 20,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            const Text(
+                                              'ضمیمه عکس فاکتور / رسید خرید',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.bold,
+                                                color: Color(0xFF0F766E),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'فرمت‌های مجاز: PNG, JPG, WEBP, PDF (ذخیره مستقیم در سرور)',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                color: Colors.grey.shade600,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const Icon(
+                                        Icons.add_photo_alternate_outlined,
+                                        color: Color(0xFF0D9488),
+                                        size: 20,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
-                          ),
+                            if (_uploadError != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                _uploadError!,
+                                style: const TextStyle(
+                                    fontSize: 11, color: Colors.red),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
 
@@ -435,37 +823,41 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
                       SizedBox(
                         width: double.infinity,
                         child: ElevatedButton.icon(
-                          onPressed: () async {
-                            if (_formKey.currentState!.validate()) {
-                              final amount =
-                                  ThousandsSeparatorInputFormatter.toInt(
-                                      _amountController.text);
+                          onPressed: _isUploading
+                              ? null
+                              : () async {
+                                  if (_formKey.currentState!.validate()) {
+                                    final amount =
+                                        ThousandsSeparatorInputFormatter.toInt(
+                                            _amountController.text);
 
-                              final res = await ref
-                                  .read(managerControllerProvider.notifier)
-                                  .logExpense(
-                                    category: selectedCategory,
-                                    amountTomans: amount,
-                                    description: _descController.text.trim(),
-                                  );
+                                    final res = await ref
+                                        .read(
+                                            managerControllerProvider.notifier)
+                                        .logExpense(
+                                          category: selectedCategory,
+                                          amountTomans: amount,
+                                          description:
+                                              _descController.text.trim(),
+                                          receiptAttachmentPath:
+                                              _uploadedReceiptUrl,
+                                        );
 
-                              if (res.isSuccess && mounted) {
-                                _amountController.clear();
-                                _descController.clear();
-                                ref
-                                    .read(expenseHasReceiptAttachmentProvider
-                                        .notifier)
-                                    .state = false;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    backgroundColor: Color(0xFF10B981),
-                                    content: Text(
-                                        'سند هزینه با موفقیت در سیستم ثبت گردید.'),
-                                  ),
-                                );
-                              }
-                            }
-                          },
+                                    if (res.isSuccess && mounted) {
+                                      _amountController.clear();
+                                      _descController.clear();
+                                      _removeReceipt();
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          backgroundColor: Color(0xFF10B981),
+                                          content: Text(
+                                              'سند هزینه با موفقیت در سیستم ثبت گردید.'),
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
                           icon: const Icon(Icons.save_outlined, size: 18),
                           label: const Text('ثبت و تایید سند هزینه'),
                           style: ElevatedButton.styleFrom(
@@ -521,9 +913,51 @@ class _ExpenseLoggerScreenState extends ConsumerState<ExpenseLoggerScreen> {
                     title: Text(exp.description,
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 13)),
-                    subtitle: Text('${exp.category} • ${exp.jalaliDate}',
-                        style: TextStyle(
-                            fontSize: 11, color: Colors.grey.shade600)),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${exp.category} • ${exp.jalaliDate}',
+                            style: TextStyle(
+                                fontSize: 11, color: Colors.grey.shade600)),
+                        if (exp.receiptAttachmentPath != null &&
+                            exp.receiptAttachmentPath!.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          InkWell(
+                            onTap: () => _showReceiptDialog(
+                              exp.receiptAttachmentPath!,
+                              title: 'فاکتور: ${exp.description}',
+                            ),
+                            borderRadius: BorderRadius.circular(6),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF0FDF4),
+                                borderRadius: BorderRadius.circular(6),
+                                border:
+                                    Border.all(color: const Color(0xFFBBF7D0)),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.attachment,
+                                      size: 13, color: Color(0xFF16A34A)),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'مشاهده فاکتور ضمیمه',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: Color(0xFF15803D),
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                     trailing: Text(
                       '${JalaliUtils.toPersianDigits(_formatNumber(exp.amountTomans))} تومان',
                       style: const TextStyle(

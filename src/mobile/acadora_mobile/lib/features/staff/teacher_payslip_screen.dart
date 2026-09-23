@@ -28,7 +28,9 @@ class _TeacherPayslipScreenState extends ConsumerState<TeacherPayslipScreen> {
   Widget build(BuildContext context) {
     final payrollState = ref.watch(payrollControllerProvider);
     final authState = ref.watch(authControllerProvider);
-    final teacherPersonId = authState.session?.user.userId ?? 'unknown-teacher';
+    final teacherPersonId = authState.session?.user.personId ??
+        authState.session?.user.userId ??
+        'unknown-teacher';
 
     return Scaffold(
       appBar: AppBar(

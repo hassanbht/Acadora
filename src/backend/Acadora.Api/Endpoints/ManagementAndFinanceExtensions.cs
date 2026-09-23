@@ -775,12 +775,7 @@ public static class ManagementAndFinanceExtensions
         {
             var types = new[]
             {
-                new { id = "evt-typ-01", name = "ورکشاپ آموزشی", code = "workshop", description = "کارگاه‌های عملی و تعاملی یک‌روزه یا کوتاه‌مدت مهارت‌محور", colorHex = "#0D9488", iconName = "school", isSystemDefault = true },
-                new { id = "evt-typ-02", name = "سمینار تخصصی", code = "seminar", description = "نشست‌ها و همایش‌های تئوری و تجربی با حضور اساتید برجسته", colorHex = "#2563EB", iconName = "groups", isSystemDefault = true },
-                new { id = "evt-typ-03", name = "نمایشگاه اثر", code = "exhibition", description = "نمایشگاه‌ها و گالری‌های نمایش آثار هنرجویان و فروش آثار", colorHex = "#7C3AED", iconName = "palette", isSystemDefault = true },
-                new { id = "evt-typ-04", name = "مسابقه و رقابت", code = "competition", description = "چالش‌ها، ماراتن‌های هنری، رویدادهای رقابتی و اهدای جوایز", colorHex = "#D97706", iconName = "emoji_events", isSystemDefault = true },
-                new { id = "evt-typ-05", name = "مسترکلاس پیشرفته", code = "masterclass", description = "دوره‌های فشرده تخصصی سطح پیشرفته با اساتید بین‌المللی", colorHex = "#DC2626", iconName = "workspace_premium", isSystemDefault = false },
-                new { id = "evt-typ-06", name = "کارگاه تعاملی والد و کودک", code = "parent_child", description = "فعالیت‌های خلاقانه مشترک جهت تقویت پیوند عاطفی", colorHex = "#059669", iconName = "family_restroom", isSystemDefault = false }
+                new { id = "evt-typ-01", name = "ورکشاپ آموزشی", code = "workshop", description = "کارگاه‌های عملی و تعاملی یک‌روزه یا کوتاه‌مدت مهارت‌محور", colorHex = "#0D9488", iconName = "school", isSystemDefault = true }            
             };
             return Results.Ok(types);
         }).RequireCapability(AppPermissions.CoursesRead);
@@ -1152,53 +1147,7 @@ public static class ManagementAndFinanceExtensions
             var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenant.TenantId);
             if (t == null) return Results.NotFound(new { error = "tenant.not_found" });
 
-            var settlements = t.Settings.CashierSettlements;
-            if (settlements.Count == 0)
-            {
-                var branchTitle = t.Settings.PosTerminals.FirstOrDefault()?.BranchName ?? "شعبه مرکزی";
-                var branchIdVal = t.Settings.PosTerminals.FirstOrDefault()?.BranchId ?? "br-main";
-
-                settlements.AddRange(new[]
-                {
-                    new TenantCashierSettlementRecord
-                    {
-                        Id = $"SET-{DateTime.UtcNow:yyyyMMdd}-001",
-                        CashierName = "مریم حسینی",
-                        BranchId = branchIdVal,
-                        BranchName = branchTitle,
-                        JalaliDate = "۱۴۰۵/۰۶/۲۸",
-                        CashAmountRials = 15000000,
-                        PosAmountRials = 68500000,
-                        CardToCardAmountRials = 20000000,
-                        ExpectedTotalRials = 103500000,
-                        ActualSubmittedRials = 103500000,
-                        DiscrepancyRials = 0,
-                        Status = "approved",
-                        ManagerNote = "تطبیق با پرینت دستگاه و واریز به حساب تایید شد",
-                        CreatedAtUtc = DateTime.UtcNow.AddDays(-1)
-                    },
-                    new TenantCashierSettlementRecord
-                    {
-                        Id = $"SET-{DateTime.UtcNow:yyyyMMdd}-002",
-                        CashierName = "علی رضایی",
-                        BranchId = branchIdVal,
-                        BranchName = branchTitle,
-                        JalaliDate = "۱۴۰۵/۰۶/۲۹",
-                        CashAmountRials = 8000000,
-                        PosAmountRials = 45000000,
-                        CardToCardAmountRials = 10000000,
-                        ExpectedTotalRials = 63000000,
-                        ActualSubmittedRials = 63000000,
-                        DiscrepancyRials = 0,
-                        Status = "pending",
-                        ManagerNote = null,
-                        CreatedAtUtc = DateTime.UtcNow
-                    }
-                });
-
-                db.Entry(t).State = EntityState.Modified;
-                await db.SaveChangesAsync();
-            }
+            var settlements = t.Settings.CashierSettlements;            
 
             var query = settlements.AsEnumerable();
             if (!string.IsNullOrWhiteSpace(branchId) && branchId != "همه شعب")

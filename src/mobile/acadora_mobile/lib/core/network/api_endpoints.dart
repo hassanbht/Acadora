@@ -1,6 +1,17 @@
 class ApiEndpoints {
   static const String baseUrl = 'http://10.128.172.76:8512';
 
+  /// تبدیل آدرس نسبی فایل یا اندپوینت به آدرس کامل و معتبر سرور
+  static String resolveUrl(String pathOrUrl) {
+    if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) {
+      return pathOrUrl;
+    }
+    if (pathOrUrl.startsWith('/')) {
+      return '$baseUrl$pathOrUrl';
+    }
+    return '$baseUrl/$pathOrUrl';
+  }
+
   // Auth
   static const String loginWithPassword = '/api/v1/auth/login';
   static const String changePassword = '/api/v1/auth/change-password';
@@ -48,6 +59,7 @@ class ApiEndpoints {
 
   // Finance
   static const String invoices = '/api/v1/finance/invoices';
+  static const String expenses = '/api/v1/finance/expenses';
   static String invoiceReceipt(String id) =>
       '/api/v1/finance/invoices/$id/receipt';
   static const String initiatePayment = '/api/v1/finance/payments/initiate';
@@ -78,6 +90,8 @@ class ApiEndpoints {
   // Cashier Settlements
   static const String cashierSettlements =
       '/api/v1/finance/cashier-settlements';
+  static String cashierSettlementById(String id) =>
+      '/api/v1/finance/cashier-settlements/$id';
   static String cashierSettlementDetail(String id) =>
       '/api/v1/finance/cashier-settlements/$id';
   static String approveCashierSettlement(String id) =>

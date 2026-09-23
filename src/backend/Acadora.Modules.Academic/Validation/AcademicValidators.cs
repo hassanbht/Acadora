@@ -82,8 +82,8 @@ public sealed record UpdateCourseDto(
     Guid? CategoryId = null,
     string? Description = null,
     string? Syllabus = null,
-    int DefaultDurationMinutes = 90,
-    int DefaultSessionsCount = 12,
+    int? DefaultDurationMinutes = null,
+    int? DefaultSessionsCount = null,
     bool CertificateEnabled = true,
     Guid? DepartmentId = null,
     DifficultyLevel DifficultyLevel = DifficultyLevel.Beginner,
@@ -193,7 +193,7 @@ public sealed record TransitionClassStatusDto(
     string? Reason = null);
 
 public sealed record AddSchedulePatternDto(
-    DayOfWeek DayOfWeek,
+    int DayOfWeek, // الفهرس روز هفته ایرانی: 0=شنبه، 1=یکشنبه، ...، 6=جمعه
     TimeSpan StartTime,
     TimeSpan EndTime,
     Guid? RoomId = null);
@@ -375,6 +375,8 @@ public sealed class CreateCourseValidator : AbstractValidator<CreateCourseDto>
         RuleFor(x => x.Code).NotEmpty().WithMessage("کد دوره الزامی است").MaximumLength(32);
         RuleFor(x => x.DefaultDurationMinutes).GreaterThan(0).WithMessage("مدت زمان جلسه باید بیشتر از صفر باشد");
         RuleFor(x => x.DefaultSessionsCount).GreaterThan(0).WithMessage("تعداد جلسات باید بیشتر از صفر باشد");
+        RuleFor(x => x.Capacity).GreaterThan(0).WithMessage("ظرفیت استاندارد باید بیشتر از صفر باشد")
+            .When(x => x.Capacity.HasValue);
     }
 }
 

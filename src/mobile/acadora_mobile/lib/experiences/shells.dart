@@ -30,6 +30,8 @@ import '../features/users/presentation/user_management_screen.dart';
 import '../features/academic/presentation/course_management_screen.dart';
 import '../features/forms/presentation/dynamic_form_screen.dart';
 import '../features/requests/presentation/requests_approval_center_screen.dart';
+import '../features/requests/presentation/teacher_leave_approval_screen.dart';
+import '../features/requests/data/requests_repository.dart';
 import '../features/evaluations/presentation/teacher_report_cards_management_screen.dart';
 import '../features/assignments/presentation/teacher_assignments_screen.dart';
 import '../features/certificates/presentation/course_certificates_management_screen.dart';
@@ -314,7 +316,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
     final role = user?.role ?? 'staff';
 
     // Granular Capability & Role Checks
-    // دسترسی گزارش‌های مالی منحصراً برای مدیر (Manager / Admin / Owner) است و از منشی (Staff) سلب می‌گردد
+    // کارمند اداری (staff) به اکثر ماژول‌ها دسترسی دارد بجز تایید مدیر مالی
     final isStaff = role == 'staff' || authState.activeExperience == 'staff';
     final isManagerOrAdmin = authState.isAdmin ||
         role == 'manager' ||
@@ -322,24 +324,30 @@ class _StaffShellState extends ConsumerState<StaffShell> {
         role == 'owner' ||
         authState.activeExperience == 'manager';
 
-    final canViewFinancialReports = !isStaff &&
-        isManagerOrAdmin &&
-        (authState.isAdmin ||
-            role == 'manager' ||
-            role == 'admin' ||
-            role == 'owner' ||
-            caps.contains('reports.finance') ||
-            caps.contains('finance.report.executive'));
+    // گزارش‌های مالی اجرایی (سود/زیان) برای مدیر/مالی و کارمند اداری
+    // کارمند اداری می‌تواند گزارش‌ها را مشاهده کند اما نمی‌تواند تایید کند
+    final canViewFinancialReports = isManagerOrAdmin ||
+        role == 'staff' ||
+        caps.contains('reports.finance') ||
+        caps.contains('finance.report.executive');
 
-    final canManageUsers =
-        authState.isAdmin || caps.contains('users.manage') || role == 'owner';
+    // تایید مالی صندوق — فقط مدیر/مالی مجاز است (کارمند اداری نمی‌تواند تایید کند)
+    final canApproveFinancial = isManagerOrAdmin;
+
+    // مدیریت کاربران: مدیر، owner و admin (کارمند اداری هم با capability)
+    final canManageUsers = authState.isAdmin ||
+        caps.contains('users.manage') ||
+        role == 'owner' ||
+        role == 'staff'; // کارمند اداری می‌تواند کاربران را مشاهده/ایجاد کند
     final canManageBranding = authState.isAdmin ||
         caps.contains('branding.manage') ||
-        caps.contains('academy.manage');
+        caps.contains('academy.manage') ||
+        role == 'staff'; // کارمند اداری می‌تواند برندینگ را ویرایش کند
     final canManageBranches = authState.isAdmin ||
         caps.contains('branches.manage') ||
         caps.contains('branch.manage') ||
-        role == 'manager';
+        role == 'manager' ||
+        role == 'staff'; // کارمند اداری می‌تواند شعب را مدیریت کند
     final canManageCourses = authState.isAdmin ||
         caps.contains('course.manage') ||
         caps.contains('academic.manage') ||
@@ -358,7 +366,9 @@ class _StaffShellState extends ConsumerState<StaffShell> {
         caps.contains('academy.manage') ||
         role == 'staff' ||
         role == 'manager';
-    final canDispatchTeachers = authState.isAdmin || role == 'manager';
+    final canDispatchTeachers = authState.isAdmin ||
+        role == 'manager' ||
+        role == 'staff'; // کارمند اداری هم می‌تواند اعزام اساتید را مدیریت کند
     final canManageOnlineClassroom = authState.isAdmin ||
         role == 'manager' ||
         role == 'staff' ||
@@ -579,12 +589,21 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                         // ۲. امور آموزشی و فرآیندهای کلاسی
                         _buildSidebarDirectLink(
                           icon: Icons.rule_folder_outlined,
-                          title: 'کارتابل مرخصی و جبرانی',
+                          title: 'کارتابل مرخصی و جبرانی (اولیا)',
                           onTap: () => Navigator.push(
                               context,
                               MaterialPageRoute(
                                   builder: (_) =>
                                       const RequestsApprovalCenterScreen())),
+                        ),
+                        _buildSidebarDirectLink(
+                          icon: Icons.badge_outlined,
+                          title: 'بررسی مرخصی اساتید',
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      const TeacherLeaveApprovalScreen())),
                         ),
                         _buildSidebarDirectLink(
                           icon: Icons.assignment_outlined,
@@ -910,6 +929,16 @@ class _StaffShellState extends ConsumerState<StaffShell> {
     final alertState = ref.watch(safetyAlertControllerProvider);
     final activeAlertsCount = alertState.activeCount;
 
+    // مرخصی‌های معوق اساتید — live از سرور
+    final pendingTeacherLeavesAsync =
+        ref.watch(allTeacherLeaveRequestsProvider);
+    final pendingTeacherLeavesCount = pendingTeacherLeavesAsync.when(
+      data: (leaves) =>
+          leaves.where((l) => l.status == RequestStatus.pending).length,
+      loading: () => null,
+      error: (_, __) => null,
+    );
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -1080,6 +1109,106 @@ class _StaffShellState extends ConsumerState<StaffShell> {
             ),
           ),
         ),
+
+        const SizedBox(height: 12),
+
+        // ─── کارت معوقات مرخصی اساتید ────────────────────────────────────────
+        InkWell(
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => const TeacherLeaveApprovalScreen()),
+          ),
+          borderRadius: BorderRadius.circular(16),
+          child: Card(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                color: pendingTeacherLeavesCount != null &&
+                        pendingTeacherLeavesCount > 0
+                    ? const Color(0xFF7C3AED).withOpacity(0.35)
+                    : Colors.grey.shade200,
+              ),
+            ),
+            elevation: 1,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: pendingTeacherLeavesCount != null &&
+                              pendingTeacherLeavesCount > 0
+                          ? const Color(0xFF7C3AED).withOpacity(0.12)
+                          : Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.how_to_reg_outlined,
+                      color: pendingTeacherLeavesCount != null &&
+                              pendingTeacherLeavesCount > 0
+                          ? const Color(0xFF7C3AED)
+                          : Colors.grey.shade500,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'مرخصی‌های معوق اساتید',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 13),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          pendingTeacherLeavesCount == null
+                              ? 'در حال بارگذاری...'
+                              : pendingTeacherLeavesCount == 0
+                                  ? 'هیچ درخواست معوقی وجود ندارد'
+                                  : '${JalaliUtils.toPersianDigits(pendingTeacherLeavesCount.toString())} درخواست نیازمند بررسی',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: pendingTeacherLeavesCount != null &&
+                                    pendingTeacherLeavesCount > 0
+                                ? const Color(0xFF7C3AED)
+                                : Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (pendingTeacherLeavesCount != null &&
+                      pendingTeacherLeavesCount > 0) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF7C3AED),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        JalaliUtils.toPersianDigits(
+                            pendingTeacherLeavesCount.toString()),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  const Icon(Icons.arrow_forward_ios,
+                      size: 14, color: Colors.grey),
+                ],
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -1223,6 +1352,17 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                 MaterialPageRoute(
                     builder: (_) => const RequestsApprovalCenterScreen())),
           ),
+          _ModuleItem(
+            title: 'بررسی مرخصی اساتید',
+            subtitle: 'تائید یا رد درخواست‌های مرخصی اساتید',
+            icon: Icons.how_to_reg_outlined,
+            color: const Color(0xFF7C3AED),
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const TeacherLeaveApprovalScreen())),
+          ),
+
           _ModuleItem(
             title: 'تکالیف و تمرین‌های کلاسی',
             subtitle: 'تعریف تمرین، مهلت و ثبت بازخورد',

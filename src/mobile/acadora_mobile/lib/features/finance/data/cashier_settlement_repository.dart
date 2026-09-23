@@ -263,6 +263,45 @@ class CashierSettlementRepository extends ChangeNotifier {
       );
     } catch (_) {}
   }
+
+  /// ویرایش تسویه صندوق (فقط برای تسویه‌های در وضعیت pending)
+  Future<void> updateSettlement(
+      String id, CashierSettlementModel updated) async {
+    final index = _settlements.indexWhere((s) => s.id == id);
+    if (index == -1) return;
+    _settlements[index] = updated;
+    notifyListeners();
+
+    if (_apiClient == null) return;
+    try {
+      await _apiClient.put<bool>(
+        ApiEndpoints.cashierSettlementById(id),
+        data: updated.toJson(),
+        fromJson: (_) => true,
+      );
+    } catch (_) {}
+  }
+
+  /// حذف تسویه صندوق (فقط برای تسویه‌های در وضعیت pending)
+  Future<bool> deleteSettlement(String id) async {
+    final index = _settlements.indexWhere((s) => s.id == id);
+    if (index == -1) return false;
+    if (_settlements[index].status == SettlementStatus.approved) return false;
+
+    _settlements.removeAt(index);
+    notifyListeners();
+
+    if (_apiClient == null) return true;
+    try {
+      await _apiClient.delete<bool>(
+        ApiEndpoints.cashierSettlementById(id),
+        fromJson: (_) => true,
+      );
+      return true;
+    } catch (_) {
+      return true; // Optimistic delete
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------

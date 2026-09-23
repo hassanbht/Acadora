@@ -228,8 +228,9 @@ class AuthController extends StateNotifier<AuthState> {
     if (role == 'teacher' || caps.contains('attendance.finalize')) {
       return 'teacher';
     }
-    if (role == 'kiosk' || caps.contains('kiosk.access')) return 'kiosk';
+    // هنرجو را قبل از بررسی capability‌ها چک کن تا به ParentShell نرود
     if (role == 'student') return 'student';
+    if (role == 'kiosk' || caps.contains('kiosk.access')) return 'kiosk';
     return 'parent';
   }
 

@@ -134,5 +134,100 @@ void main() {
 
       expect(find.text('تسویه شده و شیفت بسته شد'), findsOneWidget);
     });
+
+    testWidgets(
+        'PosCashReconciliationScreen opens detailed reconciliation dialog and submits shift',
+        (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: PosCashReconciliationScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Open detailed dialog
+      await tester.tap(find.text('مغایرت‌گیری تفصیلی'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('فرم بستن شیفت و مغایرت‌گیری صندوق'), findsOneWidget);
+      expect(find.text('مجموع مورد انتظار سیستم:'), findsOneWidget);
+
+      // Submit from dialog
+      await tester.tap(find.text('ثبت و بستن نهایی شیفت'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('تسویه شده و شیفت بسته شد'), findsOneWidget);
+    });
+
+    test('ExpenseItemModel correctly parses receiptAttachmentPath', () {
+      final json = {
+        'id': 'exp-123',
+        'title': 'خرید رنگ روغن',
+        'category': 'ArtSupplies',
+        'amountTomans': 350000,
+        'expenseDateUtc': '2026-09-20T10:00:00Z',
+        'description': 'فاکتور شماره ۸۸۲',
+        'receiptAttachmentPath': '/api/v1/storage/download/receipt-uuid-123.jpg',
+      };
+
+      final model = ExpenseItemModel.fromJson(json);
+      expect(model.expenseId, 'exp-123');
+      expect(model.category, 'ملزومات هنری');
+      expect(model.amountTomans, 350000);
+      expect(model.receiptAttachmentPath,
+          '/api/v1/storage/download/receipt-uuid-123.jpg');
+    });
+
+    testWidgets(
+        'ExpenseLoggerScreen displays view receipt button when expense has receipt',
+        (tester) async {
+      final repo = ManagerRepository(ApiClient());
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            managerControllerProvider.overrideWith((ref) =>
+                _MockExpenseManagerController(
+                  repo,
+                  expenses: [
+                    ExpenseItemModel(
+                      expenseId: 'exp-with-receipt',
+                      category: 'ملزومات هنری',
+                      amountTomans: 450000,
+                      jalaliDate: '۱۴۰۵/۰۶/۳۰',
+                      description: 'خرید تجهیزات با فاکتور رسمی',
+                      status: 'approved',
+                      receiptAttachmentPath:
+                          '/api/v1/storage/download/receipt-abc.png',
+                    ),
+                  ],
+                )),
+          ],
+          child: const MaterialApp(
+            home: ExpenseLoggerScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('خرید تجهیزات با فاکتور رسمی'), findsOneWidget);
+      expect(find.text('مشاهده فاکتور ضمیمه'), findsOneWidget);
+      expect(find.byIcon(Icons.attachment), findsOneWidget);
+    });
   });
+}
+
+class _MockExpenseManagerController extends ManagerController {
+  _MockExpenseManagerController(super.repo,
+      {required List<ExpenseItemModel> expenses}) {
+    state = state.copyWith(expenses: expenses);
+  }
+
+  @override
+  Future<void> loadAllData() async {
+    // Preserve mock state without making API calls
+  }
 }

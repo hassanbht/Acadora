@@ -538,6 +538,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.Title).IsRequired().HasMaxLength(128);
             b.Property(x => x.Code).IsRequired().HasMaxLength(32);
+            b.Property(x => x.Capacity).HasDefaultValue(12);
             b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
             b.HasIndex(x => new { x.TenantId, x.CategoryId });
             b.HasIndex(x => new { x.TenantId, x.DepartmentId });

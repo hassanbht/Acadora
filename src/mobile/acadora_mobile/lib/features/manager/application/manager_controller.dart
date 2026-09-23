@@ -73,11 +73,13 @@ class ManagerController extends StateNotifier<ManagerState> {
     required String category,
     required int amountTomans,
     required String description,
+    String? receiptAttachmentPath,
   }) async {
     final result = await _repository.logExpense(
       category: category,
       amountTomans: amountTomans,
       description: description,
+      receiptAttachmentPath: receiptAttachmentPath,
     );
 
     if (result.isSuccess) {
@@ -99,14 +101,29 @@ class ManagerController extends StateNotifier<ManagerState> {
     String? notes,
     String? supervisorName,
   }) async {
-    final result = await _repository.settleDailyPos();
+    final terminalId = state.reconciliation?.terminalId ?? 'POS-01';
+    final actualPos = actualPosSlipAmountTomans ?? state.reconciliation?.totalPosAmountTomans ?? 0;
+    final actualCash = actualCashCountTomans ?? state.reconciliation?.totalCashAmountTomans ?? 0;
+    final expectedPos = state.reconciliation?.totalPosAmountTomans ?? 0;
+    final expectedCash = state.reconciliation?.totalCashAmountTomans ?? 0;
+
+    final result = await _repository.settleDailyPos(
+      terminalId: terminalId,
+      actualPosSlipAmountTomans: actualPos,
+      actualCashCountTomans: actualCash,
+      expectedPosAmountTomans: expectedPos,
+      expectedCashAmountTomans: expectedCash,
+      notes: notes,
+      supervisorName: supervisorName,
+    );
+
     if (result.isSuccess) {
       final nowStr = 'تسویه شده در تاریخ ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, "0")}';
       final updatedRecon = state.reconciliation?.copyWith(
         isSettled: true,
         settlementStatusJalali: 'شیفت کاری با موفقیت بسته و تسویه شد',
-        actualPosSlipAmountTomans: actualPosSlipAmountTomans,
-        actualCashCountTomans: actualCashCountTomans,
+        actualPosSlipAmountTomans: actualPos,
+        actualCashCountTomans: actualCash,
         notes: notes,
         supervisorName: supervisorName ?? 'مدیریت کشیک',
         settledAtJalali: nowStr,

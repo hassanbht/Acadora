@@ -1,4 +1,4 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -2711,7 +2711,7 @@ academic.MapGet("/courses", async (Guid? categoryId, string? search, AppDbContex
                 defaultDurationMinutes = c.DefaultDurationMinutes,
                 certificateEnabled = c.CertificateEnabled,
                 tuitionFeeTomans = lvl != null ? (long)lvl.Tuition.ToTomans() : 0,
-                capacity = 12
+                capacity = c.Capacity
             };
         }).ToList();
     }
@@ -2744,7 +2744,8 @@ academic.MapPost("/courses", async (CreateCourseDto dto, IValidator<CreateCourse
         dto.Syllabus,
         dto.DefaultDurationMinutes,
         dto.DefaultSessionsCount,
-        dto.CertificateEnabled);
+        dto.CertificateEnabled,
+        capacity: dto.Capacity ?? 12);
 
     if (course.IsFailure)
         return Results.BadRequest(new { error = course.Error });
@@ -2778,7 +2779,7 @@ academic.MapPost("/courses", async (CreateCourseDto dto, IValidator<CreateCourse
         description = course.Value.Description,
         syllabus = course.Value.Syllabus,
         tuitionFeeTomans = tuition.ToTomans(),
-        capacity = dto.Capacity ?? 12,
+        capacity = course.Value.Capacity,
         message = "دوره آموزشی با موفقیت ایجاد گردید"
     });
 }).RequireCapability(AppPermissions.CoursesManage);
@@ -2795,9 +2796,10 @@ academic.MapPut("/courses/{id:guid}", async (Guid id, UpdateCourseDto dto, AppDb
         dto.CategoryId,
         dto.Description,
         dto.Syllabus,
-        dto.DefaultDurationMinutes,
-        dto.DefaultSessionsCount,
-        dto.CertificateEnabled);
+        dto.DefaultDurationMinutes ?? course.DefaultDurationMinutes,
+        dto.DefaultSessionsCount ?? course.DefaultSessionsCount,
+        dto.CertificateEnabled,
+        capacity: dto.Capacity);
 
     if (updateResult.IsFailure)
         return Results.BadRequest(new { error = updateResult.Error });
@@ -2821,7 +2823,7 @@ academic.MapPut("/courses/{id:guid}", async (Guid id, UpdateCourseDto dto, AppDb
 
     await db.SaveChangesAsync();
     await cache.RemoveByPrefixAsync("catalog:courses:");
-    return Results.Ok(new { id = course.Id, title = course.Title, message = "دوره با موفقیت به روزرسانی شد" });
+    return Results.Ok(new { id = course.Id, title = course.Title, capacity = course.Capacity, message = "دوره با موفقیت به روزرسانی شد" });
 }).RequireCapability(AppPermissions.CoursesManage);
 
 academic.MapDelete("/courses/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
@@ -3141,6 +3143,7 @@ classes.MapGet("/", async (Guid? branchId, Guid? courseLevelId, AppDbContext db,
         var list = await db.ClassGroups
             .AsNoTracking()
             .Include(c => c.Sessions)
+            .Include(c => c.SchedulePatterns)
             .Where(c => c.DeletedAtUtc == null && (!branchId.HasValue || c.BranchId == branchId.Value))
             .ToListAsync();
 
@@ -3159,7 +3162,14 @@ classes.MapGet("/", async (Guid? branchId, Guid? courseLevelId, AppDbContext db,
         var teachers = await db.Persons.AsNoTracking().Where(p => teacherPersonIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
 
         var roomIds = list.Where(c => c.RoomId.HasValue).Select(c => c.RoomId!.Value).Distinct().ToList();
-        var rooms = await db.Rooms.AsNoTracking().Where(r => roomIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id);
+        var patternRoomIds = list
+            .SelectMany(c => c.SchedulePatterns.Select(p => p.RoomId))
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToList();
+        var allRoomIds = roomIds.Concat(patternRoomIds).Distinct().ToList();
+        var rooms = await db.Rooms.AsNoTracking().Where(r => allRoomIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id);
 
         return list.Select(c =>
         {
@@ -3192,7 +3202,24 @@ classes.MapGet("/", async (Guid? branchId, Guid? courseLevelId, AppDbContext db,
                 syllabus = c.Syllabus,
                 startDate = c.StartDateUtc.ToString("yyyy-MM-dd"),
                 startDateJalali = JalaliDate.FromDateTimeUtc(c.StartDateUtc).ToString(),
-                sessionsCount = c.Sessions.Count
+                sessionsCount = c.Sessions.Count,
+                schedulePatterns = c.SchedulePatterns.Select(p =>
+                {
+                    Room? patternRoom = null;
+                    if (p.RoomId.HasValue) rooms.TryGetValue(p.RoomId.Value, out patternRoom);
+                    var iranDayIndex = ClassGroup.ToIranDayIndex(p.DayOfWeek);
+                    return new
+                    {
+                        id = p.Id,
+                        classGroupId = c.Id,
+                        dayOfWeek = iranDayIndex,
+                        dayOfWeekName = p.DayOfWeek.ToString(),
+                        startTime = p.StartTime.ToString(@"hh\:mm"),
+                        endTime = p.EndTime.ToString(@"hh\:mm"),
+                        roomId = p.RoomId,
+                        roomName = patternRoom?.Name
+                    };
+                }).ToList()
             };
         }).ToList();
     }, TimeSpan.FromMinutes(15));
@@ -3391,7 +3418,7 @@ classes.MapPost("/sessions/{sessionId:guid}/attendance/{studentId:guid}/checkout
     return Results.Ok(new { checkOutAtUtc = record.CheckOutAtUtc, message = "زمان خروج هنرجو ثبت شد" });
 }).RequireCapability(AppPermissions.AttendanceMark);
 
-classes.MapPost("/{id:guid}/patterns", async (Guid id, AddSchedulePatternDto dto, AppDbContext db, ITenantContext tenant) =>
+classes.MapPost("/{id:guid}/patterns", async (Guid id, AddSchedulePatternDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
     var classGroup = await db.ClassGroups
         .Include(c => c.SchedulePatterns)
@@ -3399,19 +3426,54 @@ classes.MapPost("/{id:guid}/patterns", async (Guid id, AddSchedulePatternDto dto
     if (classGroup == null)
         return Results.NotFound(new { error = "کلاس مورد نظر یافت نشد" });
 
-    var patternResult = classGroup.AddSchedulePattern(dto.DayOfWeek, dto.StartTime, dto.EndTime, dto.RoomId);
+    var patternResult = classGroup.AddSchedulePattern(
+        ClassGroup.ToSystemDayOfWeek(dto.DayOfWeek), dto.StartTime, dto.EndTime, dto.RoomId);
     if (patternResult.IsFailure)
         return Results.BadRequest(new { error = patternResult.Error });
 
     await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("academic:classes:");
+
     return Results.Ok(new
     {
         id = patternResult.Value.Id,
         classGroupId = classGroup.Id,
-        dayOfWeek = patternResult.Value.DayOfWeek.ToString(),
+        dayOfWeek = ClassGroup.ToIranDayIndex(patternResult.Value.DayOfWeek),
         startTime = patternResult.Value.StartTime.ToString(@"hh\:mm"),
         endTime = patternResult.Value.EndTime.ToString(@"hh\:mm"),
         message = "الگوی زمانی با موفقیت به کلاس اضافه گردید"
+    });
+}).RequireCapability(AppPermissions.ClassesSchedule);
+
+// جایگزینی کامل الگوهای زمانی هفتگی (افزودن/ویرایش کلاس از اپ). الگوهای قبلی به‌صورت soft-delete
+// حذف و با مجموعه جدید جایگزین می‌شوند.
+classes.MapPut("/{id:guid}/patterns", async (Guid id, AddSchedulePatternDto[] patterns, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
+{
+    var classGroup = await db.ClassGroups
+        .Include(c => c.SchedulePatterns)
+        .FirstOrDefaultAsync(c => c.Id == id && c.DeletedAtUtc == null);
+    if (classGroup == null)
+        return Results.NotFound(new { error = "کلاس مورد نظر یافت نشد" });
+
+    if (patterns == null || patterns.Length == 0)
+        return Results.BadRequest(new { error = "حداقل یک الگوی هفتگی باید ارسال شود" });
+
+    var replacements = patterns
+        .Select(p => (p.DayOfWeek, p.StartTime, p.EndTime, p.RoomId))
+        .ToList();
+
+    var replaceResult = classGroup.ReplaceSchedulePatterns(replacements);
+    if (replaceResult.IsFailure)
+        return Results.BadRequest(new { error = replaceResult.Error });
+
+    await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("academic:classes:");
+
+    return Results.Ok(new
+    {
+        classGroupId = id,
+        patternCount = patterns.Length,
+        message = "الگوهای زمانی کلاس با موفقیت به‌روزرسانی شدند"
     });
 }).RequireCapability(AppPermissions.ClassesSchedule);
 
@@ -3634,7 +3696,7 @@ classes.MapGet("/weekly-schedule", async (Guid? branchId, Guid? teacherId, Guid?
         teacherPersonId = c.TeacherPersonId,
         branchId = c.BranchId,
         roomId = p.RoomId ?? c.RoomId,
-        dayOfWeek = (int)p.DayOfWeek,
+        dayOfWeek = ClassGroup.ToIranDayIndex(p.DayOfWeek),
         dayOfWeekName = p.DayOfWeek.ToString(),
         startTime = p.StartTime.ToString(@"hh\:mm"),
         endTime = p.EndTime.ToString(@"hh\:mm"),
@@ -10584,7 +10646,8 @@ finance.MapGet("/expenses", async (AppDbContext db, ITenantContext tenant, Expen
         category = e.Category.ToString(),
         expenseDateUtc = e.ExpenseDateUtc,
         status = e.Status.ToString(),
-        description = e.Description
+        description = e.Description,
+        receiptAttachmentPath = e.ReceiptAttachmentPath
     }));
 }).RequireCapability(AppPermissions.FinanceRead);
 
@@ -12370,34 +12433,7 @@ equipOps.MapGet("/active", async (AppDbContext db) =>
         .OrderByDescending(l => l.CreatedAtUtc)
         .ToListAsync();
 
-    if (!activeLoans.Any())
-    {
-        return Results.Ok(new[]
-        {
-            new
-            {
-                id = Guid.NewGuid(),
-                assetName = "قلم نوری وکام Wacom Intuos Pro M",
-                assetCode = "EQ-WAC-01",
-                borrowerName = "آرتین بهتویی",
-                borrowedDateJalali = "۱۴۰۵/۰۶/۱۰",
-                dueDateJalali = "۱۴۰۵/۰۶/۱۷",
-                status = "Active",
-                isOverdue = false
-            },
-            new
-            {
-                id = Guid.NewGuid(),
-                assetName = "دوربین عکاسی استاپ‌موشن Canon EOS",
-                assetCode = "EQ-CAM-03",
-                borrowerName = "رونیکا بهتویی",
-                borrowedDateJalali = "۱۴۰۵/۰۶/۰۱",
-                dueDateJalali = "۱۴۰۵/۰۶/۰۸",
-                status = "Overdue",
-                isOverdue = true
-            }
-        });
-    }
+    
 
     return Results.Ok(activeLoans.Select(l => new
     {

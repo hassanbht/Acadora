@@ -204,6 +204,54 @@ public class EducationalHierarchyApiTests : IClassFixture<AcadoraApiTestFactory>
     }
 
     [Fact]
+    public async Task Course_Capacity_PersistsAcrossCreateGetAndPut()
+    {
+        var adminToken = await LoginAsync("admin", "Admin@123456");
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var code = "CAP-" + Guid.NewGuid().ToString("N")[..4];
+        var createRes = await _client.PostAsJsonAsync("/api/v1/academic/courses", new
+        {
+            title = "دوره تست ظرفیت",
+            code,
+            description = "توضیحات تست ظرفیت",
+            defaultDurationMinutes = 60,
+            defaultSessionsCount = 15,
+            capacity = 20,
+            certificateEnabled = true
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var created = await createRes.Content.ReadFromJsonAsync<JsonElement>();
+        var courseId = created.GetProperty("id").GetGuid();
+        Assert.Equal(20, created.GetProperty("capacity").GetInt32());
+
+        var getRes = await _client.GetAsync("/api/v1/academic/courses");
+        Assert.Equal(HttpStatusCode.OK, getRes.StatusCode);
+        var list = await getRes.Content.ReadFromJsonAsync<JsonElement>();
+        var item = list.EnumerateArray().First(x => x.GetProperty("id").GetGuid() == courseId);
+        Assert.Equal(20, item.GetProperty("capacity").GetInt32());
+
+        // PUT without defaultSessionsCount/defaultDurationMinutes must not clobber them
+        var putRes = await _client.PutAsJsonAsync($"/api/v1/academic/courses/{courseId}", new
+        {
+            title = "دوره تست ظرفیت",
+            code,
+            capacity = 7
+        });
+        Assert.Equal(HttpStatusCode.OK, putRes.StatusCode);
+        var putBody = await putRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(7, putBody.GetProperty("capacity").GetInt32());
+
+        var getRes2 = await _client.GetAsync("/api/v1/academic/courses");
+        Assert.Equal(HttpStatusCode.OK, getRes2.StatusCode);
+        var list2 = await getRes2.Content.ReadFromJsonAsync<JsonElement>();
+        var item2 = list2.EnumerateArray().First(x => x.GetProperty("id").GetGuid() == courseId);
+        Assert.Equal(7, item2.GetProperty("capacity").GetInt32());
+        Assert.Equal(15, item2.GetProperty("defaultSessions").GetInt32());
+        Assert.Equal(60, item2.GetProperty("defaultDurationMinutes").GetInt32());
+    }
+
+    [Fact]
     public async Task CheckLocalCourseTable()
     {
         var connStr = "Host=localhost;Port=5432;Database=acadora_db;Username=postgres;Password=matrix1983";

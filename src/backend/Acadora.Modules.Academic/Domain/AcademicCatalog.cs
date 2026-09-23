@@ -255,6 +255,7 @@ public sealed class Course : AggregateRoot<Guid>
     public int? MaxAge { get; private set; }
     public int DefaultDurationMinutes { get; private set; } = 90;
     public int DefaultSessionsCount { get; private set; } = 12;
+    public int Capacity { get; private set; } = 12;
     public bool AllowOnlineRegistration { get; private set; } = true;
     public bool AllowInstallment { get; private set; } = true;
     public bool AllowDiscount { get; private set; } = true;
@@ -289,7 +290,8 @@ public sealed class Course : AggregateRoot<Guid>
         bool allowInstallment = true,
         bool allowDiscount = true,
         bool requirePlacement = false,
-        bool requireApproval = false)
+        bool requireApproval = false,
+        int capacity = 12)
     {
         if (string.IsNullOrWhiteSpace(title))
             return Error.Validation("course.title_empty", "عنوان دوره الزامی است");
@@ -300,6 +302,8 @@ public sealed class Course : AggregateRoot<Guid>
             return Error.Validation("course.invalid_duration", "مدت زمان جلسه باید بزرگتر از صفر باشد");
         if (defaultSessionsCount <= 0)
             return Error.Validation("course.invalid_sessions_count", "تعداد جلسات دوره باید بزرگتر از صفر باشد");
+        if (capacity <= 0)
+            return Error.Validation("course.invalid_capacity", "ظرفیت استاندارد دوره باید بزرگتر از صفر باشد");
         if (minAge.HasValue && maxAge.HasValue && maxAge.Value < minAge.Value)
             return Error.Validation("course.invalid_age_range", "حداقل سن نمی‌تواند از حداکثر سن بیشتر باشد");
 
@@ -318,6 +322,7 @@ public sealed class Course : AggregateRoot<Guid>
             MaxAge = maxAge,
             DefaultDurationMinutes = defaultDurationMinutes,
             DefaultSessionsCount = defaultSessionsCount,
+            Capacity = capacity,
             AllowOnlineRegistration = allowOnlineRegistration,
             AllowInstallment = allowInstallment,
             AllowDiscount = allowDiscount,
@@ -346,12 +351,15 @@ public sealed class Course : AggregateRoot<Guid>
         bool allowInstallment = true,
         bool allowDiscount = true,
         bool requirePlacement = false,
-        bool requireApproval = false)
+        bool requireApproval = false,
+        int? capacity = null)
     {
         if (string.IsNullOrWhiteSpace(title))
             return Error.Validation("course.title_empty", "عنوان دوره الزامی است");
         if (string.IsNullOrWhiteSpace(code))
             return Error.Validation("course.code_empty", "کد دوره الزامی است");
+        if (capacity.HasValue && capacity.Value <= 0)
+            return Error.Validation("course.invalid_capacity", "ظرفیت استاندارد دوره باید بزرگتر از صفر باشد");
         if (minAge.HasValue && maxAge.HasValue && maxAge.Value < minAge.Value)
             return Error.Validation("course.invalid_age_range", "حداقل سن نمی‌تواند از حداکثر سن بیشتر باشد");
 
@@ -366,6 +374,8 @@ public sealed class Course : AggregateRoot<Guid>
         MaxAge = maxAge;
         DefaultDurationMinutes = defaultDurationMinutes;
         DefaultSessionsCount = defaultSessionsCount;
+        if (capacity.HasValue)
+            Capacity = capacity.Value;
         AllowOnlineRegistration = allowOnlineRegistration;
         AllowInstallment = allowInstallment;
         AllowDiscount = allowDiscount;
@@ -857,6 +867,48 @@ public sealed class ClassGroup : AggregateRoot<Guid>
 
         _schedulePatterns.Add(patternResult.Value);
         return patternResult.Value;
+    }
+
+    /// تبدیل الفهرس روز هفته ایرانی (0=شنبه، 1=یکشنبه، ...، 6=جمعه) به System.DayOfWeek
+    public static DayOfWeek ToSystemDayOfWeek(int iranDayIndex)
+    {
+        return (DayOfWeek)((iranDayIndex + 6) % 7);
+    }
+
+    /// تبدیل System.DayOfWeek به الفهرس روز هفته ایرانی (0=شنبه، 1=یکشنبه، ...، 6=جمعه)
+    public static int ToIranDayIndex(DayOfWeek dayOfWeek)
+    {
+        return ((int)dayOfWeek + 1) % 7;
+    }
+
+    /// جایگزینی کامل الگوهای زمانی هفتگی کلاس.
+    /// الگوهای قبلی به‌صورت منطقی (soft delete) حذف و الگوهای جدید جایگزین می‌شوند.
+    public Result ReplaceSchedulePatterns(
+        IReadOnlyList<(int IranDayOfWeek, TimeSpan StartTime, TimeSpan EndTime, Guid? RoomId)> patterns)
+    {
+        if (patterns.Count == 0)
+            return Error.Validation("class.no_patterns", "برای ذخیره زمان‌بندی، حداقل یک الگوی هفتگی باید تعریف شده باشد");
+
+        foreach (var old in _schedulePatterns.ToList())
+            old.SoftDelete(DateTime.UtcNow);
+
+        foreach (var pattern in patterns)
+        {
+            var patternResult = ClassSchedulePattern.Create(
+                TenantId,
+                Id,
+                ToSystemDayOfWeek(pattern.IranDayOfWeek),
+                pattern.StartTime,
+                pattern.EndTime,
+                pattern.RoomId ?? RoomId);
+            if (patternResult.IsFailure)
+                return patternResult.Error;
+
+            _schedulePatterns.Add(patternResult.Value);
+        }
+
+        UpdatedAtUtc = DateTime.UtcNow;
+        return Result.Success();
     }
 
     public Result<IReadOnlyList<ClassSession>> GenerateSessions(

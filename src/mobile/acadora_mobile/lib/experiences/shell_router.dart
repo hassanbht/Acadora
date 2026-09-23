@@ -97,13 +97,15 @@ class ShellRouter extends ConsumerWidget {
                 ),
             ],
 
-            // Executive Financial Reports Link (Managers / Admins only — Strictly hidden for Receptionist & Teacher)
-            if (!(['staff', 'teacher'].contains(user?.role) || ['staff', 'teacher'].contains(authState.activeExperience)) &&
+            // Executive Financial Reports Link (Managers / Admins / Staff — Strictly hidden for Teacher)
+            if (!(['teacher'].contains(user?.role) || ['teacher'].contains(authState.activeExperience)) &&
                 (authState.isAdmin ||
                     user?.role == 'manager' ||
                     user?.role == 'admin' ||
                     user?.role == 'owner' ||
-                    authState.activeExperience == 'manager'))
+                    user?.role == 'staff' ||
+                    authState.activeExperience == 'manager' ||
+                    authState.activeExperience == 'staff'))
               ListTile(
                 leading: const Icon(Icons.analytics, color: Color(0xFF0D9488)),
                 title: const Text('داشبورد مدیریتی و گزارش مالی'),

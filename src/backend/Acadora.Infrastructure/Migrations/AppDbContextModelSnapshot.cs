@@ -826,6 +826,11 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<bool>("AllowOnlineRegistration")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("Capacity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(12);
+
                     b.Property<Guid?>("CategoryId")
                         .HasColumnType("uuid");
 

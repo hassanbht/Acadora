@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/thousands_separator_input_formatter.dart';
+import '../../core/network/api_endpoints.dart';
 
 List<ExpenseItemModel> get _defaultExpenses => [
   ExpenseItemModel(
@@ -40,6 +41,7 @@ class ExpenseItemModel {
   final int amountTomans;
   final DateTime expenseDate;
   final String? description;
+  final String? receiptAttachmentPath;
 
   ExpenseItemModel({
     required this.id,
@@ -48,6 +50,7 @@ class ExpenseItemModel {
     required this.amountTomans,
     required this.expenseDate,
     this.description,
+    this.receiptAttachmentPath,
   });
 }
 
@@ -86,6 +89,141 @@ class _ExpenseManagementScreenState extends ConsumerState<ExpenseManagementScree
         ref.read(expenseListProvider.notifier).state = widget.sampleExpenses!;
       });
     }
+  }
+
+  void _showReceiptDialog(String receiptUrl, {String? title}) {
+    final fullUrl = ApiEndpoints.resolveUrl(receiptUrl);
+    final isPdf = receiptUrl.toLowerCase().contains('.pdf');
+
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 550, maxHeight: 650),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        const Icon(Icons.receipt_long, color: AcadoraTheme.primary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            title ?? 'مشاهده تصویر فاکتور / رسید',
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              const Divider(),
+              const SizedBox(height: 8),
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    color: Colors.grey.shade100,
+                    child: isPdf
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.picture_as_pdf, size: 64, color: Colors.red),
+                                  const SizedBox(height: 12),
+                                  const Text(
+                                    'فایل فاکتور بصورت PDF پیوست شده است',
+                                    style: TextStyle(fontWeight: FontWeight.bold),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  SelectableText(
+                                    fullUrl,
+                                    style: TextStyle(fontSize: 11, color: Colors.blue.shade700),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : InteractiveViewer(
+                            panEnabled: true,
+                            boundaryMargin: const EdgeInsets.all(20),
+                            minScale: 0.5,
+                            maxScale: 4.0,
+                            child: Center(
+                              child: Image.network(
+                                fullUrl,
+                                fit: BoxFit.contain,
+                                loadingBuilder: (context, child, loadingProgress) {
+                                  if (loadingProgress == null) return child;
+                                  return Center(
+                                    child: CircularProgressIndicator(
+                                      value: loadingProgress.expectedTotalBytes != null
+                                          ? loadingProgress.cumulativeBytesLoaded /
+                                              loadingProgress.expectedTotalBytes!
+                                          : null,
+                                    ),
+                                  );
+                                },
+                                errorBuilder: (context, error, stackTrace) => Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.broken_image_outlined,
+                                            size: 48, color: Colors.redAccent),
+                                        const SizedBox(height: 8),
+                                        const Text('خطا در بارگذاری تصویر فاکتور'),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          fullUrl,
+                                          style: const TextStyle(fontSize: 10, color: Colors.grey),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AcadoraTheme.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => Navigator.pop(ctx),
+                  icon: const Icon(Icons.check, size: 18),
+                  label: const Text('بستن'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showAddExpenseDialog() {
@@ -299,6 +437,36 @@ class _ExpenseManagementScreenState extends ConsumerState<ExpenseManagementScree
                         if (exp.description != null) ...[
                           const SizedBox(height: 2),
                           Text(exp.description!, style: const TextStyle(fontSize: 11, color: Colors.black87)),
+                        ],
+                        if (exp.receiptAttachmentPath != null && exp.receiptAttachmentPath!.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          InkWell(
+                            onTap: () => _showReceiptDialog(exp.receiptAttachmentPath!, title: 'فاکتور: ${exp.title}'),
+                            borderRadius: BorderRadius.circular(6),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF0FDF4),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: const Color(0xFFBBF7D0)),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.attachment, size: 13, color: Color(0xFF16A34A)),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'مشاهده عکس فاکتور',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: Color(0xFF15803D),
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ],
                       ],
                     ),

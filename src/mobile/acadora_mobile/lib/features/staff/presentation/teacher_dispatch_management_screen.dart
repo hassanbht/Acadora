@@ -38,7 +38,8 @@ class TeacherDispatchModel {
     return TeacherDispatchModel(
       id: id ?? this.id,
       teacherName: teacherName ?? this.teacherName,
-      substituteTeacherName: substituteTeacherName ?? this.substituteTeacherName,
+      substituteTeacherName:
+          substituteTeacherName ?? this.substituteTeacherName,
       sourceBranch: sourceBranch ?? this.sourceBranch,
       targetBranch: targetBranch ?? this.targetBranch,
       atelierName: atelierName ?? this.atelierName,
@@ -49,7 +50,8 @@ class TeacherDispatchModel {
   }
 }
 
-class TeacherDispatchesNotifier extends StateNotifier<List<TeacherDispatchModel>> {
+class TeacherDispatchesNotifier
+    extends StateNotifier<List<TeacherDispatchModel>> {
   TeacherDispatchesNotifier() : super(const []);
 
   void addDispatch(TeacherDispatchModel dispatch) {
@@ -65,7 +67,8 @@ class TeacherDispatchesNotifier extends StateNotifier<List<TeacherDispatchModel>
   }
 }
 
-final teacherDispatchesProvider = StateNotifierProvider<TeacherDispatchesNotifier, List<TeacherDispatchModel>>((ref) {
+final teacherDispatchesProvider = StateNotifierProvider<
+    TeacherDispatchesNotifier, List<TeacherDispatchModel>>((ref) {
   return TeacherDispatchesNotifier();
 });
 
@@ -85,19 +88,24 @@ class TeacherDispatchManagementScreen extends ConsumerStatefulWidget {
   const TeacherDispatchManagementScreen({super.key});
 
   @override
-  ConsumerState<TeacherDispatchManagementScreen> createState() => _TeacherDispatchManagementScreenState();
+  ConsumerState<TeacherDispatchManagementScreen> createState() =>
+      _TeacherDispatchManagementScreenState();
 }
 
-class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatchManagementScreen> {
-
+class _TeacherDispatchManagementScreenState
+    extends ConsumerState<TeacherDispatchManagementScreen> {
   void _showAddOrEditDispatchDialog({TeacherDispatchModel? dispatchToEdit}) {
     final isEditing = dispatchToEdit != null;
     final formKey = GlobalKey<FormState>();
 
-    final teacherCtrl = TextEditingController(text: dispatchToEdit?.teacherName ?? '');
-    final substituteCtrl = TextEditingController(text: dispatchToEdit?.substituteTeacherName ?? '');
-    final dateCtrl = TextEditingController(text: dispatchToEdit?.jalaliDate ?? '');
-    final timeSlotCtrl = TextEditingController(text: dispatchToEdit?.timeSlot ?? '۱۰:۰۰ الی ۱۲:۳۰');
+    final teacherCtrl =
+        TextEditingController(text: dispatchToEdit?.teacherName ?? '');
+    final substituteCtrl = TextEditingController(
+        text: dispatchToEdit?.substituteTeacherName ?? '');
+    final dateCtrl =
+        TextEditingController(text: dispatchToEdit?.jalaliDate ?? '');
+    final timeSlotCtrl = TextEditingController(
+        text: dispatchToEdit?.timeSlot ?? '۱۰:۰۰ الی ۱۲:۳۰');
 
     ref.read(_dispatchSourceBranchProvider.notifier).state =
         dispatchToEdit?.sourceBranch ?? 'شعبه مرکزی';
@@ -117,7 +125,8 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
           final currentAtelier = ref.watch(_dispatchAtelierProvider);
           final currentStatus = ref.watch(_dispatchStatusProvider);
           return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             title: Row(
               children: [
                 Icon(
@@ -126,8 +135,11 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  isEditing ? 'ویرایش برنامه اعزام / استقرار استاد' : 'ثبت برنامه اعزام / استقرار استاد جدید',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  isEditing
+                      ? 'ویرایش برنامه اعزام / استقرار استاد'
+                      : 'ثبت برنامه اعزام / استقرار استاد جدید',
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold),
                 ),
               ],
             ),
@@ -142,44 +154,59 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                       decoration: InputDecoration(
                         labelText: 'نام استاد *',
                         prefixIcon: const Icon(Icons.person),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
-                      validator: (v) => v == null || v.trim().isEmpty ? 'نام استاد الزامی است' : null,
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'نام استاد الزامی است'
+                          : null,
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: const ['شعبه مرکزی', 'شعبه تجریش'].contains(currentSourceBranch)
+                      value: const ['شعبه مرکزی', 'شعبه تجریش']
+                              .contains(currentSourceBranch)
                           ? currentSourceBranch
                           : 'شعبه مرکزی',
                       decoration: InputDecoration(
                         labelText: 'شعبه مبدا (استقرار اولیه) *',
                         prefixIcon: const Icon(Icons.business),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                       items: const [
-                        DropdownMenuItem(value: 'شعبه مرکزی', child: Text('شعبه مرکزی')),
-                        DropdownMenuItem(value: 'شعبه تجریش', child: Text('شعبه تجریش')),
+                        DropdownMenuItem(
+                            value: 'شعبه مرکزی', child: Text('شعبه مرکزی')),
                       ],
                       onChanged: (val) {
-                        if (val != null) ref.read(_dispatchSourceBranchProvider.notifier).state = val;
+                        if (val != null) {
+                          ref
+                              .read(_dispatchSourceBranchProvider.notifier)
+                              .state = val;
+                        }
                       },
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: const ['شعبه مرکزی', 'شعبه تجریش'].contains(currentTargetBranch)
+                      value: const ['شعبه مرکزی', 'شعبه تجریش']
+                              .contains(currentTargetBranch)
                           ? currentTargetBranch
-                          : 'شعبه تجریش',
+                          : '',
                       decoration: InputDecoration(
                         labelText: 'شعبه مقصد (اعزام) *',
                         prefixIcon: const Icon(Icons.near_me_outlined),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                       items: const [
-                        DropdownMenuItem(value: 'شعبه مرکزی', child: Text('شعبه مرکزی')),
-                        DropdownMenuItem(value: 'شعبه تجریش', child: Text('شعبه تجریش')),
+                        DropdownMenuItem(
+                            value: 'شعبه مرکزی', child: Text('شعبه مرکزی')),
                       ],
                       onChanged: (val) {
-                        if (val != null) ref.read(_dispatchTargetBranchProvider.notifier).state = val;
+                        if (val != null) {
+                          ref
+                              .read(_dispatchTargetBranchProvider.notifier)
+                              .state = val;
+                        }
                       },
                     ),
                     const SizedBox(height: 12),
@@ -195,17 +222,27 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                       decoration: InputDecoration(
                         labelText: 'آتلیه / کارگاه استقرار *',
                         prefixIcon: const Icon(Icons.meeting_room_outlined),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                       items: const [
-                        DropdownMenuItem(value: 'آتلیه انیمیشن و کامپیوتر', child: Text('آتلیه انیمیشن و کامپیوتر')),
-                        DropdownMenuItem(value: 'کارگاه طراحی شماره ۱', child: Text('کارگاه طراحی شماره ۱')),
-                        DropdownMenuItem(value: 'آتلیه عکاسی و نورپردازی', child: Text('آتلیه عکاسی و نورپردازی')),
-                        DropdownMenuItem(value: 'کلاس موسیقی ۱', child: Text('کلاس موسیقی ۱')),
+                        DropdownMenuItem(
+                            value: 'آتلیه انیمیشن و کامپیوتر',
+                            child: Text('آتلیه انیمیشن و کامپیوتر')),
+                        DropdownMenuItem(
+                            value: 'کارگاه طراحی شماره ۱',
+                            child: Text('کارگاه طراحی شماره ۱')),
+                        DropdownMenuItem(
+                            value: 'آتلیه عکاسی و نورپردازی',
+                            child: Text('آتلیه عکاسی و نورپردازی')),
+                        DropdownMenuItem(
+                            value: 'کلاس موسیقی ۱',
+                            child: Text('کلاس موسیقی ۱')),
                       ],
                       onChanged: (val) {
                         if (val != null) {
-                          ref.read(_dispatchAtelierProvider.notifier).state = val;
+                          ref.read(_dispatchAtelierProvider.notifier).state =
+                              val;
                         }
                       },
                     ),
@@ -216,9 +253,12 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                         labelText: 'تاریخ اعزام (جلالی) *',
                         hintText: '۱۴۰۳/۰۶/۱۲',
                         prefixIcon: const Icon(Icons.date_range),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
-                      validator: (v) => v == null || v.trim().isEmpty ? 'تاریخ اعزام الزامی است' : null,
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'تاریخ اعزام الزامی است'
+                          : null,
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
@@ -227,9 +267,12 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                         labelText: 'سانس زمانی *',
                         hintText: '۱۰:۰۰ الی ۱۲:۳۰',
                         prefixIcon: const Icon(Icons.access_time),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
-                      validator: (v) => v == null || v.trim().isEmpty ? 'سانس الزامی است' : null,
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'سانس الزامی است'
+                          : null,
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
@@ -237,28 +280,41 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                       decoration: InputDecoration(
                         labelText: 'استاد جایگزین (در صورت غیبت/جایگزینی)',
                         prefixIcon: const Icon(Icons.swap_horiz),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: const ['pending', 'deployed', 'completed', 'substituted'].contains(currentStatus)
+                      value: const [
+                        'pending',
+                        'deployed',
+                        'completed',
+                        'substituted'
+                      ].contains(currentStatus)
                           ? currentStatus
                           : 'pending',
                       decoration: InputDecoration(
                         labelText: 'وضعیت اعزام',
                         prefixIcon: const Icon(Icons.info_outline),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                       items: const [
-                        DropdownMenuItem(value: 'pending', child: Text('در انتظار اعزام')),
-                        DropdownMenuItem(value: 'deployed', child: Text('مستقر در آتلیه')),
-                        DropdownMenuItem(value: 'completed', child: Text('تکمیل‌شده')),
-                        DropdownMenuItem(value: 'substituted', child: Text('استاد جایگزین شد')),
+                        DropdownMenuItem(
+                            value: 'pending', child: Text('در انتظار اعزام')),
+                        DropdownMenuItem(
+                            value: 'deployed', child: Text('مستقر در آتلیه')),
+                        DropdownMenuItem(
+                            value: 'completed', child: Text('تکمیل‌شده')),
+                        DropdownMenuItem(
+                            value: 'substituted',
+                            child: Text('استاد جایگزین شد')),
                       ],
                       onChanged: (val) {
                         if (val != null) {
-                          ref.read(_dispatchStatusProvider.notifier).state = val;
+                          ref.read(_dispatchStatusProvider.notifier).state =
+                              val;
                         }
                       },
                     ),
@@ -267,7 +323,9 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
               ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('انصراف')),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF0D9488),
@@ -282,8 +340,10 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                           dispatchToEdit.copyWith(
                             teacherName: teacherCtrl.text.trim(),
                             substituteTeacherName: substituteCtrl.text.trim(),
-                            sourceBranch: ref.read(_dispatchSourceBranchProvider),
-                            targetBranch: ref.read(_dispatchTargetBranchProvider),
+                            sourceBranch:
+                                ref.read(_dispatchSourceBranchProvider),
+                            targetBranch:
+                                ref.read(_dispatchTargetBranchProvider),
                             atelierName: ref.read(_dispatchAtelierProvider),
                             jalaliDate: dateCtrl.text.trim(),
                             timeSlot: timeSlotCtrl.text.trim(),
@@ -293,7 +353,8 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         backgroundColor: const Color(0xFF0D9488),
-                        content: Text('برنامه اعزام «${teacherCtrl.text.trim()}» بروزرسانی شد.'),
+                        content: Text(
+                            'برنامه اعزام «${teacherCtrl.text.trim()}» بروزرسانی شد.'),
                       ),
                     );
                   } else {
@@ -302,8 +363,10 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                             id: 'disp-${DateTime.now().millisecondsSinceEpoch}',
                             teacherName: teacherCtrl.text.trim(),
                             substituteTeacherName: substituteCtrl.text.trim(),
-                            sourceBranch: ref.read(_dispatchSourceBranchProvider),
-                            targetBranch: ref.read(_dispatchTargetBranchProvider),
+                            sourceBranch:
+                                ref.read(_dispatchSourceBranchProvider),
+                            targetBranch:
+                                ref.read(_dispatchTargetBranchProvider),
                             atelierName: ref.read(_dispatchAtelierProvider),
                             jalaliDate: dateCtrl.text.trim(),
                             timeSlot: timeSlotCtrl.text.trim(),
@@ -313,7 +376,8 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         backgroundColor: const Color(0xFF0D9488),
-                        content: Text('برنامه اعزام جدید «${teacherCtrl.text.trim()}» با موفقیت ثبت شد.'),
+                        content: Text(
+                            'برنامه اعزام جدید «${teacherCtrl.text.trim()}» با موفقیت ثبت شد.'),
                       ),
                     );
                   }
@@ -336,19 +400,28 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
           children: [
             Icon(Icons.warning_amber_rounded, color: Colors.red),
             SizedBox(width: 8),
-            Text('لغو و حذف برنامه اعزام', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            Text('لغو و حذف برنامه اعزام',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         ),
-        content: Text('آیا از لغو و حذف اعزام «${item.teacherName}» به «${item.targetBranch}» اطمینان دارید؟'),
+        content: Text(
+            'آیا از لغو و حذف اعزام «${item.teacherName}» به «${item.targetBranch}» اطمینان دارید؟'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade700, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red.shade700,
+                foregroundColor: Colors.white),
             onPressed: () {
               Navigator.pop(ctx);
-              ref.read(teacherDispatchesProvider.notifier).deleteDispatch(item.id);
+              ref
+                  .read(teacherDispatchesProvider.notifier)
+                  .deleteDispatch(item.id);
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(backgroundColor: Colors.red.shade700, content: const Text('برنامه اعزام لغو و حذف شد.')),
+                SnackBar(
+                    backgroundColor: Colors.red.shade700,
+                    content: const Text('برنامه اعزام لغو و حذف شد.')),
               );
             },
             child: const Text('حذف برنامه اعزام'),
@@ -406,7 +479,10 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                       selectedColor: const Color(0xFF0D9488).withOpacity(0.2),
                       onSelected: (selected) {
                         if (selected) {
-                          ref.read(teacherDispatchFilterBranchProvider.notifier).state = branch;
+                          ref
+                              .read(
+                                  teacherDispatchFilterBranchProvider.notifier)
+                              .state = branch;
                         }
                       },
                     ),
@@ -419,7 +495,9 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
 
           Expanded(
             child: filtered.isEmpty
-                ? const Center(child: Text('هیچ برنامه اعزامی یافت نشد', style: TextStyle(color: Colors.grey)))
+                ? const Center(
+                    child: Text('هیچ برنامه اعزامی یافت نشد',
+                        style: TextStyle(color: Colors.grey)))
                 : ListView.builder(
                     padding: const EdgeInsets.all(16),
                     itemCount: filtered.length,
@@ -439,7 +517,8 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                       }
 
                       return Card(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16)),
                         elevation: 2,
                         margin: const EdgeInsets.only(bottom: 12),
                         child: Padding(
@@ -450,54 +529,86 @@ class _TeacherDispatchManagementScreenState extends ConsumerState<TeacherDispatc
                               Row(
                                 children: [
                                   CircleAvatar(
-                                    backgroundColor: statusColor.withOpacity(0.1),
-                                    child: Icon(Icons.badge, color: statusColor),
+                                    backgroundColor:
+                                        statusColor.withOpacity(0.1),
+                                    child:
+                                        Icon(Icons.badge, color: statusColor),
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        Text(item.teacherName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                                        Text(item.teacherName,
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 15)),
                                         const SizedBox(height: 2),
-                                        Text('از: ${item.sourceBranch} ⬅ به: ${item.targetBranch}', style: const TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                                        Text(
+                                            'از: ${item.sourceBranch} ⬅ به: ${item.targetBranch}',
+                                            style: const TextStyle(
+                                                fontSize: 12,
+                                                color: Colors.blueGrey)),
                                       ],
                                     ),
                                   ),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 4),
                                     decoration: BoxDecoration(
                                       color: statusColor.withOpacity(0.1),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
-                                    child: Text(statusText, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: statusColor)),
+                                    child: Text(statusText,
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: statusColor)),
                                   ),
                                 ],
                               ),
                               const Divider(height: 16),
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text('آتلیه: ${item.atelierName}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                                  Text('سانس: ${item.timeSlot}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                                  Text('آتلیه: ${item.atelierName}',
+                                      style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600)),
+                                  Text('سانس: ${item.timeSlot}',
+                                      style: const TextStyle(
+                                          fontSize: 12, color: Colors.grey)),
                                 ],
                               ),
                               const SizedBox(height: 4),
-                              Text('تاریخ: ${item.jalaliDate}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                              Text('تاریخ: ${item.jalaliDate}',
+                                  style: const TextStyle(
+                                      fontSize: 12, color: Colors.grey)),
                               if (item.substituteTeacherName.isNotEmpty) ...[
                                 const SizedBox(height: 4),
-                                Text('استاد جایگزین: ${item.substituteTeacherName}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.purple.shade800)),
+                                Text(
+                                    'استاد جایگزین: ${item.substituteTeacherName}',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.purple.shade800)),
                               ],
                               const SizedBox(height: 8),
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
                                   IconButton(
-                                    icon: const Icon(Icons.edit, color: Colors.blueGrey, size: 20),
-                                    onPressed: () => _showAddOrEditDispatchDialog(dispatchToEdit: item),
+                                    icon: const Icon(Icons.edit,
+                                        color: Colors.blueGrey, size: 20),
+                                    onPressed: () =>
+                                        _showAddOrEditDispatchDialog(
+                                            dispatchToEdit: item),
                                   ),
                                   IconButton(
-                                    icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                                    icon: const Icon(Icons.delete_outline,
+                                        color: Colors.red, size: 20),
                                     onPressed: () => _showDeleteDialog(item),
                                   ),
                                 ],

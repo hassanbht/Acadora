@@ -732,6 +732,102 @@ class RequestsRepository extends ChangeNotifier {
     }
   }
 
+  /// واکشی همه مرخصی‌های اساتید برای کارمند / مدیر.
+  /// سرور بر اساس نقش کاربر فعلی تصمیم می‌گیرد همه را یا فقط خود را برگرداند.
+  Future<Result<List<LeaveRequestModel>>> fetchAllTeacherLeaveRequests() async {
+    if (_apiClient == null) {
+      return Result.failure(const AppError(
+          code: 'not_initialized', message: 'اتصال به سرور برقرار نیست'));
+    }
+    try {
+      final res = await _apiClient!.get<dynamic>(
+        ApiEndpoints.teacherLeaveRequests,
+        fromJson: (json) => json,
+      );
+      if (res.isFailure) return Result.failure(res.error);
+
+      final rawList = res.value is List ? (res.value as List) : const [];
+      final items = <LeaveRequestModel>[];
+      for (final item in rawList) {
+        if (item is Map) {
+          final parsed =
+              _parseTeacherLeaveFromApi(item.cast<String, dynamic>());
+          // ضمیمه‌سازی نام استاد از داده‌های خام API (اگر سرور برگرداند)
+          final teacherPersonId = item['teacherPersonId']?.toString() ?? '';
+          final teacherNameFromApi = item['teacherName']?.toString() ?? '';
+          items.add(teacherNameFromApi.isNotEmpty
+              ? LeaveRequestModel(
+                  id: parsed.id,
+                  teacherPersonId: teacherPersonId,
+                  studentId: parsed.studentId,
+                  studentName: parsed.studentName,
+                  parentId: parsed.parentId,
+                  parentName: parsed.parentName,
+                  classId: parsed.classId,
+                  courseTitle: parsed.courseTitle,
+                  teacherName: teacherNameFromApi,
+                  leaveDateUtc: parsed.leaveDateUtc,
+                  sessionDateJalali: parsed.sessionDateJalali,
+                  sessionTime: parsed.sessionTime,
+                  sessionNumber: parsed.sessionNumber,
+                  reasonCategory: parsed.reasonCategory,
+                  description: parsed.description,
+                  attachmentName: parsed.attachmentName,
+                  status: parsed.status,
+                  rejectionReason: parsed.rejectionReason,
+                  reviewerName: parsed.reviewerName,
+                  reviewerNotes: parsed.reviewerNotes,
+                  createdAt: parsed.createdAt,
+                  updatedAt: parsed.updatedAt,
+                )
+              : parsed);
+        }
+      }
+      return Result.success(items);
+    } catch (e) {
+      return Result.failure(AppError(
+          code: 'unknown_error',
+          message: 'خطا در دریافت مرخصی‌های اساتید: $e'));
+    }
+  }
+
+  /// تائید یا رد مرخصی استاد توسط کارمند / مدیر.
+  /// [approved] تائید (true) یا رد (false)
+  /// [reviewerPersonId] شناسه فرد بررسی‌کننده از session
+  /// [notes] یادداشت تائید یا دلیل رد (در صورت رد اجباری است)
+  Future<Result<bool>> reviewTeacherLeaveRequest(
+    String id, {
+    required bool approved,
+    required String reviewerPersonId,
+    String? notes,
+  }) async {
+    if (_apiClient == null) {
+      return Result.failure(const AppError(
+          code: 'not_initialized', message: 'اتصال به سرور برقرار نیست'));
+    }
+    try {
+      final payload = <String, dynamic>{
+        'approved': approved,
+        'reviewerPersonId': _ensureValidGuid(reviewerPersonId),
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      };
+
+      final res = await _apiClient!.post<dynamic>(
+        ApiEndpoints.teacherLeaveRequestReview(id),
+        data: payload,
+        fromJson: (json) => json,
+      );
+      if (res.isFailure) return Result.failure(res.error);
+      return Result.success(true);
+    } catch (e) {
+      return Result.failure(AppError(
+          code: 'unknown_error',
+          message: approved
+              ? 'خطا در تائید مرخصی: $e'
+              : 'خطا در رد مرخصی: $e'));
+    }
+  }
+
   // ─── عملیات رزرو جلسات جبرانی ─────────────────────────────────────────────
   Future<Result<MakeupBookingModel>> createMakeupBooking(MakeupBookingModel booking) async {
     _makeupBookings.insert(0, booking);
