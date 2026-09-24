@@ -2757,7 +2757,9 @@ class _UserSelectionDialogState extends State<_UserSelectionDialog> {
       if (_selectedRole != 'all') {
         if (_selectedRole == 'student' && u.role != 'student') return false;
         if (_selectedRole == 'parent' &&
-            (u.role != 'parent' && u.role != 'guardian')) return false;
+            (u.role != 'parent' && u.role != 'guardian')) {
+          return false;
+        }
       }
       if (query.isNotEmpty) {
         final matchesName = u.fullName.toLowerCase().contains(query);

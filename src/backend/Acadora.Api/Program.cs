@@ -1,4 +1,4 @@
-using System.IdentityModel.Tokens.Jwt;
+﻿using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -1219,9 +1219,23 @@ void MapUserEndpoints(RouteGroupBuilder group)
         if (string.IsNullOrWhiteSpace(username))
             return Results.BadRequest(new { error = "user.username_empty", message = "نام کاربری الزامی است" });
 
-        var existingUser = await db.Users.FirstOrDefaultAsync(u => u.Username == username && u.DeletedAtUtc == null);
+        var rawPassword = !string.IsNullOrWhiteSpace(dto.InitialPassword)
+            ? dto.InitialPassword
+            : (!string.IsNullOrWhiteSpace(dto.Password) ? dto.Password : "Admin@123456");
+        var passwordHash = hasher.HashPassword(rawPassword);
+
+        var existingUser = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.TenantId == tenant.TenantId && u.Username == username);
         if (existingUser != null)
         {
+            var isSoftDeleted = existingUser.DeletedAtUtc != null || existingUser.IsDeleted;
+            if (isSoftDeleted)
+            {
+                typeof(Entity<Guid>).GetProperty("DeletedAtUtc")?.SetValue(existingUser, null);
+                typeof(Entity<Guid>).GetProperty("IsDeleted")?.SetValue(existingUser, false);
+                existingUser.SetStatus(true);
+                existingUser.SetPassword(passwordHash);
+            }
+
             if (string.Equals(dto.Role, "guardian", StringComparison.OrdinalIgnoreCase) || string.Equals(dto.Role, "parent", StringComparison.OrdinalIgnoreCase))
             {
                 var guardianRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == "Guardian");
@@ -1232,11 +1246,31 @@ void MapUserEndpoints(RouteGroupBuilder group)
                 var phoneRes = PhoneNumber.Create(dto.PhoneNumber ?? "");
                 var phone = phoneRes.IsSuccess ? phoneRes.Value : null;
 
-                var parentPerson = Person.Create(tenant.TenantId, fn, ln, PersonType.Guardian, phone, email: dto.Email);
-                if (parentPerson.IsSuccess)
+                Person? parentPerson = null;
+                if (dto.PersonId.HasValue && dto.PersonId != Guid.Empty)
                 {
-                    db.Persons.Add(parentPerson.Value);
-                    typeof(AppUser).GetProperty("PersonId")?.SetValue(existingUser, parentPerson.Value.Id);
+                    parentPerson = await db.Persons.FirstOrDefaultAsync(p => p.Id == dto.PersonId.Value && p.DeletedAtUtc == null);
+                }
+                if (parentPerson == null && phone != null)
+                {
+                    parentPerson = await db.Persons.FirstOrDefaultAsync(p => p.MobilePhone == phone && p.Type == PersonType.Guardian && p.DeletedAtUtc == null);
+                }
+                if (parentPerson == null)
+                {
+                    parentPerson = await db.Persons.FirstOrDefaultAsync(p => p.Id == existingUser.PersonId && p.DeletedAtUtc == null);
+                }
+                if (parentPerson == null)
+                {
+                    var parentPersonRes = Person.Create(tenant.TenantId, fn, ln, PersonType.Guardian, phone, email: dto.Email);
+                    if (parentPersonRes.IsSuccess)
+                    {
+                        parentPerson = parentPersonRes.Value;
+                        db.Persons.Add(parentPerson);
+                    }
+                }
+                if (parentPerson != null)
+                {
+                    typeof(AppUser).GetProperty("PersonId")?.SetValue(existingUser, parentPerson.Id);
                 }
                 if (guardianRole != null)
                 {
@@ -1249,19 +1283,35 @@ void MapUserEndpoints(RouteGroupBuilder group)
                     userId = existingUser.Id.ToString(),
                     id = existingUser.Id.ToString(),
                     username = existingUser.Username,
-                    fullName = dto.FullName ?? existingUser.Username,
-                    phoneNumber = dto.PhoneNumber ?? "",
+                    fullName = parentPerson != null ? parentPerson.FullName : (dto.FullName ?? existingUser.Username),
+                    phoneNumber = parentPerson?.MobilePhone?.Value ?? dto.PhoneNumber ?? "",
                     role = "parent",
                     message = "حساب کاربری اولیا با موفقیت اصلاح و بروزرسانی شد"
                 });
             }
+
+            if (isSoftDeleted)
+            {
+                if (dto.RoleIds != null && dto.RoleIds.Any())
+                {
+                    existingUser.AssignRoles(dto.RoleIds);
+                }
+                existingUser.UpdatedAtUtc = DateTime.UtcNow;
+                await db.SaveChangesAsync();
+                return Results.Ok(new
+                {
+                    userId = existingUser.Id.ToString(),
+                    id = existingUser.Id.ToString(),
+                    username = existingUser.Username,
+                    fullName = dto.FullName ?? existingUser.Username,
+                    phoneNumber = dto.PhoneNumber ?? "",
+                    role = dto.Role ?? "staff",
+                    message = "حساب کاربری با موفقیت احیا و فعال گردید"
+                });
+            }
+
             return Results.Conflict(new { error = "users.duplicate_username", message = "این نام کاربری یا شماره همراه قبلاً ثبت شده است" });
         }
-
-        var rawPassword = !string.IsNullOrWhiteSpace(dto.InitialPassword)
-            ? dto.InitialPassword
-            : (!string.IsNullOrWhiteSpace(dto.Password) ? dto.Password : "Admin@123456");
-        var passwordHash = hasher.HashPassword(rawPassword);
 
         Guid personId;
         Person? person = null;
@@ -1646,8 +1696,20 @@ people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStuden
         }
     }
 
-    var existingUser = await db.Users.FirstOrDefaultAsync(u => u.Username == username && u.DeletedAtUtc == null);
-    if (existingUser == null)
+    var existingUser = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.TenantId == tenant.TenantId && u.Username == username);
+    if (existingUser != null)
+    {
+        typeof(Entity<Guid>).GetProperty("DeletedAtUtc")?.SetValue(existingUser, null);
+        typeof(Entity<Guid>).GetProperty("IsDeleted")?.SetValue(existingUser, false);
+        existingUser.SetStatus(true);
+        typeof(AppUser).GetProperty("PersonId")?.SetValue(existingUser, personResult.Value.Id);
+        if (studentRole != null)
+        {
+            existingUser.AssignRoles([studentRole.Id]);
+        }
+        existingUser.UpdatedAtUtc = DateTime.UtcNow;
+    }
+    else
     {
         var studentUser = AppUser.Create(
             tenant.TenantId,
@@ -2042,9 +2104,12 @@ people.MapPost("/guardians", async (CreateGuardianDto dto, IValidator<CreateGuar
     var guardianRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == "Guardian");
     var rawPhone = dto.Mobile?.Trim() ?? "";
     var username = !string.IsNullOrWhiteSpace(rawPhone) ? rawPhone : $"g_{personResult.Value.Id.ToString()[..6]}";
-    var existingUser = await db.Users.FirstOrDefaultAsync(u => u.Username == username && u.DeletedAtUtc == null);
+    var existingUser = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.TenantId == tenant.TenantId && u.Username == username);
     if (existingUser != null)
     {
+        typeof(Entity<Guid>).GetProperty("DeletedAtUtc")?.SetValue(existingUser, null);
+        typeof(Entity<Guid>).GetProperty("IsDeleted")?.SetValue(existingUser, false);
+        existingUser.SetStatus(true);
         // انتساب قطعی به شخص ولی و نقش اولیا (اصلاح موارد ثبت‌شده نادرست قبلی)
         typeof(AppUser).GetProperty("PersonId")?.SetValue(existingUser, personResult.Value.Id);
         if (guardianRole != null)
@@ -2163,8 +2228,20 @@ people.MapPost("/teachers", async (CreateTeacherDto dto, IValidator<CreateTeache
     var teacherRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == "Teacher");
     var rawPhone = dto.Mobile?.Trim() ?? "";
     var username = !string.IsNullOrWhiteSpace(rawPhone) ? rawPhone : $"tch_{personResult.Value.Id.ToString()[..6]}";
-    var existingUser = await db.Users.FirstOrDefaultAsync(u => u.Username == username && u.DeletedAtUtc == null);
-    if (existingUser == null)
+    var existingUser = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.TenantId == tenant.TenantId && u.Username == username);
+    if (existingUser != null)
+    {
+        typeof(Entity<Guid>).GetProperty("DeletedAtUtc")?.SetValue(existingUser, null);
+        typeof(Entity<Guid>).GetProperty("IsDeleted")?.SetValue(existingUser, false);
+        existingUser.SetStatus(true);
+        typeof(AppUser).GetProperty("PersonId")?.SetValue(existingUser, personResult.Value.Id);
+        if (teacherRole != null)
+        {
+            existingUser.AssignRoles([teacherRole.Id]);
+        }
+        existingUser.UpdatedAtUtc = DateTime.UtcNow;
+    }
+    else
     {
         var teacherUser = AppUser.Create(
             tenant.TenantId,
@@ -2323,8 +2400,20 @@ people.MapPost("/staff", async (CreateStaffDto dto, IValidator<CreateStaffDto> v
     var staffRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == "Staff" || r.Name == "Receptionist");
     var rawPhone = dto.Mobile?.Trim() ?? "";
     var username = !string.IsNullOrWhiteSpace(rawPhone) ? rawPhone : $"stf_{personResult.Value.Id.ToString()[..6]}";
-    var existingUser = await db.Users.FirstOrDefaultAsync(u => u.Username == username && u.DeletedAtUtc == null);
-    if (existingUser == null)
+    var existingUser = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.TenantId == tenant.TenantId && u.Username == username);
+    if (existingUser != null)
+    {
+        typeof(Entity<Guid>).GetProperty("DeletedAtUtc")?.SetValue(existingUser, null);
+        typeof(Entity<Guid>).GetProperty("IsDeleted")?.SetValue(existingUser, false);
+        existingUser.SetStatus(true);
+        typeof(AppUser).GetProperty("PersonId")?.SetValue(existingUser, personResult.Value.Id);
+        if (staffRole != null)
+        {
+            existingUser.AssignRoles([staffRole.Id]);
+        }
+        existingUser.UpdatedAtUtc = DateTime.UtcNow;
+    }
+    else
     {
         var staffUser = AppUser.Create(
             tenant.TenantId,

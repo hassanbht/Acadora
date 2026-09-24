@@ -512,6 +512,7 @@ namespace Acadora.Infrastructure.Migrations
                     MaxAge = table.Column<int>(type: "integer", nullable: true),
                     DefaultDurationMinutes = table.Column<int>(type: "integer", nullable: false),
                     DefaultSessionsCount = table.Column<int>(type: "integer", nullable: false),
+                    Capacity = table.Column<int>(type: "integer", nullable: false, defaultValue: 12),
                     AllowOnlineRegistration = table.Column<bool>(type: "boolean", nullable: false),
                     AllowInstallment = table.Column<bool>(type: "boolean", nullable: false),
                     AllowDiscount = table.Column<bool>(type: "boolean", nullable: false),
