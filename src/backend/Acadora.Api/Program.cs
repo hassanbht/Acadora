@@ -1221,7 +1221,42 @@ void MapUserEndpoints(RouteGroupBuilder group)
 
         var existingUser = await db.Users.FirstOrDefaultAsync(u => u.Username == username && u.DeletedAtUtc == null);
         if (existingUser != null)
+        {
+            if (string.Equals(dto.Role, "guardian", StringComparison.OrdinalIgnoreCase) || string.Equals(dto.Role, "parent", StringComparison.OrdinalIgnoreCase))
+            {
+                var guardianRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == "Guardian");
+                var rawName = (dto.FullName ?? "ولی").Trim();
+                var parts = rawName.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+                var fn = parts.Length > 0 ? parts[0] : "ولی";
+                var ln = parts.Length > 1 ? parts[1] : "";
+                var phoneRes = PhoneNumber.Create(dto.PhoneNumber ?? "");
+                var phone = phoneRes.IsSuccess ? phoneRes.Value : null;
+
+                var parentPerson = Person.Create(tenant.TenantId, fn, ln, PersonType.Guardian, phone, email: dto.Email);
+                if (parentPerson.IsSuccess)
+                {
+                    db.Persons.Add(parentPerson.Value);
+                    typeof(AppUser).GetProperty("PersonId")?.SetValue(existingUser, parentPerson.Value.Id);
+                }
+                if (guardianRole != null)
+                {
+                    existingUser.AssignRoles([guardianRole.Id]);
+                }
+                existingUser.UpdatedAtUtc = DateTime.UtcNow;
+                await db.SaveChangesAsync();
+                return Results.Ok(new
+                {
+                    userId = existingUser.Id.ToString(),
+                    id = existingUser.Id.ToString(),
+                    username = existingUser.Username,
+                    fullName = dto.FullName ?? existingUser.Username,
+                    phoneNumber = dto.PhoneNumber ?? "",
+                    role = "parent",
+                    message = "حساب کاربری اولیا با موفقیت اصلاح و بروزرسانی شد"
+                });
+            }
             return Results.Conflict(new { error = "users.duplicate_username", message = "این نام کاربری یا شماره همراه قبلاً ثبت شده است" });
+        }
 
         var rawPassword = !string.IsNullOrWhiteSpace(dto.InitialPassword)
             ? dto.InitialPassword
@@ -1265,7 +1300,18 @@ void MapUserEndpoints(RouteGroupBuilder group)
         }
         else if (!string.IsNullOrWhiteSpace(dto.Role))
         {
-            var matchedRole = await db.Roles.FirstOrDefaultAsync(r => r.Name.ToLower() == dto.Role.ToLower());
+            var targetRoleName = dto.Role.ToLower() switch
+            {
+                "parent" => "guardian",
+                "guardian" => "guardian",
+                "student" => "student",
+                "teacher" => "teacher",
+                "staff" => "receptionist",
+                "admin" => "academyowner",
+                "manager" => "academymanager",
+                _ => dto.Role.ToLower()
+            };
+            var matchedRole = await db.Roles.FirstOrDefaultAsync(r => r.Name.ToLower() == targetRoleName || r.Name.ToLower() == dto.Role.ToLower());
             if (matchedRole != null)
             {
                 roleIds.Add(matchedRole.Id);
@@ -1365,10 +1411,25 @@ void MapUserEndpoints(RouteGroupBuilder group)
 
         if (!string.IsNullOrWhiteSpace(dto.Role))
         {
-            var matchedRole = await db.Roles.FirstOrDefaultAsync(r => r.Name.ToLower() == dto.Role.ToLower());
+            var targetRoleName = dto.Role.ToLower() switch
+            {
+                "parent" => "guardian",
+                "guardian" => "guardian",
+                "student" => "student",
+                "teacher" => "teacher",
+                "staff" => "receptionist",
+                "admin" => "academyowner",
+                "manager" => "academymanager",
+                _ => dto.Role.ToLower()
+            };
+            var matchedRole = await db.Roles.FirstOrDefaultAsync(r => r.Name.ToLower() == targetRoleName || r.Name.ToLower() == dto.Role.ToLower());
             if (matchedRole != null)
             {
                 user.AssignRoles(new[] { matchedRole.Id });
+            }
+            if (person != null && (string.Equals(dto.Role, "guardian", StringComparison.OrdinalIgnoreCase) || string.Equals(dto.Role, "parent", StringComparison.OrdinalIgnoreCase)))
+            {
+                typeof(Person).GetProperty("Type")?.SetValue(person, PersonType.Guardian);
             }
         }
 
@@ -1566,10 +1627,25 @@ people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStuden
         db.StudentProfiles.Add(profile.Value);
     }
 
-    // ثبت خودکار حساب کاربری هنرجو در جدول Users
+    // ثبت خودکار حساب کاربری هنرجو در جدول Users با نام کاربری کد ملی هنرجو
     var studentRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == "Student");
+    var rawNatCode = dto.NationalCode?.Trim() ?? "";
     var rawPhone = dto.Mobile?.Trim() ?? "";
-    var username = !string.IsNullOrWhiteSpace(rawPhone) ? rawPhone : $"stu_{personResult.Value.Id.ToString()[..6]}";
+    var username = (!string.IsNullOrWhiteSpace(rawNatCode) && rawNatCode != "0000000000")
+        ? rawNatCode
+        : (!string.IsNullOrWhiteSpace(rawPhone) ? rawPhone : $"stu_{personResult.Value.Id.ToString()[..6]}");
+
+    // در صورتی که قبلاً کاربری با شماره همراه ولی برای این هنرجو ثبت شده بود، شماره همراه را آزاد می‌کنیم
+    if (!string.IsNullOrWhiteSpace(rawPhone) && rawPhone != username)
+    {
+        var wronglyAssignedUser = await db.Users.FirstOrDefaultAsync(u => u.Username == rawPhone && u.PersonId == personResult.Value.Id && u.DeletedAtUtc == null);
+        if (wronglyAssignedUser != null)
+        {
+            typeof(AppUser).GetProperty("Username")?.SetValue(wronglyAssignedUser, username);
+            wronglyAssignedUser.UpdatedAtUtc = DateTime.UtcNow;
+        }
+    }
+
     var existingUser = await db.Users.FirstOrDefaultAsync(u => u.Username == username && u.DeletedAtUtc == null);
     if (existingUser == null)
     {
@@ -1967,7 +2043,17 @@ people.MapPost("/guardians", async (CreateGuardianDto dto, IValidator<CreateGuar
     var rawPhone = dto.Mobile?.Trim() ?? "";
     var username = !string.IsNullOrWhiteSpace(rawPhone) ? rawPhone : $"g_{personResult.Value.Id.ToString()[..6]}";
     var existingUser = await db.Users.FirstOrDefaultAsync(u => u.Username == username && u.DeletedAtUtc == null);
-    if (existingUser == null)
+    if (existingUser != null)
+    {
+        // انتساب قطعی به شخص ولی و نقش اولیا (اصلاح موارد ثبت‌شده نادرست قبلی)
+        typeof(AppUser).GetProperty("PersonId")?.SetValue(existingUser, personResult.Value.Id);
+        if (guardianRole != null)
+        {
+            existingUser.AssignRoles([guardianRole.Id]);
+        }
+        existingUser.UpdatedAtUtc = DateTime.UtcNow;
+    }
+    else
     {
         var guardianUser = AppUser.Create(
             tenant.TenantId,
@@ -12057,6 +12143,46 @@ contractOps.MapPost("/{id:guid}/verify-payment", async (Guid id, VerifyContractP
         message = dto.IsApproved
             ? "واریزی کارت‌به‌کارت با موفقیت تایید و وضعیت پرونده تسویه گردید."
             : "فیش واریزی رد شد و وضعیت پرونده به نیازمند پیگیری تغییر یافت."
+    });
+}).RequireAuthorization();
+
+contractOps.MapDelete("/{id}", async (string id, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
+{
+    DigitalEnrollmentContract? contract = null;
+    if (Guid.TryParse(id, out var guid))
+    {
+        contract = await db.DigitalEnrollmentContracts.FirstOrDefaultAsync(c => c.Id == guid);
+    }
+    if (contract == null)
+    {
+        contract = await db.DigitalEnrollmentContracts.FirstOrDefaultAsync(c => c.ContractTrackingCode == id);
+    }
+
+    if (contract == null)
+        return Results.NotFound(new { error = "پرونده ثبت‌نام و قرارداد مورد نظر یافت نشد" });
+
+    contract.SoftDelete(DateTime.UtcNow);
+    contract.UpdatedAtUtc = DateTime.UtcNow;
+
+    // Also soft-delete the associated Enrollment if one exists
+    var enrollment = await db.Enrollments.FirstOrDefaultAsync(e => e.StudentPersonId == contract.StudentId && e.DeletedAtUtc == null);
+    if (enrollment != null)
+    {
+        enrollment.SoftDelete(DateTime.UtcNow);
+        enrollment.UpdatedAtUtc = DateTime.UtcNow;
+    }
+
+    await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("academic:contracts:");
+    await cache.RemoveByPrefixAsync("academic:classes:");
+    await cache.RemoveByPrefixAsync("people:students:");
+
+    return Results.Ok(new
+    {
+        success = true,
+        id = contract.Id,
+        trackingCode = contract.ContractTrackingCode,
+        message = "پرونده ثبت‌نام و قرارداد با موفقیت حذف گردید."
     });
 }).RequireAuthorization();
 

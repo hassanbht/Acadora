@@ -191,6 +191,7 @@ class ShellRouter extends ConsumerWidget {
       body: switch (experienceKey) {
         'teacher' => const TeacherShell(),
         'parent' => const ParentShell(),
+        'guardian' => const ParentShell(),
         'student' => const StudentShell(),
         'staff' => const StaffShell(),
         'manager' => const StaffShell(),

@@ -770,7 +770,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
       'manager' => (label: 'مدیر داخلی', color: Colors.indigo.shade700, icon: Icons.business_center),
       'staff' => (label: 'پذیرش / کارمند', color: const Color(0xFF0D9488), icon: Icons.badge),
       'teacher' => (label: 'استاد / مربی', color: Colors.teal.shade700, icon: Icons.school),
-      'parent' => (label: 'ولی / خانواده', color: Colors.green.shade700, icon: Icons.family_restroom),
+      'parent' || 'guardian' => (label: 'ولی / خانواده', color: Colors.green.shade700, icon: Icons.family_restroom),
       'student' => (label: 'هنرجو', color: Colors.orange.shade800, icon: Icons.person),
       _ => (label: role, color: Colors.grey.shade700, icon: Icons.person_outline),
     };

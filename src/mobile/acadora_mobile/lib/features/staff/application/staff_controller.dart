@@ -108,11 +108,25 @@ class StaffController extends StateNotifier<StaffState> {
     return result;
   }
 
-  Future<Result<bool>> deleteRegistration(String registrationId) async {
-    final result = await _repository.deleteRegistration(registrationId);
-    if (result.isSuccess) {
-      await loadRegisteredForms();
-    }
+  Future<Result<bool>> deleteRegistration(
+    String registrationId, {
+    String? trackingCode,
+  }) async {
+    final currentForms =
+        List<ComprehensiveRegistrationModel>.from(state.registeredForms);
+    currentForms.removeWhere((f) =>
+        (registrationId.isNotEmpty && f.id == registrationId) ||
+        (trackingCode != null &&
+            trackingCode.isNotEmpty &&
+            f.trackingCode == trackingCode) ||
+        (registrationId.isNotEmpty && f.trackingCode == registrationId));
+    state = state.copyWith(registeredForms: currentForms);
+
+    final result = await _repository.deleteRegistration(
+      registrationId,
+      trackingCode: trackingCode,
+    );
+    await loadRegisteredForms();
     return result;
   }
 

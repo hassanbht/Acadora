@@ -6,6 +6,7 @@ import 'package:acadora_mobile/features/parent/application/parent_controller.dar
 import 'package:acadora_mobile/features/parent/data/parent_repository.dart';
 import 'package:acadora_mobile/features/finance/presentation/invoices_and_wallet_screen.dart';
 import 'package:acadora_mobile/features/finance/data/payment_repository.dart';
+import 'package:acadora_mobile/features/staff/data/staff_repository.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 
 void main() {
@@ -154,6 +155,73 @@ void main() {
       final bookResult = await controller.bookMakeupSession('c2', '1405/05/28');
       expect(bookResult.isSuccess, true);
       expect(controller.state.makeupBookedSuccess, true);
+    });
+
+    test(
+        'ParentRepository queries StaffRepository registered forms when online call returns empty or fails',
+        () async {
+      ParentRepository.resetForTesting();
+      StaffRepository.seedForTesting(
+        forms: [
+          ComprehensiveRegistrationModel(
+            id: 'reg-arshan-01',
+            trackingCode: 'REG-1405-ARSHAN',
+            studentFullName: 'ارشان',
+            fatherName: 'ولی حسن',
+            studentNationalCode: '0012345678',
+            studentBirthDateJalali: '1392/05/10',
+            homeAddress: 'تهران، خیابان ولیعصر',
+            landlinePhone: '02188888888',
+            mobilePhone: '09365134642',
+            parentMobilePhone: '09365134642',
+            studentMobilePhone: '',
+            referralSources: const ['معرفی دوستان'],
+            motivation: 'علاقه به تصویرسازی دیجیتال',
+            healthAndAllergies: 'ندارد',
+            livingSituation: 'پدر و مادر',
+            classId: 'cls-arshan-1',
+            courseTitle: 'کارگاه تصویرسازی و هنر',
+            teacherName: 'استاد منتخب',
+            scheduleDays: 'روزهای زوج',
+            scheduleHours: '۱۶:۰۰ الی ۱۸:۰۰',
+            tuitionFeeTomans: 3200000,
+            discountTomans: 200000,
+            finalPayableTomans: 3000000,
+            paymentMethod: 'pos',
+            paymentRefNumber: 'POS-1234',
+            parentName: 'ولی حسن',
+            parentNationalCode: '2594438871',
+            sha256IntegrityHash: 'mock-hash-1405',
+          ),
+        ],
+      );
+
+      final client = ApiClient();
+      final repository = ParentRepository(client);
+
+      // Query by parent national code and phone number
+      final result = await repository.getFamilyChildren(
+        guardianId: '2594438871',
+        nationalCode: '2594438871',
+        phoneNumber: '09365134642',
+        fullName: 'ولی حسن',
+      );
+
+      expect(result.isSuccess, true);
+      expect(result.value.length, 1);
+      final child = result.value.first;
+      expect(child.fullName, 'ارشان');
+      expect(child.levelTitle, 'کارگاه تصویرسازی و هنر');
+      expect(child.todayAttendanceStatus, 'حاضر در آموزشگاه');
+
+      // Schedule is also resolved for the child
+      final scheduleRes = await repository.getChildSchedule(child.studentId);
+      expect(scheduleRes.isSuccess, true);
+      expect(scheduleRes.value.length, 1);
+      expect(scheduleRes.value.first.title, 'کارگاه تصویرسازی و هنر');
+      expect(scheduleRes.value.first.teacherName, 'استاد منتخب');
+
+      StaffRepository.resetForTesting();
     });
   });
 }

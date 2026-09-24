@@ -93,6 +93,8 @@ class ComprehensiveRegistrationModel {
   final String homeAddress;
   final String landlinePhone;
   final String mobilePhone;
+  final String parentMobilePhone;
+  final String studentMobilePhone;
   final List<String> referralSources;
   final String? referralOtherDetails;
   final String motivation;
@@ -133,6 +135,8 @@ class ComprehensiveRegistrationModel {
     required this.homeAddress,
     required this.landlinePhone,
     required this.mobilePhone,
+    String? parentMobilePhone,
+    this.studentMobilePhone = '',
     required this.referralSources,
     this.referralOtherDetails,
     required this.motivation,
@@ -162,7 +166,10 @@ class ComprehensiveRegistrationModel {
     this.paymentApprovedAtJalali,
     this.paymentApprovedBy,
     this.paymentRejectReason,
-  }) : isPaymentApproved = isPaymentApproved ?? (paymentMethod == 'pos');
+  })  : parentMobilePhone = (parentMobilePhone != null && parentMobilePhone.isNotEmpty)
+            ? parentMobilePhone
+            : mobilePhone,
+        isPaymentApproved = isPaymentApproved ?? (paymentMethod == 'pos');
 
   ComprehensiveRegistrationModel copyWith({
     String? id,
@@ -174,6 +181,8 @@ class ComprehensiveRegistrationModel {
     String? homeAddress,
     String? landlinePhone,
     String? mobilePhone,
+    String? parentMobilePhone,
+    String? studentMobilePhone,
     List<String>? referralSources,
     String? referralOtherDetails,
     String? motivation,
@@ -215,6 +224,8 @@ class ComprehensiveRegistrationModel {
       homeAddress: homeAddress ?? this.homeAddress,
       landlinePhone: landlinePhone ?? this.landlinePhone,
       mobilePhone: mobilePhone ?? this.mobilePhone,
+      parentMobilePhone: parentMobilePhone ?? this.parentMobilePhone,
+      studentMobilePhone: studentMobilePhone ?? this.studentMobilePhone,
       referralSources: referralSources ?? this.referralSources,
       referralOtherDetails:
           referralOtherDetails ?? this.referralOtherDetails,
@@ -289,6 +300,8 @@ class ComprehensiveRegistrationModel {
       homeAddress: json['homeAddress']?.toString() ?? '',
       landlinePhone: json['landlinePhone']?.toString() ?? '',
       mobilePhone: json['mobilePhone']?.toString() ?? '',
+      parentMobilePhone: json['parentMobilePhone']?.toString() ?? json['mobilePhone']?.toString() ?? '',
+      studentMobilePhone: json['studentMobilePhone']?.toString() ?? '',
       referralSources: refSources,
       referralOtherDetails: json['referralOtherDetails']?.toString(),
       motivation: json['motivation']?.toString() ?? '',
@@ -331,6 +344,8 @@ class ComprehensiveRegistrationModel {
         'homeAddress': homeAddress,
         'landlinePhone': landlinePhone,
         'mobilePhone': mobilePhone,
+        'parentMobilePhone': parentMobilePhone,
+        'studentMobilePhone': studentMobilePhone,
         'referralSources': referralSources,
         'referralOtherDetails': referralOtherDetails,
         'motivation': motivation,
@@ -370,6 +385,7 @@ class StaffRepository {
   final ApiClient _apiClient;
   static final List<ComprehensiveRegistrationModel> _registeredForms = [];
   static final Map<String, Student360ProfileModel> _studentProfiles = {};
+  static final Set<String> _deletedContractIdentifiers = {};
 
   List<ComprehensiveRegistrationModel> get registeredForms => List.unmodifiable(_registeredForms);
   Map<String, Student360ProfileModel> get studentProfiles => Map.unmodifiable(_studentProfiles);
@@ -377,6 +393,7 @@ class StaffRepository {
   static void resetForTesting() {
     _registeredForms.clear();
     _studentProfiles.clear();
+    _deletedContractIdentifiers.clear();
   }
 
   static void seedForTesting({
@@ -552,6 +569,10 @@ class StaffRepository {
       );
       if (res.isSuccess && res.value.isNotEmpty) {
         for (final serverForm in res.value) {
+          if (_deletedContractIdentifiers.contains(serverForm.id) ||
+              _deletedContractIdentifiers.contains(serverForm.trackingCode)) {
+            continue;
+          }
           final idx = _registeredForms.indexWhere((f) =>
               f.id == serverForm.id ||
               f.trackingCode == serverForm.trackingCode ||
@@ -578,6 +599,11 @@ class StaffRepository {
     } catch (_) {
       // در صورت نبود ارتباط با سرور از کش/حافظه استفاده می‌شود
     }
+
+    // Filter out any explicitly deleted registrations
+    _registeredForms.removeWhere((f) =>
+        _deletedContractIdentifiers.contains(f.id) ||
+        _deletedContractIdentifiers.contains(f.trackingCode));
 
     // Deduplicate in-memory forms list by trackingCode, id, and (nationalCode + courseTitle)
     final seen = <String>{};
@@ -621,10 +647,14 @@ class StaffRepository {
       studentId: model.id,
       fullName: model.studentFullName,
       nationalCode: model.studentNationalCode,
-      phoneNumber: model.mobilePhone,
+      phoneNumber: model.studentMobilePhone.isNotEmpty
+          ? model.studentMobilePhone
+          : model.mobilePhone,
       guardianName:
           '${model.parentName} (${model.fatherName.isNotEmpty ? "پدر" : "ولی"})',
-      guardianPhone: model.mobilePhone,
+      guardianPhone: model.parentMobilePhone.isNotEmpty
+          ? model.parentMobilePhone
+          : model.mobilePhone,
       activeCoursesCount: 1,
       attendanceRatePercent: 100,
       financialBalanceTomans: isDebt ? -payable : 0,
@@ -650,6 +680,12 @@ class StaffRepository {
       final rawMobile = JalaliUtils.toEnglishDigits(model.mobilePhone.trim()).replaceAll(' ', '').replaceAll('-', '');
       final mobile = rawMobile.isNotEmpty ? rawMobile : '09120000000';
 
+      final rawParentMobile = JalaliUtils.toEnglishDigits(model.parentMobilePhone.trim()).replaceAll(' ', '').replaceAll('-', '');
+      final parentMobile = rawParentMobile.isNotEmpty ? rawParentMobile : mobile;
+
+      final rawStudentMobile = JalaliUtils.toEnglishDigits(model.studentMobilePhone.trim()).replaceAll(' ', '').replaceAll('-', '');
+      final studentMobile = rawStudentMobile.isNotEmpty ? rawStudentMobile : mobile;
+
       final rawNationalCode = JalaliUtils.toEnglishDigits(model.studentNationalCode.trim());
       final nationalCode = (rawNationalCode.length == 10 && rawNationalCode != '0000000000')
           ? rawNationalCode
@@ -669,7 +705,7 @@ class StaffRepository {
           'birthDateJalali': model.studentBirthDateJalali.isNotEmpty ? model.studentBirthDateJalali : '1390/01/01',
           'homeAddress': model.homeAddress.isNotEmpty ? model.homeAddress : 'آدرس ثبت‌نامی',
           'landlinePhone': model.landlinePhone,
-          'mobilePhone': mobile,
+          'mobilePhone': parentMobile,
           'referralSources': model.referralSources,
           'referralOtherDetails': model.referralOtherDetails,
           'motivation': model.motivation.isNotEmpty ? model.motivation : 'آموزش هنر',
@@ -715,17 +751,74 @@ class StaffRepository {
       }
 
       // ۲. ثبت شخص هنرجو و پروفایل در سرور (جدول person + student_profile + app_user)
-      await _apiClient.post<dynamic>(
+      final studentRes = await _apiClient.post<dynamic>(
         '/api/v1/people/students',
         data: {
           'firstName': firstName,
           'lastName': lastName,
-          'nationalCode': nationalCode != '0000000000' ? nationalCode : null,
-          'mobile': mobile,
+          'nationalCode': (nationalCode.isNotEmpty && nationalCode != '0000000000') ? nationalCode : null,
+          'mobile': rawStudentMobile.isNotEmpty ? rawStudentMobile : null,
           'notes': 'ثبت‌نام جامع دوره: ${model.courseTitle} - روش پرداخت: ${model.paymentMethod}',
         },
         fromJson: (json) => json,
       );
+
+      String? createdStudentPersonId;
+      if (studentRes.isSuccess && studentRes.value is Map) {
+        final smap = studentRes.value as Map;
+        createdStudentPersonId = smap['personId']?.toString() ??
+            smap['id']?.toString() ??
+            smap['studentId']?.toString();
+      }
+
+      // ۳. ثبت شخص ولی در سرور (جدول person + app_user با نقش رسمی Guardian)
+      final parentCleanName = model.parentName.trim();
+      final parentNameParts = parentCleanName.split(' ');
+      final parentFirstName = parentNameParts.isNotEmpty && parentNameParts.first.isNotEmpty
+          ? parentNameParts.first
+          : 'ولی';
+      final parentLastName = parentNameParts.length > 1
+          ? parentNameParts.sublist(1).join(' ')
+          : (model.fatherName.isNotEmpty ? model.fatherName : 'محترم');
+
+      final guardianRes = await _apiClient.post<dynamic>(
+        '/api/v1/people/guardians',
+        data: {
+          'firstName': parentFirstName,
+          'lastName': parentLastName,
+          'nationalCode': parentNatCode != '0000000000' ? parentNatCode : null,
+          'mobile': parentMobile,
+        },
+        fromJson: (json) => json,
+      );
+
+      String? createdGuardianPersonId;
+      if (guardianRes.isSuccess && guardianRes.value is Map) {
+        final gmap = guardianRes.value as Map;
+        createdGuardianPersonId = gmap['guardianPersonId']?.toString() ??
+            gmap['id']?.toString() ??
+            gmap['personId']?.toString();
+      }
+
+      // ۴. ایجاد ارتباط رسمی ولی و هنرجو (جدول guardian_student_links) در سرور
+      if (createdStudentPersonId != null && createdGuardianPersonId != null) {
+        await _apiClient.post<dynamic>(
+          '/api/v1/people/students/$createdStudentPersonId/guardians',
+          data: {
+            'guardianPersonId': createdGuardianPersonId,
+            'relationship': model.fatherName.isNotEmpty ? 'پدر' : 'ولی قانونی',
+            'isPrimaryContact': true,
+            'canPickup': true,
+            'hasFinancialAccess': true,
+            'hasEducationalAccess': true,
+            'isEmergencyContact': true,
+            'canConsentMedia': true,
+            'priorityOrder': 1,
+            'notes': 'ثبت‌نام رسمی از طریق فرم جامع ثبت‌نام آموزشگاه سیب',
+          },
+          fromJson: (json) => json,
+        );
+      }
     } catch (_) {
       // در صورت خطای شبکه، فرم در حافظه و دیتابیس محلی ذخیره شده است
     }
@@ -843,19 +936,54 @@ class StaffRepository {
     return Result.success(model);
   }
 
-  Future<Result<bool>> deleteRegistration(String registrationId) async {
-    final index = _registeredForms.indexWhere((f) => f.id == registrationId);
-    if (index != -1) {
-      final removed = _registeredForms.removeAt(index);
-      _studentProfiles.remove(removed.id);
-      _studentProfiles.remove(removed.studentNationalCode);
-      _studentProfiles.remove(removed.studentFullName);
-      return Result.success(true);
+  Future<Result<bool>> deleteRegistration(
+    String registrationId, {
+    String? trackingCode,
+  }) async {
+    if (registrationId.isNotEmpty) _deletedContractIdentifiers.add(registrationId);
+    if (trackingCode != null && trackingCode.isNotEmpty) {
+      _deletedContractIdentifiers.add(trackingCode);
     }
-    return Result.failure(const AppError(
-      code: 'not_found',
-      message: 'پرونده ثبت‌نام مورد نظر یافت نشد',
-    ));
+
+    final index = _registeredForms.indexWhere((f) =>
+        (registrationId.isNotEmpty && f.id == registrationId) ||
+        (trackingCode != null && trackingCode.isNotEmpty && f.trackingCode == trackingCode) ||
+        (registrationId.isNotEmpty && f.trackingCode == registrationId));
+
+    ComprehensiveRegistrationModel? removed;
+    if (index != -1) {
+      removed = _registeredForms.removeAt(index);
+      if (removed.id.isNotEmpty) _deletedContractIdentifiers.add(removed.id);
+      if (removed.trackingCode.isNotEmpty) _deletedContractIdentifiers.add(removed.trackingCode);
+
+      final hasOtherRegistrations = _registeredForms.any((f) =>
+          f.studentNationalCode.isNotEmpty &&
+          f.studentNationalCode == removed!.studentNationalCode);
+      if (!hasOtherRegistrations) {
+        _studentProfiles.remove(removed.id);
+        _studentProfiles.remove(removed.studentNationalCode);
+        _studentProfiles.remove(removed.studentFullName);
+      }
+    }
+
+    // Call backend API to delete/soft-delete on the server
+    try {
+      final targetId = registrationId.isNotEmpty
+          ? registrationId
+          : (trackingCode?.isNotEmpty == true
+              ? trackingCode!
+              : (removed?.trackingCode ?? ''));
+      if (targetId.isNotEmpty) {
+        await _apiClient.delete<dynamic>(
+          '/api/v1/academic/enrollment-contracts/$targetId',
+          fromJson: (_) => true,
+        );
+      }
+    } catch (_) {
+      // Allow graceful offline/fallback operation
+    }
+
+    return Result.success(true);
   }
 
   Future<Result<bool>> submitQuickEnrollment({

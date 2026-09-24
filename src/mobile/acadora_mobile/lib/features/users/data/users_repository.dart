@@ -51,7 +51,7 @@ class UserModel {
       username: data.username,
       fullName: data.fullName,
       phoneNumber: data.phoneNumber,
-      role: data.role,
+      role: (data.role.toLowerCase() == 'guardian') ? 'parent' : data.role,
       capabilities: caps,
       isInitialPassword: data.isInitialPassword,
       createdAtUtc: data.createdAtUtc,
@@ -60,12 +60,13 @@ class UserModel {
   }
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
+    final rawRole = json['role'] as String? ?? 'student';
     return UserModel(
-      userId: json['userId'] as String? ?? '',
+      userId: json['userId'] as String? ?? json['id'] as String? ?? '',
       username: json['username'] as String? ?? '',
       fullName: json['fullName'] as String? ?? '',
       phoneNumber: json['phoneNumber'] as String? ?? '',
-      role: json['role'] as String? ?? 'student',
+      role: rawRole.toLowerCase() == 'guardian' ? 'parent' : rawRole,
       capabilities: (json['capabilities'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
@@ -201,6 +202,16 @@ class UsersRepository {
     final newUserId = 'usr-${DateTime.now().millisecondsSinceEpoch}';
     final resolvedCapabilities = capabilities ?? _getDefaultCapabilitiesForRole(role);
 
+    final String serverRole = switch (role.toLowerCase()) {
+      'parent' || 'guardian' => 'Guardian',
+      'student' => 'Student',
+      'teacher' => 'Teacher',
+      'staff' => 'Receptionist',
+      'manager' => 'AcademyManager',
+      'admin' => 'AcademyOwner',
+      _ => role,
+    };
+
     // 1. Try online API
     final apiResult = await _apiClient.post<UserModel>(
       ApiEndpoints.users,
@@ -209,7 +220,7 @@ class UsersRepository {
         'username': cleanUsername,
         'fullName': cleanFullName,
         'phoneNumber': cleanPhone,
-        'role': role,
+        'role': serverRole,
         'initialPassword': cleanPassword,
         'capabilities': resolvedCapabilities,
       },
@@ -410,6 +421,29 @@ class UsersRepository {
       'kiosk' => [
           'kiosk.access',
           'kiosk.checkin',
+        ],
+      'guardian' || 'parent' => [
+          'students.read',
+          'attendance.read',
+          'finance.read',
+          'finance.collect',
+          'parent.view_children',
+          'parent.view_attendance',
+          'parent.view_invoices',
+          'parent.pay_online',
+          'parent.chat_teacher',
+        ],
+      'student' => [
+          'student.view_courses',
+          'student.submit_assignment',
+          'student.view_portfolio',
+          'student.online_classroom',
+          'student.view_invoices',
+          'courses.read',
+          'classes.read',
+          'sessions.read',
+          'attendance.read',
+          'finance.read',
         ],
       _ => [],
     };

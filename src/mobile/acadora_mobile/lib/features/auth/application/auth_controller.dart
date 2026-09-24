@@ -56,8 +56,12 @@ class AuthState {
       return ['teacher'];
     }
 
-    if (role == 'student') {
+    if (role == 'student' || caps.contains('student.view_courses')) {
       return ['student'];
+    }
+
+    if (role == 'guardian' || role == 'parent') {
+      return ['parent'];
     }
 
     if (role == 'kiosk' || caps.contains('kiosk.access')) {
@@ -228,8 +232,9 @@ class AuthController extends StateNotifier<AuthState> {
     if (role == 'teacher' || caps.contains('attendance.finalize')) {
       return 'teacher';
     }
-    // هنرجو را قبل از بررسی capability‌ها چک کن تا به ParentShell نرود
-    if (role == 'student') return 'student';
+    // هنرجو را قبل از اولیا بررسی کن تا به اشتباه به ParentShell نرود
+    if (role == 'student' || caps.contains('student.view_courses')) return 'student';
+    if (role == 'guardian' || role == 'parent') return 'parent';
     if (role == 'kiosk' || caps.contains('kiosk.access')) return 'kiosk';
     return 'parent';
   }

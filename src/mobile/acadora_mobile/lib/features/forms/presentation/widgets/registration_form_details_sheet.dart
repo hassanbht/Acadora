@@ -158,7 +158,10 @@ class RegistrationFormDetailsSheet extends StatelessWidget {
                       registration.landlinePhone.isNotEmpty
                           ? registration.landlinePhone
                           : 'ثبت نشده'),
-                  _buildRow('تلفن همراه:', registration.mobilePhone),
+                  _buildRow('شماره همراه ولی (ورود اولیا):',
+                      registration.parentMobilePhone.isNotEmpty ? registration.parentMobilePhone : registration.mobilePhone),
+                  if (registration.studentMobilePhone.isNotEmpty)
+                    _buildRow('شماره همراه اختصاصی هنرجو:', registration.studentMobilePhone),
                 ]),
                 const SizedBox(height: 16),
 

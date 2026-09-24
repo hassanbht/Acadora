@@ -23,7 +23,10 @@ class UserManagementState {
 
   List<UserModel> get filteredUsers {
     return users.where((u) {
-      final matchesRole = selectedRoleFilter == 'all' || u.role.toLowerCase() == selectedRoleFilter.toLowerCase();
+      final filter = selectedRoleFilter.toLowerCase();
+      final role = u.role.toLowerCase();
+      final matchesRole = filter == 'all' ||
+          (filter == 'parent' ? (role == 'parent' || role == 'guardian') : role == filter);
       final q = searchQuery.trim().toLowerCase();
       final matchesSearch = q.isEmpty ||
           u.fullName.toLowerCase().contains(q) ||

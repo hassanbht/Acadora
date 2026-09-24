@@ -617,7 +617,10 @@ class _RegisteredEnrollmentsScreenState
               Navigator.pop(ctx);
               final res = await ref
                   .read(staffControllerProvider.notifier)
-                  .deleteRegistration(item.id);
+                  .deleteRegistration(
+                    item.id,
+                    trackingCode: item.trackingCode,
+                  );
 
               if (context.mounted) {
                 if (res.isSuccess) {

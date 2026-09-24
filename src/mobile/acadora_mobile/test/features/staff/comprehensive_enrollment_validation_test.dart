@@ -51,19 +51,19 @@ void main() {
       await tester.enterText(nameFields.at(3), '0010345671');
 
       // Enter Birth Date
-      await tester.enterText(nameFields.at(4), '۱۳۹۲/۰۴/۱۵');
+      await tester.enterText(nameFields.at(6), '۱۳۹۲/۰۴/۱۵');
 
       // Enter Address
-      await tester.enterText(nameFields.at(5), 'تهران، میدان انقلاب');
+      await tester.enterText(nameFields.at(7), 'تهران، میدان انقلاب');
 
       // Enter invalid Mobile Phone
-      await tester.enterText(nameFields.at(7), '0912');
+      await tester.enterText(nameFields.at(8), '0912');
       await tester.tap(find.text('مرحله بعد'));
       await tester.pump();
       expect(find.text('شماره همراه هنرجو نامعتبر است (مثال: ۰۹۱۲۳۴۵۶۷۸۹).'), findsOneWidget);
 
       // Enter valid Mobile Phone
-      await tester.enterText(nameFields.at(7), '09123456789');
+      await tester.enterText(nameFields.at(8), '09123456789');
 
       // Now tap Next -> Should successfully advance to Tab 2
       await tester.tap(find.text('مرحله بعد'));
@@ -93,9 +93,9 @@ void main() {
       final nameFields = find.byType(TextFormField);
       await tester.enterText(nameFields.at(2), 'علیرضا');
       await tester.enterText(nameFields.at(3), '0010345671');
-      await tester.enterText(nameFields.at(4), '۱۳۹۲/۰۴/۱۵');
-      await tester.enterText(nameFields.at(5), 'تهران، میدان انقلاب');
-      await tester.enterText(nameFields.at(7), '09123456789');
+      await tester.enterText(nameFields.at(6), '۱۳۹۲/۰۴/۱۵');
+      await tester.enterText(nameFields.at(7), 'تهران، میدان انقلاب');
+      await tester.enterText(nameFields.at(8), '09123456789');
 
       // Advance from Tab 1 to Tab 2
       await tester.tap(find.text('مرحله بعد'));

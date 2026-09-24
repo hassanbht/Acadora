@@ -30,13 +30,20 @@ class _ParentShellState extends ConsumerState<ParentShell> {
       final authState = ref.read(authControllerProvider);
       final user = authState.session?.user;
       if (user != null) {
-        // اگر کاربر هنرجو بود، نباید به ParentShell بیاید — این حالت نباید رخ دهد
-        // ولی اگر به هر دلیلی رخ داد، guardianId را از userId بگیر
+        if (user.role.toLowerCase() == 'student') {
+          // اگر کاربر با نقش هنرجو وارد شده است، فوراً به پرتال اختصاصی هنرجو هدایت شود
+          ref.read(authControllerProvider.notifier).switchExperience('student');
+          return;
+        }
+
         final guardianId =
             user.personId.isNotEmpty ? user.personId : user.userId;
-        ref
-            .read(parentControllerProvider.notifier)
-            .loadChildren(guardianId: guardianId);
+        ref.read(parentControllerProvider.notifier).loadChildren(
+              guardianId: guardianId,
+              phoneNumber: user.phoneNumber,
+              nationalCode: user.username,
+              fullName: user.fullName,
+            );
       }
     });
   }

@@ -53,9 +53,19 @@ class ParentController extends StateNotifier<ParentState> {
     loadChildren();
   }
 
-  Future<void> loadChildren({String? guardianId}) async {
-    state = state.copyWith(isLoading: true);
-    final result = await _repository.getFamilyChildren(guardianId: guardianId);
+  Future<void> loadChildren({
+    String? guardianId,
+    String? phoneNumber,
+    String? nationalCode,
+    String? fullName,
+  }) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    final result = await _repository.getFamilyChildren(
+      guardianId: guardianId,
+      phoneNumber: phoneNumber,
+      nationalCode: nationalCode,
+      fullName: fullName,
+    );
     if (result.isSuccess) {
       final children = result.value;
       state = state.copyWith(

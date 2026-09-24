@@ -21,6 +21,7 @@ class TenantContextModel {
 class SessionUserModel {
   final String userId;
   final String personId;
+  final String username;
   final String fullName;
   final String phoneNumber;
   final String role;
@@ -30,6 +31,7 @@ class SessionUserModel {
   SessionUserModel({
     required this.userId,
     this.personId = '',
+    this.username = '',
     required this.fullName,
     required this.phoneNumber,
     this.role = 'student',
@@ -41,6 +43,7 @@ class SessionUserModel {
     return SessionUserModel(
       userId: json['userId'] as String? ?? '',
       personId: json['personId'] as String? ?? '',
+      username: json['username'] as String? ?? json['userId'] as String? ?? '',
       fullName: json['fullName'] as String? ?? '',
       phoneNumber: json['phoneNumber'] as String? ?? '',
       role: json['role'] as String? ?? 'student',

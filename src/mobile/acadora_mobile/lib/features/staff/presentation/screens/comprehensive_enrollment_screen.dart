@@ -51,7 +51,10 @@ class _ComprehensiveEnrollmentScreenState
   // Section 2: Contact Info
   final _addressController = TextEditingController();
   final _landlinePhoneController = TextEditingController();
-  final _mobilePhoneController = TextEditingController();
+  final _mobilePhoneController =
+      TextEditingController(); // شماره همراه ولی و اولیا
+  final _studentMobilePhoneController =
+      TextEditingController(); // شماره همراه اختصاصی هنرجو
 
   // Section 3 & 4: Referral & Motivation
   final _referralOtherController = TextEditingController();
@@ -99,7 +102,9 @@ class _ComprehensiveEnrollmentScreenState
       _birthDateController.text = r.studentBirthDateJalali;
       _addressController.text = r.homeAddress;
       _landlinePhoneController.text = r.landlinePhone;
-      _mobilePhoneController.text = r.mobilePhone;
+      _mobilePhoneController.text =
+          r.parentMobilePhone.isNotEmpty ? r.parentMobilePhone : r.mobilePhone;
+      _studentMobilePhoneController.text = r.studentMobilePhone;
       _referralOtherController.text = r.referralOtherDetails ?? '';
       _motivationController.text = r.motivation;
       _healthAllergiesController.text = r.healthAndAllergies;
@@ -123,6 +128,7 @@ class _ComprehensiveEnrollmentScreenState
       _addressController.text = '';
       _landlinePhoneController.text = '';
       _mobilePhoneController.text = '';
+      _studentMobilePhoneController.text = '';
       _referralOtherController.text = '';
       _motivationController.text = '';
       _healthAllergiesController.text = '';
@@ -137,6 +143,7 @@ class _ComprehensiveEnrollmentScreenState
       _addressController.text = '';
       _landlinePhoneController.text = '';
       _mobilePhoneController.text = '';
+      _studentMobilePhoneController.text = '';
       _referralOtherController.text = '';
       _motivationController.text = '';
       _healthAllergiesController.text = '';
@@ -185,6 +192,7 @@ class _ComprehensiveEnrollmentScreenState
     _addressController.dispose();
     _landlinePhoneController.dispose();
     _mobilePhoneController.dispose();
+    _studentMobilePhoneController.dispose();
     _referralOtherController.dispose();
     _motivationController.dispose();
     _healthAllergiesController.dispose();
@@ -223,7 +231,10 @@ class _ComprehensiveEnrollmentScreenState
     }
 
     if (user.phoneNumber.isNotEmpty) {
-      _mobilePhoneController.text = user.phoneNumber;
+      _studentMobilePhoneController.text = user.phoneNumber;
+      if (_mobilePhoneController.text.isEmpty) {
+        _mobilePhoneController.text = user.phoneNumber;
+      }
     }
 
     final natCode = JalaliUtils.toEnglishDigits(user.username.trim());
@@ -597,7 +608,8 @@ class _ComprehensiveEnrollmentScreenState
                   const IranDigitsOnlyFormatter(maxLength: 10),
                 ],
                 decoration: InputDecoration(
-                  labelText: 'کد ملی $studentLabel (۱۰ رقم) *',
+                  labelText: 'کد ملی $studentLabel (نام کاربری ورود هنرجو) *',
+                  hintText: 'کد ملی ۱۰ رقمی هنرجو جهت لاگین به سیستم',
                   prefixIcon: const Icon(Icons.credit_card),
                   border: const OutlineInputBorder(
                       borderRadius: BorderRadius.all(Radius.circular(12))),
@@ -619,14 +631,14 @@ class _ComprehensiveEnrollmentScreenState
                   const IranDigitsOnlyFormatter(maxLength: 10),
                 ],
                 decoration: const InputDecoration(
-                  labelText: 'کد ملی ولی / سرپرست (اختیاری)',
-                  hintText: 'کد ۱۰ رقمی کارت ملی ولی',
+                  labelText: 'کد ملی ولی / سرپرست (رمز عبور اولیا) *',
+                  hintText: 'کد ۱۰ رقمی کارت ملی ولی قانونی',
                   prefixIcon: Icon(Icons.credit_card, color: Colors.indigo),
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
                 validator: (v) => JalaliUtils.validateIranianNationalCode(v,
-                    isRequired: false),
+                    isRequired: true),
               ),
             ),
             const SizedBox(width: 12),
@@ -634,8 +646,8 @@ class _ComprehensiveEnrollmentScreenState
               child: TextFormField(
                 controller: _parentNameController,
                 decoration: const InputDecoration(
-                  labelText: 'نام ولی / سرپرست قانونی',
-                  hintText: 'نام ولی جهت درج در قرارداد',
+                  labelText: 'نام و نام خانوادگی ولی / سرپرست *',
+                  hintText: 'نام ولی جهت درج در قرارداد و پرتال اولیا',
                   prefixIcon: Icon(Icons.person, color: Colors.indigo),
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.all(Radius.circular(12))),
@@ -667,7 +679,7 @@ class _ComprehensiveEnrollmentScreenState
         const SizedBox(height: 24),
         _buildSectionHeader(
           '۲. اطلاعات تماس و سکونت',
-          'آدرس دقیق پستی و شماره‌های تماس معتبر',
+          'آدرس دقیق پستی و شماره‌های تماس معتبر اولیا و هنرجو',
           Icons.home,
           theme,
         ),
@@ -688,34 +700,15 @@ class _ComprehensiveEnrollmentScreenState
           children: [
             Expanded(
               child: TextFormField(
-                controller: _landlinePhoneController,
-                keyboardType: TextInputType.phone,
-                inputFormatters: [
-                  const IranDigitsOnlyFormatter(maxLength: 11),
-                ],
-                decoration: const InputDecoration(
-                  labelText: 'تلفن ثابت منزل',
-                  hintText: '۰۲۱...',
-                  prefixIcon: Icon(Icons.phone),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(12))),
-                ),
-                validator: (v) =>
-                    JalaliUtils.validateIranianLandline(v, isRequired: false),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextFormField(
                 controller: _mobilePhoneController,
                 keyboardType: TextInputType.phone,
                 inputFormatters: [
                   const IranDigitsOnlyFormatter(maxLength: 11),
                 ],
                 decoration: const InputDecoration(
-                  labelText: 'تلفن همراه (جهت اطلاع‌رسانی) *',
-                  hintText: '۰۹۱۲...',
-                  prefixIcon: Icon(Icons.phone_android),
+                  labelText: 'شماره همراه ولی (نام کاربری ورود اولیا) *',
+                  hintText: '۰۹۱۲... جهت پیامک و لاگین اولیا',
+                  prefixIcon: Icon(Icons.phone_android, color: Colors.indigo),
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
@@ -723,7 +716,44 @@ class _ComprehensiveEnrollmentScreenState
                     JalaliUtils.validateIranianMobile(v, isRequired: true),
               ),
             ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextFormField(
+                controller: _studentMobilePhoneController,
+                keyboardType: TextInputType.phone,
+                inputFormatters: [
+                  const IranDigitsOnlyFormatter(maxLength: 11),
+                ],
+                decoration: InputDecoration(
+                  labelText: 'شماره همراه اختصاصی $studentLabel (اختیاری)',
+                  hintText: '۰۹... ویژه هنرجو در صورت وجود',
+                  prefixIcon:
+                      const Icon(Icons.phone_iphone, color: Color(0xFF0D9488)),
+                  border: const OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12))),
+                ),
+                validator: (v) =>
+                    JalaliUtils.validateIranianMobile(v, isRequired: false),
+              ),
+            ),
           ],
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          controller: _landlinePhoneController,
+          keyboardType: TextInputType.phone,
+          inputFormatters: [
+            const IranDigitsOnlyFormatter(maxLength: 11),
+          ],
+          decoration: const InputDecoration(
+            labelText: 'تلفن ثابت منزل (اختیاری)',
+            hintText: '۰۲۱...',
+            prefixIcon: Icon(Icons.phone),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(12))),
+          ),
+          validator: (v) =>
+              JalaliUtils.validateIranianLandline(v, isRequired: false),
         ),
       ],
     );
@@ -1638,23 +1668,26 @@ class _ComprehensiveEnrollmentScreenState
 
     final institutionTitle = cardConfig.institutionTitle.isNotEmpty
         ? cardConfig.institutionTitle
-        : '';
-    final bankName = cardConfig.bankName.isNotEmpty ? cardConfig.bankName : '';
-    final displayCardNumber =
-        cardConfig.cardNumber.isNotEmpty ? cardConfig.formattedCardNumber : '';
+        : 'آموزشگاه';
+    final bankName =
+        cardConfig.bankName.isNotEmpty ? cardConfig.bankName : 'بانک';
+    final displayCardNumber = cardConfig.cardNumber.isNotEmpty
+        ? cardConfig.formattedCardNumber
+        : 'شماره کارت';
     final rawCardNumber =
-        cardConfig.cardNumber.isNotEmpty ? cardConfig.cardNumber : '';
+        cardConfig.cardNumber.isNotEmpty ? cardConfig.cardNumber : 'شماره کارت';
     final accountHolder = cardConfig.accountHolderName.isNotEmpty
         ? cardConfig.accountHolderName
-        : '';
-    final shabaNumber =
-        cardConfig.shabaNumber.isNotEmpty ? cardConfig.shabaNumber : '';
+        : 'نام صاحب حساب';
+    final shabaNumber = cardConfig.shabaNumber.isNotEmpty
+        ? cardConfig.shabaNumber
+        : 'شماره شبا';
 
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         _buildSectionHeader(
-          'پرداخت شهریه و تسویه حساب',
+          '۱۱. پرداخت شهریه و تسویه حساب',
           'اطلاعات واریز به حساب آموزشگاه و صدور فاکتور رسمی',
           Icons.account_balance_wallet,
           theme,
@@ -2229,6 +2262,8 @@ class _ComprehensiveEnrollmentScreenState
         homeAddress: _addressController.text.trim(),
         landlinePhone: _landlinePhoneController.text.trim(),
         mobilePhone: _mobilePhoneController.text.trim(),
+        parentMobilePhone: _mobilePhoneController.text.trim(),
+        studentMobilePhone: _studentMobilePhoneController.text.trim(),
         referralSources: currentFormState.selectedReferralSources.toList(),
         referralOtherDetails: _referralOtherController.text.trim(),
         motivation: _motivationController.text.trim(),
@@ -2325,78 +2360,111 @@ class _ComprehensiveEnrollmentScreenState
             ),
           );
         } else {
-          // Auto-create student user account so the student appears in UserManagementScreen and can use the app
-          final nationalCode = _nationalCodeController.text.trim();
-          final mobile = _mobilePhoneController.text.trim();
-          final studentUsername = nationalCode.isNotEmpty
-              ? JalaliUtils.toEnglishDigits(nationalCode)
-              : (mobile.isNotEmpty
-                  ? JalaliUtils.toEnglishDigits(mobile)
-                  : 'std_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}');
-          final studentPass = nationalCode.isNotEmpty
-              ? JalaliUtils.toEnglishDigits(nationalCode)
-              : '123456';
+          // تفکیک دقیق داده‌های هویتی و تماسی هنرجو و ولی
+          final studentNatCode =
+              JalaliUtils.toEnglishDigits(_nationalCodeController.text.trim());
+          final studentMobile = JalaliUtils.toEnglishDigits(
+              _studentMobilePhoneController.text.trim());
+          final parentMobile =
+              JalaliUtils.toEnglishDigits(_mobilePhoneController.text.trim());
+          final parentNatCode = JalaliUtils.toEnglishDigits(
+              _parentNationalCodeController.text.trim());
 
-          // Auto-create student user account asynchronously so neither UI nor tests block on network
+          // ۱. حساب کاربری هنرجو: نام کاربری = کد ملی هنرجو (یا شناسه اختصاصی)
+          final studentUsername = studentNatCode.isNotEmpty
+              ? studentNatCode
+              : (studentMobile.isNotEmpty
+                  ? studentMobile
+                  : 'std_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}');
+          final studentPass =
+              studentNatCode.isNotEmpty ? studentNatCode : '123456';
+          // شماره همراه اختصاصی هنرجو (در صورت عدم وجود، شماره همراه ولی به عنوان شماره اختصاصی ثبت نمی‌شود تا تداخل نام کاربری پیش نیاید)
+          final studentPhone = studentMobile;
+
           try {
-            unawaited(
-              ref.read(usersRepositoryProvider).createUser(
-                username: studentUsername,
-                fullName: studentFullName,
-                phoneNumber: mobile.isNotEmpty ? mobile : '۰۹۱۲۰۰۰۰۰۰۰',
-                role: 'student',
-                initialPassword: studentPass,
-                capabilities: const [
-                  'student.view_courses',
-                  'student.submit_assignment',
-                  'student.view_portfolio',
-                  'student.online_classroom',
-                  'student.view_invoices',
-                ],
-              ).then((_) {
-                ref.read(userManagementControllerProvider.notifier).loadUsers();
-              }).catchError((_) {}),
+            await ref.read(usersRepositoryProvider).createUser(
+              username: studentUsername,
+              fullName: studentFullName,
+              phoneNumber: studentPhone,
+              role: 'student',
+              initialPassword: studentPass,
+              capabilities: const [
+                'student.view_courses',
+                'student.submit_assignment',
+                'student.view_portfolio',
+                'student.online_classroom',
+                'student.view_invoices',
+                'courses.read',
+                'classes.read',
+                'sessions.read',
+                'attendance.read',
+                'finance.read',
+              ],
             );
           } catch (_) {}
 
-          // Auto-create parent/guardian user account so guardian can also log in to the app
+          // ۲. حساب کاربری ولی قانونی: نام ولی = نام درج شده در فیلد ولی، نام کاربری = شماره همراه ولی
           final parentName = _parentNameController.text.trim().isNotEmpty
               ? _parentNameController.text.trim()
-              : 'ولی $studentFullName';
-          final parentNatCode = _parentNationalCodeController.text.trim();
-          final cleanParentNatCode = JalaliUtils.toEnglishDigits(parentNatCode);
-          final parentPhone = _mobilePhoneController.text.trim().isNotEmpty
-              ? _mobilePhoneController.text.trim()
-              : _landlinePhoneController.text.trim();
-          final parentUsername = cleanParentNatCode.isNotEmpty
-              ? cleanParentNatCode
-              : (parentPhone.isNotEmpty
-                  ? JalaliUtils.toEnglishDigits(parentPhone)
+              : (_fatherNameController.text.trim().isNotEmpty
+                  ? _fatherNameController.text.trim()
+                  : 'ولی $studentFullName');
+          final parentUsername = parentMobile.isNotEmpty
+              ? parentMobile
+              : (parentNatCode.isNotEmpty
+                  ? parentNatCode
                   : 'prn_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}');
           final parentPass =
-              cleanParentNatCode.isNotEmpty ? cleanParentNatCode : '123456';
+              parentNatCode.isNotEmpty ? parentNatCode : '123456';
 
+          // ثبت حساب کاربری اولیا با نقش رسمی parent
           try {
-            unawaited(
-              ref.read(usersRepositoryProvider).createUser(
-                username: parentUsername,
+            await ref.read(usersRepositoryProvider).createUser(
+              username: parentUsername,
+              fullName: parentName,
+              phoneNumber: parentMobile,
+              role: 'parent',
+              initialPassword: parentPass,
+              capabilities: const [
+                'students.read',
+                'attendance.read',
+                'finance.read',
+                'finance.collect',
+                'parent.view_children',
+                'parent.view_attendance',
+                'parent.view_invoices',
+                'parent.pay_online',
+                'parent.chat_teacher',
+              ],
+            );
+          } catch (_) {}
+
+          // در صورت داشتن کد ملی ولی و متفاوت بودن آن با شماره همراه، کاربر کد ملی را نیز ثبت یا آپدیت کن
+          if (parentNatCode.isNotEmpty && parentNatCode != parentUsername) {
+            try {
+              await ref.read(usersRepositoryProvider).createUser(
+                username: parentNatCode,
                 fullName: parentName,
-                phoneNumber:
-                    parentPhone.isNotEmpty ? parentPhone : '۰۹۱۲۰۰۰۰۰۰۰',
+                phoneNumber: parentMobile,
                 role: 'parent',
                 initialPassword: parentPass,
                 capabilities: const [
+                  'students.read',
+                  'attendance.read',
+                  'finance.read',
+                  'finance.collect',
                   'parent.view_children',
                   'parent.view_attendance',
                   'parent.view_invoices',
                   'parent.pay_online',
                   'parent.chat_teacher',
                 ],
-              ).then((_) {
-                ref.read(userManagementControllerProvider.notifier).loadUsers();
-              }).catchError((_) {}),
-            );
-          } catch (_) {}
+              );
+            } catch (_) {}
+          }
+
+          // بارگذاری مجدد لیست کاربران تا در پنل مدیریت کاربران فوراً با نام و نقش درست دیده شوند
+          await ref.read(userManagementControllerProvider.notifier).loadUsers();
 
           showDialog(
             context: context,
@@ -2432,26 +2500,26 @@ class _ComprehensiveEnrollmentScreenState
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Row(
+                          Row(
                             children: [
-                              Icon(Icons.badge_outlined,
+                              const Icon(Icons.badge_outlined,
                                   size: 16, color: Color(0xFF0D9488)),
-                              SizedBox(width: 6),
-                              Text('اطلاعات ورود هنرجو به اپلیکیشن:',
-                                  style: TextStyle(
+                              const SizedBox(width: 6),
+                              Text('اطلاعات ورود هنرجو ($studentFullName):',
+                                  style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 12,
                                       color: Color(0xFF0D9488))),
                             ],
                           ),
                           const SizedBox(height: 6),
-                          Text('• نام کاربری (شناسه): $studentUsername',
+                          Text('• نام کاربری (کد ملی هنرجو): $studentUsername',
                               style: const TextStyle(fontSize: 12)),
                           Text('• کلمه عبور اولیه: $studentPass',
                               style: const TextStyle(fontSize: 12)),
                           const SizedBox(height: 4),
                           const Text(
-                              'حساب کاربری هنرجو فعال شد و می‌تواند با این اطلاعات لاگین کند.',
+                              'هنرجو با وارد کردن کد ملی خود به پرتال هنرجو دسترسی خواهد داشت.',
                               style:
                                   TextStyle(fontSize: 11, color: Colors.grey)),
                         ],
@@ -2483,13 +2551,19 @@ class _ComprehensiveEnrollmentScreenState
                             ],
                           ),
                           const SizedBox(height: 6),
-                          Text('• نام کاربری (شناسه): $parentUsername',
+                          Text(
+                              '• نام کاربری اصلی (شماره همراه ولی): $parentUsername',
                               style: const TextStyle(fontSize: 12)),
-                          Text('• کلمه عبور اولیه: $parentPass',
+                          if (parentNatCode.isNotEmpty &&
+                              parentNatCode != parentUsername)
+                            Text(
+                                '• نام کاربری جایگزین (کد ملی ولی): $parentNatCode',
+                                style: const TextStyle(fontSize: 12)),
+                          Text('• کلمه عبور اولیا: $parentPass',
                               style: const TextStyle(fontSize: 12)),
                           const SizedBox(height: 4),
                           const Text(
-                              'حساب کاربری اولیا در جدول کاربران ثبت شد و جهت پیگیری وضعیت هنرجو می‌تواند لاگین کند.',
+                              'ولی محترم با شماره همراه یا کد ملی خود وارد پرتال اولیا می‌شود و کلیه سوابق فرزند را مشاهده می‌کند.',
                               style:
                                   TextStyle(fontSize: 11, color: Colors.grey)),
                         ],
@@ -2543,6 +2617,7 @@ class _ComprehensiveEnrollmentScreenState
     _addressController.clear();
     _landlinePhoneController.clear();
     _mobilePhoneController.clear();
+    _studentMobilePhoneController.clear();
     _referralOtherController.clear();
     _motivationController.clear();
     _healthAllergiesController.clear();
@@ -2681,7 +2756,8 @@ class _UserSelectionDialogState extends State<_UserSelectionDialog> {
     final filteredUsers = widget.users.where((u) {
       if (_selectedRole != 'all') {
         if (_selectedRole == 'student' && u.role != 'student') return false;
-        if (_selectedRole == 'parent' && u.role != 'parent') return false;
+        if (_selectedRole == 'parent' &&
+            (u.role != 'parent' && u.role != 'guardian')) return false;
       }
       if (query.isNotEmpty) {
         final matchesName = u.fullName.toLowerCase().contains(query);
@@ -2798,7 +2874,8 @@ class _UserSelectionDialogState extends State<_UserSelectionDialog> {
                       itemBuilder: (ctx, index) {
                         final user = filteredUsers[index];
                         final isStudent = user.role == 'student';
-                        final isParent = user.role == 'parent';
+                        final isParent =
+                            user.role == 'parent' || user.role == 'guardian';
 
                         return ListTile(
                           contentPadding: const EdgeInsets.symmetric(
