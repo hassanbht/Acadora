@@ -39,35 +39,21 @@ class _TeacherAttendanceScreenState
   // یافتن اطلاعات استاد لاگین شده بر اساس نام یا شماره یا شناسه
   TeacherItem _resolveTeacher(
       AuthState authState, List<TeacherItem> allTeachers) {
+    // Phase 1: هویت مدرس فقط از شناسه شخص نشست (personId از سرور). قبلاً تطبیق «شامل بودن نام» و در نهایت
+    // «اولین مدرس آموزشگاه» استفاده می‌شد که می‌توانست کاربر را به‌جای مدرس دیگری نشان دهد. فهرست کلاس‌ها
+    // هم اکنون در سرور به کلاس‌های همین مدرس محدود است.
     final user = authState.session?.user;
-    if (user != null && allTeachers.isNotEmpty) {
-      // ۱. جستجو بر اساس تطابق نام
-      final matchByName = allTeachers.where((t) {
-        final uName = user.fullName.replaceAll('استاد', '').trim();
-        final tName = t.fullName.replaceAll('استاد', '').trim();
-        return uName.contains(tName) || tName.contains(uName);
-      }).firstOrNull;
-
-      if (matchByName != null) return matchByName;
-
-      // ۲. جستجو بر اساس تطابق شناسه یا موبایل
-      final matchByIdOrPhone = allTeachers.where((t) {
-        return t.id == user.userId ||
-            (user.phoneNumber.isNotEmpty && t.mobile == user.phoneNumber);
-      }).firstOrNull;
-
-      if (matchByIdOrPhone != null) return matchByIdOrPhone;
-    }
-
-    // پیش‌فرض: اولین استاد تعریف‌شده در سامانه یا اطلاعات کاربر جاری
-    return allTeachers.isNotEmpty
-        ? allTeachers.first
-        : TeacherItem(
-            id: user?.userId ?? '',
-            fullName: user?.fullName ?? '',
-            mobile: user?.phoneNumber ?? '',
-            skills: '',
-          );
+    final personId = user?.personId ?? '';
+    final match = personId.isEmpty
+        ? null
+        : allTeachers.where((t) => t.id == personId).firstOrNull;
+    return match ??
+        TeacherItem(
+          id: personId,
+          fullName: user?.fullName ?? '',
+          mobile: user?.phoneNumber ?? '',
+          skills: '',
+        );
   }
 
   // استخراج کلاس‌های اختصاص‌یافته به این استاد

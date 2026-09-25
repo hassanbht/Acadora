@@ -25,6 +25,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get error_unknown => 'An unknown error occurred';
 
   @override
+  String get error_forbidden =>
+      'You do not have permission to access this information.';
+
+  @override
+  String get error_not_found =>
+      'The requested information was not found or you do not have access to it.';
+
+  @override
+  String get error_session_expired =>
+      'Your session has expired. Please sign in again.';
+
+  @override
   String get retry => 'Retry';
 
   @override

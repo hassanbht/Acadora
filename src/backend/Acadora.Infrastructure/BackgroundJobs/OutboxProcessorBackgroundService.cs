@@ -1,3 +1,4 @@
+﻿using Acadora.SharedKernel;
 using System.Text.Json;
 using Acadora.Infrastructure.Persistence;
 using Acadora.Infrastructure.Services;
@@ -43,6 +44,8 @@ public sealed class OutboxProcessorBackgroundService : BackgroundService
             try
             {
                 using var scope = _serviceProvider.CreateScope();
+                // Phase 1 (tenant fail-closed): این سرویس عمداً روی همه tenantها کار می‌کند؛ bypass صریح.
+                scope.ServiceProvider.GetRequiredService<TenantContext>().IsSystemContext = true;
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 var webhooks = scope.ServiceProvider.GetRequiredService<WebhookDispatcherEngine>();
 

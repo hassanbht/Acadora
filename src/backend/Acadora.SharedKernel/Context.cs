@@ -12,7 +12,14 @@ public sealed class SystemClock : IClock
 
 public interface ITenantContext
 {
+    /// <summary>
+    /// Phase 1 (tenant fail-closed): TenantId خالی دیگر به معنای «همه tenantها» نیست. فقط کد سیستمی صریح
+    /// (BackgroundServiceها، Seed هنگام Startup) این پرچم را روشن می‌کند تا Query Filterها دور زده شوند.
+    /// </summary>
+    bool IsSystemContext { get; }
     Guid TenantId { get; }
+    /// <summary>شخص (Person) کاربر احراز هویت‌شده — از دیتابیس/Claim، هرگز از بدنه درخواست.</summary>
+    Guid? PersonId { get; }
     Guid? BranchId { get; }
     Guid? UserId { get; }
     string? Username { get; }
@@ -25,7 +32,13 @@ public interface ITenantContext
 
 public class TenantContext : ITenantContext
 {
+    public bool IsSystemContext { get; set; }
     public Guid TenantId { get; set; }
+    public Guid? PersonId { get; set; }
+    /// <summary>
+    /// true فقط وقتی دسترسی کاربر کل آموزشگاه است (مالک یا scope.all_branches) — توسط AccessScopeMiddleware تنظیم می‌شود.
+    /// </summary>
+    public bool HasAllBranchAccess { get; set; }
     public Guid? BranchId { get; set; }
     public Guid? UserId { get; set; }
     public string? Username { get; set; }
@@ -44,8 +57,11 @@ public class TenantContext : ITenantContext
 
     public bool CanAccessBranch(Guid branchId)
     {
-        if (AllowedBranchIds.Count == 0 || Roles.Contains("AcademyOwner") || Roles.Contains("AcademyManager"))
-            return true; // Unrestricted / Global
+        // Phase 1 (H-01): قبلاً «بدون شعبه تخصیص‌یافته» = دسترسی به همه شعبه‌ها (fail-open) بود.
+        // اکنون فقط کاربر کل‌آموزشگاهی یا کسی که شعبه صریحاً به او تخصیص یافته دسترسی دارد.
+        if (IsSystemContext || HasAllBranchAccess || Roles.Contains("AcademyOwner")
+            || Permissions.Contains("*") || Permissions.Contains(AppPermissions.ScopeAllBranches))
+            return true;
 
         return AllowedBranchIds.Contains(branchId);
     }

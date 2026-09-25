@@ -23,6 +23,8 @@
 
 ## Phase 1 — Critical authorization / cross-user access (foundation)
 
+> **Status (2026-09-25):** implemented per `Document/Acadora — Phase 1 Identity & Access Scope Implementation Prompt.md` (see `docs/BUILD-CHECKLIST.md` → "Remediation Roadmap — Phase 1" and `docs/09-SECURITY-MULTITENANCY.md` → "Identity & Access Scope"). Done: 1.1 (`pid`/`branch` claims, `ITenantContext.PersonId`, `IAccessScope`), 1.2 in simplified form (one new `scope.all_branches` permission + person-type-based personal scope instead of `.all/.linked` permission pairs; Student/Guardian lose tenant-wide read permissions), 1.3 (`/api/v1/me/*`), 1.4 (scope on list/detail/search/lookup/write across the listed groups), 1.5 (reviewers/actors from claims on remaining self-service/b2c paths), 1.7 (payment initiate/verify/receipts bound to invoice ownership), 1.9 (deterministic fixture + 32 tests). Also pulled forward from Phase 2 because Phase 1 requires them: 2.1 (branch scope, empty set = no branch data), 2.2 (fail-closed EF filters with explicit `IsSystemContext`), 2.5 (claim-authoritative tenant; `X-Tenant-Id` only for anonymous requests), 2.6 partially (tenant-keyed caches bypassed or post-filtered for restricted scopes). **Not done:** 1.8 (file ownership metadata), per-branch analytics (branch-scoped users get 403 on academy aggregates), 2.3/2.4/2.7.
+
 | # | Fix | Findings |
 |---|---|---|
 | 1.1 | Add `pid` (AppUser.PersonId) and `branch` (AssignedBranchIds) claims; extend `ITenantContext` with `PersonId`, and an `IAccessScope` service that resolves: own person, linked children (+ per-link flags), assigned classes/sessions (teacher/substitute), allowed branches | RC-1 |

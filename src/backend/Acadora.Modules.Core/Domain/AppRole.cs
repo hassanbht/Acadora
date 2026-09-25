@@ -135,7 +135,9 @@ public sealed class AppRole : AggregateRoot<Guid>
                     AppPermissions.FinanceRead, AppPermissions.FinanceInvoicesManage, AppPermissions.FinanceCollect, AppPermissions.FinancePayrollManage,
                     AppPermissions.CrmLeadsRead, AppPermissions.CrmLeadsManage,
                     AppPermissions.CommsSend, AppPermissions.FilesManage,
-                    AppPermissions.ReportsView, AppPermissions.ReportsFinance, AppPermissions.AuditView
+                    AppPermissions.ReportsView, AppPermissions.ReportsFinance, AppPermissions.AuditView,
+                    // Phase 1: مدیر کل = داده کل آموزشگاه (همه شعبه‌ها).
+                    AppPermissions.ScopeAllBranches
                 ]),
 
             CreateSystemRole(tenantId, "BranchManager", "مدیر شعبه", "مدیریت امور شعبه اختصاص‌یافته، کلاس‌ها و مربیان",
@@ -175,7 +177,9 @@ public sealed class AppRole : AggregateRoot<Guid>
                     AppPermissions.StudentsRead,
                     AppPermissions.FinanceRead, AppPermissions.FinanceInvoicesManage, AppPermissions.FinanceCollect,
                     AppPermissions.FinanceRefund, AppPermissions.FinancePayrollManage,
-                    AppPermissions.ReportsFinance
+                    AppPermissions.ReportsFinance,
+                    // Phase 1: حسابداری در سطح آموزشگاه؛ برای حسابدار شعبه، مالک این مجوز را حذف و شعبه تخصیص می‌دهد.
+                    AppPermissions.ScopeAllBranches
                 ]),
 
             CreateSystemRole(tenantId, "Teacher", "مدرس / استاد", "مشاهده کلاس‌های خود، ثبت حضور و غیاب و نهایی‌سازی جلسات",
@@ -188,19 +192,16 @@ public sealed class AppRole : AggregateRoot<Guid>
 
             CreateSystemRole(tenantId, "Student", "هنرجو / دانش‌آموز", "مشاهده دوره‌ها، جلسات، وضعیت حضور و پرداخت فاکتورها",
                 [
+                    // Phase 1: classes/sessions/attendance/finance.read (کل آموزشگاه) حذف شد؛ داده خود هنرجو فقط از
+                    // /api/v1/me/student/* و با دامنه «خود شخص» خوانده می‌شود.
                     AppPermissions.CoursesRead,
-                    AppPermissions.ClassesRead,
-                    AppPermissions.SessionsRead,
-                    AppPermissions.AttendanceRead,
-                    AppPermissions.FinanceRead,
                     AppPermissions.FinancePayOnline
                 ]),
 
             CreateSystemRole(tenantId, "Guardian", "ولی / سرپرست", "مشاهده وضعیت فرزندان، حضور و غیاب، گزارش‌ها و پرداخت اقساط",
                 [
-                    AppPermissions.StudentsRead,
-                    AppPermissions.AttendanceRead,
-                    AppPermissions.FinanceRead,
+                    // Phase 1: students/attendance/finance.read (کل آموزشگاه) حذف شد؛ داده فرزندان فقط از
+                    // /api/v1/me/guardian/* و فقط برای پیوندهای GuardianStudentLink (با پرچم‌های هر پیوند).
                     // SEC-07: finance.collect (اختیارات صندوق‌دار) از ولی حذف شد؛ فقط پرداخت آنلاین.
                     AppPermissions.FinancePayOnline
                 ])

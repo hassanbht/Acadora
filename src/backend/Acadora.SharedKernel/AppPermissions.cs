@@ -1,4 +1,4 @@
-﻿namespace Acadora.SharedKernel;
+namespace Acadora.SharedKernel;
 
 public static class AppPermissions
 {
@@ -63,6 +63,11 @@ public static class AppPermissions
     public const string CrmLeadsRead = "crm.leads.read";
     public const string CrmLeadsManage = "crm.leads.manage";
 
+    // Data scope (Phase 1): دسترسی داده در سطح کل آموزشگاه (همه شعبه‌ها). بدون آن، کارمند فقط داده
+    // شعبه‌های تخصیص‌یافته (AppUser.AssignedBranchIds / StaffProfile.AssignedBranchIds) را می‌بیند.
+    // این مجوز «چه کاری» را باز نمی‌کند؛ فقط «روی کدام داده» را گسترش می‌دهد.
+    public const string ScopeAllBranches = "scope.all_branches";
+
     // Reports & Audit
     public const string ReportsView = "reports.view";
     public const string ReportsFinance = "reports.finance";
@@ -82,6 +87,7 @@ public static class AppPermissions
         AttendanceRead, AttendanceMark, AttendanceFinalize, AttendanceCorrect,
         FinanceRead, FinanceInvoicesManage, FinanceCollect, FinancePayOnline, FinanceRefund, FinancePayrollManage, FinancePayrollViewOwn,
         CommsSend, FilesManage,
+        ScopeAllBranches,
         CrmLeadsRead, CrmLeadsManage,
         ReportsView, ReportsFinance, AuditView
     ];

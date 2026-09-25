@@ -1,8 +1,9 @@
-using Acadora.Infrastructure.Persistence;
+﻿using Acadora.Infrastructure.Persistence;
 using Acadora.Modules.Core.Domain;
 using Acadora.SharedKernel;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,6 +63,7 @@ public sealed class AcadoraPostgresApiTestFactory : WebApplicationFactory<Progra
                 ["ConnectionStrings:DefaultConnection"] = ConnectionString
             });
         });
+        builder.ConfigureTestServices(AcadoraApiTestFactory.UseSystemContextOutsideHttpRequests);
     }
 
     public async Task InitializeAsync()

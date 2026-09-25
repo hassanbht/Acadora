@@ -5,6 +5,7 @@ import '../core/jalali_utils.dart';
 import '../features/kiosk/presentation/kiosk_scanner_screen.dart';
 import '../features/auth/application/auth_controller.dart';
 import '../features/academic/data/academic_repository.dart';
+import '../features/me/data/me_repository.dart';
 
 import '../features/online/presentation/online_classroom_screen.dart';
 import '../features/online/presentation/assignment_submission_screen.dart';
@@ -193,13 +194,18 @@ class _StudentShellState extends ConsumerState<StudentShell> {
   }
 
   Widget _buildHomeTab(BuildContext context) {
-    final academicRepo = ref.watch(academicRepositoryProvider);
-    final classGroups = academicRepo.classGroups;
+    // Phase 1: فقط ثبت‌نام‌های خود هنرجو از سرور (قبلاً همه کلاس‌های آموزشگاه نمایش داده می‌شد).
+    final enrollmentsAsync = ref.watch(myStudentEnrollmentsProvider);
+    final enrollmentsResult = enrollmentsAsync.valueOrNull;
+    final myEnrollments = enrollmentsResult != null && enrollmentsResult.isSuccess
+        ? enrollmentsResult.value.where((e) => e.isActive).toList()
+        : const <MyEnrollmentModel>[];
+    final enrollmentsError = enrollmentsResult != null && !enrollmentsResult.isSuccess
+        ? enrollmentsResult.error.message
+        : null;
     final authState = ref.watch(authControllerProvider);
     final studentName = authState.session?.user.fullName ?? '';
-    final activeCourseTitle = classGroups.isNotEmpty
-        ? classGroups.first.title
-        : 'دوره‌های تخصصی هنرهای دیجیتال';
+    final activeCourseTitle = myEnrollments.isNotEmpty ? myEnrollments.first.classTitle : '';
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -267,7 +273,20 @@ class _StudentShellState extends ConsumerState<StudentShell> {
         const Text('دوره‌ها و کلاس‌های فعال من',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
-        if (classGroups.isEmpty)
+        if (enrollmentsAsync.isLoading)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (enrollmentsError != null)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Center(
+              child: Text(enrollmentsError,
+                  style: const TextStyle(color: Colors.redAccent)),
+            ),
+          )
+        else if (myEnrollments.isEmpty)
           const Padding(
             padding: EdgeInsets.all(16),
             child: Center(
@@ -276,17 +295,18 @@ class _StudentShellState extends ConsumerState<StudentShell> {
             ),
           )
         else
-          ...classGroups.map(
-            (cls) => Card(
+          ...myEnrollments.map(
+            (enrollment) => Card(
               margin: const EdgeInsets.only(bottom: 8),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16)),
               child: ListTile(
                 leading: const Icon(Icons.palette_outlined,
                     color: AcadoraTheme.primary),
-                title: Text(cls.title),
-                subtitle: Text(
-                    'استاد: ${cls.teacherName} • روزهای ${cls.scheduleDaysFormatted} (${cls.scheduleTimeFormatted})'),
+                title: Text(enrollment.classTitle),
+                subtitle: Text(enrollment.classStartDateUtc == null
+                    ? enrollment.classStatus
+                    : 'شروع: ${JalaliUtils.formatJalali(enrollment.classStartDateUtc!.toLocal())}'),
                 trailing: const Icon(Icons.arrow_forward_ios, size: 16),
               ),
             ),

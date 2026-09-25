@@ -1,4 +1,4 @@
-using Acadora.Infrastructure.BackgroundJobs;
+﻿using Acadora.Infrastructure.BackgroundJobs;
 using Acadora.Infrastructure.Persistence;
 using Acadora.Infrastructure.Services;
 using Acadora.Modules.Core.Domain;
@@ -17,7 +17,7 @@ public class OutboxAndPaymentGatewayTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
 
-        var tenantContext = new TenantContext();
+        var tenantContext = new TenantContext { IsSystemContext = true }; // Phase 1: bypass صریح (TenantId خالی دیگر fail-open نیست)
         var clock = new SystemClock();
         return new AppDbContext(options, tenantContext, clock);
     }

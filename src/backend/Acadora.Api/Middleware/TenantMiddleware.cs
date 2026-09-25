@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using Acadora.SharedKernel;
 
 namespace Acadora.Api.Middleware;
@@ -16,13 +16,34 @@ public sealed class TenantMiddleware
     {
         var user = context.User;
 
-        // 1. TenantId
-        var tidClaim = user.FindFirst("tid")?.Value ?? user.FindFirst("tenantId")?.Value ?? user.FindFirst("tenant_id")?.Value;
-        if (!string.IsNullOrEmpty(tidClaim) && Guid.TryParse(tidClaim, out var tenantId))
+        // 1. TenantId — Phase 1 (fail-closed, audit C-03):
+        //    • درخواست احراز هویت‌شده: tenant فقط از Claim امضاشده «tid». هدر X-Tenant-Id هرگز آن را عوض نمی‌کند؛
+        //      اگر هدر با Claim فرق کند درخواست ۴۰۳ می‌شود (قبلاً نبودِ Claim به هدر دلخواه کلاینت برمی‌گشت).
+        //    • درخواست ناشناس (ارسال OTP، فرم‌های عمومی، ثبت‌نام در صورت فعال بودن): هدر فقط «آموزشگاه مقصد» را
+        //      مشخص می‌کند و هیچ داده‌ای را بدون مجوز باز نمی‌کند؛ endpointهای ناشناس خودشان محدودند.
+        var isAuthenticated = user.Identity?.IsAuthenticated == true;
+        var tidClaim = user.FindFirst("tid")?.Value;
+        var hasHeader = context.Request.Headers.TryGetValue("X-Tenant-Id", out var headerTid);
+        if (isAuthenticated)
         {
+            if (string.IsNullOrEmpty(tidClaim) || !Guid.TryParse(tidClaim, out var tenantId) || tenantId == Guid.Empty)
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                await context.Response.WriteAsJsonAsync(new { error = "auth.tenant_claim_missing", message = "توکن فاقد آموزشگاه معتبر است" });
+                return;
+            }
+
+            if (hasHeader && !string.IsNullOrWhiteSpace(headerTid) &&
+                (!Guid.TryParse(headerTid, out var headerTenant) || headerTenant != tenantId))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await context.Response.WriteAsJsonAsync(new { error = "tenant.mismatch", message = "آموزشگاه درخواست با آموزشگاه حساب کاربری مطابقت ندارد" });
+                return;
+            }
+
             tenantContext.TenantId = tenantId;
         }
-        else if (context.Request.Headers.TryGetValue("X-Tenant-Id", out var headerTid) && Guid.TryParse(headerTid, out var parsedHeaderTid))
+        else if (hasHeader && Guid.TryParse(headerTid, out var parsedHeaderTid))
         {
             tenantContext.TenantId = parsedHeaderTid;
         }
@@ -49,16 +70,8 @@ public sealed class TenantMiddleware
             .ToHashSet();
         tenantContext.Permissions = permissions;
 
-        // 6. Branch Scoping
-        var allowedBranches = new HashSet<Guid>();
-        foreach (var branchClaim in user.FindAll("branch").Concat(user.FindAll("branches")))
-        {
-            if (Guid.TryParse(branchClaim.Value, out var branchId))
-            {
-                allowedBranches.Add(branchId);
-            }
-        }
-        tenantContext.AllowedBranchIds = allowedBranches;
+        // 6. Branch scope and PersonId are resolved from the database by AccessScopeMiddleware (Phase 1);
+        //    the "branch"/"pid" claims are informational for clients and never widen access.
 
         await _next(context);
     }

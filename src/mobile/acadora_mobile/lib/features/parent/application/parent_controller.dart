@@ -49,23 +49,16 @@ final parentControllerProvider = StateNotifierProvider<ParentController, ParentS
 class ParentController extends StateNotifier<ParentState> {
   final ParentRepository _repository;
 
+  /// فرزندان هنگام ساخت Controller از سرور خوانده می‌شوند؛ پس از خروج/تعویض کاربر Provider باطل (invalidate)
+  /// و Controller تازه برای کاربر جدید ساخته می‌شود.
   ParentController(this._repository) : super(const ParentState()) {
     loadChildren();
   }
 
-  Future<void> loadChildren({
-    String? guardianId,
-    String? phoneNumber,
-    String? nationalCode,
-    String? fullName,
-  }) async {
+  /// Phase 1: ولی از روی توکن در سرور شناخته می‌شود؛ هیچ guardianId/نام/تلفن/کد ملی از کلاینت ارسال نمی‌شود.
+  Future<void> loadChildren() async {
     state = state.copyWith(isLoading: true, errorMessage: null);
-    final result = await _repository.getFamilyChildren(
-      guardianId: guardianId,
-      phoneNumber: phoneNumber,
-      nationalCode: nationalCode,
-      fullName: fullName,
-    );
+    final result = await _repository.getFamilyChildren();
     if (result.isSuccess) {
       final children = result.value;
       state = state.copyWith(
@@ -93,6 +86,9 @@ class ParentController extends StateNotifier<ParentState> {
     final scheduleResult = await _repository.getChildSchedule(studentId);
     if (scheduleResult.isSuccess) {
       state = state.copyWith(activeChildSchedule: scheduleResult.value);
+    } else {
+      state = state.copyWith(
+          activeChildSchedule: const [], errorMessage: scheduleResult.error.message);
     }
   }
 

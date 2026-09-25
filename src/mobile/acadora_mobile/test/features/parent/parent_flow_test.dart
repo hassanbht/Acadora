@@ -157,8 +157,13 @@ void main() {
       expect(controller.state.makeupBookedSuccess, true);
     });
 
+    // Phase 1: this test used to assert that, when the server returned nothing, the app matched local
+    // registration forms by parent name/phone/national code ("name contains") and showed those children.
+    // That is client-side authorization and could show another family's children; children now come only
+    // from the server (GET /api/v1/parent/family-overview, resolved from the token). The test now asserts
+    // that local forms are never used as a source of children or schedules.
     test(
-        'ParentRepository queries StaffRepository registered forms when online call returns empty or fails',
+        'ParentRepository never derives children from local registration forms (server is the only source)',
         () async {
       ParentRepository.resetForTesting();
       StaffRepository.seedForTesting(
@@ -196,30 +201,17 @@ void main() {
         ],
       );
 
-      final client = ApiClient();
+      // Unreachable server: the repository must fail (or return nothing) — never fall back to local forms.
+      final client = ApiClient(baseUrl: 'http://127.0.0.1:9');
       final repository = ParentRepository(client);
 
-      // Query by parent national code and phone number
-      final result = await repository.getFamilyChildren(
-        guardianId: '2594438871',
-        nationalCode: '2594438871',
-        phoneNumber: '09365134642',
-        fullName: 'ولی حسن',
-      );
+      final result = await repository.getFamilyChildren();
+      final children = result.isSuccess ? result.value : const <ChildProfileModel>[];
+      expect(children.where((c) => c.fullName == 'ارشان'), isEmpty);
 
-      expect(result.isSuccess, true);
-      expect(result.value.length, 1);
-      final child = result.value.first;
-      expect(child.fullName, 'ارشان');
-      expect(child.levelTitle, 'کارگاه تصویرسازی و هنر');
-      expect(child.todayAttendanceStatus, 'حاضر در آموزشگاه');
-
-      // Schedule is also resolved for the child
-      final scheduleRes = await repository.getChildSchedule(child.studentId);
-      expect(scheduleRes.isSuccess, true);
-      expect(scheduleRes.value.length, 1);
-      expect(scheduleRes.value.first.title, 'کارگاه تصویرسازی و هنر');
-      expect(scheduleRes.value.first.teacherName, 'استاد منتخب');
+      final scheduleRes = await repository.getChildSchedule('reg-arshan-01');
+      final schedule = scheduleRes.isSuccess ? scheduleRes.value : const <ChildCourseScheduleModel>[];
+      expect(schedule.where((s) => s.title == 'کارگاه تصویرسازی و هنر'), isEmpty);
 
       StaffRepository.resetForTesting();
     });

@@ -1,4 +1,4 @@
-using Acadora.Infrastructure.Persistence;
+﻿using Acadora.Infrastructure.Persistence;
 using Acadora.Infrastructure.Services;
 using Acadora.Modules.Core.Domain;
 using Acadora.SharedKernel;
@@ -20,7 +20,7 @@ public class Phase12ProvisioningAndBackupTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
 
-        _tenantContext = new TenantContext { TenantId = Guid.Empty }; // Guid.Empty bypasses filter for provisioning
+        _tenantContext = new TenantContext { TenantId = Guid.Empty, IsSystemContext = true }; // Phase 1: provisioning must opt in to the filter bypass explicitly
         _clock = new FakeClock();
         _db = new AppDbContext(options, _tenantContext, _clock);
     }

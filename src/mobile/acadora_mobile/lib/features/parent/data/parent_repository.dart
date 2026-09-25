@@ -3,7 +3,6 @@ import '../../../core/jalali_utils.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
-import '../../staff/data/staff_repository.dart';
 
 final parentRepositoryProvider = Provider<ParentRepository>((ref) {
   final apiClient = ref.watch(apiClientProvider);
@@ -123,157 +122,101 @@ class ParentRepository {
     if (schedules != null) _mockSchedules.addAll(schedules);
   }
 
-  Future<Result<List<ChildProfileModel>>> getFamilyChildren({
-    String? guardianId,
-    String? phoneNumber,
-    String? nationalCode,
-    String? fullName,
-  }) async {
+  /// Phase 1: فرزندان فقط از سرور و بر اساس هویت توکن (GuardianStudentLink) خوانده می‌شوند.
+  /// قبلاً اگر پاسخ سرور خالی بود، فرم‌های ثبت‌نام محلی با تطبیق «شامل بودن نام»/تلفن/کد ملی جستجو می‌شد
+  /// که می‌توانست فرزندان خانواده دیگری را نشان دهد — این مجوزدهی سمت کلاینت حذف شد.
+  Future<Result<List<ChildProfileModel>>> getFamilyChildren() async {
     if (_mockChildren.isNotEmpty) {
       return Result.success(List.from(_mockChildren));
     }
 
-    // ۱. بررسی پاسخ آنلاین سرور /api/v1/b2c/parents/$guardianId/dashboard
-    if (guardianId != null && guardianId.isNotEmpty && guardianId.length == 36) {
-      try {
-        final result = await _apiClient.get<List<ChildProfileModel>>(
-          ApiEndpoints.parentDashboard(guardianId),
-          fromJson: (json) {
-            if (json is Map<String, dynamic> && json['children'] is List) {
-              return (json['children'] as List)
-                  .map((e) =>
-                      ChildProfileModel.fromJson(e as Map<String, dynamic>))
-                  .toList();
-            }
-            return [];
-          },
-        );
-
-        if (result.isSuccess && result.value.isNotEmpty) {
-          return result;
+    final result = await _apiClient.get<List<ChildProfileModel>>(
+      ApiEndpoints.parentFamilyOverview,
+      fromJson: (json) {
+        if (json is Map<String, dynamic> && json['children'] is List) {
+          return (json['children'] as List)
+              .whereType<Map<String, dynamic>>()
+              .map(_childFromOverview)
+              .toList();
         }
-      } catch (_) {}
-    }
-
-    // ۲. اتصال هوشمند بر اساس پرونده‌های ثبت‌نامی آموزشگاه (StaffRepository)
-    final registeredForms = StaffRepository.instance.registeredForms;
-    final cleanPhone = phoneNumber != null ? JalaliUtils.toEnglishDigits(phoneNumber.trim()) : '';
-    final cleanNatCode = nationalCode != null ? JalaliUtils.toEnglishDigits(nationalCode.trim()) : '';
-    final cleanFullName = fullName?.trim().toLowerCase() ?? '';
-    final cleanGuardianId = guardianId?.trim() ?? '';
-
-    final matchedForms = registeredForms.where((f) {
-      final fParentNat = JalaliUtils.toEnglishDigits(f.parentNationalCode.trim());
-      final fStudentNat = JalaliUtils.toEnglishDigits(f.studentNationalCode.trim());
-      final fMobile = JalaliUtils.toEnglishDigits(f.mobilePhone.trim());
-      final fParentMobile = JalaliUtils.toEnglishDigits(f.parentMobilePhone.trim());
-      final fParentName = f.parentName.trim().toLowerCase();
-      final fFatherName = f.fatherName.trim().toLowerCase();
-
-      final matchesNatCode = cleanNatCode.isNotEmpty &&
-          (fParentNat == cleanNatCode || fStudentNat == cleanNatCode);
-      final matchesPhone = cleanPhone.isNotEmpty &&
-          (fMobile == cleanPhone || fParentMobile == cleanPhone);
-      final matchesName = cleanFullName.isNotEmpty &&
-          (fParentName.contains(cleanFullName) ||
-              cleanFullName.contains(fParentName) ||
-              fFatherName.contains(cleanFullName));
-      final matchesId = cleanGuardianId.isNotEmpty &&
-          (f.id == cleanGuardianId ||
-              fParentNat == cleanGuardianId ||
-              fStudentNat == cleanGuardianId);
-
-      return matchesNatCode || matchesPhone || matchesName || matchesId;
-    }).toList();
-
-    if (matchedForms.isNotEmpty) {
-      final List<ChildProfileModel> children = [];
-      for (final form in matchedForms) {
-        children.add(
-          ChildProfileModel(
-            studentId: form.id,
-            fullName: form.studentFullName,
-            avatarUrl: '',
-            levelTitle: form.courseTitle,
-            makeupCreditsCount: 1,
-            attendanceRatePercent: 100,
-            todayAttendanceStatus: 'حاضر در آموزشگاه',
-            todayAttendanceDetail:
-                '${form.courseTitle} • ${form.scheduleDays} ${form.scheduleHours}',
-            remainingDebtTomans:
-                form.paymentMethod != 'pos' && !form.isPaymentApproved
-                    ? form.finalPayableTomans
-                    : 0,
-          ),
-        );
-
-        _mockSchedules[form.id] = [
-          ChildCourseScheduleModel(
-            courseId: form.classId,
-            title: form.courseTitle,
-            teacherName: form.teacherName,
-            weeklyTime: '${form.scheduleDays} • ${form.scheduleHours}',
-            roomName: 'کارگاه هنری سیب',
-            nextSessionNumber: 1,
-            nextSessionDate: 'جلسه بعد',
-          ),
-        ];
-      }
-
-      return Result.success(children);
-    }
-
-    return Result.success(const <ChildProfileModel>[]);
+        return <ChildProfileModel>[];
+      },
+    );
+    return result;
   }
 
+  static ChildProfileModel _childFromOverview(Map<String, dynamic> json) {
+    final activeClasses = (json['activeClassesCount'] as num?)?.toInt();
+    final latestStatus = json['latestAttendanceStatus'] as String?;
+    return ChildProfileModel(
+      studentId: json['personId']?.toString() ?? '',
+      fullName: json['fullName'] as String? ?? '',
+      avatarUrl: json['photoUrl'] as String? ?? '',
+      levelTitle: activeClasses == null ? '' : '$activeClasses کلاس فعال',
+      makeupCreditsCount: 0,
+      attendanceRatePercent: (json['attendanceRatePercent'] as num?)?.toInt() ?? 0,
+      todayAttendanceStatus: _attendanceLabel(latestStatus),
+      todayAttendanceDetail: '',
+      remainingDebtTomans: (json['outstandingBalanceTomans'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  static String _attendanceLabel(String? status) {
+    switch (status) {
+      case 'Present':
+        return 'حاضر';
+      case 'Absent':
+        return 'غایب';
+      case 'Late':
+        return 'با تأخیر';
+      case 'Excused':
+        return 'غیبت موجه';
+      default:
+        return 'بدون ثبت حضور';
+    }
+  }
+
+  /// Phase 1: جلسات فقط برای فرزند پیوندشده (سرور با HasEducationalAccess بررسی می‌کند)؛
+  /// قبلاً در نبود داده محلی، همه کلاس‌های آموزشگاه برگردانده می‌شد.
   Future<Result<List<ChildCourseScheduleModel>>> getChildSchedule(
       String studentId) async {
     if (_mockSchedules.containsKey(studentId)) {
       return Result.success(List.from(_mockSchedules[studentId]!));
     }
 
-    final matched = StaffRepository.instance.registeredForms
-        .where((f) =>
-            f.id == studentId ||
-            f.studentNationalCode == studentId ||
-            f.studentFullName == studentId)
-        .toList();
-    if (matched.isNotEmpty) {
-      final list = matched
-          .map((form) => ChildCourseScheduleModel(
-                courseId: form.classId,
-                title: form.courseTitle,
-                teacherName: form.teacherName,
-                weeklyTime: '${form.scheduleDays} • ${form.scheduleHours}',
-                roomName: 'کارگاه هنری سیب',
-                nextSessionNumber: 1,
-                nextSessionDate: 'جلسه بعد',
-              ))
-          .toList();
-      return Result.success(list);
-    }
-
-    try {
-      final result = await _apiClient.get<List<ChildCourseScheduleModel>>(
-        ApiEndpoints.classes,
-        fromJson: (json) {
-          if (json is List) {
-            return json
-                .map((e) => ChildCourseScheduleModel.fromJson(
-                    e as Map<String, dynamic>))
-                .toList();
-          }
-          return [];
-        },
-      );
-
-      if (result.isSuccess) {
-        return result;
-      }
-    } catch (_) {
-      // حالت آفلاین / بدون اتصال
-    }
-
-    return Result.success(const <ChildCourseScheduleModel>[]);
+    return _apiClient.get<List<ChildCourseScheduleModel>>(
+      ApiEndpoints.meGuardianChildSessions(studentId),
+      fromJson: (json) {
+        if (json is! List) return <ChildCourseScheduleModel>[];
+        final now = DateTime.now().toUtc();
+        final byClass = <String, Map<String, dynamic>>{};
+        for (final item in json.whereType<Map<String, dynamic>>()) {
+          final classId = item['classGroupId']?.toString() ?? '';
+          final start = DateTime.tryParse(item['scheduledStartUtc']?.toString() ?? '');
+          if (classId.isEmpty || start == null) continue;
+          final current = byClass[classId];
+          final currentStart = current == null
+              ? null
+              : DateTime.tryParse(current['scheduledStartUtc']?.toString() ?? '');
+          // نزدیک‌ترین جلسه آینده هر کلاس؛ اگر جلسه آینده‌ای نیست، آخرین جلسه.
+          final better = currentStart == null ||
+              (start.isAfter(now) && (currentStart.isBefore(now) || start.isBefore(currentStart))) ||
+              (!start.isAfter(now) && currentStart.isBefore(now) && start.isAfter(currentStart));
+          if (better) byClass[classId] = item;
+        }
+        return byClass.entries.map((e) {
+          final start = DateTime.parse(e.value['scheduledStartUtc'].toString()).toLocal();
+          return ChildCourseScheduleModel(
+            courseId: e.key,
+            title: e.value['classTitle'] as String? ?? '',
+            teacherName: '',
+            weeklyTime: JalaliUtils.formatJalaliWithTime(start),
+            roomName: e.value['roomName'] as String? ?? '',
+            nextSessionNumber: (e.value['sessionNumber'] as num?)?.toInt() ?? 0,
+            nextSessionDate: JalaliUtils.formatJalali(start),
+          );
+        }).toList();
+      },
+    );
   }
 }

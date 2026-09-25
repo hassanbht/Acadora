@@ -31,7 +31,9 @@ public sealed class AppDbContextDesignTimeFactory : IDesignTimeDbContextFactory<
 /// </summary>
 internal sealed class DesignTimeTenantContext : ITenantContext
 {
+    public bool IsSystemContext => true;
     public Guid TenantId => Guid.Empty;
+    public Guid? PersonId => null;
     public Guid? BranchId => null;
     public Guid? UserId => null;
     public string? Username => null;

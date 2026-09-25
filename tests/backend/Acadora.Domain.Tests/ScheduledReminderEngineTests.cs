@@ -1,4 +1,4 @@
-using Acadora.Infrastructure.Persistence;
+﻿using Acadora.Infrastructure.Persistence;
 using Acadora.Infrastructure.Services;
 using Acadora.Modules.Academic.Domain;
 using Acadora.Modules.Core.Domain;
@@ -23,7 +23,7 @@ public class ScheduledReminderEngineTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
-        var tenantContext = new TenantContext { TenantId = Guid.Empty };
+        var tenantContext = new TenantContext { TenantId = Guid.Empty, IsSystemContext = true };
         _db = new AppDbContext(options, tenantContext, new FakeClock());
     }
 

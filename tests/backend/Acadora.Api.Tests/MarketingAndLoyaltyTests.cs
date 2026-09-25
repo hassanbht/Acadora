@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -103,12 +103,16 @@ public class MarketingAndLoyaltyTests : IClassFixture<AcadoraApiTestFactory>
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var entry1 = LoyaltyPointLedgerEntry.Record(DbSeeder.DemoTenantId, DbSeeder.DemoUserId,
+            // Phase 1 (L-10): the ledger is keyed by the student's PERSON id. This test used to seed it with the
+            // admin's USER id, which only matched because the endpoint compared StudentPersonId to UserId.
+            var adminPersonId = await db.Users.IgnoreQueryFilters()
+                .Where(u => u.Id == DbSeeder.DemoUserId).Select(u => u.PersonId).SingleAsync();
+            var entry1 = LoyaltyPointLedgerEntry.Record(DbSeeder.DemoTenantId, adminPersonId,
                 LoyaltyPointTransactionType.EarnedForAttendance, 150, currentBalance: 0, description: "حضور مستمر");
             db.LoyaltyPointLedgerEntries.Add(entry1);
             await db.SaveChangesAsync();
 
-            var entry2 = LoyaltyPointLedgerEntry.Record(DbSeeder.DemoTenantId, DbSeeder.DemoUserId,
+            var entry2 = LoyaltyPointLedgerEntry.Record(DbSeeder.DemoTenantId, adminPersonId,
                 LoyaltyPointTransactionType.EarnedForEvent, 130, currentBalance: entry1.BalanceAfter, description: "شرکت در رویداد");
             db.LoyaltyPointLedgerEntries.Add(entry2);
             await db.SaveChangesAsync();

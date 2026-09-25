@@ -1,3 +1,4 @@
+﻿using Acadora.SharedKernel;
 using Acadora.Infrastructure.Persistence;
 using Acadora.Infrastructure.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,6 +37,8 @@ public sealed class ScheduledReminderBackgroundService : BackgroundService
             try
             {
                 using var scope = _serviceProvider.CreateScope();
+                // Phase 1 (tenant fail-closed): این سرویس عمداً روی همه tenantها کار می‌کند؛ bypass صریح.
+                scope.ServiceProvider.GetRequiredService<TenantContext>().IsSystemContext = true;
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 var engine = scope.ServiceProvider.GetRequiredService<ScheduledReminderEngine>();
 

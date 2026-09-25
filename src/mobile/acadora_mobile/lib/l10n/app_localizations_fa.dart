@@ -25,6 +25,17 @@ class AppLocalizationsFa extends AppLocalizations {
   String get error_unknown => 'خطای ناشناخته رخ داد';
 
   @override
+  String get error_forbidden => 'شما اجازه دسترسی به این اطلاعات را ندارید.';
+
+  @override
+  String get error_not_found =>
+      'اطلاعات مورد نظر یافت نشد یا به آن دسترسی ندارید.';
+
+  @override
+  String get error_session_expired =>
+      'نشست کاربری شما منقضی شده است. لطفاً دوباره وارد شوید.';
+
+  @override
   String get retry => 'تلاش مجدد';
 
   @override

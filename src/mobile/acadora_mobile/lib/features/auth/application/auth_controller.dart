@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/auth_repository.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/result.dart';
+import '../../../core/session/user_session_reset.dart';
 
 class AuthState {
   final bool isLoading;
@@ -94,7 +96,14 @@ class AuthState {
 final authControllerProvider =
     StateNotifierProvider<AuthController, AuthState>((ref) {
   final repository = ref.watch(authRepositoryProvider);
-  return AuthController(repository);
+  final controller = AuthController(repository);
+  // Phase 1 (§52): هیچ داده‌ای از کاربر قبلی در حافظه/Providerها باقی نمی‌ماند.
+  controller.onSessionReset = () => resetUserScopedState(ref);
+  // نشست منقضی/حساب غیرفعال (۴۰۱ بدون Refresh موفق) → خروج واقعی از UI، نه ماندن در حالت «واردشده» بدون توکن.
+  ApiClient.onSessionExpired = () {
+    if (controller.mounted && controller.hasActiveSession) controller.logout();
+  };
+  return controller;
 });
 
 class AuthController extends StateNotifier<AuthState> {
@@ -103,9 +112,15 @@ class AuthController extends StateNotifier<AuthState> {
   AuthController(this._repository, [AuthState? initialState])
       : super(initialState ?? const AuthState());
 
+  /// پاک‌سازی داده‌های وابسته به کاربر (Phase 1 — تعویض کاربر). توسط Provider تنظیم می‌شود.
+  void Function()? onSessionReset;
+
+  bool get hasActiveSession => state.session != null;
+
   /// ورود با نام کاربری و کلمه عبور (با پشتیبانی از کاربر اولیه admin/admin)
   Future<Result<AuthSessionResult>> loginWithPassword(
       String username, String password) async {
+    onSessionReset?.call();
     state = state.copyWith(isLoading: true, errorMessage: null);
     final result = await _repository.loginWithPassword(username, password);
 
@@ -252,6 +267,7 @@ class AuthController extends StateNotifier<AuthState> {
 
   void logout() {
     state = const AuthState();
+    onSessionReset?.call();
     _repository.logout().catchError((_) {});
   }
 }

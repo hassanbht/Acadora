@@ -86,6 +86,16 @@ class ApiClient {
   String? _cachedTenantId;
   bool _isRefreshing = false;
 
+  /// Phase 1 (§52 تعویض کاربر): چند نمونه ApiClient در اپ وجود دارد (Provider اصلی و نمونه‌های مستقل برخی
+  /// Repositoryها). با هر ورود/خروج شماره نشست افزایش می‌یابد و هر نمونه‌ای که توکن نشست قبلی را cache کرده،
+  /// پیش از درخواست بعدی آن را دور می‌ریزد — توکن/آموزشگاه کاربر قبلی هرگز برای کاربر بعدی ارسال نمی‌شود.
+  static int _sessionEpoch = 0;
+  int _epoch = 0;
+
+  /// وقتی نشست منقضی شد و Refresh هم ناموفق بود (مثلاً حساب غیرفعال شد) صدا زده می‌شود تا UI از حالت
+  /// «واردشده» خارج شود. توسط AuthController تنظیم می‌شود.
+  static void Function()? onSessionExpired;
+
   static bool _looksLikeJwt(String token) {
     if (token.startsWith('local-')) return false;
     final parts = token.split('.');
@@ -118,6 +128,11 @@ class ApiClient {
               options.path.contains('/auth/refresh');
 
           if (!isAuthEndpoint) {
+            if (_epoch != _sessionEpoch) {
+              _cachedToken = null;
+              _cachedTenantId = null;
+              _epoch = _sessionEpoch;
+            }
             _cachedToken ??= await SecureTokenStorage.getToken();
             _cachedTenantId ??= await SecureTokenStorage.getTenantId();
 
@@ -180,6 +195,7 @@ class ApiClient {
 
             // در صورت عدم موفقیت رفرش یا نبود رفرش‌توکن، توکن منقضی شده را پاکسازی کن
             clearSession();
+            onSessionExpired?.call();
           }
 
           if (_shouldRetry(error)) {
@@ -253,6 +269,8 @@ class ApiClient {
   }
 
   void setAuthToken(String token) {
+    _sessionEpoch++;
+    _epoch = _sessionEpoch;
     _cachedToken = token;
     _dio.options.headers['Authorization'] = 'Bearer $token';
     SecureTokenStorage.saveToken(token);
@@ -265,6 +283,8 @@ class ApiClient {
   }
 
   void clearSession() {
+    _sessionEpoch++;
+    _epoch = _sessionEpoch;
     _cachedToken = null;
     _cachedTenantId = null;
     _dio.options.headers.remove('Authorization');
@@ -536,7 +556,7 @@ class ApiClient {
     if (statusCode == 403) {
       final forbidErr = const AppError(
         code: 'auth.forbidden',
-        message: 'شما دسترسی لازم برای انجام این عملیات را ندارید.',
+        message: 'شما اجازه دسترسی به این اطلاعات یا انجام این عملیات را ندارید.',
       );
       AppLogger.error(
           'API_CLIENT',
@@ -554,6 +574,20 @@ class ApiClient {
           'Bad Request (400): $method $uri\n   ↳ Sent Payload: $payloadStr',
           badRequestErr.message);
       return Result.failure(badRequestErr);
+    }
+
+    if (statusCode == 404) {
+      // Phase 1: سرور برای منبع خارج از دامنه (فرزند/فاکتور/کلاس دیگران) ۴۰۴ برمی‌گرداند. قبلاً ۴۰۴ به
+      // server_error می‌رسید که «قطعی شبکه» حساب می‌شد و fallback محلی/آفلاین را فعال می‌کرد.
+      const notFoundErr = AppError(
+        code: 'http.not_found',
+        message: 'اطلاعات مورد نظر یافت نشد یا به آن دسترسی ندارید.',
+      );
+      AppLogger.error(
+          'API_CLIENT',
+          'Not Found (404): $method $uri',
+          notFoundErr.message);
+      return Result.failure(notFoundErr);
     }
 
     final fallbackErr = AppError(

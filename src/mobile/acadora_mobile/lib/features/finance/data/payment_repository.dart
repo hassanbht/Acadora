@@ -141,6 +141,21 @@ class InvoiceModel {
     );
   }
 
+  /// Phase 1: شکل پاسخ /api/v1/me/student/invoices و /api/v1/me/guardian/invoices.
+  factory InvoiceModel.fromMeJson(Map<String, dynamic> json) {
+    final due = json['dueDateUtc']?.toString() ?? '';
+    return InvoiceModel(
+      id: json['invoiceId']?.toString() ?? '',
+      invoiceNumber: json['invoiceNumber'] as String? ?? '',
+      studentPersonId: json['studentPersonId']?.toString(),
+      totalAmountTomans: (json['totalTomans'] as num?)?.toInt() ?? 0,
+      paidAmountTomans: (json['paidTomans'] as num?)?.toInt() ?? 0,
+      remainingAmountTomans: (json['remainingTomans'] as num?)?.toInt() ?? 0,
+      status: json['status'] as String? ?? '',
+      dueDate: due.length >= 10 ? due.substring(0, 10) : due,
+    );
+  }
+
   factory InvoiceModel.fromJson(Map<String, dynamic> json) {
     return InvoiceModel(
       id: json['id']?.toString() ?? '',
@@ -224,6 +239,24 @@ class PaymentRepository {
     }
 
     return Result.success(const <InvoiceModel>[]);
+  }
+
+  /// Phase 1: فاکتورهای خود هنرجو (سرور هویت را از توکن می‌گیرد).
+  Future<Result<List<InvoiceModel>>> getMyStudentInvoices() => _getMeInvoices(ApiEndpoints.meStudentInvoices);
+
+  /// Phase 1: فاکتورهای فرزندان پیوندشده‌ای که ولی روی آن‌ها دسترسی مالی دارد.
+  Future<Result<List<InvoiceModel>>> getMyGuardianInvoices() => _getMeInvoices(ApiEndpoints.meGuardianInvoices);
+
+  Future<Result<List<InvoiceModel>>> _getMeInvoices(String endpoint) async {
+    if (_mockInvoices.isNotEmpty) {
+      return Result.success(List.from(_mockInvoices));
+    }
+    return _apiClient.get<List<InvoiceModel>>(
+      endpoint,
+      fromJson: (json) => json is List
+          ? json.whereType<Map<String, dynamic>>().map(InvoiceModel.fromMeJson).toList()
+          : <InvoiceModel>[],
+    );
   }
 
   /// دریافت صورتحساب و مانده کیف پول اختصاصی از API

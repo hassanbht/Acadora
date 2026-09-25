@@ -128,6 +128,24 @@ abstract class AppLocalizations {
   /// **'خطای ناشناخته رخ داد'**
   String get error_unknown;
 
+  /// Phase 1 — HTTP 403: مجوز یا دامنه دسترسی کافی نیست
+  ///
+  /// In fa, this message translates to:
+  /// **'شما اجازه دسترسی به این اطلاعات را ندارید.'**
+  String get error_forbidden;
+
+  /// Phase 1 — HTTP 404: رکورد وجود ندارد یا خارج از دامنه کاربر است
+  ///
+  /// In fa, this message translates to:
+  /// **'اطلاعات مورد نظر یافت نشد یا به آن دسترسی ندارید.'**
+  String get error_not_found;
+
+  /// Phase 1 — HTTP 401: توکن نامعتبر یا حساب غیرفعال
+  ///
+  /// In fa, this message translates to:
+  /// **'نشست کاربری شما منقضی شده است. لطفاً دوباره وارد شوید.'**
+  String get error_session_expired;
+
   /// دکمه تلاش مجدد
   ///
   /// In fa, this message translates to:

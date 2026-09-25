@@ -23,6 +23,23 @@ class ErrorMapper {
     'register.rate_limited':
         'تعداد درخواست ثبت‌نام بیش از حد مجاز است. کمی صبر کنید',
     'register.user_exists': 'کاربری با این شماره موبایل قبلاً ثبت‌نام کرده است',
+    // Phase 0/1 — دسترسی و دامنه داده
+    'register.disabled':
+        'ثبت‌نام عمومی غیرفعال است. برای ایجاد حساب با آموزشگاه تماس بگیرید.',
+    'auth.forbidden': 'شما اجازه دسترسی به این اطلاعات را ندارید.',
+    'auth.account_disabled': 'حساب کاربری شما غیرفعال شده است.',
+    'auth.session_invalid':
+        'حساب کاربری غیرفعال یا نامعتبر است. لطفاً دوباره وارد شوید.',
+    'auth.tenant_claim_missing': 'نشست کاربری معتبر نیست. لطفاً دوباره وارد شوید.',
+    'tenant.mismatch': 'این درخواست متعلق به آموزشگاه حساب شما نیست.',
+    'scope.academy_wide_required':
+        'این گزارش فقط برای دسترسی سطح کل آموزشگاه در دسترس است.',
+    'http.not_found': 'اطلاعات مورد نظر یافت نشد یا به آن دسترسی ندارید.',
+    'me.not_student': 'حساب شما به پرونده هنرجو متصل نیست.',
+    'me.not_guardian': 'حساب شما به پرونده ولی متصل نیست.',
+    'me.not_teacher': 'حساب شما به پرونده مدرس متصل نیست.',
+    'guardian.child_not_found': 'این هنرجو در فهرست فرزندان شما نیست.',
+    'identity.person_not_linked': 'حساب شما به پرونده شخص متصل نیست.',
   };
 
   static String mapToMessage(String code, [String? fallback]) {

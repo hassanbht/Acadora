@@ -19,6 +19,20 @@ class ApiEndpoints {
   static const String verifyOtp = '/api/v1/auth/verify-otp';
   static const String register = '/api/v1/auth/register';
   static const String refreshToken = '/api/v1/auth/refresh';
+
+  // Phase 1 — Identity & Access Scope: سرور فراخواننده را از توکن می‌شناسد؛ هیچ userId/personId از کلاینت ارسال نمی‌شود.
+  static const String me = '/api/v1/me';
+  static const String meStudent = '/api/v1/me/student';
+  static const String meStudentEnrollments = '/api/v1/me/student/enrollments';
+  static const String meStudentSessions = '/api/v1/me/student/sessions';
+  static const String meStudentInvoices = '/api/v1/me/student/invoices';
+  static const String meGuardian = '/api/v1/me/guardian';
+  static const String meGuardianInvoices = '/api/v1/me/guardian/invoices';
+  static String meGuardianChildSessions(String studentId) =>
+      '/api/v1/me/guardian/children/$studentId/sessions';
+  static const String meTeacher = '/api/v1/me/teacher';
+  static const String meTeacherClasses = '/api/v1/me/teacher/classes';
+  static const String parentFamilyOverview = '/api/v1/parent/family-overview';
   static const String webAuthnChallenge = '/api/v1/auth/webauthn/challenge';
   static const String webAuthnRegister =
       '/api/v1/auth/webauthn/register-credential';

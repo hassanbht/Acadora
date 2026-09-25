@@ -16,6 +16,12 @@
 
   "error_unknown": "خطای ناشناخته رخ داد",
   "@error_unknown": { "description": "خطای عمومی" },
+  "error_forbidden": "شما اجازه دسترسی به این اطلاعات را ندارید.",
+  "@error_forbidden": { "description": "Phase 1 — HTTP 403: مجوز یا دامنه دسترسی کافی نیست" },
+  "error_not_found": "اطلاعات مورد نظر یافت نشد یا به آن دسترسی ندارید.",
+  "@error_not_found": { "description": "Phase 1 — HTTP 404: رکورد وجود ندارد یا خارج از دامنه کاربر است" },
+  "error_session_expired": "نشست کاربری شما منقضی شده است. لطفاً دوباره وارد شوید.",
+  "@error_session_expired": { "description": "Phase 1 — HTTP 401: توکن نامعتبر یا حساب غیرفعال" },
 
   "retry": "تلاش مجدد",
   "@retry": { "description": "دکمه تلاش مجدد" },

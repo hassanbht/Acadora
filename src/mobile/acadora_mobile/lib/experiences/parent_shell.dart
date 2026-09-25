@@ -36,14 +36,9 @@ class _ParentShellState extends ConsumerState<ParentShell> {
           return;
         }
 
-        final guardianId =
-            user.personId.isNotEmpty ? user.personId : user.userId;
-        ref.read(parentControllerProvider.notifier).loadChildren(
-              guardianId: guardianId,
-              phoneNumber: user.phoneNumber,
-              nationalCode: user.username,
-              fullName: user.fullName,
-            );
+        // Phase 1: فرزندان را خود ParentController هنگام ساخت از /api/v1/parent/family-overview (هویت از توکن)
+        // می‌خواند؛ اینجا فقط Provider فعال می‌شود — هیچ guardianId/نام/تلفن از کلاینت ارسال نمی‌شود.
+        ref.read(parentControllerProvider);
       }
     });
   }

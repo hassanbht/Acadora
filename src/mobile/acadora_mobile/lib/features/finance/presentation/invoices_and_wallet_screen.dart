@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/jalali_utils.dart';
 import '../../../../core/network/api_client.dart';
+import '../../auth/application/auth_controller.dart';
 import '../data/payment_repository.dart';
 import 'widgets/payping_payment_sheet.dart';
 import '../../../../core/widgets/thousands_separator_input_formatter.dart';
@@ -40,7 +41,8 @@ class _InvoicesAndWalletScreenState
   @override
   void initState() {
     super.initState();
-    _repository = widget.repository ?? PaymentRepository(ApiClient());
+    // Phase 1: همان ApiClient مشترک (نه نمونه مستقل که توکن کاربر قبلی را cache کند).
+    _repository = widget.repository ?? PaymentRepository(ref.read(apiClientProvider));
     if (widget.autoFetch) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _loadFinancialData();
@@ -50,9 +52,19 @@ class _InvoicesAndWalletScreenState
 
   Future<void> _loadFinancialData() async {
     ref.read(invoicesLoadingProvider.notifier).state = true;
-    final userId = '00000000-0000-0000-0000-000000000001';
-    final invoicesResult = await _repository.getInvoices();
-    final statementResult = await _repository.getWalletStatement(userId);
+    // Phase 1: هنرجو/ولی فقط فاکتورهای خود/فرزندان دارای دسترسی مالی را از /api/v1/me/* می‌گیرند؛
+    // شناسه شخص از نشست (سرور) — قبلاً یک GUID ثابت برای کیف پول ارسال می‌شد.
+    final authState = ref.read(authControllerProvider);
+    final experience = authState.activeExperience;
+    final personId = authState.session?.user.personId ?? '';
+    final invoicesResult = experience == 'student'
+        ? await _repository.getMyStudentInvoices()
+        : experience == 'parent'
+            ? await _repository.getMyGuardianInvoices()
+            : await _repository.getInvoices();
+    final statementResult = personId.isEmpty
+        ? null
+        : await _repository.getWalletStatement(personId);
 
     if (mounted) {
       if (invoicesResult.isSuccess && invoicesResult.value.isNotEmpty) {
@@ -61,7 +73,7 @@ class _InvoicesAndWalletScreenState
         ref.read(invoicesErrorMessageProvider.notifier).state =
             invoicesResult.error.message;
       }
-      if (statementResult.isSuccess) {
+      if (statementResult != null && statementResult.isSuccess) {
         ref.read(walletBalanceProvider.notifier).state =
             statementResult.value.balanceTomans;
       }

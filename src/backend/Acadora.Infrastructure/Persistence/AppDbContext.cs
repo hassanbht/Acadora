@@ -1,4 +1,4 @@
-﻿using Acadora.Modules.Academic.Domain;
+using Acadora.Modules.Academic.Domain;
 using Acadora.Modules.Core.Domain;
 using Acadora.Modules.Finance.Domain;
 using Acadora.SharedKernel;
@@ -296,7 +296,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Name).IsRequired().HasMaxLength(128);
             b.Property(x => x.Code).IsRequired().HasMaxLength(32);
             b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 3. Room
@@ -307,7 +307,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Name).IsRequired().HasMaxLength(128);
             b.Property(x => x.Code).IsRequired().HasMaxLength(32);
             b.HasIndex(x => new { x.BranchId, x.Code }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 4. Person
@@ -320,7 +320,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.MobilePhone).HasConversion(phoneConverter);
             b.HasIndex(x => new { x.TenantId, x.NationalCode });
             b.HasIndex(x => new { x.TenantId, x.LastName, x.FirstName });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 5. GuardianStudentLink
@@ -328,7 +328,7 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("guardian_student_link");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 6. AppRole
@@ -339,7 +339,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Name).IsRequired().HasMaxLength(64);
             b.Property(x => x.DisplayName).IsRequired().HasMaxLength(128);
             b.HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
 
             // اصلاح بحرانی: Permissions قبلاً map نشده بود — هر نقش بعد از reload از DB
             // دسترسی خالی داشت (کل مکانیزم RBAC عملاً غیرفعال بود).
@@ -355,7 +355,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.Username).IsRequired().HasMaxLength(64);
             b.HasIndex(x => new { x.TenantId, x.Username }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
 
             // اصلاح بحرانی: RoleIds/AssignedBranchIds قبلاً هیچ‌جا map نشده بودند و همیشه بعد از
             // reload از DB خالی برمی‌گشتند (نقش‌ها هرگز واقعاً ذخیره نمی‌شدند).
@@ -392,7 +392,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Action).IsRequired().HasMaxLength(64);
             b.Property(x => x.EntityName).IsRequired().HasMaxLength(64);
             b.HasIndex(x => new { x.TenantId, x.OccurredAtUtc });
-            b.HasQueryFilter(x => _tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId);
+            b.HasQueryFilter(x => _tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId);
         });
 
         // 9. StudentProfile (Phase 2)
@@ -401,7 +401,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("student_profile");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.PersonId }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 10. TeacherProfile (Phase 2)
@@ -412,7 +412,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.BaseSalary).HasConversion(moneyConverter);
             b.Property(x => x.PerSessionRate).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.PersonId }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
 
             // همان باگ AppUser: _skills/_assignedBranchIds هیچ‌جا map نشده بودند، بعد از reload خالی می‌شدند
             b.Property<List<string>>("_skills")
@@ -429,7 +429,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("staff_profile");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.PersonId }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
 
             b.Property<List<Guid>>("_assignedBranchIds")
                 .HasColumnName("assigned_branch_ids")
@@ -443,7 +443,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.PhoneNumber).HasConversion(phoneConverter);
             b.HasIndex(x => new { x.TenantId, x.StudentPersonId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 13. ChildPickupLog (Phase 2)
@@ -452,7 +452,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("child_pickup_log");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.StudentPersonId, x.PickedUpAtUtc });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 13a. StudentActivityTimeline (Phase 2 & Data & Form Spec Module 10)
@@ -463,7 +463,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Title).IsRequired().HasMaxLength(256);
             b.Property(x => x.Description).HasMaxLength(2000);
             b.HasIndex(x => new { x.TenantId, x.StudentPersonId, x.OccurredAtUtc });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 13b. CustomFieldDefinition & CustomFieldValue (Phase 2 & Data & Form Spec Module 34)
@@ -475,7 +475,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.FieldKey).IsRequired().HasMaxLength(64);
             b.Property(x => x.LabelFa).IsRequired().HasMaxLength(128);
             b.HasIndex(x => new { x.TenantId, x.EntityType, x.FieldKey }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<CustomFieldValue>(b =>
@@ -483,7 +483,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("custom_field_value");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.DefinitionId, x.EntityId });
-            b.HasQueryFilter(x => (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 13b. Department (Data & Form Spec Module 03)
@@ -495,7 +495,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Code).HasMaxLength(32);
             b.Property(x => x.Description).HasMaxLength(500);
             b.HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 14. CourseCategory (Phase 3 & Data & Form Spec Module 05)
@@ -506,7 +506,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Name).IsRequired().HasMaxLength(64);
             b.Property(x => x.Slug).IsRequired().HasMaxLength(64);
             b.HasIndex(x => new { x.TenantId, x.Slug }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 14a. Term (P1-010 & Data & Form Spec Module 04)
@@ -518,7 +518,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Code).HasMaxLength(32);
             b.HasIndex(x => new { x.TenantId, x.IsActive });
             b.HasIndex(x => new { x.TenantId, x.StartsOn, x.EndsOn });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 14b. Holiday (P1-014)
@@ -528,7 +528,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.Title).IsRequired().HasMaxLength(128);
             b.HasIndex(x => new { x.TenantId, x.Date, x.BranchId }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 15. Course (Phase 3 & Data & Form Spec Module 06)
@@ -542,7 +542,7 @@ public sealed class AppDbContext : DbContext
             b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
             b.HasIndex(x => new { x.TenantId, x.CategoryId });
             b.HasIndex(x => new { x.TenantId, x.DepartmentId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 15a. CourseOffering (Data & Form Spec Module 07)
@@ -555,7 +555,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.MaterialFee).HasConversion(moneyConverter);
             b.Property(x => x.Notes).HasMaxLength(500);
             b.HasIndex(x => new { x.TenantId, x.CourseId, x.BranchId, x.AcademicTermId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 16. CourseLevel (Phase 3)
@@ -567,7 +567,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Code).IsRequired().HasMaxLength(32);
             b.Property(x => x.Tuition).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.CourseId, x.Code }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 17. CoursePrerequisite (Phase 3)
@@ -576,7 +576,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("course_prerequisite");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.CourseId, x.PrerequisiteCourseId }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 18. CoursePackage (Phase 3)
@@ -587,7 +587,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Title).IsRequired().HasMaxLength(128);
             b.Property(x => x.Price).HasConversion(moneyConverter);
             b.Property(x => x.DiscountAmount).HasConversion(moneyConverter);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 19. PackageAddon (Phase 3)
@@ -597,7 +597,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.Title).IsRequired().HasMaxLength(128);
             b.Property(x => x.Price).HasConversion(moneyConverter);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 20. TeacherCourseQualification (Phase 3)
@@ -606,7 +606,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("teacher_course_qualification");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.TeacherPersonId, x.CourseId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 21. ClassGroup & ClassSchedulePattern (Phase 4)
@@ -621,7 +621,7 @@ public sealed class AppDbContext : DbContext
             b.HasIndex(x => new { x.TenantId, x.TeacherPersonId });
             b.HasIndex(x => new { x.TenantId, x.CourseOfferingId });
             b.HasIndex(x => new { x.TenantId, x.Status });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
 
             // اصلاح بحرانی: قبلاً این رابطه اصلاً map نشده بود — AddSchedulePattern() الگوی جدید را
             // فقط به لیست خصوصی _schedulePatterns اضافه می‌کرد، EF هرگز خبردار نمی‌شد، پس
@@ -635,7 +635,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.Id).ValueGeneratedNever();
             b.HasIndex(x => new { x.ClassGroupId, x.DayOfWeek });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<ClassSession>(b =>
@@ -648,7 +648,7 @@ public sealed class AppDbContext : DbContext
             b.HasIndex(x => new { x.TenantId, x.ScheduledStartUtc });
             b.HasIndex(x => new { x.TenantId, x.ClassGroupId, x.ScheduledStartUtc });
             b.HasIndex(x => new { x.TenantId, x.Status });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<AttendanceRecord>(b =>
@@ -657,14 +657,14 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.ClassSessionId, x.StudentPersonId });
             b.HasIndex(x => new { x.TenantId, x.StudentPersonId, x.Status });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<TeacherSessionConfirmation>(b =>
         {
             b.ToTable("teacher_session_confirmation");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<AttendanceCorrection>(b =>
@@ -673,7 +673,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.AttendanceRecordId });
             b.HasIndex(x => new { x.TenantId, x.ClassSessionId, x.StudentPersonId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 22. PlacementTest (Phase 5)
@@ -683,7 +683,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.Fee).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.StudentPersonId, x.CourseId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 23. Enrollment (Phase 5)
@@ -697,7 +697,7 @@ public sealed class AppDbContext : DbContext
             b.HasIndex(x => new { x.TenantId, x.StudentPersonId });
             b.HasIndex(x => new { x.TenantId, x.Status });
             b.HasIndex(x => new { x.TenantId, x.EnrolledAtUtc });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 24. ClassTransfer (Phase 5)
@@ -707,7 +707,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.TuitionDifference).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.EnrollmentId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 24a. DigitalEnrollmentContract (Data & Form Spec Module 11)
@@ -719,7 +719,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.StudentFullName).IsRequired().HasMaxLength(128);
             b.HasIndex(x => new { x.TenantId, x.ContractTrackingCode }).IsUnique();
             b.HasIndex(x => new { x.TenantId, x.StudentId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 25. MakeupSessionRequest (Phase 6)
@@ -728,7 +728,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("makeup_session_request");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.StudentPersonId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 25a. SafetyAlert (Child Safety Invariant)
@@ -739,7 +739,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Title).IsRequired().HasMaxLength(150);
             b.HasIndex(x => new { x.TenantId, x.StudentPersonId });
             b.HasIndex(x => new { x.TenantId, x.Status, x.RaisedAtUtc });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 26. Finance & Invoicing (Phase 7)
@@ -749,7 +749,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.Balance).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.OwnerPersonId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
 
             // اصلاح بحرانی: قبلاً این رابطه اصلاً map نشده بود — RecordTransaction() یک AccountLedgerEntry
             // به لیست خصوصی _ledgerEntries اضافه می‌کرد ولی EF هرگز از وجودش خبردار نمی‌شد، پس هیچ سطری
@@ -771,7 +771,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.BalanceAfter).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.BillingAccountId, x.CreatedAtUtc });
             b.HasIndex(x => x.CorrelationId);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<Invoice>(b =>
@@ -787,7 +787,7 @@ public sealed class AppDbContext : DbContext
             b.HasIndex(x => new { x.TenantId, x.Status });
             b.HasIndex(x => new { x.TenantId, x.DueDateUtc });
             b.HasIndex(x => new { x.TenantId, x.CreatedAtUtc });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<InvoiceItem>(b =>
@@ -801,7 +801,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.UnitPrice).HasConversion(moneyConverter);
             b.Property(x => x.DiscountAmount).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.InvoiceId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<Installment>(b =>
@@ -812,7 +812,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.PaidAmount).HasConversion(moneyConverter);
             b.Property(x => x.PenaltyAmount).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.InvoiceId, x.InstallmentNumber });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<Coupon>(b =>
@@ -824,7 +824,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.MaxDiscountAmount).HasConversion(nullableMoneyConverter);
             b.Property(x => x.MinInvoiceAmount).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<PaymentTransaction>(b =>
@@ -836,7 +836,7 @@ public sealed class AppDbContext : DbContext
             b.HasIndex(x => new { x.TenantId, x.InvoiceId });
             b.HasIndex(x => new { x.TenantId, x.Status });
             b.HasIndex(x => new { x.TenantId, x.CreatedAtUtc });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 27. Outbox
@@ -861,7 +861,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("idempotency_record");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
-            b.HasQueryFilter(x => (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // P1-037: Sync Command Log (ماندگار، جایگزین Dictionary در حافظه OfflineSyncEngine)
@@ -870,7 +870,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("sync_command_log");
             b.HasKey(x => x.CommandId);
             b.HasIndex(x => x.TenantId);
-            b.HasQueryFilter(x => (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // P1-038: Sync Change Feed (ماندگار، جایگزین List در حافظه OfflineSyncEngine)
@@ -880,7 +880,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.SequenceNumber);
             b.Property(x => x.SequenceNumber).ValueGeneratedOnAdd();
             b.HasIndex(x => new { x.TenantId, x.SequenceNumber });
-            b.HasQueryFilter(x => (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 29. Session Credit Ledger
@@ -889,7 +889,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("session_credit_ledger");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.StudentId, x.ClassGroupId });
-            b.HasQueryFilter(x => (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 30. Form Template
@@ -910,7 +910,7 @@ public sealed class AppDbContext : DbContext
                 .HasColumnName("fields_json")
                 .UsePropertyAccessMode(PropertyAccessMode.Field);
             b.HasIndex(x => new { x.TenantId, x.Key, x.Version });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 31. Form Submission
@@ -929,7 +929,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.HasMany(x => x.Steps).WithOne().HasForeignKey(s => s.WorkflowDefinitionId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.TenantId, x.Key }).IsUnique();
-            b.HasQueryFilter(x => _tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId);
+            b.HasQueryFilter(x => _tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId);
         });
 
         modelBuilder.Entity<WorkflowStep>(b =>
@@ -947,7 +947,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.HasMany(x => x.Logs).WithOne().HasForeignKey(l => l.WorkflowInstanceId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.TenantId, x.CurrentRoleRequired, x.Status });
-            b.HasQueryFilter(x => _tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId);
+            b.HasQueryFilter(x => _tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId);
         });
 
         modelBuilder.Entity<WorkflowActivityLog>(b =>
@@ -964,7 +964,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("automation_rule");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.TriggerEvent });
-            b.HasQueryFilter(x => _tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId);
+            b.HasQueryFilter(x => _tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId);
         });
 
         modelBuilder.Entity<AutomationExecutionLog>(b =>
@@ -983,7 +983,7 @@ public sealed class AppDbContext : DbContext
             // اصلاح بحرانی: Activities قبلاً Ignore بود — lead.AddActivity() در حافظه کار می‌کرد ولی هیچ‌وقت ذخیره نمی‌شد
             b.HasMany(x => x.Activities).WithOne().HasForeignKey(a => a.LeadId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.TenantId, x.Stage });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<LeadActivity>(b =>
@@ -1023,7 +1023,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("corporate_contract");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.OrganizationId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 35. Certificate
@@ -1032,7 +1032,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("certificate");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.VerificationCode }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 36. Sayad Cheque
@@ -1042,7 +1042,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.Amount).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.SayadId16Digits });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 37. Teacher Payroll Contract, Period & Payslip
@@ -1054,14 +1054,14 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.PerSessionRate).HasConversion(moneyConverter);
             b.Property(x => x.PerHourRate).HasConversion(moneyConverter);
             b.Property(x => x.PerStudentRate).HasConversion(moneyConverter);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<TeacherPayrollPeriod>(b =>
         {
             b.ToTable("teacher_payroll_period");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<TeacherPayslip>(b =>
@@ -1074,7 +1074,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.TaxAmount).HasConversion(moneyConverter);
             b.Property(x => x.InsuranceAmount).HasConversion(moneyConverter);
             b.Ignore(x => x.LineItems);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 38. Academy Events
@@ -1084,7 +1084,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.TicketPrice).HasConversion(moneyConverter);
             b.Ignore(x => x.Registrations);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<EventRegistration>(b =>
@@ -1092,7 +1092,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("event_registration");
             b.HasKey(x => x.Id);
             b.Property(x => x.TicketPricePaid).HasConversion(moneyConverter);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 39. Assessments & Reports
@@ -1100,14 +1100,14 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("student_assessment");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<ProgressReportCard>(b =>
         {
             b.ToTable("progress_report_card");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // 40. Waitlist, Digital Contract, Rewards, Online Classroom & Hardware
@@ -1115,7 +1115,7 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("course_waitlist");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
 
@@ -1124,14 +1124,14 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("document_signature");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<RewardStoreItem>(b =>
         {
             b.ToTable("reward_store_item");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<StudentGamificationProfile>(b =>
@@ -1139,14 +1139,14 @@ public sealed class AppDbContext : DbContext
             b.ToTable("student_gamification_profile");
             b.HasKey(x => x.Id);
             b.Ignore(x => x.Badges);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<BadgeAward>(b =>
         {
             b.ToTable("badge_award");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<OnlineClassroomSession>(b =>
@@ -1158,7 +1158,7 @@ public sealed class AppDbContext : DbContext
             b.HasIndex(x => new { x.TenantId, x.Status });
             b.HasIndex(x => new { x.TenantId, x.ScheduledStartUtc });
             b.HasMany(x => x.Recordings).WithOne().HasForeignKey(x => x.OnlineSessionId).OnDelete(DeleteBehavior.Cascade);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<WhiteboardRecordingArchive>(b =>
@@ -1167,28 +1167,28 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.Id).ValueGeneratedNever();
             b.HasIndex(x => new { x.TenantId, x.OnlineSessionId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<WebAuthnCredential>(b =>
         {
             b.ToTable("webauthn_credential");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<KioskDevice>(b =>
         {
             b.ToTable("kiosk_device");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<NfcCardBinding>(b =>
         {
             b.ToTable("nfc_card_binding");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<StudentAccessEvent>(b =>
@@ -1196,7 +1196,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("student_access_event");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.StudentId, x.TimestampUtc });
-            b.HasQueryFilter(x => _tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId);
+            b.HasQueryFilter(x => _tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId);
         });
 
         modelBuilder.Entity<UserAccessEvent>(b =>
@@ -1204,7 +1204,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("user_access_event");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.UserId, x.TimestampUtc });
-            b.HasQueryFilter(x => _tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId);
+            b.HasQueryFilter(x => _tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId);
         });
 
         modelBuilder.Entity<StaffTimeLog>(b =>
@@ -1212,7 +1212,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("staff_time_log");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.StaffPersonId, x.WorkDate });
-            b.HasQueryFilter(x => _tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId);
+            b.HasQueryFilter(x => _tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId);
         });
 
         modelBuilder.Entity<EquipmentAsset>(b =>
@@ -1220,7 +1220,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("equipment_asset");
             b.HasKey(x => x.Id);
             b.Property(x => x.DailyOverdueFine).HasConversion(moneyConverter);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<EquipmentLoanRecord>(b =>
@@ -1229,35 +1229,35 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.DepositAmount).HasConversion(moneyConverter);
             b.Property(x => x.OverdueFinePaid).HasConversion(moneyConverter);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<PersonDocument>(b =>
         {
             b.ToTable("person_document");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<PkiSignedDocumentToken>(b =>
         {
             b.ToTable("pki_signed_token");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<WebhookSubscription>(b =>
         {
             b.ToTable("webhook_subscription");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<ReferralCode>(b =>
         {
             b.ToTable("referral_code");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<CoursePackage>(b =>
@@ -1267,7 +1267,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Price).HasConversion(moneyConverter);
             b.Property(x => x.DiscountAmount).HasConversion(moneyConverter);
             b.HasMany(x => x.Addons).WithOne().HasForeignKey(x => x.CoursePackageId);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<PackageAddon>(b =>
@@ -1284,7 +1284,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Amount).HasConversion(moneyConverter);
             b.Property(x => x.PaidAmount).HasConversion(moneyConverter);
             b.Property(x => x.PenaltyAmount).HasConversion(moneyConverter);
-            b.HasQueryFilter(x => (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<RenewalOffer>(b =>
@@ -1292,28 +1292,28 @@ public sealed class AppDbContext : DbContext
             b.ToTable("renewal_offer");
             b.HasKey(x => x.Id);
             b.Property(x => x.SpecialPrice).HasConversion(moneyConverter);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<TeacherPrivateFeedback>(b =>
         {
             b.ToTable("teacher_private_feedback");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<CourseNpsSurvey>(b =>
         {
             b.ToTable("course_nps_survey");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<GeneralFeedback>(b =>
         {
             b.ToTable("general_feedback");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<CampaignLandingPage>(b =>
@@ -1321,7 +1321,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("campaign_landing_page");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.Slug }).IsUnique();
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<LandingLeadConversion>(b =>
@@ -1329,7 +1329,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("landing_lead_conversion");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.LandingPageId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<LoyaltyPointLedgerEntry>(b =>
@@ -1337,7 +1337,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("loyalty_point_ledger_entry");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.StudentPersonId, x.CreatedAtUtc });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<Expense>(b =>
@@ -1345,7 +1345,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("expense");
             b.HasKey(x => x.Id);
             b.Property(x => x.Amount).HasConversion(moneyConverter);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<ManualPaymentReceipt>(b =>
@@ -1354,7 +1354,7 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.Amount).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.InvoiceId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<RefundRecord>(b =>
@@ -1363,56 +1363,56 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.Amount).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.InvoiceId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<Certificate>(b =>
         {
             b.ToTable("certificate");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<HomeworkAssignment>(b =>
         {
             b.ToTable("homework_assignment");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<HomeworkSubmission>(b =>
         {
             b.ToTable("homework_submission");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<Announcement>(b =>
         {
             b.ToTable("announcement");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<AnnouncementReadLog>(b =>
         {
             b.ToTable("announcement_read_log");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<RoomBooking>(b =>
         {
             b.ToTable("room_booking");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<ExhibitionArtwork>(b =>
         {
             b.ToTable("exhibition_artwork");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<SmsCampaign>(b =>
@@ -1420,7 +1420,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("sms_campaign");
             b.HasKey(x => x.Id);
             b.Property(x => x.TotalCost).HasConversion(moneyConverter);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<TeacherPayslip>(b =>
@@ -1432,7 +1432,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.DeductionAmount).HasConversion(moneyConverter);
             b.Property(x => x.TaxAmount).HasConversion(moneyConverter);
             b.Property(x => x.InsuranceAmount).HasConversion(moneyConverter);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<NotificationMessage>(b =>
@@ -1440,14 +1440,14 @@ public sealed class AppDbContext : DbContext
             b.ToTable("notification_message");
             b.HasKey(x => x.Id);
             b.Property(x => x.Cost).HasConversion(moneyConverter);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<NotificationTemplate>(b =>
         {
             b.ToTable("notification_template");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         // اضافه‌شده: TenantSmsWallet اصلاً DbSet/جدول نداشت — /notifications/send و /wallet/charge کاملاً جعلی بودند
@@ -1475,21 +1475,21 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("student_self_service_request");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<CorporateOrganization>(b =>
         {
             b.ToTable("corporate_organization");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<CorporateContract>(b =>
         {
             b.ToTable("corporate_contract");
             b.HasKey(x => x.Id);
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
         modelBuilder.Entity<CorporateEmployee>(b =>
@@ -1497,7 +1497,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("corporate_employee");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.OrganizationId });
-            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.TenantId == Guid.Empty || x.TenantId == _tenantContext.TenantId));
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
     }
 

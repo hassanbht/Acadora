@@ -1,4 +1,5 @@
-using Acadora.Api.Authorization;
+﻿using Acadora.Api.Authorization;
+using Acadora.Api.Security;
 using Acadora.Infrastructure.Persistence;
 using Acadora.Infrastructure.Services;
 using Acadora.Modules.Academic.Domain;
@@ -497,7 +498,7 @@ public static class ManagementAndFinanceExtensions
         // ─── 4. Standard Academic Assignments & Homework ──────────────────────────
         var assignments = app.MapGroup("/api/v1/academic/assignments").WithTags("Academic Assignments");
 
-        assignments.MapGet("", async (AppDbContext db, ITenantContext tenant, ITenantCacheService cache, [FromQuery] Guid? classGroupId) =>
+        assignments.MapGet("", async (AppDbContext db, ITenantContext tenant, ITenantCacheService cache, IAccessScope scope, [FromQuery] Guid? classGroupId) =>
         {
             var cacheKey = $"academic:assignments:list:{classGroupId?.ToString() ?? "all"}";
             var result = await cache.GetOrCreateAsync(cacheKey, async () =>
@@ -523,6 +524,14 @@ public static class ManagementAndFinanceExtensions
                 }).ToList();
             }, TimeSpan.FromMinutes(10));
 
+            // Phase 1: فقط تکالیف کلاس‌های داخل دامنه (هنرجو: کلاس‌های خودش، مدرس: کلاس‌های خودش).
+            var visibleClassIds = scope.ClassGroupIds(db);
+            if (visibleClassIds != null)
+            {
+                var allowed = (await visibleClassIds.ToListAsync()).ToHashSet();
+                result = result.Where(a => allowed.Contains(a.classGroupId)).ToList();
+            }
+
             return Results.Ok(result);
         }).RequireCapability(AppPermissions.CoursesRead);
 
@@ -544,7 +553,7 @@ public static class ManagementAndFinanceExtensions
                 attachmentUrl = a.AttachmentUrl,
                 createdAtUtc = a.CreatedAtUtc
             });
-        }).RequireCapability(AppPermissions.CoursesRead);
+        }).RequireCapability(AppPermissions.CoursesRead).RequireAssignmentScope("id");
 
         assignments.MapPost("", async (CreateHomeworkAssignmentDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
         {
@@ -659,7 +668,7 @@ public static class ManagementAndFinanceExtensions
                 dueDateUtc = a.DueDateUtc,
                 message = "تکلیف با موفقیت به‌روزرسانی شد"
             });
-        }).RequireCapability(AppPermissions.CoursesManage);
+        }).RequireCapability(AppPermissions.CoursesManage).RequireAssignmentScope("id");
 
         assignments.MapDelete("/{id}", async (string id, AppDbContext db, ITenantContext tenant) =>
         {
@@ -676,7 +685,7 @@ public static class ManagementAndFinanceExtensions
             }
 
             return Results.Ok(new { message = "تکلیف با موفقیت حذف گردید" });
-        }).RequireCapability(AppPermissions.CoursesManage);
+        }).RequireCapability(AppPermissions.CoursesManage).RequireAssignmentScope("id");
 
         assignments.MapGet("/{id:guid}/submissions", async (Guid id, AppDbContext db, ITenantContext tenant) =>
         {
@@ -698,10 +707,14 @@ public static class ManagementAndFinanceExtensions
                 teacherFeedback = s.TeacherFeedback,
                 sticker = s.Sticker.ToString()
             }));
-        }).RequireCapability(AppPermissions.AttendanceRead);
+        }).RequireCapability(AppPermissions.AttendanceRead).RequireAssignmentScope("id");
 
-        assignments.MapPost("/{id:guid}/submit", async (Guid id, SubmitHomeworkDto dto, AppDbContext db, ITenantContext tenant) =>
+        assignments.MapPost("/{id:guid}/submit", async (Guid id, SubmitHomeworkDto dto, AppDbContext db, ITenantContext tenant, IAccessScope scope) =>
         {
+            // Phase 1: ارسال تمرین فقط به نام خود/فرزند پیوندشده/هنرجوی داخل دامنه (نه هر StudentPersonId).
+            if (!await scope.CanAccessStudentAsync(db, dto.StudentPersonId, GuardianAccess.Educational))
+                return ScopeEndpointFilters.OutOfScope("student.not_found", "هنرجو یافت نشد");
+
             var sub = HomeworkSubmission.Submit(
                 tenant.TenantId,
                 id,
@@ -721,7 +734,7 @@ public static class ManagementAndFinanceExtensions
                 submissionDateUtc = sub.Value.SubmissionDateUtc,
                 message = "تمرین با موفقیت ارسال شد"
             });
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireAssignmentScope("id");
 
         assignments.MapPost("/{assignmentId}/submissions/{submissionId}/grade", async (
             string assignmentId,
@@ -765,7 +778,7 @@ public static class ManagementAndFinanceExtensions
                 teacherFeedback = feedback,
                 message = "نمره و بازخورد با موفقیت ثبت شد"
             });
-        }).RequireCapability(AppPermissions.AttendanceMark);
+        }).RequireCapability(AppPermissions.AttendanceMark).RequireAssignmentScope("assignmentId");
 
 
         // ─── 5. Event Types (Workshops, Seminars, Competitions) ───────────────────
@@ -864,7 +877,7 @@ public static class ManagementAndFinanceExtensions
                 attachedAtUtc = DateTime.UtcNow,
                 message = "فیش واریزی با موفقیت به فاکتور الصاق گردید و جهت تایید حسابداری ارسال شد"
             });
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireInvoiceScope("id");
 
 
         // ─── 8. Academic Evaluations & Report Cards ─────────────────────────────────
@@ -879,6 +892,10 @@ public static class ManagementAndFinanceExtensions
             HttpContext httpContext) =>
         {
             var query = db.ProgressReportCards.AsNoTracking().Where(r => r.TenantId == tenant.TenantId);
+            // Phase 1: کارنامه‌ها فقط برای هنرجویان داخل دامنه فراخواننده.
+            var evaluationScope = httpContext.RequestServices.GetRequiredService<IAccessScope>();
+            var visibleStudentIds = evaluationScope.StudentIds(db, GuardianAccess.Educational);
+            if (visibleStudentIds != null) query = query.Where(r => visibleStudentIds.Contains(r.StudentPersonId));
 
             // Get current user's person ID if they are a teacher
             var subClaim = httpContext.User.FindFirst("sub")?.Value ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
@@ -961,10 +978,14 @@ public static class ManagementAndFinanceExtensions
         evaluations.MapPost("", async (
             SaveReportCardDto dto,
             AppDbContext db,
-            ITenantContext tenant) =>
+            ITenantContext tenant,
+            IAccessScope scope) =>
         {
             var studentPersonId = Guid.TryParse(dto.StudentId, out var sid) ? sid : Guid.NewGuid();
             var classGroupId = Guid.TryParse(dto.ClassId, out var cid) ? cid : Guid.NewGuid();
+            // Phase 1 (H-14): مدرس فقط برای کلاس خودش و هنرجوی همان کلاس کارنامه ثبت می‌کند.
+            if (!await scope.CanAccessClassAsync(db, classGroupId) || !await scope.CanAccessStudentAsync(db, studentPersonId, GuardianAccess.Educational))
+                return ScopeEndpointFilters.OutOfScope("class.not_found", "کلاس یا هنرجو یافت نشد");
             var gpa = dto.GpaOutOf100 ?? 100.0;
             var skillsCount = dto.Skills?.Count ?? 5;
             var jsonPayload = System.Text.Json.JsonSerializer.Serialize(dto);
@@ -1027,7 +1048,7 @@ public static class ManagementAndFinanceExtensions
             }
 
             return Results.Ok(dto);
-        }).RequireCapability(AppPermissions.AttendanceMark);
+        }).RequireCapability(AppPermissions.AttendanceMark).RequireReportCardScope("id");
 
         evaluations.MapDelete("/{id}", async (
             string id,
@@ -1045,7 +1066,7 @@ public static class ManagementAndFinanceExtensions
             }
 
             return Results.Ok(new { message = "کارنامه مهارتی با موفقیت حذف گردید" });
-        }).RequireCapability(AppPermissions.AttendanceMark);
+        }).RequireCapability(AppPermissions.AttendanceMark).RequireReportCardScope("id");
 
         // ---------------------------------------------------------------------------
         // POS Terminals CRUD & Toggle Endpoints (ACD-FIN-POS)

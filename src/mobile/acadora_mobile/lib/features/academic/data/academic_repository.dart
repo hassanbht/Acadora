@@ -318,6 +318,13 @@ class AcademicRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Phase 1 (§52): پس از خروج/تعویض کاربر، داده کاربر قبلی پاک و همگام‌سازی بعدی از سرور (با دامنه کاربر جدید)
+  /// دوباره انجام می‌شود؛ قبلاً همگام‌سازی فقط یک بار در طول عمر اپ اجرا می‌شد.
+  void resetForNewSession() {
+    _isInitialized = false;
+    resetForTesting();
+  }
+
   static int _idCounter = 0;
   static String _nextId(String prefix) =>
       '$prefix-${DateTime.now().millisecondsSinceEpoch}-${++_idCounter}';
