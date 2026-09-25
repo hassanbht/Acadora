@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Acadora.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20260924203810_init")]
+    [Migration("20260924211851_init")]
     partial class init
     {
         /// <inheritdoc />
