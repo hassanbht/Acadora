@@ -8,7 +8,8 @@ services:
     restart: always
     environment:
       POSTGRES_USER: acadora_admin
-      POSTGRES_PASSWORD: AcadoraSecretPassword123!
+      # SEC-02: رمزها از فایل .env (خارج از Git) یا متغیر محیطی؛ نبودشان = توقف docker compose.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: acadora_production
     ports:
       - "5432:5432"
@@ -50,9 +51,14 @@ services:
         condition: service_healthy
     environment:
       - ASPNETCORE_ENVIRONMENT=Production
-      - ConnectionStrings__DefaultConnection=Host=acadora-db;Port=5432;Database=acadora_production;Username=acadora_admin;Password=AcadoraSecretPassword123!
+      - ConnectionStrings__DefaultConnection=Host=acadora-db;Port=5432;Database=acadora_production;Username=acadora_admin;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       - Redis__ConnectionString=acadora-cache:6379
-      - Jwt__Secret=AcadoraProductionSecretSuperSecureKey_Min32CharactersLong!
+      - Jwt__Key=${JWT_KEY:?set JWT_KEY in .env}
+      - Storage__SigningSecret=${STORAGE_SIGNING_SECRET:?set STORAGE_SIGNING_SECRET in .env}
+      - Security__QrSecret=${QR_SECRET:?set QR_SECRET in .env}
+      - PayPing__ApiKey=${PAYPING_API_KEY:-}
+      - PayPing__IsSandbox=false
+      - Firebase__CredentialsPath=/run/secrets/firebase-adminsdk.json
       - Jwt__Issuer=AcadoraEngine
       - Jwt__Audience=AcadoraClients
     ports:

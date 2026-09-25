@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Acadora.SharedKernel;
@@ -11,7 +11,9 @@ namespace Acadora.Infrastructure.Adapters;
 public sealed class LocalStorageOptions
 {
     public string RootDirectory { get; set; } = Path.Combine(AppContext.BaseDirectory, "app_data", "storage");
-    public string SigningSecret { get; set; } = "Acadora_Local_Storage_Presigned_Secret_2026_Key!";
+    // SEC-02: کلید ثابت داخل کد حذف شد؛ در Api از Configuration (Storage:SigningSecret) مقداردهی می‌شود.
+    // مقدار پیش‌فرض فقط برای استفاده مستقیم (مثلاً تست) است و در هر اجرا تصادفی است.
+    public string SigningSecret { get; set; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
     public long MaxFileSizeBytes { get; set; } = 50 * 1024 * 1024; // 50MB
 }
 

@@ -44,6 +44,27 @@ Append-only، بدون مجوز DELETE برای کاربر اپ.
 - JWT ۱۵ دقیقه + Refresh چرخشی با تشخیص Reuse (اگر Refresh قدیمی دوباره استفاده شد → ابطال کل Family).
 - Rate limit سراسری و per-endpoint.
 
+## Secrets و پیکربندی (Phase 0 — SEC-02)
+
+هیچ Secret در ریپو نیست. مقادیر زیر فقط از متغیر محیطی / Secret Store / `dotnet user-secrets` (محلی) خوانده می‌شوند:
+
+| کلید | متغیر محیطی | کاربرد |
+|---|---|---|
+| `ConnectionStrings:DefaultConnection` | `ConnectionStrings__DefaultConnection` | اتصال PostgreSQL |
+| `Jwt:Key` (حداقل ۳۲ کاراکتر) | `Jwt__Key` | امضای Access token |
+| `Jwt:Issuer` / `Jwt:Audience` | `Jwt__Issuer` / `Jwt__Audience` | اعتبارسنجی iss/aud توکن |
+| `Storage:SigningSecret` | `Storage__SigningSecret` | امضای Presigned URL |
+| `Security:QrSecret` | `Security__QrSecret` | کارت/QR پویای ورود |
+| `Firebase:CredentialsPath` | `Firebase__CredentialsPath` یا `GOOGLE_APPLICATION_CREDENTIALS` | مسیر فایل Service Account (خارج از ریپو) |
+| `PayPing:ApiKey`، `PaymentGateway:CallbackUrl` | `PayPing__ApiKey`، `PaymentGateway__CallbackUrl` | درگاه پرداخت؛ کلید و آدرس بازگشت هرگز از کلاینت پذیرفته نمی‌شوند |
+| `Auth:PublicRegistration:Enabled` (پیش‌فرض `false`) | `Auth__PublicRegistration__Enabled` | ثبت‌نام عمومی؛ در صورت فعال بودن OTP و `X-Tenant-Id` الزامی است |
+
+- خارج از `Development`/`Testing`/`RlsIntegrationTesting`، نبودِ هر Secret یا کوتاه‌تر بودن از ۳۲ کاراکتر → **Startup متوقف می‌شود** (`SecretsConfiguration`).
+- درگاه Sandbox فقط در Development/Testing مجاز است.
+- Seed داده نمایشی (حساب `admin`) فقط در Development/Testing؛ آموزشگاه واقعی فقط از `/api/v1/platform/tenants/onboard` با ورود OTP مالک.
+- حساب‌هایی که خودکار ساخته می‌شوند رمز تصادفی غیرقابل‌حدس دارند (ورود با OTP یا بازنشانی توسط کارمند مجاز).
+- مدیریت کاربران: فقط نقش‌هایی قابل اعطاست که فراخواننده همه دسترسی‌هایش را دارد؛ نقش/حساب مالک فقط توسط مالک؛ تغییر نقش/وضعیت خود ممنوع؛ غیرفعال‌سازی/تغییر رمز همه Refresh tokenها را باطل می‌کند.
+
 ## داده حساس
 
 - کد ملی، شماره حساب، مدارک پزشکی → رمزنگاری در سطح ستون (`pgcrypto` یا Application-level AES-GCM با کلید در KMS/فایل محافظت‌شده).

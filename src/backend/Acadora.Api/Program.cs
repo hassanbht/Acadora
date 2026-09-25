@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using Acadora.Api.Authorization;
 using Acadora.Api.Endpoints;
 using Acadora.Api.Middleware;
+using Acadora.Api.Security;
 using Acadora.Infrastructure.Adapters;
 using Acadora.Infrastructure.BackgroundJobs;
 using Acadora.Infrastructure.Services;
@@ -124,7 +125,6 @@ builder.Services.AddScoped<PostgresTenantCommandInterceptor>();
 builder.Services.AddScoped<AuditSaveChangesInterceptor>();
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
 {
-    var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
     var isTesting = builder.Environment.IsEnvironment("Testing") || builder.Configuration.GetValue<bool>("UseInMemoryDatabase");
 
     if (isTesting)
@@ -135,7 +135,8 @@ builder.Services.AddDbContext<AppDbContext>((sp, options) =>
     }
     else
     {
-        var conn = connectionString ?? "Host=localhost;Port=5432;Database=acadora_db;Username=postgres;Password=postgres;Include Error Detail=true;";
+        // SEC-02: رشته اتصال (با رمز DB) فقط از Configuration/Secret Store؛ هیچ مقدار پیش‌فرض با رمز در کد نیست.
+        var conn = SecretsConfiguration.RequireConnectionString(builder.Configuration, builder.Environment, "DefaultConnection");
         options.UseNpgsql(conn)
                .AddInterceptors(sp.GetRequiredService<PostgresTenantCommandInterceptor>(), sp.GetRequiredService<AuditSaveChangesInterceptor>());
     }
@@ -150,6 +151,11 @@ builder.Services.AddScoped<PayPingGateway>();
 builder.Services.AddScoped<PayPingSandboxGateway>();
 builder.Services.AddScoped<ISmsProvider, SandboxSmsProvider>();
 builder.Services.AddSingleton<SandboxFileStorage>();
+builder.Services.AddSingleton(new LocalStorageOptions
+{
+    // SEC-02: کلید امضای Presigned URL از Configuration؛ مقدار ثابت داخل کد حذف شد.
+    SigningSecret = SecretsConfiguration.RequireSecret(builder.Configuration, builder.Environment, "Storage:SigningSecret")
+});
 builder.Services.AddSingleton<LocalStorageAdapter>();
 builder.Services.AddSingleton<IFileStorage>(sp =>
 {
@@ -160,8 +166,19 @@ builder.Services.AddSingleton<IFileStorage>(sp =>
 });
 
 // Authentication & JWT
-var jwtKey = builder.Configuration["Jwt:Key"] ?? "Acadora_Secret_Key_For_Jwt_Authentication_Must_Be_Long_Enough_2026!";
+// SEC-02: کلید JWT قبلاً هم در appsettings.json و هم به‌صورت literal در کد commit شده بود (هر کسی با دسترسی
+// به ریپو می‌توانست برای هر tenant با هر perm توکن بسازد). اکنون فقط از Configuration خوانده می‌شود و
+// issuer/audience هم اعتبارسنجی می‌شوند.
+var jwtKey = SecretsConfiguration.RequireSecret(builder.Configuration, builder.Environment, "Jwt:Key");
 var keyBytes = Encoding.UTF8.GetBytes(jwtKey);
+var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "acadora-api";
+var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "acadora-clients";
+var jwtSigning = new JwtSigningSettings(keyBytes, jwtIssuer, jwtAudience);
+
+// SEC-02: Secret کارت/QR پویا قبلاً رشته ثابت داخل کد بود (هر کسی می‌توانست پاس ورود جعل کند).
+var qrSecretBase = SecretsConfiguration.RequireSecret(builder.Configuration, builder.Environment, "Security:QrSecret");
+var qrStudentSecret = $"{qrSecretBase}:student-qr";
+var qrKioskUserSecret = $"{qrSecretBase}:kiosk-user-qr";
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -171,8 +188,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         {
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(keyBytes),
-            ValidateIssuer = false,
-            ValidateAudience = false,
+            ValidateIssuer = true,
+            ValidIssuer = jwtIssuer,
+            ValidateAudience = true,
+            ValidAudience = jwtAudience,
             ClockSkew = TimeSpan.Zero
         };
     });
@@ -213,6 +232,10 @@ if (!builder.Environment.IsEnvironment("Testing"))
 }
 
 var app = builder.Build();
+
+// SEC-08: درگاه Sandbox (که همیشه «موفق» برمی‌گرداند) فقط در Development/Testing مجاز است. انتخاب درگاه، کلید
+// API، مبلغ و آدرس بازگشت دیگر از کلاینت پذیرفته نمی‌شود.
+var paymentSandboxAllowed = SecretsConfiguration.IsLocalEnvironment(app.Environment);
 
 // Pipeline
 app.UseMiddleware<ProblemDetailsMiddleware>();
@@ -260,7 +283,9 @@ static async Task<(string Role, List<string> Permissions)> ResolveRoleAndPermiss
     var roleIds = user.RoleIds.ToList();
     var roles = roleIds.Count == 0
         ? new List<AppRole>()
-        : await db.Roles.IgnoreQueryFilters().Where(r => roleIds.Contains(r.Id)).ToListAsync();
+        : await db.Roles.IgnoreQueryFilters()
+            .Where(r => r.TenantId == user.TenantId && r.DeletedAtUtc == null && roleIds.Contains(r.Id))
+            .ToListAsync();
 
     if (roles.Count == 0)
     {
@@ -275,7 +300,7 @@ static async Task<(string Role, List<string> Permissions)> ResolveRoleAndPermiss
 }
 
 static (string AccessToken, int ExpiresInSeconds) IssueAccessToken(
-    Guid userId, Guid tenantId, string usernameOrPhone, string role, List<string> permissions, byte[] signingKeyBytes)
+    Guid userId, Guid tenantId, string usernameOrPhone, string role, List<string> permissions, JwtSigningSettings signing)
 {
     var claims = new List<Claim>
     {
@@ -293,7 +318,9 @@ static (string AccessToken, int ExpiresInSeconds) IssueAccessToken(
     {
         Subject = new ClaimsIdentity(claims),
         Expires = DateTime.UtcNow.AddSeconds(expiresInSeconds),
-        SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(signingKeyBytes), SecurityAlgorithms.HmacSha256Signature)
+        Issuer = signing.Issuer,
+        Audience = signing.Audience,
+        SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(signing.KeyBytes), SecurityAlgorithms.HmacSha256Signature)
     };
     var tokenHandler = new JwtSecurityTokenHandler();
     var token = tokenHandler.CreateToken(tokenDescriptor);
@@ -313,6 +340,33 @@ static string IssueRefreshToken(AppDbContext db, IPasswordHasher hasher, Guid te
     var entity = RefreshToken.Create(tenantId, userId, hasher.HashPassword(secret), nowUtc, deviceId);
     db.RefreshTokens.Add(entity);
     return $"{entity.Id}.{secret}";
+}
+
+// SEC-03: حساب‌هایی که خودکار ساخته می‌شوند (هنرجو، ولی، مدرس، پرسنل) دیگر رمز ثابت «123456» ندارند.
+// رمز تصادفی و غیرقابل‌حدس ذخیره می‌شود و به هیچ‌کس برگردانده نمی‌شود؛ کاربر با OTP وارد می‌شود یا
+// کارمند مجاز رمز را بازنشانی می‌کند.
+static string HashUnguessablePassword(IPasswordHasher hasher) =>
+    hasher.HashPassword(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+
+// RC-3 (actor-from-claims): شخص فراخواننده از روی کاربر احراز هویت‌شده (sub) تعیین می‌شود.
+static async Task<Guid?> ResolveCallerPersonIdAsync(HttpContext http, AppDbContext db)
+{
+    var sub = http.User.FindFirst("sub")?.Value ?? http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    if (!Guid.TryParse(sub, out var userId)) return null;
+    var personId = await db.Users.IgnoreQueryFilters()
+        .Where(u => u.Id == userId && u.DeletedAtUtc == null)
+        .Select(u => (Guid?)u.PersonId)
+        .FirstOrDefaultAsync();
+    return personId == Guid.Empty ? null : personId;
+}
+
+// L-02/H-02: با غیرفعال‌سازی حساب یا تغییر/بازنشانی رمز، تمام نشست‌های باز (Refresh token) باطل می‌شوند.
+static async Task RevokeAllRefreshTokensAsync(AppDbContext db, Guid userId, DateTime nowUtc)
+{
+    var active = await db.RefreshTokens.IgnoreQueryFilters()
+        .Where(t => t.UserId == userId && t.RevokedAtUtc == null)
+        .ToListAsync();
+    foreach (var t in active) t.Revoke(nowUtc);
 }
 
 // P3-009: قبلاً `WebhookSubscription` واقعاً ذخیره می‌شد ولی `WebhookDispatcherEngine.DispatchAsync`
@@ -335,16 +389,10 @@ auth.MapPost("/login", async (AuthLoginRequest req, AppDbContext db, IPasswordHa
 {
     var normalizedUsername = (req.Username ?? string.Empty).Trim().ToLowerInvariant();
     var rateKey = $"login:{normalizedUsername}";
-    var isDevAdmin = normalizedUsername == "admin";
 
-    // P3-Security: If admin credentials match either standard seeded password or dev shortcut, reset lockout immediately
-    if (isDevAdmin && (req.Password == "admin" || req.Password == "Admin@123456"))
-    {
-        rateLimiter.Reset(rateKey);
-    }
-
-    var maxAttempts = isDevAdmin ? 100 : 5;
-    var rateCheck = rateLimiter.CheckAndRecordAttempt(rateKey, maxAttemptsPerWindow: maxAttempts, windowSeconds: 300);
+    // SEC-01: هیچ استثنایی برای نام کاربری admin وجود ندارد (قبلاً رمزهای ثابت admin/Admin@123456 بدون توجه
+    // به hash ذخیره‌شده پذیرفته می‌شدند، قفل تلاش ریست می‌شد و ۱۰۰ تلاش مجاز بود).
+    var rateCheck = rateLimiter.CheckAndRecordAttempt(rateKey, maxAttemptsPerWindow: 5, windowSeconds: 300);
     if (!rateCheck.IsAllowed)
     {
         return ProblemWithCode("تعداد تلاش‌های ورود بیش از حد مجاز است. لطفاً چند دقیقه دیگر تلاش کنید", 429, "auth.rate_limited");
@@ -353,37 +401,26 @@ auth.MapPost("/login", async (AuthLoginRequest req, AppDbContext db, IPasswordHa
     var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => 
         (u.Username.ToLower() == normalizedUsername || u.Username == req.Username) && u.DeletedAtUtc == null);
 
-    // If admin was previously soft-deleted, auto-restore it
-    if (user == null && normalizedUsername == "admin")
-    {
-        user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Username.ToLower() == "admin");
-        if (user != null && user.DeletedAtUtc != null)
-        {
-            user.DeletedAtUtc = null;
-            await db.SaveChangesAsync();
-        }
-        else if (user == null)
-        {
-            await DbSeeder.SeedAsync(db, hasher);
-            user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Username.ToLower() == "admin" && u.DeletedAtUtc == null);
-        }
-    }
-
-    var isPasswordValid = user != null && (
-        hasher.VerifyPassword(req.Password, user.PasswordHash) ||
-        (user.Username == "admin" && (req.Password == "admin" || req.Password == "Admin@123456"))
-    );
+    // SEC-01: یک درخواست ناشناس دیگر هرگز حساب حذف‌شده را احیا نمی‌کند و هرگز دیتابیس را Seed نمی‌کند.
+    var isPasswordValid = user != null && hasher.VerifyPassword(req.Password ?? string.Empty, user.PasswordHash);
 
     if (user == null || !isPasswordValid)
     {
         return ProblemWithCode("نام کاربری یا کلمه عبور وارد شده نادرست است", 401, "auth.invalid_credentials");
     }
 
+    // H-02: حساب غیرفعال‌شده نباید توکن بگیرد. پاسخ فقط بعد از تأیید رمز داده می‌شود تا وضعیت حساب
+    // برای مهاجمی که رمز را نمی‌داند افشا نشود.
+    if (!user.IsActive)
+    {
+        return ProblemWithCode("حساب کاربری شما غیرفعال شده است. با مدیر آموزشگاه تماس بگیرید", 403, "auth.account_disabled");
+    }
+
     rateLimiter.Reset(rateKey);
 
     var person = await db.Persons.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == user.PersonId);
     var (role, permissions) = await ResolveRoleAndPermissionsAsync(user, db);
-    var (accessToken, expiresInSeconds) = IssueAccessToken(user.Id, user.TenantId, req.Username ?? string.Empty, role, permissions, keyBytes);
+    var (accessToken, expiresInSeconds) = IssueAccessToken(user.Id, user.TenantId, req.Username ?? string.Empty, role, permissions, jwtSigning);
     var refreshToken = IssueRefreshToken(db, hasher, user.TenantId, user.Id, clock.UtcNow, req.DeviceId);
 
     user.RecordLogin(clock.UtcNow);
@@ -464,6 +501,7 @@ auth.MapPost("/change-password", async (ChangePasswordRequest req, AppDbContext 
     }
 
     user.SetPassword(hasher.HashPassword(newPass));
+    await RevokeAllRefreshTokensAsync(db, user.Id, DateTime.UtcNow);
     await db.SaveChangesAsync();
 
     return Results.Ok(new { success = true, message = "رمز عبور با موفقیت تغییر یافت" });
@@ -513,10 +551,16 @@ auth.MapPost("/verify-otp", async (VerifyOtpRequest req, AppDbContext db, IPassw
         return ProblemWithCode("کاربری با این شماره یافت نشد", 401, "auth.user_not_found");
     }
 
+    // H-02: ورود با OTP هم نباید برای حساب غیرفعال توکن صادر کند.
+    if (!user.IsActive)
+    {
+        return ProblemWithCode("حساب کاربری شما غیرفعال شده است. با مدیر آموزشگاه تماس بگیرید", 403, "auth.account_disabled");
+    }
+
     rateLimiter.Reset($"verify-otp:{phone}");
 
     var (role, permissions) = await ResolveRoleAndPermissionsAsync(user, db);
-    var (accessToken, expiresInSeconds) = IssueAccessToken(user.Id, user.TenantId, phone, role, permissions, keyBytes);
+    var (accessToken, expiresInSeconds) = IssueAccessToken(user.Id, user.TenantId, phone, role, permissions, jwtSigning);
     var refreshToken = IssueRefreshToken(db, hasher, user.TenantId, user.Id, clock.UtcNow, req.DeviceId);
     user.RecordLogin(clock.UtcNow);
     await db.SaveChangesAsync();
@@ -541,8 +585,16 @@ auth.MapPost("/verify-otp", async (VerifyOtpRequest req, AppDbContext db, IPassw
     });
 }).WithName("VerifyOtp").AllowAnonymous();
 
-auth.MapPost("/register", async (RegisterRequest req, AppDbContext db, IPasswordHasher hasher, IClock clock, RateLimitingEngine rateLimiter) =>
+auth.MapPost("/register", async (RegisterRequest req, AppDbContext db, IPasswordHasher hasher, IClock clock, RateLimitingEngine rateLimiter, IConfiguration configuration, ITenantContext tenantContext) =>
 {
+    // SEC-06: ثبت‌نام ناشناس قبلاً بدون اثبات مالکیت شماره، روی «اولین آموزشگاه فعال» و با اتصال به هر شخص
+    // موجودِ دارای آن شماره (در هر آموزشگاهی) انجام می‌شد — یعنی تصاحب هویت. اکنون به‌طور پیش‌فرض خاموش است و
+    // در صورت فعال‌سازی، کد OTP معتبر و آموزشگاه صریح (X-Tenant-Id) الزامی است و هرگز به شخص موجود وصل نمی‌شود.
+    if (!configuration.GetValue<bool>("Auth:PublicRegistration:Enabled"))
+    {
+        return ProblemWithCode("ثبت‌نام عمومی غیرفعال است. برای ایجاد حساب با آموزشگاه تماس بگیرید", 403, "register.disabled");
+    }
+
     var phoneResult = PhoneNumber.Create(req.PhoneNumber);
     if (phoneResult.IsFailure)
     {
@@ -569,60 +621,70 @@ auth.MapPost("/register", async (RegisterRequest req, AppDbContext db, IPassword
         return ProblemWithCode("تعداد درخواست ثبت‌نام بیش از حد مجاز است. کمی صبر کنید", 429, "register.rate_limited");
     }
 
-    var existingPerson = await db.Persons.IgnoreQueryFilters()
-        .FirstOrDefaultAsync(p => p.MobilePhone != null && p.MobilePhone.Value == phone && p.DeletedAtUtc == null);
-    
-    if (existingPerson != null)
+    if (tenantContext.TenantId == Guid.Empty)
     {
-        var existingUser = await db.Users.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(u => u.PersonId == existingPerson.Id && u.DeletedAtUtc == null);
-        
-        if (existingUser != null)
-        {
-            return ProblemWithCode("کاربری با این شماره موبایل قبلاً ثبت‌نام کرده است", 409, "register.user_exists");
-        }
+        return ProblemWithCode("آموزشگاه مشخص نشده است", 400, "register.tenant_required");
     }
 
     var tenant = await db.Tenants.IgnoreQueryFilters()
-        .FirstOrDefaultAsync(t => t.Status == TenantStatus.Active);
-    
+        .FirstOrDefaultAsync(t => t.Id == tenantContext.TenantId && t.Status == TenantStatus.Active);
     if (tenant == null)
     {
-        return ProblemWithCode("هیچ آموزشگاه فعالی یافت نشد", 400, "register.no_active_tenant");
+        return ProblemWithCode("آموزشگاه یافت نشد یا فعال نیست", 400, "register.no_active_tenant");
+    }
+    var tenantId = tenant.Id;
+
+    var challenge = await db.OtpChallenges
+        .Where(o => o.Phone == phone && o.ConsumedAtUtc == null)
+        .OrderByDescending(o => o.CreatedAtUtc)
+        .FirstOrDefaultAsync();
+    if (challenge == null)
+    {
+        return ProblemWithCode("ابتدا کد تایید شماره موبایل را دریافت کنید", 401, "otp.not_found");
+    }
+    var otpResult = challenge.VerifyAndConsume(req.OtpCode ?? string.Empty, hasher, clock.UtcNow);
+    await db.SaveChangesAsync();
+    if (otpResult.IsFailure)
+    {
+        return ProblemWithCode(otpResult.Error.Message, 401, otpResult.Error.Code);
     }
 
-    var tenantId = tenant.Id;
+    var existingPerson = await db.Persons.IgnoreQueryFilters()
+        .FirstOrDefaultAsync(p => p.TenantId == tenantId && p.MobilePhone != null && p.MobilePhone.Value == phone && p.DeletedAtUtc == null);
+    if (existingPerson != null)
+    {
+        // اتصال خودکار به شخص موجود = تصاحب داده‌های او؛ فعال‌سازی حساب برای شخص موجود فقط توسط آموزشگاه.
+        return ProblemWithCode("این شماره در آموزشگاه ثبت شده است. برای فعال‌سازی حساب با آموزشگاه تماس بگیرید", 409, "register.person_exists");
+    }
+    if (await db.Users.IgnoreQueryFilters().AnyAsync(u => u.TenantId == tenantId && u.Username == phone))
+    {
+        return ProblemWithCode("کاربری با این شماره موبایل قبلاً ثبت‌نام کرده است", 409, "register.user_exists");
+    }
+
     var defaultRole = await db.Roles.IgnoreQueryFilters()
         .FirstOrDefaultAsync(r => r.Name == "Member" && r.TenantId == tenantId);
 
     Guid personId;
-    if (existingPerson == null)
-    {
-        var fullName = req.FullName?.Trim() ?? "کاربر";
-        var nameParts = fullName.Split(' ', 2);
-        var firstName = nameParts[0];
-        var lastName = nameParts.Length > 1 ? nameParts[1] : "";
+    var fullName = req.FullName?.Trim() ?? "کاربر";
+    var nameParts = fullName.Split(' ', 2);
+    var firstName = nameParts[0];
+    var lastName = nameParts.Length > 1 ? nameParts[1] : "";
 
-        var personResult = Person.Create(
-            tenantId,
-            firstName,
-            lastName,
-            PersonType.Guardian,
-            phoneResult.Value);
-        
-        if (personResult.IsFailure)
-        {
-            return ProblemWithCode(personResult.Error.Message, 400, personResult.Error.Code);
-        }
-
-        db.Persons.Add(personResult.Value);
-        await db.SaveChangesAsync();
-        personId = personResult.Value.Id;
-    }
-    else
+    var personResult = Person.Create(
+        tenantId,
+        firstName,
+        lastName,
+        PersonType.Guardian,
+        phoneResult.Value);
+    
+    if (personResult.IsFailure)
     {
-        personId = existingPerson.Id;
+        return ProblemWithCode(personResult.Error.Message, 400, personResult.Error.Code);
     }
+
+    db.Persons.Add(personResult.Value);
+    await db.SaveChangesAsync();
+    personId = personResult.Value.Id;
 
     var username = phone;
     var passwordHash = hasher.HashPassword(password);
@@ -646,7 +708,7 @@ auth.MapPost("/register", async (RegisterRequest req, AppDbContext db, IPassword
 
     var person = await db.Persons.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == personId);
     var (role, permissions) = await ResolveRoleAndPermissionsAsync(userResult.Value, db);
-    var (accessToken, expiresInSeconds) = IssueAccessToken(userResult.Value.Id, userResult.Value.TenantId, username, role, permissions, keyBytes);
+    var (accessToken, expiresInSeconds) = IssueAccessToken(userResult.Value.Id, userResult.Value.TenantId, username, role, permissions, jwtSigning);
     var refreshToken = IssueRefreshToken(db, hasher, userResult.Value.TenantId, userResult.Value.Id, clock.UtcNow, req.DeviceId);
 
     userResult.Value.RecordLogin(clock.UtcNow);
@@ -732,7 +794,7 @@ auth.MapPost("/refresh", async (RefreshTokenRequestDto req, AppDbContext db, IPa
     stored.Revoke(now, Guid.Parse(newTokenId));
 
     var (role, permissions) = await ResolveRoleAndPermissionsAsync(user, db);
-    var (accessToken, expiresInSeconds) = IssueAccessToken(user.Id, user.TenantId, user.Username, role, permissions, keyBytes);
+    var (accessToken, expiresInSeconds) = IssueAccessToken(user.Id, user.TenantId, user.Username, role, permissions, jwtSigning);
     await db.SaveChangesAsync();
 
     return Results.Ok(new { accessToken, refreshToken = newRefreshToken, expiresInSeconds });
@@ -1213,103 +1275,26 @@ void MapUserEndpoints(RouteGroupBuilder group)
         return Results.Ok(result);
     }).RequireCapability(AppPermissions.UsersRead);
 
-    group.MapPost("/", async (CreateUserRequestDto dto, AppDbContext db, IPasswordHasher hasher, ITenantContext tenant) =>
+    group.MapPost("/", async (CreateUserRequestDto dto, AppDbContext db, IPasswordHasher hasher, ITenantContext tenant, HttpContext http) =>
     {
         var username = (dto.Username ?? "").Trim().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(username))
             return Results.BadRequest(new { error = "user.username_empty", message = "نام کاربری الزامی است" });
 
-        var rawPassword = !string.IsNullOrWhiteSpace(dto.InitialPassword)
-            ? dto.InitialPassword
-            : (!string.IsNullOrWhiteSpace(dto.Password) ? dto.Password : "Admin@123456");
-        var passwordHash = hasher.HashPassword(rawPassword);
+        // SEC-03: رمز پیش‌فرض «Admin@123456» حذف شد. اگر رمز داده نشود، رمز تصادفی غیرقابل‌حدس ذخیره می‌شود
+        // (ورود با OTP یا بازنشانی توسط کارمند مجاز).
+        var rawPassword = !string.IsNullOrWhiteSpace(dto.InitialPassword) ? dto.InitialPassword : dto.Password;
+        if (!string.IsNullOrWhiteSpace(rawPassword) && rawPassword.Trim().Length < 8)
+            return Results.BadRequest(new { error = "user.password_too_short", message = "رمز عبور باید حداقل ۸ کاراکتر باشد" });
+        var passwordHash = string.IsNullOrWhiteSpace(rawPassword)
+            ? HashUnguessablePassword(hasher)
+            : hasher.HashPassword(rawPassword.Trim());
 
         var existingUser = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.TenantId == tenant.TenantId && u.Username == username);
         if (existingUser != null)
         {
-            var isSoftDeleted = existingUser.DeletedAtUtc != null || existingUser.IsDeleted;
-            if (isSoftDeleted)
-            {
-                typeof(Entity<Guid>).GetProperty("DeletedAtUtc")?.SetValue(existingUser, null);
-                typeof(Entity<Guid>).GetProperty("IsDeleted")?.SetValue(existingUser, false);
-                existingUser.SetStatus(true);
-                existingUser.SetPassword(passwordHash);
-            }
-
-            if (string.Equals(dto.Role, "guardian", StringComparison.OrdinalIgnoreCase) || string.Equals(dto.Role, "parent", StringComparison.OrdinalIgnoreCase))
-            {
-                var guardianRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == "Guardian");
-                var rawName = (dto.FullName ?? "ولی").Trim();
-                var parts = rawName.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
-                var fn = parts.Length > 0 ? parts[0] : "ولی";
-                var ln = parts.Length > 1 ? parts[1] : "";
-                var phoneRes = PhoneNumber.Create(dto.PhoneNumber ?? "");
-                var phone = phoneRes.IsSuccess ? phoneRes.Value : null;
-
-                Person? parentPerson = null;
-                if (dto.PersonId.HasValue && dto.PersonId != Guid.Empty)
-                {
-                    parentPerson = await db.Persons.FirstOrDefaultAsync(p => p.Id == dto.PersonId.Value && p.DeletedAtUtc == null);
-                }
-                if (parentPerson == null && phone != null)
-                {
-                    parentPerson = await db.Persons.FirstOrDefaultAsync(p => p.MobilePhone == phone && p.Type == PersonType.Guardian && p.DeletedAtUtc == null);
-                }
-                if (parentPerson == null)
-                {
-                    parentPerson = await db.Persons.FirstOrDefaultAsync(p => p.Id == existingUser.PersonId && p.DeletedAtUtc == null);
-                }
-                if (parentPerson == null)
-                {
-                    var parentPersonRes = Person.Create(tenant.TenantId, fn, ln, PersonType.Guardian, phone, email: dto.Email);
-                    if (parentPersonRes.IsSuccess)
-                    {
-                        parentPerson = parentPersonRes.Value;
-                        db.Persons.Add(parentPerson);
-                    }
-                }
-                if (parentPerson != null)
-                {
-                    typeof(AppUser).GetProperty("PersonId")?.SetValue(existingUser, parentPerson.Id);
-                }
-                if (guardianRole != null)
-                {
-                    existingUser.AssignRoles([guardianRole.Id]);
-                }
-                existingUser.UpdatedAtUtc = DateTime.UtcNow;
-                await db.SaveChangesAsync();
-                return Results.Ok(new
-                {
-                    userId = existingUser.Id.ToString(),
-                    id = existingUser.Id.ToString(),
-                    username = existingUser.Username,
-                    fullName = parentPerson != null ? parentPerson.FullName : (dto.FullName ?? existingUser.Username),
-                    phoneNumber = parentPerson?.MobilePhone?.Value ?? dto.PhoneNumber ?? "",
-                    role = "parent",
-                    message = "حساب کاربری اولیا با موفقیت اصلاح و بروزرسانی شد"
-                });
-            }
-
-            if (isSoftDeleted)
-            {
-                if (dto.RoleIds != null && dto.RoleIds.Any())
-                {
-                    existingUser.AssignRoles(dto.RoleIds);
-                }
-                existingUser.UpdatedAtUtc = DateTime.UtcNow;
-                await db.SaveChangesAsync();
-                return Results.Ok(new
-                {
-                    userId = existingUser.Id.ToString(),
-                    id = existingUser.Id.ToString(),
-                    username = existingUser.Username,
-                    fullName = dto.FullName ?? existingUser.Username,
-                    phoneNumber = dto.PhoneNumber ?? "",
-                    role = dto.Role ?? "staff",
-                    message = "حساب کاربری با موفقیت احیا و فعال گردید"
-                });
-            }
-
+            // SEC-04/SEC-05: قبلاً نام کاربری تکراری باعث احیای حساب حذف‌شده، بازنشانی رمز و جایگزینی نقش/شخص
+            // حساب موجود می‌شد (از جمله حساب مالک). اکنون هر تکراری — فعال، غیرفعال یا حذف‌شده — 409 است.
             return Results.Conflict(new { error = "users.duplicate_username", message = "این نام کاربری یا شماره همراه قبلاً ثبت شده است" });
         }
 
@@ -1317,8 +1302,15 @@ void MapUserEndpoints(RouteGroupBuilder group)
         Person? person = null;
         if (dto.PersonId.HasValue && dto.PersonId != Guid.Empty)
         {
-            person = await db.Persons.FirstOrDefaultAsync(p => p.Id == dto.PersonId.Value);
-            personId = dto.PersonId.Value;
+            // شخص باید در همین آموزشگاه وجود داشته باشد و از قبل به حساب دیگری وصل نباشد.
+            person = await db.Persons.FirstOrDefaultAsync(p => p.Id == dto.PersonId.Value && p.TenantId == tenant.TenantId && p.DeletedAtUtc == null);
+            if (person == null)
+                return Results.BadRequest(new { error = "user.person_not_found", message = "شخص انتخاب‌شده یافت نشد" });
+            var linkedPersonId = person.Id;
+            var personAlreadyLinked = await db.Users.IgnoreQueryFilters().AnyAsync(u => u.TenantId == tenant.TenantId && u.PersonId == linkedPersonId && u.DeletedAtUtc == null);
+            if (personAlreadyLinked)
+                return Results.Conflict(new { error = "user.person_already_linked", message = "این شخص از قبل حساب کاربری دارد" });
+            personId = person.Id;
         }
         else
         {
@@ -1367,6 +1359,13 @@ void MapUserEndpoints(RouteGroupBuilder group)
                 roleIds.Add(matchedRole.Id);
             }
         }
+
+        // SEC-04: نقش‌ها باید متعلق به همین آموزشگاه باشند و فراخواننده فقط نقشی را اعطا کند که دسترسی‌هایش را دارد.
+        var rolesToGrant = await PrivilegeGuard.LoadTenantRolesAsync(db, tenant.TenantId, roleIds);
+        if (rolesToGrant == null)
+            return Results.BadRequest(new { error = "user.role_not_found", message = "یکی از نقش‌های انتخاب‌شده معتبر نیست" });
+        if (!PrivilegeGuard.CanGrant(http.User, rolesToGrant))
+            return PrivilegeGuard.Forbidden("user.role_escalation", "شما اجازه اعطای این نقش را ندارید");
 
         var userResult = AppUser.Create(tenant.TenantId, personId, username, passwordHash, dto.Email, roleIds, dto.AssignedBranchIds);
         if (userResult.IsFailure)
@@ -1432,11 +1431,18 @@ void MapUserEndpoints(RouteGroupBuilder group)
         });
     }).RequireCapability(AppPermissions.UsersManage);
 
-    group.MapPut("/{id:guid}", async (Guid id, UpdateUserRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+    group.MapPut("/{id:guid}", async (Guid id, UpdateUserRequestDto dto, AppDbContext db, ITenantContext tenant, HttpContext http) =>
     {
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && u.DeletedAtUtc == null);
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && u.TenantId == tenant.TenantId && u.DeletedAtUtc == null);
         if (user == null)
             return Results.NotFound(new { error = "user_not_found", message = "کاربر یافت نشد" });
+
+        // SEC-04: مدیر نمی‌تواند حساب بالاتر از خودش (مثلاً مالک) را تغییر دهد و نقش/وضعیت خودش را هم عوض نمی‌کند.
+        if (!await PrivilegeGuard.CanManageUserAsync(http.User, db, user))
+            return PrivilegeGuard.Forbidden("user.target_privileged", "شما اجازه تغییر این حساب را ندارید");
+        var isSelf = PrivilegeGuard.CallerUserId(http.User) == user.Id;
+        if (isSelf && (dto.IsActive.HasValue || !string.IsNullOrWhiteSpace(dto.Role)))
+            return PrivilegeGuard.Forbidden("user.self_modification", "تغییر نقش یا وضعیت حساب خودتان مجاز نیست");
 
         var person = await db.Persons.FirstOrDefaultAsync(p => p.Id == user.PersonId);
         if (person != null && !string.IsNullOrWhiteSpace(dto.FullName))
@@ -1457,6 +1463,10 @@ void MapUserEndpoints(RouteGroupBuilder group)
         if (dto.IsActive.HasValue)
         {
             user.SetStatus(dto.IsActive.Value);
+            if (!dto.IsActive.Value)
+            {
+                await RevokeAllRefreshTokensAsync(db, user.Id, DateTime.UtcNow);
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(dto.Role))
@@ -1472,9 +1482,11 @@ void MapUserEndpoints(RouteGroupBuilder group)
                 "manager" => "academymanager",
                 _ => dto.Role.ToLower()
             };
-            var matchedRole = await db.Roles.FirstOrDefaultAsync(r => r.Name.ToLower() == targetRoleName || r.Name.ToLower() == dto.Role.ToLower());
+            var matchedRole = await db.Roles.FirstOrDefaultAsync(r => r.TenantId == tenant.TenantId && (r.Name.ToLower() == targetRoleName || r.Name.ToLower() == dto.Role.ToLower()));
             if (matchedRole != null)
             {
+                if (!PrivilegeGuard.CanGrant(http.User, new[] { matchedRole }))
+                    return PrivilegeGuard.Forbidden("user.role_escalation", "شما اجازه اعطای این نقش را ندارید");
                 user.AssignRoles(new[] { matchedRole.Id });
             }
             if (person != null && (string.Equals(dto.Role, "guardian", StringComparison.OrdinalIgnoreCase) || string.Equals(dto.Role, "parent", StringComparison.OrdinalIgnoreCase)))
@@ -1501,7 +1513,7 @@ void MapUserEndpoints(RouteGroupBuilder group)
         });
     }).RequireCapability(AppPermissions.UsersManage);
 
-    group.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+    group.MapDelete("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext tenant, HttpContext http) =>
     {
         var user = await db.Users.FirstOrDefaultAsync(u => (u.Id == id || u.PersonId == id) && u.DeletedAtUtc == null);
         Person? personOnly = null;
@@ -1535,10 +1547,20 @@ void MapUserEndpoints(RouteGroupBuilder group)
         if (user != null && user.Username.Equals("admin", StringComparison.OrdinalIgnoreCase))
             return Results.BadRequest(new { error = "admin_protected", message = "حساب کاربری مدیر ارشد سیستم (admin) غیرقابل حذف است" });
 
+        // SEC-04: حذف حساب هم‌سطح یا بالاتر (مثلاً مالک) و حذف حساب خود مجاز نیست.
+        if (user != null)
+        {
+            if (PrivilegeGuard.CallerUserId(http.User) == user.Id)
+                return PrivilegeGuard.Forbidden("user.self_modification", "حذف حساب خودتان مجاز نیست");
+            if (!await PrivilegeGuard.CanManageUserAsync(http.User, db, user))
+                return PrivilegeGuard.Forbidden("user.target_privileged", "شما اجازه حذف این حساب را ندارید");
+        }
+
         var now = DateTime.UtcNow;
         if (user != null)
         {
             user.SoftDelete(now);
+            await RevokeAllRefreshTokensAsync(db, user.Id, now);
         }
 
         var personIdToClean = user?.PersonId ?? (personOnly?.Id ?? Guid.Empty);
@@ -1559,17 +1581,24 @@ void MapUserEndpoints(RouteGroupBuilder group)
         return Results.Ok(new { success = true, message = "کاربر با موفقیت غیرفعال و حذف شد" });
     }).RequireCapability(AppPermissions.UsersManage);
 
-    group.MapPost("/{id:guid}/reset-password", async (Guid id, ResetUserPasswordRequestDto dto, AppDbContext db, IPasswordHasher hasher, ITenantContext tenant) =>
+    group.MapPost("/{id:guid}/reset-password", async (Guid id, ResetUserPasswordRequestDto dto, AppDbContext db, IPasswordHasher hasher, ITenantContext tenant, HttpContext http) =>
     {
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && u.DeletedAtUtc == null);
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && u.TenantId == tenant.TenantId && u.DeletedAtUtc == null);
         if (user == null)
             return Results.NotFound(new { error = "user_not_found", message = "کاربر یافت نشد" });
+
+        // SEC-04: مدیر نمی‌تواند رمز مالک (یا هر حساب با دسترسی بیشتر از خودش) را بازنشانی کند.
+        if (!await PrivilegeGuard.CanManageUserAsync(http.User, db, user))
+            return PrivilegeGuard.Forbidden("user.target_privileged", "شما اجازه بازنشانی رمز این حساب را ندارید");
 
         var newPass = dto.NewInitialPassword ?? dto.NewPassword;
         if (string.IsNullOrWhiteSpace(newPass))
             return Results.BadRequest(new { error = "password_empty", message = "رمز عبور جدید الزامی است" });
+        if (newPass.Trim().Length < 8)
+            return Results.BadRequest(new { error = "password_too_short", message = "رمز عبور باید حداقل ۸ کاراکتر باشد" });
 
         user.SetPassword(hasher.HashPassword(newPass.Trim()));
+        await RevokeAllRefreshTokensAsync(db, user.Id, DateTime.UtcNow);
         await db.SaveChangesAsync();
 
         return Results.Ok(new { success = true, message = "رمز عبور با موفقیت بازنشانی شد" });
@@ -1699,15 +1728,9 @@ people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStuden
     var existingUser = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.TenantId == tenant.TenantId && u.Username == username);
     if (existingUser != null)
     {
-        typeof(Entity<Guid>).GetProperty("DeletedAtUtc")?.SetValue(existingUser, null);
-        typeof(Entity<Guid>).GetProperty("IsDeleted")?.SetValue(existingUser, false);
-        existingUser.SetStatus(true);
-        typeof(AppUser).GetProperty("PersonId")?.SetValue(existingUser, personResult.Value.Id);
-        if (studentRole != null)
-        {
-            existingUser.AssignRoles([studentRole.Id]);
-        }
-        existingUser.UpdatedAtUtc = DateTime.UtcNow;
+        // SEC-05: قبلاً اگر نام کاربری (موبایل/کد ملی) از قبل وجود داشت — حتی حساب حذف‌شده یا غیرفعال یا
+        // حساب مالک — با Reflection احیا، به این شخص وصل و نقشش جایگزین می‌شد (تصاحب حساب). اکنون حساب موجود
+        // دست‌نخورده می‌ماند و این شخص بدون حساب ورود ساخته می‌شود؛ اتصال حساب فقط از مدیریت کاربران ممکن است.
     }
     else
     {
@@ -1715,7 +1738,7 @@ people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStuden
             tenant.TenantId,
             personResult.Value.Id,
             username,
-            hasher.HashPassword("123456"),
+            HashUnguessablePassword(hasher),
             dto.Email,
             studentRole != null ? [studentRole.Id] : null);
 
@@ -2107,16 +2130,9 @@ people.MapPost("/guardians", async (CreateGuardianDto dto, IValidator<CreateGuar
     var existingUser = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.TenantId == tenant.TenantId && u.Username == username);
     if (existingUser != null)
     {
-        typeof(Entity<Guid>).GetProperty("DeletedAtUtc")?.SetValue(existingUser, null);
-        typeof(Entity<Guid>).GetProperty("IsDeleted")?.SetValue(existingUser, false);
-        existingUser.SetStatus(true);
-        // انتساب قطعی به شخص ولی و نقش اولیا (اصلاح موارد ثبت‌شده نادرست قبلی)
-        typeof(AppUser).GetProperty("PersonId")?.SetValue(existingUser, personResult.Value.Id);
-        if (guardianRole != null)
-        {
-            existingUser.AssignRoles([guardianRole.Id]);
-        }
-        existingUser.UpdatedAtUtc = DateTime.UtcNow;
+        // SEC-05: قبلاً اگر نام کاربری (موبایل/کد ملی) از قبل وجود داشت — حتی حساب حذف‌شده یا غیرفعال یا
+        // حساب مالک — با Reflection احیا، به این شخص وصل و نقشش جایگزین می‌شد (تصاحب حساب). اکنون حساب موجود
+        // دست‌نخورده می‌ماند و این شخص بدون حساب ورود ساخته می‌شود؛ اتصال حساب فقط از مدیریت کاربران ممکن است.
     }
     else
     {
@@ -2124,7 +2140,7 @@ people.MapPost("/guardians", async (CreateGuardianDto dto, IValidator<CreateGuar
             tenant.TenantId,
             personResult.Value.Id,
             username,
-            hasher.HashPassword("123456"),
+            HashUnguessablePassword(hasher),
             dto.Email,
             guardianRole != null ? [guardianRole.Id] : null);
 
@@ -2231,15 +2247,9 @@ people.MapPost("/teachers", async (CreateTeacherDto dto, IValidator<CreateTeache
     var existingUser = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.TenantId == tenant.TenantId && u.Username == username);
     if (existingUser != null)
     {
-        typeof(Entity<Guid>).GetProperty("DeletedAtUtc")?.SetValue(existingUser, null);
-        typeof(Entity<Guid>).GetProperty("IsDeleted")?.SetValue(existingUser, false);
-        existingUser.SetStatus(true);
-        typeof(AppUser).GetProperty("PersonId")?.SetValue(existingUser, personResult.Value.Id);
-        if (teacherRole != null)
-        {
-            existingUser.AssignRoles([teacherRole.Id]);
-        }
-        existingUser.UpdatedAtUtc = DateTime.UtcNow;
+        // SEC-05: قبلاً اگر نام کاربری (موبایل/کد ملی) از قبل وجود داشت — حتی حساب حذف‌شده یا غیرفعال یا
+        // حساب مالک — با Reflection احیا، به این شخص وصل و نقشش جایگزین می‌شد (تصاحب حساب). اکنون حساب موجود
+        // دست‌نخورده می‌ماند و این شخص بدون حساب ورود ساخته می‌شود؛ اتصال حساب فقط از مدیریت کاربران ممکن است.
     }
     else
     {
@@ -2247,7 +2257,7 @@ people.MapPost("/teachers", async (CreateTeacherDto dto, IValidator<CreateTeache
             tenant.TenantId,
             personResult.Value.Id,
             username,
-            hasher.HashPassword("123456"),
+            HashUnguessablePassword(hasher),
             dto.Email,
             teacherRole != null ? [teacherRole.Id] : null);
 
@@ -2403,15 +2413,9 @@ people.MapPost("/staff", async (CreateStaffDto dto, IValidator<CreateStaffDto> v
     var existingUser = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.TenantId == tenant.TenantId && u.Username == username);
     if (existingUser != null)
     {
-        typeof(Entity<Guid>).GetProperty("DeletedAtUtc")?.SetValue(existingUser, null);
-        typeof(Entity<Guid>).GetProperty("IsDeleted")?.SetValue(existingUser, false);
-        existingUser.SetStatus(true);
-        typeof(AppUser).GetProperty("PersonId")?.SetValue(existingUser, personResult.Value.Id);
-        if (staffRole != null)
-        {
-            existingUser.AssignRoles([staffRole.Id]);
-        }
-        existingUser.UpdatedAtUtc = DateTime.UtcNow;
+        // SEC-05: قبلاً اگر نام کاربری (موبایل/کد ملی) از قبل وجود داشت — حتی حساب حذف‌شده یا غیرفعال یا
+        // حساب مالک — با Reflection احیا، به این شخص وصل و نقشش جایگزین می‌شد (تصاحب حساب). اکنون حساب موجود
+        // دست‌نخورده می‌ماند و این شخص بدون حساب ورود ساخته می‌شود؛ اتصال حساب فقط از مدیریت کاربران ممکن است.
     }
     else
     {
@@ -2419,7 +2423,7 @@ people.MapPost("/staff", async (CreateStaffDto dto, IValidator<CreateStaffDto> v
             tenant.TenantId,
             personResult.Value.Id,
             username,
-            hasher.HashPassword("123456"),
+            HashUnguessablePassword(hasher),
             dto.Email,
             staffRole != null ? [staffRole.Id] : null);
 
@@ -5946,42 +5950,53 @@ finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, AppDb
         return Results.Content(existingRecord.ResponseBody, "application/json", statusCode: existingRecord.StatusCode);
     }
 
-    Invoice? invoice = null;
-    if (dto.InvoiceId.HasValue && dto.InvoiceId.Value != Guid.Empty)
+    // SEC-08: پرداخت آنلاین فقط برای یک فاکتور واقعیِ قابل پرداخت؛ مبلغ از سرور (حداکثر مانده فاکتور).
+    if (!dto.InvoiceId.HasValue || dto.InvoiceId.Value == Guid.Empty)
     {
-        invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == dto.InvoiceId.Value);
+        return Results.BadRequest(new { error = "payment.invoice_required", message = "شناسه فاکتور برای پرداخت آنلاین الزامی است" });
     }
 
-    var amountRials = dto.AmountRials > 0
-        ? dto.AmountRials
-        : (invoice != null ? invoice.RemainingAmount.Rials : (dto.AmountTomans > 0 ? dto.AmountTomans * 10 : 0));
-
-    if (amountRials <= 0)
+    var invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == dto.InvoiceId.Value && i.TenantId == tenant.TenantId);
+    if (invoice == null)
     {
-        return Results.BadRequest(new { error = "payment.invalid_amount", message = "مبلغ پرداخت باید بزرگتر از صفر باشد" });
+        return Results.NotFound(new { error = "payment.invoice_not_found", message = "فاکتور یافت نشد" });
     }
+    if (invoice.Status == InvoiceStatus.Cancelled || invoice.Status == InvoiceStatus.Paid || invoice.RemainingAmount.Rials <= 0)
+    {
+        return Results.Conflict(new { error = "payment.invoice_not_payable", message = "این فاکتور قابل پرداخت نیست" });
+    }
+
+    var requestedRials = dto.AmountRials > 0 ? dto.AmountRials : (dto.AmountTomans > 0 ? dto.AmountTomans * 10 : 0);
+    var amountRials = requestedRials > 0 && requestedRials <= invoice.RemainingAmount.Rials
+        ? requestedRials
+        : invoice.RemainingAmount.Rials;
 
     var amount = Money.FromRials(amountRials);
 
-    // دریافت ApiKey و IsSandbox از appsettings (IConfiguration) در صورت عدم ارسال در DTO
+    // کلید API و حالت Sandbox فقط از Configuration سرور؛ dto.ApiKey و dto.Gateway نادیده گرفته می‌شوند
+    // مگر در محیط توسعه/تست.
     var configApiKey = config["PayPing:ApiKey"] ?? config["PaymentGateway:PayPing:ApiKey"];
     var configIsSandbox = config.GetValue<bool?>("PayPing:IsSandbox") ?? config.GetValue<bool?>("PaymentGateway:PayPing:IsSandbox") ?? false;
-    var effectiveApiKey = !string.IsNullOrWhiteSpace(dto.ApiKey) ? dto.ApiKey : configApiKey;
+    var effectiveApiKey = configApiKey;
 
-    var isSandbox = string.Equals(dto.Gateway, "SANDBOX", StringComparison.OrdinalIgnoreCase) ||
+    var isSandbox = paymentSandboxAllowed && (
+                    string.Equals(dto.Gateway, "SANDBOX", StringComparison.OrdinalIgnoreCase) ||
                     configIsSandbox ||
-                    string.IsNullOrWhiteSpace(effectiveApiKey) ||
-                    effectiveApiKey.StartsWith("SANDBOX", StringComparison.OrdinalIgnoreCase);
+                    string.IsNullOrWhiteSpace(effectiveApiKey));
 
-    var callback = !string.IsNullOrWhiteSpace(dto.CallbackUrl)
-        ? dto.CallbackUrl
-        : "/api/v1/finance/payments/callback";
+    if (!isSandbox && string.IsNullOrWhiteSpace(effectiveApiKey))
+    {
+        return Results.Json(new { error = "payment.gateway_not_configured", message = "درگاه پرداخت آنلاین پیکربندی نشده است" }, statusCode: 503);
+    }
+
+    // آدرس بازگشت از Configuration سرور (نه از کلاینت) — جلوگیری از Open Redirect.
+    var callback = config["PaymentGateway:CallbackUrl"] ?? "/api/v1/finance/payments/callback";
 
     var meta = new PaymentMetadata(
-        invoice?.Id ?? Guid.Empty,
-        invoice?.StudentPersonId ?? Guid.Empty,
+        invoice.Id,
+        invoice.StudentPersonId,
         dto.PayerMobile,
-        dto.Description ?? (invoice != null ? $"پرداخت فاکتور {invoice.InvoiceNumber}" : "پرداخت آنلاین"),
+        $"پرداخت فاکتور {invoice.InvoiceNumber}",
         dto.IdempotencyKey);
 
     string paymentCode;
@@ -6010,7 +6025,7 @@ finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, AppDb
 
     var paymentTx = PaymentTransaction.Initiate(
         tenant.TenantId,
-        invoice?.Id ?? Guid.Empty,
+        invoice.Id,
         amount,
         dto.IdempotencyKey,
         gateway: isSandbox ? "PayPingSandbox" : "PayPing",
@@ -6048,7 +6063,7 @@ finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, AppDb
     await db.SaveChangesAsync();
 
     return Results.Ok(resObj);
-}).RequireCapability(AppPermissions.FinanceCollect);
+}).RequireAnyCapability(AppPermissions.FinancePayOnline, AppPermissions.FinanceCollect);
 
 // --- PayPing API v3: Payment Verification & Settlement ---
 finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbContext db, PayPingPaymentGateway paypingGateway, PayPingSandboxGateway sandboxGateway, IConfiguration config, IClock clock, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
@@ -6069,9 +6084,15 @@ finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbCont
     }
 
     var tx = await db.PaymentTransactions
-        .FirstOrDefaultAsync(t => t.PaymentCode == dto.PaymentCode || t.Authority == dto.PaymentCode);
+        .FirstOrDefaultAsync(t => t.TenantId == tenant.TenantId && (t.PaymentCode == dto.PaymentCode || t.Authority == dto.PaymentCode));
 
-    if (tx != null && tx.Status == PaymentStatus.Verified)
+    // SEC-08: فقط تراکنشی که خود سرور ایجاد کرده قابل تأیید است؛ مبلغ مورد انتظار همیشه از همان تراکنش.
+    if (tx == null)
+    {
+        return Results.NotFound(new { isSuccess = false, error = "payment.transaction_not_found", message = "تراکنش پرداخت یافت نشد" });
+    }
+
+    if (tx.Status == PaymentStatus.Verified)
     {
         return Results.Ok(new
         {
@@ -6085,19 +6106,21 @@ finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbCont
         });
     }
 
-    var expectedAmount = tx != null && tx.Amount.Rials > 0
-        ? tx.Amount
-        : Money.FromTomans(dto.AmountTomans > 0 ? dto.AmountTomans : (dto.AmountRials > 0 ? dto.AmountRials / 10 : 1000));
+    var expectedAmount = tx.Amount;
 
-    // دریافت ApiKey و IsSandbox از appsettings (IConfiguration) در صورت عدم ارسال در DTO
     var configApiKey = config["PayPing:ApiKey"] ?? config["PaymentGateway:PayPing:ApiKey"];
-    var configIsSandbox = config.GetValue<bool?>("PayPing:IsSandbox") ?? config.GetValue<bool?>("PaymentGateway:PayPing:IsSandbox") ?? false;
-    var effectiveApiKey = !string.IsNullOrWhiteSpace(dto.ApiKey) ? dto.ApiKey : configApiKey;
+    var effectiveApiKey = configApiKey;
 
-    var isSandbox = (tx != null && tx.GatewayProvider == "PayPingSandbox") ||
-                    configIsSandbox ||
-                    string.IsNullOrWhiteSpace(effectiveApiKey) ||
-                    effectiveApiKey.StartsWith("SANDBOX", StringComparison.OrdinalIgnoreCase);
+    // تراکنش Sandbox خارج از محیط توسعه/تست هرگز تسویه نمی‌شود.
+    var isSandbox = tx.GatewayProvider == "PayPingSandbox";
+    if (isSandbox && !paymentSandboxAllowed)
+    {
+        return Results.BadRequest(new { isSuccess = false, error = "payment.sandbox_not_allowed", message = "تراکنش آزمایشی در این محیط قابل تأیید نیست" });
+    }
+    if (!isSandbox && string.IsNullOrWhiteSpace(effectiveApiKey))
+    {
+        return Results.Json(new { isSuccess = false, error = "payment.gateway_not_configured", message = "درگاه پرداخت آنلاین پیکربندی نشده است" }, statusCode: 503);
+    }
 
     Result<Acadora.Modules.Finance.Domain.Gateways.PaymentVerificationResult> verifyResult;
     if (isSandbox)
@@ -6111,7 +6134,7 @@ finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbCont
 
     if (verifyResult.IsFailure || !verifyResult.Value.IsSuccess)
     {
-        tx?.MarkFailed(verifyResult.Error?.Message ?? verifyResult.Value?.ErrorMessage ?? "پرداخت تایید نشد");
+        tx.MarkFailed(verifyResult.Error?.Message ?? verifyResult.Value?.ErrorMessage ?? "پرداخت تایید نشد");
         await db.SaveChangesAsync();
         return Results.BadRequest(new
         {
@@ -6126,7 +6149,6 @@ finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbCont
     var cardMasked = verifyResult.Value.CardNumberMasked;
 
     Invoice? invoice = null;
-    if (tx != null)
     {
         tx.Verify(trackingCode, refId, cardMasked);
         if (tx.InvoiceId != Guid.Empty)
@@ -6182,12 +6204,16 @@ finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbCont
     }
 
     return Results.Ok(resObj);
-}).RequireCapability(AppPermissions.FinanceCollect);
+}).RequireAnyCapability(AppPermissions.FinancePayOnline, AppPermissions.FinanceCollect);
 
 // --- PayPing API v3: Web Callback Landing ---
 finance.MapGet("/payments/callback", (string? code, string? paymentCode, string? refId, string? clientRefId) =>
 {
-    var resolvedCode = !string.IsNullOrWhiteSpace(paymentCode) ? paymentCode : code;
+    // H-11: پارامترهای بازگشت درگاه قبل از درج در HTML کدگذاری می‌شوند (جلوگیری از XSS بازتابی).
+    var rawCode = !string.IsNullOrWhiteSpace(paymentCode) ? paymentCode : code;
+    var resolvedCode = rawCode == null ? null : System.Net.WebUtility.HtmlEncode(rawCode);
+    var encodedLinkCode = Uri.EscapeDataString(rawCode ?? string.Empty);
+    var encodedRefId = Uri.EscapeDataString(refId ?? string.Empty);
     var html = $@"<!DOCTYPE html>
 <html lang=""fa"" dir=""rtl"">
 <head>
@@ -6210,7 +6236,7 @@ finance.MapGet("/payments/callback", (string? code, string? paymentCode, string?
         <h2>تراکنش درگاه پی‌پینگ انجام شد</h2>
         <p>عملیات پرداخت با موفقیت ثبت گردید. لطفاً به اپلیکیشن بازگردید.</p>
         <div class=""code-box"">کد پرداخت: {resolvedCode ?? "—"}</div>
-        <a class=""btn"" href=""acadora://payment/result?paymentCode={resolvedCode}&refId={refId}"">بازگشت به اپلیکیشن</a>
+        <a class=""btn"" href=""acadora://payment/result?paymentCode={encodedLinkCode}&amp;refId={encodedRefId}"">بازگشت به اپلیکیشن</a>
     </div>
 </body>
 </html>";
@@ -6251,17 +6277,22 @@ finance.MapPost("/payments/receipts", async (SubmitManualReceiptDto dto, IValida
         status = receipt.Value.Status.ToString(),
         message = "رسید پرداخت دستی با موفقیت ثبت شد و در صف تأیید منشی قرار گرفت"
     });
-}).RequireCapability(AppPermissions.FinanceCollect);
+}).RequireAnyCapability(AppPermissions.FinancePayOnline, AppPermissions.FinanceCollect);
 
-finance.MapPost("/payments/receipts/{id:guid}/review", async (Guid id, ReviewManualReceiptDto dto, AppDbContext db, IClock clock, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
+finance.MapPost("/payments/receipts/{id:guid}/review", async (Guid id, ReviewManualReceiptDto dto, AppDbContext db, IClock clock, ITenantContext tenant, WebhookDispatcherEngine webhooks, HttpContext http) =>
 {
-    var receipt = await db.ManualPaymentReceipts.FirstOrDefaultAsync(r => r.Id == id);
+    var receipt = await db.ManualPaymentReceipts.FirstOrDefaultAsync(r => r.Id == id && r.TenantId == tenant.TenantId);
     if (receipt == null)
         return Results.NotFound(new { error = "رسید پرداخت یافت نشد" });
 
+    // SEC-07: تأییدکننده از توکن تعیین می‌شود، نه از بدنه درخواست (dto.StaffPersonId نادیده گرفته می‌شود).
+    var reviewerPersonId = await ResolveCallerPersonIdAsync(http, db);
+    if (reviewerPersonId == null)
+        return Results.Unauthorized();
+
     if (dto.IsApproved)
     {
-        var approveResult = receipt.Approve(dto.StaffPersonId, clock.UtcNow);
+        var approveResult = receipt.Approve(reviewerPersonId.Value, clock.UtcNow);
         if (approveResult.IsFailure)
             return Results.Conflict(new { error = approveResult.Error });
 
@@ -6297,7 +6328,7 @@ finance.MapPost("/payments/receipts/{id:guid}/review", async (Guid id, ReviewMan
     }
     else
     {
-        var rejectResult = receipt.Reject(dto.StaffPersonId, dto.RejectionReason ?? string.Empty, clock.UtcNow);
+        var rejectResult = receipt.Reject(reviewerPersonId.Value, dto.RejectionReason ?? string.Empty, clock.UtcNow);
         if (rejectResult.IsFailure)
             return Results.Conflict(new { error = rejectResult.Error });
 
@@ -7097,7 +7128,7 @@ workflows.MapPost("/instances/{id:guid}/transition", async (Guid id, WorkflowTra
         roleRequired = instance.CurrentRoleRequired,
         message = "اقدام در گردش کار با موفقیت ثبت شد"
     });
-}).RequireAuthorization();
+}).RequireAnyCapability(AppPermissions.StudentsUpdate, AppPermissions.StaffManage);
 
 // --- Phase 10: CRM, B2C Portals, Renewal & Referral Engine ---
 var crm = app.MapGroup("/api/v1/crm").WithTags("CRM & Leads");
@@ -8595,7 +8626,7 @@ var access = app.MapGroup("/api/v1/access").WithTags("Access Control & Kiosk");
 
 access.MapGet("/dynamic-qr/{studentId:guid}", (Guid studentId, TotpQrSecurityEngine totpEngine) =>
 {
-    var tokenResult = totpEngine.GenerateDynamicToken(studentId, "dynamic-qr-student-secret");
+    var tokenResult = totpEngine.GenerateDynamicToken(studentId, qrStudentSecret);
     return Results.Ok(new
     {
         studentId = studentId,
@@ -8618,7 +8649,7 @@ access.MapGet("/my-qr", (HttpContext httpContext, TotpQrSecurityEngine totpEngin
         return Results.Unauthorized();
     }
 
-    var tokenResult = totpEngine.GenerateDynamicToken(currentUserId, "dynamic-qr-kiosk-user-secret", stepSeconds: KioskQrStepSeconds);
+    var tokenResult = totpEngine.GenerateDynamicToken(currentUserId, qrKioskUserSecret, stepSeconds: KioskQrStepSeconds);
     var windowStartUnix = (long)(tokenResult.ExpiresAtUtc.AddSeconds(-KioskQrStepSeconds) - DateTime.UnixEpoch).TotalSeconds;
     return Results.Ok(new
     {
@@ -8636,7 +8667,7 @@ access.MapPost("/scan-user", async (ScanUserAccessEventRequestDto dto, TotpQrSec
 {
     if (dto.Method == AccessMethod.DynamicQR)
     {
-        var isValid = totpEngine.ValidateDynamicToken(dto.UserId, dto.DynamicToken ?? string.Empty, "dynamic-qr-kiosk-user-secret", stepSeconds: KioskQrStepSeconds);
+        var isValid = totpEngine.ValidateDynamicToken(dto.UserId, dto.DynamicToken ?? string.Empty, qrKioskUserSecret, stepSeconds: KioskQrStepSeconds);
         if (!isValid)
             return Results.BadRequest(new { error = "کد QR منقضی شده یا نامعتبر است" });
     }
@@ -8685,7 +8716,7 @@ access.MapPost("/scan", async (ScanAccessEventRequestDto dto, IValidator<ScanAcc
 
     if (dto.Method == AccessMethod.DynamicQR && !string.IsNullOrWhiteSpace(dto.DynamicToken))
     {
-        var isValid = totpEngine.ValidateDynamicToken(dto.StudentId, dto.DynamicToken, "dynamic-qr-student-secret");
+        var isValid = totpEngine.ValidateDynamicToken(dto.StudentId, dto.DynamicToken, qrStudentSecret);
         if (!isValid)
             return Results.BadRequest(new { error = "کد QR پویا منقضی شده یا نامعتبر است" });
     }
@@ -9853,7 +9884,7 @@ gamification.MapPost("/award-points", async (AwardGamificationPointsRequestDto d
         availablePoints = profile.CurrentAvailablePoints,
         badgesCount = profile.Badges.Count
     });
-});
+}).RequireAnyCapability(AppPermissions.AttendanceMark, AppPermissions.StudentsUpdate);
 
 gamification.MapPost("/redeem-reward", async (RedeemGamificationRewardRequestDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {
@@ -11158,7 +11189,7 @@ messagingOps.MapPost("/", async (CreateAnnouncementDto dto, AppDbContext db, ITe
         isUrgent = ann.Value.IsUrgent,
         message = "اطلاعیه جدید با موفقیت منتشر شد"
     });
-});
+}).RequireCapability(AppPermissions.CommsSend);
 
 messagingOps.MapGet("/feed", async (AppDbContext db) =>
 {
@@ -11786,33 +11817,42 @@ formsOps.MapGet("/my-requests", async (Guid? studentPersonId, AppDbContext db, I
     }));
 });
 
-formsOps.MapPost("/{id:guid}/approve", async (Guid id, ReviewSelfServiceRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+formsOps.MapPost("/{id:guid}/approve", async (Guid id, ReviewSelfServiceRequestDto dto, AppDbContext db, ITenantContext tenant, HttpContext http) =>
 {
     var request = await db.StudentSelfServiceRequests.FirstOrDefaultAsync(r => r.Id == id && r.TenantId == tenant.TenantId);
     if (request == null)
         return Results.NotFound(new { error = "self_service.not_found", message = "درخواست یافت نشد" });
 
-    var approveResult = request.Approve(dto.StaffPersonId, dto.Notes);
+    // SEC-14: تأییدکننده از توکن (نه dto.StaffPersonId) و فقط کارمند دارای students.update.
+    var reviewerPersonId = await ResolveCallerPersonIdAsync(http, db);
+    if (reviewerPersonId == null)
+        return Results.Unauthorized();
+
+    var approveResult = request.Approve(reviewerPersonId.Value, dto.Notes);
     if (approveResult.IsFailure)
         return Results.BadRequest(new { error = approveResult.Error.Code, message = approveResult.Error.Message });
 
     await db.SaveChangesAsync();
     return Results.Ok(new { id = request.Id, status = request.Status.ToString(), message = "درخواست با موفقیت تایید شد" });
-});
+}).RequireCapability(AppPermissions.StudentsUpdate);
 
-formsOps.MapPost("/{id:guid}/reject", async (Guid id, RejectSelfServiceRequestDto dto, AppDbContext db, ITenantContext tenant) =>
+formsOps.MapPost("/{id:guid}/reject", async (Guid id, RejectSelfServiceRequestDto dto, AppDbContext db, ITenantContext tenant, HttpContext http) =>
 {
     var request = await db.StudentSelfServiceRequests.FirstOrDefaultAsync(r => r.Id == id && r.TenantId == tenant.TenantId);
     if (request == null)
         return Results.NotFound(new { error = "self_service.not_found", message = "درخواست یافت نشد" });
 
-    var rejectResult = request.Reject(dto.StaffPersonId, dto.RejectionReason);
+    var reviewerPersonId = await ResolveCallerPersonIdAsync(http, db);
+    if (reviewerPersonId == null)
+        return Results.Unauthorized();
+
+    var rejectResult = request.Reject(reviewerPersonId.Value, dto.RejectionReason);
     if (rejectResult.IsFailure)
         return Results.BadRequest(new { error = rejectResult.Error.Code, message = rejectResult.Error.Message });
 
     await db.SaveChangesAsync();
     return Results.Ok(new { id = request.Id, status = request.Status.ToString(), message = "درخواست رد شد" });
-});
+}).RequireCapability(AppPermissions.StudentsUpdate);
 
 // --- Digital Enrollment Contract & PKI Signature (ACD-13003) ---
 var contractOps = app.MapGroup("/api/v1/academic/enrollment-contracts").WithTags("Digital Enrollment Contracts");
@@ -12197,7 +12237,8 @@ contractOps.MapPost("/{id:guid}/sign", async (Guid id, SignContractDto dto, AppD
 
 contractOps.MapPost("/{id:guid}/verify-payment", async (Guid id, VerifyContractPaymentDto dto, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
-    var contract = await db.DigitalEnrollmentContracts.FirstOrDefaultAsync(c => c.Id == id);
+    // SEC-13: قبلاً هر کاربر واردشده (حتی هنرجو) می‌توانست پرداخت قرارداد را «تأیید» کند؛ اکنون فقط finance.collect.
+    var contract = await db.DigitalEnrollmentContracts.FirstOrDefaultAsync(c => c.Id == id && c.TenantId == tenant.TenantId);
     if (contract == null)
         return Results.NotFound(new { error = "پرونده ثبت‌نام و قرارداد مورد نظر یافت نشد" });
 
@@ -12233,7 +12274,7 @@ contractOps.MapPost("/{id:guid}/verify-payment", async (Guid id, VerifyContractP
             ? "واریزی کارت‌به‌کارت با موفقیت تایید و وضعیت پرونده تسویه گردید."
             : "فیش واریزی رد شد و وضعیت پرونده به نیازمند پیگیری تغییر یافت."
     });
-}).RequireAuthorization();
+}).RequireCapability(AppPermissions.FinanceCollect);
 
 contractOps.MapDelete("/{id}", async (string id, AppDbContext db, ITenantContext tenant, ITenantCacheService cache) =>
 {
@@ -12273,7 +12314,7 @@ contractOps.MapDelete("/{id}", async (string id, AppDbContext db, ITenantContext
         trackingCode = contract.ContractTrackingCode,
         message = "پرونده ثبت‌نام و قرارداد با موفقیت حذف گردید."
     });
-}).RequireAuthorization();
+}).RequireCapability(AppPermissions.StudentsUpdate);
 
 // --- Holistic Student Progress Report Card (ACD-12001) ---
 academic.MapGet("/students/{id:guid}/report-card", (Guid id) =>
@@ -13012,7 +13053,7 @@ conflictOps.MapPost("/{id:guid}/resolve", (Guid id, ResolveConflictDto dto) =>
         resolvedAtUtc = DateTime.UtcNow,
         message = $"تعارض همگام‌سازی با انتخاب استراتژی «{dto.ChosenResolution}» با موفقیت حل و اعمال گردید."
     });
-});
+}).RequireCapability(AppPermissions.AttendanceCorrect);
 
 // --- Dynamic Custom Report Builder (Section 39) ---
 var reportOps = app.MapGroup("/api/v1/reports/custom").WithTags("Dynamic Report Builder").RequireCapability(AppPermissions.ReportsView);
@@ -13300,8 +13341,9 @@ END $$;";
 
         // فقط در محیط توسعه/تست داده نمایشی درج شود؛ در پروداکشن سیستم باید خالی
         // شروع شود تا مدیر آموزشگاه، کلاس/دوره/کاربران واقعی را خودش تعریف کند.
-        var isDbUnseeded = !db.Tenants.IgnoreQueryFilters().Any() || !db.Users.IgnoreQueryFilters().Any(u => u.Username.ToLower() == "admin");
-        var allowDemoSeed = isDbUnseeded || app.Environment.IsDevelopment() || isInMemoryTesting || isRlsTesting;
+        // SEC-01: قبلاً روی هر دیتابیس خالی (از جمله پروداکشن) هم Seed اجرا می‌شد و حساب admin با رمز شناخته‌شده
+        // «Admin@123456» می‌ساخت. آموزشگاه واقعی فقط از مسیر Onboarding (با ورود OTP مالک) ساخته می‌شود.
+        var allowDemoSeed = app.Environment.IsDevelopment() || isInMemoryTesting || isRlsTesting;
         if (allowDemoSeed)
         {
             DbSeeder.SeedAsync(db, hasher).GetAwaiter().GetResult();
@@ -13417,7 +13459,7 @@ notificationsGroup.MapPost("/send", async (SendPushNotificationRequest req, AppD
     }
 
     return Results.BadRequest(new { error = "notification.target_required", message = "شناسه کاربر مقصد یا توکن FCM الزامی است" });
-}).WithName("SendPushNotification");
+}).WithName("SendPushNotification").RequireCapability(AppPermissions.CommsSend);
 
 notificationsGroup.MapPost("/broadcast", async (BroadcastPushNotificationRequest req, AppDbContext db, ITenantContext tenantContext, Acadora.Infrastructure.Adapters.IPushProvider pushProvider) =>
 {
@@ -13444,7 +13486,7 @@ notificationsGroup.MapPost("/broadcast", async (BroadcastPushNotificationRequest
     }
 
     return Results.Ok(new { message = $"نوتیفیکیشن همگانی با موفقیت به {result.Value} دستگاه ارسال شد", totalSent = result.Value });
-}).WithName("BroadcastPushNotification");
+}).WithName("BroadcastPushNotification").RequireCapability(AppPermissions.CommsSend);
 
 // 20. Events & Workshops Operations (CRUD)
 var eventsGroup = app.MapGroup("/api/v1/academic/events").WithTags("Academic Events & Workshops");
@@ -13688,7 +13730,7 @@ public sealed record AuthLoginRequest(string Username, string Password, string? 
 public sealed record SendOtpRequest(string PhoneNumber);
 public sealed record ChangePasswordRequest(string? OldPassword, string? NewPassword);
 public sealed record VerifyOtpRequest(string PhoneNumber, string Code, string? DeviceId = null);
-public sealed record RegisterRequest(string PhoneNumber, string Password, string ConfirmPassword, string? FullName = null, string? DeviceId = null);
+public sealed record RegisterRequest(string PhoneNumber, string Password, string ConfirmPassword, string? FullName = null, string? DeviceId = null, string? OtpCode = null);
 public sealed record RefreshTokenRequestDto(string RefreshToken, string? DeviceId = null);
 public sealed record ChangeTenantStatusRequest(TenantStatus Status);
 public sealed record InitiatePaymentRequest(Guid InvoiceId, long AmountRials, string? Gateway);

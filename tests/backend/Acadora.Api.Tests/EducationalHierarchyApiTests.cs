@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -254,7 +254,12 @@ public class EducationalHierarchyApiTests : IClassFixture<AcadoraApiTestFactory>
     [Fact]
     public async Task CheckLocalCourseTable()
     {
-        var connStr = "Host=localhost;Port=5432;Database=acadora_db;Username=postgres;Password=matrix1983";
+        // SEC-02: رمز DB محلی دیگر در کد نیست. این تست تشخیصی فقط وقتی اجرا می‌شود که رشته اتصال محلی تنظیم شده باشد.
+        var connStr = Environment.GetEnvironmentVariable("ACADORA_LOCAL_DB_CONNECTION");
+        if (string.IsNullOrWhiteSpace(connStr))
+        {
+            return;
+        }
         using var customFactory = _factory.WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development");

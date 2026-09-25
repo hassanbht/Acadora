@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
 
 namespace Acadora.Api.Authorization;
@@ -14,9 +14,13 @@ public sealed class CapabilityRequirement : IAuthorizationRequirement
 {
     public string Permission { get; }
 
+    /// <summary>هر یک از این دسترسی‌ها کافی است (policy "perm:a|b").</summary>
+    public IReadOnlyList<string> AnyOf { get; }
+
     public CapabilityRequirement(string permission)
     {
         Permission = permission;
+        AnyOf = permission.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 }
 
@@ -25,7 +29,7 @@ public sealed class CapabilityAuthorizationHandler : AuthorizationHandler<Capabi
     protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, CapabilityRequirement requirement)
     {
         var hasPermission = context.User.Claims.Any(c =>
-            c.Type == "perm" && string.Equals(c.Value, requirement.Permission, StringComparison.OrdinalIgnoreCase));
+            c.Type == "perm" && requirement.AnyOf.Any(p => string.Equals(c.Value, p, StringComparison.OrdinalIgnoreCase)));
 
         if (hasPermission)
         {
@@ -79,6 +83,14 @@ public static class CapabilityEndpointExtensions
         where TBuilder : IEndpointConventionBuilder
     {
         builder.RequireAuthorization($"perm:{permission}");
+        return builder;
+    }
+
+    /// <summary>دسترسی با داشتن هر یک از capabilityها (مثلاً پرداخت آنلاین ولی یا صندوق‌دار).</summary>
+    public static TBuilder RequireAnyCapability<TBuilder>(this TBuilder builder, params string[] permissions)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        builder.RequireAuthorization($"perm:{string.Join('|', permissions)}");
         return builder;
     }
 }

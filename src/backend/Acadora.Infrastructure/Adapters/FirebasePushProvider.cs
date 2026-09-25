@@ -1,7 +1,8 @@
-using Acadora.SharedKernel;
+﻿using Acadora.SharedKernel;
 using FirebaseAdmin;
 using FirebaseAdmin.Messaging;
 using Google.Apis.Auth.OAuth2;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Acadora.Infrastructure.Adapters;
@@ -16,10 +17,18 @@ public sealed class FirebasePushProvider : IPushProvider
 {
     private readonly ILogger<FirebasePushProvider> _logger;
     private readonly bool _isFirebaseInitialized;
+    private readonly string? _credentialsPath;
 
-    public FirebasePushProvider(ILogger<FirebasePushProvider> logger)
+    public FirebasePushProvider(ILogger<FirebasePushProvider> logger, IConfiguration configuration)
     {
         _logger = logger;
+        // SEC-02: کلید Service Account دیگر داخل ریپو نیست؛ مسیر فایل از Configuration (Firebase:CredentialsPath)
+        // یا متغیر استاندارد GOOGLE_APPLICATION_CREDENTIALS خوانده می‌شود.
+        _credentialsPath = configuration["Firebase:CredentialsPath"];
+        if (string.IsNullOrWhiteSpace(_credentialsPath))
+        {
+            _credentialsPath = Environment.GetEnvironmentVariable("GOOGLE_APPLICATION_CREDENTIALS");
+        }
         _isFirebaseInitialized = EnsureFirebaseInitialized();
     }
 
@@ -29,18 +38,9 @@ public sealed class FirebasePushProvider : IPushProvider
 
         try
         {
-            var baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            var currentDir = Directory.GetCurrentDirectory();
-            var candidatePaths = new[]
-            {
-                Path.Combine(baseDir, "firebase-adminsdk.json"),
-                Path.Combine(currentDir, "firebase-adminsdk.json"),
-                Path.Combine(baseDir, "..", "..", "..", "firebase-adminsdk.json"),
-                Path.Combine(currentDir, "src", "backend", "Acadora.Api", "firebase-adminsdk.json"),
-                @"D:\Project\Acadora\src\backend\Acadora.Api\firebase-adminsdk.json"
-            };
-
-            string? foundPath = candidatePaths.FirstOrDefault(File.Exists);
+            string? foundPath = !string.IsNullOrWhiteSpace(_credentialsPath) && File.Exists(_credentialsPath)
+                ? _credentialsPath
+                : null;
 
             if (foundPath != null)
             {
@@ -53,7 +53,7 @@ public sealed class FirebasePushProvider : IPushProvider
             }
             else
             {
-                _logger.LogWarning("firebase-adminsdk.json file not found in any candidate paths. Push notification provider is running in Sandbox mode.");
+                _logger.LogWarning("Firebase credentials not configured (Firebase:CredentialsPath / GOOGLE_APPLICATION_CREDENTIALS). Push notification provider is running in Sandbox mode.");
                 return false;
             }
         }

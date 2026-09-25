@@ -1,3 +1,4 @@
+﻿using Acadora.Api.Authorization;
 using Acadora.Infrastructure.Adapters;
 using Acadora.SharedKernel;
 using Microsoft.AspNetCore.Mvc;
@@ -133,7 +134,8 @@ public static class StorageEndpoints
 
             return Results.Ok(new { message = "فایل با موفقیت حذف گردید" });
         })
-        .RequireAuthorization();
+        // SEC-12: حذف فایل قبلاً برای هر کاربر واردشده (روی فایل هر کسی) باز بود؛ اکنون فقط کارمند دارای files.manage.
+        .RequireCapability(AppPermissions.FilesManage);
 
         // 5. Generate Presigned URL
         group.MapPost("/presigned-url", async (

@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ServerGarbageCollection>false</ServerGarbageCollection>
+    <UserSecretsId>acadora-api-local</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

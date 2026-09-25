@@ -370,3 +370,19 @@
   - ۶ ثابت مسیر جدید در `api_endpoints.dart`، بدون رشته مسیر خام در Repositoryها.
   - **پاس شدن `flutter analyze` بدون خطا و ۱۷۸/۱۷۸ تست فلاتر، بدون رگرسیون.**
 
+---
+
+## Remediation Roadmap — Phase 0: Security Hot-Fix — **۱۴۰۵/۰۷/۰۳ پیاده‌سازی شد**
+> منبع: `Document/Acadora — Corrected Implementation & Remediation Roadmap.md` و `docs/audit/03-authorization-audit.md`. **Gate:** تا بسته‌شدن این ۸ مورد هیچ Feature جدیدی توسعه داده نمی‌شود.
+
+- [x] **۱. حذف Admin Backdoor (SEC-01)**: رمزهای ثابت `admin`/`Admin@123456` دیگر بدون hash پذیرفته نمی‌شوند؛ ریست قفل و ۱۰۰ تلاش مخصوص admin حذف شد؛ درخواست ناشناس login دیگر حساب حذف‌شده را احیا یا دیتابیس را Seed نمی‌کند؛ Seed نمایشی در Startup فقط در Development/Testing (قبلاً روی هر دیتابیس خالی پروداکشن هم اجرا می‌شد).
+- [x] **۲. حذف Secrets از کد (SEC-02)**: کلید JWT، رمز DB، کلید امضای Storage و Secret کارت QR از کد/appsettings حذف و به `SecretsConfiguration` (Configuration/Secret Store، توقف Startup در صورت نبود) منتقل شد؛ issuer/audience توکن اعتبارسنجی می‌شود؛ `firebase-adminsdk.json` از Git خارج (`.gitignore`) و مسیرش از `Firebase:CredentialsPath` خوانده می‌شود؛ `UserSecretsId` برای اجرای محلی. **اقدام عملیاتی (خارج از کد):** چرخش کلید Firebase، رمز DB و پاک‌سازی تاریخچه Git — مسئولیت مالک ریپو.
+- [x] **۳. حذف Default Password (SEC-03)**: رمز `123456` (هنرجو/ولی/مدرس/پرسنل) و `Admin@123456` (ایجاد کاربر) حذف؛ رمز تصادفی غیرقابل‌حدس؛ حداقل ۸ کاراکتر برای رمز تعیین‌شده توسط کارمند.
+- [x] **۴. بستن ثبت‌نام ناشناس (SEC-06)**: `/auth/register` به‌طور پیش‌فرض ۴۰۳؛ در صورت فعال‌سازی: OTP معتبر، آموزشگاه صریح، بدون اتصال به شخص موجود.
+- [x] **۵. جلوگیری از Login کاربر غیرفعال (H-02)**: در login رمزی و OTP؛ ابطال همه Refresh tokenها هنگام غیرفعال‌سازی، حذف، تغییر و بازنشانی رمز.
+- [x] **۶. جلوگیری از Manager → Owner (SEC-04/SEC-05)**: `PrivilegeGuard` (اعطای نقش فقط زیرمجموعه دسترسی خود، مالک فقط توسط مالک، منع تغییر نقش/وضعیت خود، نقش فقط از همان tenant)؛ بارگذاری نقش در login محدود به tenant کاربر؛ نام کاربری تکراری در ایجاد کاربر = ۴۰۹ (بدون احیا/ریست رمز/تغییر نقش)؛ مسیرهای ایجاد هنرجو/ولی/مدرس/پرسنل دیگر حساب موجود را تصاحب نمی‌کنند.
+- [x] **۷. محدودسازی Writeهای حساس (SEC-07/12/13/14, H-16)**: `finance.collect` از نقش پیش‌فرض ولی حذف و `finance.pay_online` جدید (پرداخت آنلاین/ارسال رسید) به ولی و هنرجو داده شد؛ مجوزهای جدید `comms.send` و `files.manage` برای کارمندان؛ capability روی ارسال Push/Broadcast/اعلان، حذف فایل، تأیید پرداخت و حذف قرارداد ثبت‌نام، تأیید/رد درخواست‌های فرم، انتقال گردش کار، اعطای امتیاز، حل تعارض Sync؛ تأییدکننده رسید و درخواست فرم از توکن (نه از body). مهاجرت داده‌ای برگشت‌پذیر `Phase0SecurityRolePermissions` برای نقش‌های سیستمی tenantهای موجود.
+- [x] **۸. حذف Client-forced Sandbox (SEC-08, H-11)**: Sandbox فقط در Development/Testing؛ `gateway`/`apiKey`/`callbackUrl` کلاینت نادیده؛ پرداخت آنلاین فقط برای فاکتور واقعی قابل پرداخت و مبلغ ≤ مانده؛ verify فقط برای تراکنش ثبت‌شده سرور با مبلغ همان تراکنش؛ صفحه بازگشت درگاه HTML-encode می‌شود.
+- [x] **تست‌ها**: `Phase0SecurityHotfixTests.cs` (۲۱ تست)؛ تست پرداخت آنلاین قدیمی با فاکتور واقعی به‌روز شد. کل مجموعه: ۱۴۳ پاس، ۱۲ شکست که همگی پیش از این تغییر هم شکست می‌خوردند (baseline: ۱۲۱ پاس / ۱۳ شکست).
+- [ ] **باقی‌مانده عمداً به فازهای بعد (طبق Roadmap)**: خواندن داده کل tenant توسط ولی/هنرجو (`students.read`/`finance.read`) تا ساخت endpointهای `/me` در Phase 1 باقی ماند تا اپ والدین از کار نیفتد؛ حذف فیزیکی فایل (نیاز به جدول metadata — Phase 1.8)؛ maker≠checker رسید (نیاز به ستون submitter)؛ فالبک `admin/admin` و پرداخت شبیه‌سازی‌شده در Flutter (Phase 8)؛ lookup شماره در verify-otp بین tenantها (Phase 2).
+

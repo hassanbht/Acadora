@@ -1,4 +1,4 @@
-using Acadora.SharedKernel;
+﻿using Acadora.SharedKernel;
 
 namespace Acadora.Modules.Core.Domain;
 
@@ -134,6 +134,7 @@ public sealed class AppRole : AggregateRoot<Guid>
                     AppPermissions.AttendanceRead, AppPermissions.AttendanceMark, AppPermissions.AttendanceFinalize, AppPermissions.AttendanceCorrect,
                     AppPermissions.FinanceRead, AppPermissions.FinanceInvoicesManage, AppPermissions.FinanceCollect, AppPermissions.FinancePayrollManage,
                     AppPermissions.CrmLeadsRead, AppPermissions.CrmLeadsManage,
+                    AppPermissions.CommsSend, AppPermissions.FilesManage,
                     AppPermissions.ReportsView, AppPermissions.ReportsFinance, AppPermissions.AuditView
                 ]),
 
@@ -150,6 +151,7 @@ public sealed class AppRole : AggregateRoot<Guid>
                     AppPermissions.AttendanceRead, AppPermissions.AttendanceMark, AppPermissions.AttendanceFinalize,
                     AppPermissions.FinanceRead, AppPermissions.FinanceCollect,
                     AppPermissions.CrmLeadsRead, AppPermissions.CrmLeadsManage,
+                    AppPermissions.CommsSend, AppPermissions.FilesManage,
                     AppPermissions.ReportsView
                 ]),
 
@@ -164,7 +166,8 @@ public sealed class AppRole : AggregateRoot<Guid>
                     AppPermissions.SessionsRead,
                     AppPermissions.AttendanceRead, AppPermissions.AttendanceMark,
                     AppPermissions.FinanceRead, AppPermissions.FinanceInvoicesManage, AppPermissions.FinanceCollect,
-                    AppPermissions.CrmLeadsRead, AppPermissions.CrmLeadsManage
+                    AppPermissions.CrmLeadsRead, AppPermissions.CrmLeadsManage,
+                    AppPermissions.CommsSend, AppPermissions.FilesManage
                 ]),
 
             CreateSystemRole(tenantId, "Accountant", "حسابدار", "مدیریت صورتحساب‌ها، اقساط، پرداختی‌ها، استرداد و محاسبه حقوق مدرسین",
@@ -189,7 +192,8 @@ public sealed class AppRole : AggregateRoot<Guid>
                     AppPermissions.ClassesRead,
                     AppPermissions.SessionsRead,
                     AppPermissions.AttendanceRead,
-                    AppPermissions.FinanceRead
+                    AppPermissions.FinanceRead,
+                    AppPermissions.FinancePayOnline
                 ]),
 
             CreateSystemRole(tenantId, "Guardian", "ولی / سرپرست", "مشاهده وضعیت فرزندان، حضور و غیاب، گزارش‌ها و پرداخت اقساط",
@@ -197,7 +201,8 @@ public sealed class AppRole : AggregateRoot<Guid>
                     AppPermissions.StudentsRead,
                     AppPermissions.AttendanceRead,
                     AppPermissions.FinanceRead,
-                    AppPermissions.FinanceCollect
+                    // SEC-07: finance.collect (اختیارات صندوق‌دار) از ولی حذف شد؛ فقط پرداخت آنلاین.
+                    AppPermissions.FinancePayOnline
                 ])
         ];
     }

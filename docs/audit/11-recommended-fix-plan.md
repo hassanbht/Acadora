@@ -5,6 +5,8 @@
 
 ## Phase 0 — Emergency hot-fixes (do first, small diffs, no schema change)
 
+> **Status (2026-09-25):** the eight Phase 0 items of `Document/Acadora — Corrected Implementation & Remediation Roadmap.md` are implemented — 0.1, 0.2 (code side; key rotation and git-history cleanup are the repo owner's action), 0.3, 0.4 (Guardian `finance.collect` → `finance.pay_online`; Guardian/Student **read** permissions intentionally kept until the Phase 1 `/me` endpoints exist), 0.5, 0.6, 0.7, 0.8, 0.9. Not done in this pass: 0.10 (certificate verify / fake payslips) and 0.11 (Flutter — Phase 8 in the corrected roadmap). See `docs/BUILD-CHECKLIST.md` → "Remediation Roadmap — Phase 0".
+
 | # | Fix | Findings | Notes |
 |---|---|---|---|
 | 0.1 | Delete the admin password bypass, anonymous restore and login-time seeding; gate `DbSeeder` to Development | SEC-01 | `P.cs:336-377, 13303-13308` |

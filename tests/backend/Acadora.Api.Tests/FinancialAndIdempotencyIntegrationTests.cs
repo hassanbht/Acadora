@@ -1,8 +1,10 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Acadora.Infrastructure.Persistence;
+using Acadora.Modules.Finance.Domain;
+using Acadora.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -118,9 +120,23 @@ public class FinancialAndIdempotencyIntegrationTests : IClassFixture<AcadoraApiT
         var idempotencyInitiate = "INIT-V3-" + Guid.NewGuid();
         var idempotencyVerify = "VERF-V3-" + Guid.NewGuid();
 
+        // SEC-08: پرداخت آنلاین فقط برای فاکتور واقعی و صادرشده؛ مبلغ از مانده فاکتور محاسبه می‌شود.
+        Guid invoiceId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var invoice = Invoice.Create(DbSeeder.DemoTenantId, Guid.NewGuid(), Guid.NewGuid(), "INV-V3-" + Guid.NewGuid().ToString("N")[..6]).Value;
+            invoice.AddItem("شهریه ترم پاییز", Money.FromTomans(120000));
+            invoice.Issue(DateTime.UtcNow.AddDays(7));
+            db.Invoices.Add(invoice);
+            await db.SaveChangesAsync();
+            invoiceId = invoice.Id;
+        }
+
         // 1. Initiate Online Payment
         var initiatePayload = new
         {
+            invoiceId,
             amountTomans = 120000,
             gateway = "SANDBOX",
             payerMobile = "09129876543",

@@ -189,3 +189,10 @@ obj/
 
 Document/
 backend/.env.example
+
+# Secrets (SEC-02) — never commit credentials
+**/firebase-adminsdk*.json
+**/appsettings.*.local.json
+.env
+.env.*
+!.env.example

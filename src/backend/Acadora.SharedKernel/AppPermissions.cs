@@ -1,4 +1,4 @@
-namespace Acadora.SharedKernel;
+﻿namespace Acadora.SharedKernel;
 
 public static class AppPermissions
 {
@@ -48,9 +48,16 @@ public static class AppPermissions
     public const string FinanceRead = "finance.read";
     public const string FinanceInvoicesManage = "finance.invoices.manage";
     public const string FinanceCollect = "finance.collect";
+    // Phase 0 (SEC-07): پرداخت آنلاین از درگاه (و ارسال رسید برای بررسی) — مخصوص ولی/هنرجو.
+    // برخلاف finance.collect هیچ ثبت پرداخت دستی، ابطال، تأیید رسید، کوپن، چک یا کیف پول را باز نمی‌کند.
+    public const string FinancePayOnline = "finance.pay_online";
     public const string FinanceRefund = "finance.refund";
     public const string FinancePayrollManage = "finance.payroll.manage";
     public const string FinancePayrollViewOwn = "finance.payroll.view_own";
+
+    // Communications & Files (Phase 0): ارسال پیام/اعلان گروهی و حذف فایل فقط برای کارمندان.
+    public const string CommsSend = "comms.send";
+    public const string FilesManage = "files.manage";
 
     // CRM & Leads
     public const string CrmLeadsRead = "crm.leads.read";
@@ -73,7 +80,8 @@ public static class AppPermissions
         ClassesRead, ClassesManage, ClassesSchedule,
         SessionsRead, SessionsManage,
         AttendanceRead, AttendanceMark, AttendanceFinalize, AttendanceCorrect,
-        FinanceRead, FinanceInvoicesManage, FinanceCollect, FinanceRefund, FinancePayrollManage, FinancePayrollViewOwn,
+        FinanceRead, FinanceInvoicesManage, FinanceCollect, FinancePayOnline, FinanceRefund, FinancePayrollManage, FinancePayrollViewOwn,
+        CommsSend, FilesManage,
         CrmLeadsRead, CrmLeadsManage,
         ReportsView, ReportsFinance, AuditView
     ];
