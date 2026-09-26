@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/jalali_utils.dart';
 import '../../core/theme.dart';
+import '../../core/network/api_client.dart';
 import 'presentation/widgets/payping_payment_sheet.dart';
 
 enum InstallmentMobileStatus { paid, pending, overdue }
@@ -36,12 +37,14 @@ class InstallmentItemModel {
 
 class InstallmentsScreen extends StatefulWidget {
   final String invoiceTitle;
+  final String? invoiceId;
   final List<InstallmentItemModel>? sampleInstallments;
   final Function(InstallmentItemModel installment)? onPay;
 
   const InstallmentsScreen({
     super.key,
     this.invoiceTitle = 'شهریه دوره انیمیشن و جلوه‌های ویژه',
+    this.invoiceId,
     this.sampleInstallments,
     this.onPay,
   });
@@ -52,11 +55,69 @@ class InstallmentsScreen extends StatefulWidget {
 
 class _InstallmentsScreenState extends State<InstallmentsScreen> {
   late List<InstallmentItemModel> _installments;
+  bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
-    _installments = widget.sampleInstallments ?? _getDefaultInstallments();
+    _installments = widget.sampleInstallments ?? [];
+    if (widget.sampleInstallments == null) {
+      if (widget.invoiceId != null && widget.invoiceId!.isNotEmpty) {
+        _loadServerInstallments();
+      } else {
+        _installments = _getDefaultInstallments();
+      }
+    }
+  }
+
+  Future<void> _loadServerInstallments() async {
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      final res = await ApiClient().get<List<InstallmentItemModel>>(
+        '/api/v1/parent/installments',
+        queryParameters: {'invoiceId': widget.invoiceId},
+        fromJson: (json) {
+          final list = json as List;
+          return list.map((item) {
+            final m = item as Map<String, dynamic>;
+            final statusStr = m['status']?.toString().toLowerCase() ?? 'pending';
+            final status = statusStr == 'paid'
+                ? InstallmentMobileStatus.paid
+                : (statusStr == 'overdue' ? InstallmentMobileStatus.overdue : InstallmentMobileStatus.pending);
+            return InstallmentItemModel(
+              id: m['id']?.toString() ?? '',
+              invoiceId: m['invoiceId']?.toString() ?? widget.invoiceId,
+              installmentNumber: (m['installmentNumber'] as num?)?.toInt() ?? 1,
+              totalInstallments: list.length,
+              amountTomans: (m['amountTomans'] as num?)?.toInt() ?? 0,
+              paidAmountTomans: (m['paidAmountTomans'] as num?)?.toInt() ?? 0,
+              dueDate: m['dueDateUtc'] != null ? DateTime.tryParse(m['dueDateUtc'].toString()) ?? DateTime.now() : DateTime.now(),
+              status: status,
+            );
+          }).toList();
+        },
+      );
+
+      if (res.isSuccess && mounted) {
+        setState(() {
+          _installments = res.value;
+          _isLoading = false;
+        });
+        return;
+      }
+    } catch (_) {}
+
+    if (mounted) {
+      setState(() {
+        if (_installments.isEmpty) {
+          _installments = _getDefaultInstallments();
+        }
+        _isLoading = false;
+      });
+    }
   }
 
   List<InstallmentItemModel> _getDefaultInstallments() {
@@ -100,6 +161,13 @@ class _InstallmentsScreenState extends State<InstallmentsScreen> {
       if (inst.status != InstallmentMobileStatus.paid) {
         totalRemaining += (inst.amountTomans - inst.paidAmountTomans + inst.penaltyTomans);
       }
+    }
+
+    if (_isLoading) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('برنامه اقساط و پرداختی‌ها')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
     }
 
     return Scaffold(

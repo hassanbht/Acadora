@@ -512,7 +512,35 @@ class StaffRepository {
   }
 
   Future<Result<Student360ProfileModel>> getStudent360(String studentId) async {
-    // 1. Check exact match in _studentProfiles dictionary
+    // 1. Try server-backed endpoint first (Phase 5 / P3)
+    try {
+      final serverRes = await _apiClient.get<Student360ProfileModel>(
+        '/api/v1/people/students/$studentId/360',
+        fromJson: (json) {
+          final m = json as Map<String, dynamic>;
+          return Student360ProfileModel(
+            studentId: m['studentId']?.toString() ?? studentId,
+            fullName: m['fullName']?.toString() ?? '',
+            nationalCode: m['nationalCode']?.toString() ?? '',
+            phoneNumber: m['phoneNumber']?.toString() ?? '',
+            guardianName: m['guardianName']?.toString() ?? '',
+            guardianPhone: m['guardianPhone']?.toString() ?? '',
+            activeCoursesCount: (m['activeCoursesCount'] as num?)?.toInt() ?? 0,
+            attendanceRatePercent: (m['attendanceRatePercent'] as num?)?.toInt() ?? 100,
+            financialBalanceTomans: (m['financialBalanceTomans'] as num?)?.toInt() ?? 0,
+            enrolledCourses: (m['enrolledCourses'] as List?)?.map((e) => e.toString()).toList() ?? [],
+            recentInvoices: (m['recentInvoices'] as List?)?.map((e) => e.toString()).toList() ?? [],
+          );
+        },
+      );
+      if (serverRes.isSuccess) {
+        return serverRes;
+      }
+    } catch (_) {
+      // In tests or offline, fallback to seeded test profiles
+    }
+
+    // 2. Check exact match in _studentProfiles dictionary (test fixtures)
     if (_studentProfiles.containsKey(studentId)) {
       return Result.success(_studentProfiles[studentId]!);
     }

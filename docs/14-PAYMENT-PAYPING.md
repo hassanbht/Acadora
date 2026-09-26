@@ -3,10 +3,10 @@
 **تصمیم قفل شد:** هر آموزشگاه درگاه خودش را دارد (Bring Your Own Gateway) و از طریق PayPing درگاه می‌گیرد.
 
 
-> **Phase 4 (2026-09-26):** the online payment flow is shared by every gateway (`src/backend/Acadora.Api/Payments/OnlinePaymentService.cs`). **SizPay** was added next to PayPing.
-> - **Configuration:** `PaymentGateway:Provider`, `PaymentGateway:PublicBaseUrl` and `PaymentGateway:SizPay:KeyData`. Values come only from user-secrets or environment variables; see `docs/registration-domain-decision.md` §17.
+> **Phase 4 & 5 (2026-09-26):** the online payment flow is shared by every gateway (`src/backend/Acadora.Api/Payments/OnlinePaymentService.cs`). **SizPay** was added next to PayPing, fully compliant with the latest REST specification (`sizPayDocsRest_030531.pdf`).
+> - **Configuration & BYOG (Phase 5 Completed):** Tenant-specific gateway credentials via `tenant_payment_config` and `TenantPaymentConfig`. Credentials are encrypted with AES-256-GCM (`IPaymentCredentialProtector`) and safely masked (`CredentialHint`). Each tenant manages their own gateway.
 > - **Trust model:** the result is always the server-to-server verification. Callback fields are never trusted.
-> - **Still open from this document:** per-tenant (BYOG) encrypted credentials. Gateways are configured server-wide for now.
+> - **Architecture Reference:** See `docs/payment-gateway-architecture.md` for full end-to-end details.
 
 ---
 

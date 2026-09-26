@@ -77,8 +77,6 @@ public sealed class SizPayOptions
     }
 }
 
-public sealed record ResolvedSizPayCredentials(string MerchantId, string TerminalId, string Key, string IV, string? SignKey, string BaseUrl);
-
 /// <summary>
 /// SizPay IPG adapter (REST: <c>/api/Payment/GetToken</c>, browser POST to <c>/Route/Payment</c>, server-to-server
 /// <c>/api/Payment/Confirm</c>). The amount is always in rials and always comes from the server-side payment attempt;
@@ -101,12 +99,19 @@ public sealed class SizPayPaymentGateway : IPaymentGateway
     public string ProviderName => Provider;
     public bool IsConfigured => _options.IsConfigured;
     public string PaymentRouteUrl => (_options.Resolve()?.BaseUrl ?? _options.BaseUrl.TrimEnd('/')) + "/Route/Payment";
+    public static string GetRouteUrl(ResolvedSizPayCredentials c) => c.BaseUrl.TrimEnd('/') + "/Route/Payment";
     public ResolvedSizPayCredentials? Credentials => _options.Resolve();
 
-    public async Task<Result<PaymentIntentResult>> CreatePaymentIntentAsync(Money amount, string callbackUrl, PaymentMetadata metadata, string apiKey, bool isSandbox = false, CancellationToken ct = default)
+    public Task<Result<PaymentIntentResult>> CreatePaymentIntentAsync(Money amount, string callbackUrl, PaymentMetadata metadata, string apiKey, bool isSandbox = false, CancellationToken ct = default)
+    {
+        var c = _options.Resolve();
+        if (c == null) return Task.FromResult<Result<PaymentIntentResult>>(Error.Failure("payment.gateway_not_configured", "درگاه سیزپی پیکربندی نشده است"));
+        return CreatePaymentIntentAsync(amount, callbackUrl, metadata, c, ct);
+    }
+
+    public async Task<Result<PaymentIntentResult>> CreatePaymentIntentAsync(Money amount, string callbackUrl, PaymentMetadata metadata, ResolvedSizPayCredentials c, CancellationToken ct = default)
     {
         if (amount.Rials <= 0) return Error.Validation("sizpay.invalid_amount", "مبلغ پرداخت باید بیشتر از صفر باشد");
-        var c = _options.Resolve();
         if (c == null) return Error.Failure("payment.gateway_not_configured", "درگاه سیزپی پیکربندی نشده است");
         var orderId = metadata.ClientRefId ?? metadata.InvoiceId.ToString();
         var docDate = JalaliDate.FromDateTimeUtc(DateTime.UtcNow).ToString().Replace('-', '/');
@@ -127,7 +132,12 @@ public sealed class SizPayPaymentGateway : IPaymentGateway
             ReturnURL = callbackUrl,
             ExtraInf = extraInf,
             InvoiceNo = invoiceNo,
-            AppExtraInf = new AppExtraInfo { PayerMobile = metadata.PayerMobile ?? string.Empty, Descr = metadata.Description ?? string.Empty },
+            AppExtraInf = new AppExtraInfo
+            {
+                PayerMobile = metadata.PayerMobile ?? string.Empty,
+                Descr = metadata.Description ?? string.Empty,
+                PayTitle = metadata.Description ?? string.Empty
+            },
             SignData = sign.Value,
             UserName = c.SignKey == null ? c.Key : string.Empty,
             Password = c.SignKey == null ? c.IV : string.Empty
@@ -140,7 +150,7 @@ public sealed class SizPayPaymentGateway : IPaymentGateway
             var body = await response.Content.ReadFromJsonAsync<TokenResponse>(cancellationToken: ct);
             if (body == null || body.ResCod != 0 || string.IsNullOrWhiteSpace(body.Token))
                 return Error.Failure("sizpay.token_rejected", body?.Message ?? "درگاه سیزپی توکن پرداخت صادر نکرد");
-            return new PaymentIntentResult(body.Token, PaymentRouteUrl, Provider, body.Token);
+            return new PaymentIntentResult(body.Token, GetRouteUrl(c), Provider, body.Token);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
@@ -152,25 +162,32 @@ public sealed class SizPayPaymentGateway : IPaymentGateway
     /// Server-to-server Confirm. <paramref name="refId"/> must be the attempt's OrderID; a mismatching order or amount
     /// is treated as a failed verification (never as a successful payment).
     /// </summary>
-    public async Task<Result<PaymentVerificationResult>> VerifyPaymentAsync(string authority, Money expectedAmount, string apiKey, string? refId = null, bool isSandbox = false, CancellationToken ct = default)
+    public Task<Result<PaymentVerificationResult>> VerifyPaymentAsync(string authority, Money expectedAmount, string apiKey, string? refId = null, bool isSandbox = false, CancellationToken ct = default)
+    {
+        var c = _options.Resolve();
+        if (c == null) return Task.FromResult<Result<PaymentVerificationResult>>(Error.Failure("payment.gateway_not_configured", "درگاه سیزپی پیکربندی نشده است"));
+        return VerifyPaymentAsync(authority, expectedAmount, c, refId, ct);
+    }
+
+    public async Task<Result<PaymentVerificationResult>> VerifyPaymentAsync(string authority, Money expectedAmount, ResolvedSizPayCredentials? c, string? refId = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(authority)) return Error.Validation("sizpay.missing_token", "توکن پرداخت سیزپی نامعتبر است");
-        var c = _options.Resolve();
-        if (c == null) return Error.Failure("payment.gateway_not_configured", "درگاه سیزپی پیکربندی نشده است");
-        var sign = SignData(c, string.Join(",", c.MerchantId, c.TerminalId, authority));
+        var resolved = c ?? _options.Resolve();
+        if (resolved == null) return Error.Failure("payment.gateway_not_configured", "درگاه سیزپی پیکربندی نشده است");
+        var sign = SignData(resolved, string.Join(",", resolved.MerchantId, resolved.TerminalId, authority));
         if (sign.IsFailure) return sign.Error;
         var request = new ConfirmRequest
         {
-            MerchantID = c.MerchantId,
-            TerminalID = c.TerminalId,
+            MerchantID = resolved.MerchantId,
+            TerminalID = resolved.TerminalId,
             Token = authority,
             SignData = sign.Value,
-            UserName = c.SignKey == null ? c.Key : string.Empty,
-            Password = c.SignKey == null ? c.IV : string.Empty
+            UserName = resolved.SignKey == null ? resolved.Key : string.Empty,
+            Password = resolved.SignKey == null ? resolved.IV : string.Empty
         };
         try
         {
-            using var response = await _http.PostAsJsonAsync(c.BaseUrl + "/api/Payment/Confirm", request, Wire, ct);
+            using var response = await _http.PostAsJsonAsync(resolved.BaseUrl + "/api/Payment/Confirm", request, Wire, ct);
             if (!response.IsSuccessStatusCode)
                 return new PaymentVerificationResult(false, string.Empty, null, Money.Zero, $"sizpay_http_{(int)response.StatusCode}");
             var body = await response.Content.ReadFromJsonAsync<ConfirmResponse>(cancellationToken: ct);
@@ -191,7 +208,10 @@ public sealed class SizPayPaymentGateway : IPaymentGateway
     }
 
     public Task<Result<bool>> TestConnectionAsync(string apiKey, bool isSandbox = false, CancellationToken ct = default) =>
-        Task.FromResult(_options.IsConfigured
+        TestConnectionAsync(_options.Resolve(), ct);
+
+    public Task<Result<bool>> TestConnectionAsync(ResolvedSizPayCredentials? c, CancellationToken ct = default) =>
+        Task.FromResult(c != null && !string.IsNullOrWhiteSpace(c.MerchantId) && !string.IsNullOrWhiteSpace(c.TerminalId) && !string.IsNullOrWhiteSpace(c.Key) && !string.IsNullOrWhiteSpace(c.IV)
             ? Result<bool>.Success(true)
             : Result<bool>.Failure(Error.Failure("payment.gateway_not_configured", "درگاه سیزپی پیکربندی نشده است")));
 
@@ -237,6 +257,8 @@ public sealed class SizPayPaymentGateway : IPaymentGateway
         public string PayerEmail { get; set; } = string.Empty;
         public string PayerIP { get; set; } = string.Empty;
         public string Descr { get; set; } = string.Empty;
+        public string PayTitle { get; set; } = string.Empty;
+        public string PayerNCode { get; set; } = string.Empty;
         public long PayTitleID { get; set; }
     }
 

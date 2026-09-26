@@ -23,6 +23,15 @@ public sealed record PaymentMetadata(
     string? Description = null,
     string? ClientRefId = null);
 
+public sealed record ResolvedSizPayCredentials(
+    string MerchantId,
+    string TerminalId,
+    string Key,
+    string IV,
+    string? SignKey = null,
+    string BaseUrl = "https://rt.sizpay.ir");
+
+
 public interface IPaymentGateway
 {
     string ProviderName { get; }

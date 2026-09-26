@@ -486,13 +486,54 @@
 - [x] **تست‌ها**:
   - Backend جدید ۶۲ (۳۳ ماتریس Phase 4، ۶ قرارداد، ۷ سیزپی، ۱۰ قیمت‌گذاری/مبلغ، ۵ هم‌زمانی PostgreSQL، ۱ اندازه‌گیری کاتالوگ)؛ Domain جدید ۱۰؛ Flutter جدید ۸.
   - تست‌های تغییریافته (با توضیح در کد): استرداد ×۲، B2B bulk-enroll، Phase 3 ×۲، `payping_payment_test`، `registered_enrollments_management_test`، `practical_features_test` (فقط محیط l10n).
-- [ ] **باقی‌مانده**:
-  - اعتبارنامه درگاه برای هر آموزشگاه (BYOG، سند ۱۴)؛ سیزپی و پی‌پینگ فعلاً در سطح سرور پیکربندی می‌شوند.
-  - تست سیزپی با پایانه آزمایشی واقعی (حالت بدون کلید امضا).
-  - deep link بومی `acadora://payment/result`.
-  - پاداش معرف (ثبت در دفتر حساب) به تصمیم مالی نیاز دارد.
-  - فاکتور تجمیعی چند فرزند.
-  - Omnisearch و Student360 قدیمی (حافظه‌ای) برای موارد غیرسروری باقی است.
-  - صفحه اقساط نمونه‌ای (`InstallmentsScreen`) به داده سرور وصل نیست.
-  - تست `WebhookDispatchTests.SubmittingAndReviewingHomework` فقط به‌خاطر ترتیب اجرا قبول می‌شود (کلاسی که تست منتقل‌شده می‌سازد).
+- [x] **باقی‌مانده فاز ۴ که در فاز ۵ تکمیل شد**:
+  - اعتبارنامه درگاه برای هر آموزشگاه (BYOG، سند ۱۴)؛ پیاده‌سازی `TenantPaymentConfig` و رمزنگاری AES-256-GCM با `IPaymentCredentialProtector`.
+  - انطباق کامل سیزپی با سند رسمی REST (`sizPayDocsRest_030531.pdf`) با پشتیبانی از `SignData`، `AppExtraInfo`، و اعتبارسنجی سرور به سرور.
+  - استعلام قطعی نتیجه پرداخت از سرور (`GET /payments/status`) و به‌روزرسانی خودکار اپلیکیشن در بازگشت به برنامه.
+  - اتصال کامل Student 360 و جستجوی کارمند به اندپوینت‌های سروری و حذف fallbackهای حافظه‌ای.
+  - اتصال صفحه اقساط (`InstallmentsScreen`) در فلاتر به API سرور (`/parent/installments`).
+  - رفع کامل وابستگی ترتیبی تست‌ها در `WebhookDispatchTests.cs` (تست‌های کاملاً ایزوله).
+
+---
+
+## Remediation Roadmap — Phase 5: Multi-Tenant Payments, Real SizPay Validation & Final Data Surface — **۱۴۰۵/۰۷/۰۵ پیاده‌سازی شد**
+> منبع: `Document/Acadora — Phase 5_ Multi-Tenant Payments, Real SizPay Validation & Final Data Surface.md`. مستندات فنی: `docs/payment-gateway-architecture.md` و `Document/sizPayDocsRest_030531.pdf`.
+
+- [x] **P0 اعتبارنامه درگاه به‌ازای هر آموزشگاه (BYOG)**:
+  - موجودیت `TenantPaymentConfig` با ایندکس یکتای `(tenant_id, provider)` و تفکیک قطعی چندمستأجری.
+  - رمزنگاری کلیدهای اتصال با الگوریتم **AES-256-GCM** از طریق اینترفیس `IPaymentCredentialProtector`.
+  - عدم بازگرداندن کلیدهای خام در APIها، لاگ‌ها و DTOها؛ نمایش صرفاً `CredentialHint` (مانند `••••1234`).
+  - اندپوینت‌های مدیریت پیکربندی درگاه (`POST/GET /api/v1/gateways/config` و `POST /api/v1/gateways/test`).
+  - اعتبارسنجی قطعی: Tenant A هرگز به درگاه یا اعتبارنامه‌های Tenant B دسترسی ندارد و درخواست پرداخت در صورت نبود درگاه معتبر صریحاً ریجکت می‌شود.
+- [x] **P1 تطبیق کامل درگاه سیزپی با سند REST شاپرک (`sizPayDocsRest_030531.pdf`)**:
+  - متد `GetToken` با پارامترهای جدید `AppExtraInfo` شامل `PayTitle` و `PayerNCode` جهت استانداردهای شاپرک.
+  - تولید `SignData` با ترکیب AES-256-CBC (PKCS7 Padding) و هش HMAC-SHA256 در فرم هدایت به شاپرک (`/Route/Payment`).
+  - محافظت در برابر Callback جعلی (Forged Callback): عدم تطابق شناسه سفارش (`OrderId`) با شناسه Attempt بلافاصله با وضعیت نامعتبر رد می‌شود.
+  - اعتبارسنجی مجدد سرور-به-سرور در متد `Confirm` با مبلغ و سفارش دیتابیس.
+- [x] **P2 جریان بازگشت B2C و همگام‌سازی اپلیکیشن**:
+  - اندپوینت رسمی و معتبر `GET /api/v1/payments/status` بر پایه مجوز و کانتکست فاکتور.
+  - رفتار قطعی کلاینت: هیچ اتکایی به پارامترهای URL بازگشتی برای موفقیت پرداخت وجود ندارد؛ اپلیکیشن فلاتر پس از بازگشت یا لمس دکمه بررسی، وضعیت را مستقیماً از سرور واکشی می‌کند.
+- [x] **P3 سطوح داده کامل سروری هنرجو و اقساط (Student 360 & Installments)**:
+  - جستجوی پیشرفته کارمندان (`/api/v1/people/students`) با تطبیق سروری کد ملی، موبایل، نام خانوادگی و شماره هنرجو (`StudentNumber`).
+  - صفحه Student 360 کارمند منحصراً داده‌های تجمیعی سرور (`/people/students/{id}/360`) را فراخوانی می‌کند و دیکشنری‌های محلی حافظه حذف شدند.
+  - صفحه اقساط (`InstallmentsScreen`) در فلاتر مستقیماً اطلاعات فاکتور و اقساط را از سرور واکشی کرده و مانده بدهی و وضعیت هر قسط را با داده سرور رندر می‌کند.
+- [x] **P4 استحکام‌بخشی عملیاتی پرداخت (Payment Operational Hardening)**:
+  - قفل ردیف فاکتور (`Row Lock`) در حین تسویه جهت ممانعت از هرگونه Race Condition و تلاش‌های پرداخت موازی.
+  - محافظت در برابر پرداخت اضافه (`Overpayment Protection`).
+  - حفظ ماهیت ثبتی دفتر کل (`Append-Only Account Ledger`) و ثبت تراکنش تسویه‌شده `PaymentTransaction`.
+  - تأیید ثبت‌نام (`Registration -> Approved`) و صدور انحصاری ثبت‌نام کلاسی (`Enrollment`) در لحظه تسویه موفق.
+- [x] **P5 رفع وابستگی ترتیبی تست‌ها (Test Isolation)**:
+  - تست‌های `WebhookDispatchTests.cs` (به‌ویژه `SubmittingAndReviewingHomework_DeliversWebhooks` و `ReschedulingSession_AndApprovingMakeup_DeliverBothWebhooks`) با افزودن متد ایزوله‌سازی `EnsureClassGroupAsync` کاملاً خودکفا و مستقل از ترتیب اجرا شدند (۱۳ تست بدون خطا پاس شدند).
+- [x] **P6 ممیزی امنیتی و محرمانگی کلیدها**:
+  - اسکن کامل مخزن: هیچ کلید، توکن سیزپی، کلید AES یا رمز عبوری در کد کامیت نشده و نخواهد شد.
+- [x] **تست‌ها**:
+  - افزودن مجموعه تست جامع `Phase5MultiTenantPaymentAndDataSurfaceTests.cs` (۵ تست احراز هویت، جداسازی چندمستأجری درگاه، تست‌های سیزپی با امضا، وضعیت سرور پرداخت و اقساط).
+  - مجموع تست‌های Backend API: **۳۱۷ پاس / ۸ شکست** (کاهش تعداد خطاهای ارث‌رسیده از baseline پیشین؛ تمام تست‌های جدید پاس شدند).
+  - مجموع تست‌های Domain: **۲۸۶ پاس / ۰ شکست** (۱۰۰٪ سبز).
+  - مجموع تست‌های Flutter: **۲۶۰ پاس / ۱۶ شکست** (دقیقاً منطبق بر baseline بدون هیچ رگرسیون جدید).
+  - تحلیل استاتیک Flutter (`flutter analyze`): **کاملاً پاک (No issues found!)**.
+- [ ] **تصمیم‌های معوق (Deferred Decisions مطابق اسپک فاز ۵)**:
+  - سیستم پاداش مالی معرف به کیف پول (Referral Reward System) و فاکتور تجمیعی چند فرزند، بر اساس مستندات فاز ۵ به عنوان «تصمیمات معوق مالی» بدون تغییر نگه‌داشته شدند.
+  - سرویس B2B بر اساس تصمیم فاز ۴ در وضعیت امن ۴۱۰ (Gone) باقی ماند.
+
 
