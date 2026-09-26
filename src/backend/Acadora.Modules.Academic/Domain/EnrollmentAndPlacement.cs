@@ -121,8 +121,39 @@ public sealed class Enrollment : AggregateRoot<Guid>
     public int? WaitlistPosition { get; private set; }
     public string? DropReason { get; private set; }
     public DateTime? DroppedAtUtc { get; private set; }
+    /// <summary>
+    /// Phase 3: the Registration this enrollment was created from (null for legacy rows). Enrollment → Registration →
+    /// Invoice is the commercial trace; at most one enrollment per registration (unique index).
+    /// </summary>
+    public Guid? RegistrationId { get; private set; }
 
     private Enrollment() { }
+
+    /// <summary>
+    /// Phase 3: the only way the registration flow creates an enrollment — when its Registration becomes Approved.
+    /// The enrollment is confirmed participation; the price is the registration's server-calculated snapshot.
+    /// </summary>
+    public static Result<Enrollment> CreateFromApprovedRegistration(
+        Guid tenantId,
+        Guid registrationId,
+        Guid studentPersonId,
+        Guid classGroupId,
+        Money finalAmount,
+        Money discount,
+        int totalSessions,
+        DateTime utcNow)
+    {
+        if (registrationId == Guid.Empty)
+            return Error.Validation("enrollment.registration_empty", "شناسه درخواست ثبت‌نام الزامی است");
+        var created = Create(tenantId, studentPersonId, classGroupId, EnrollmentType.FullCourse, finalAmount, totalSessions, discount);
+        if (created.IsFailure) return created.Error;
+        var enrollment = created.Value;
+        enrollment.RegistrationId = registrationId;
+        enrollment.Status = EnrollmentStatus.Confirmed;
+        enrollment.EnrolledAtUtc = utcNow;
+        enrollment.CreatedAtUtc = utcNow;
+        return enrollment;
+    }
 
     public static Result<Enrollment> Create(
         Guid tenantId,

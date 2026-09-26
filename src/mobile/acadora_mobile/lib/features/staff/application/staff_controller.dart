@@ -59,6 +59,7 @@ class StaffController extends StateNotifier<StaffState> {
   Future<void> search(String query) async {
     state = state.copyWith(isSearching: true);
     final result = await _repository.searchOmni(query);
+    if (!mounted) return; // disposed during logout / user switch
     if (result.isSuccess) {
       state = state.copyWith(isSearching: false, searchResults: result.value);
     } else {
@@ -68,6 +69,7 @@ class StaffController extends StateNotifier<StaffState> {
 
   Future<void> loadStudent360(String studentId) async {
     final result = await _repository.getStudent360(studentId);
+    if (!mounted) return; // disposed during logout / user switch
     if (result.isSuccess) {
       state = state.copyWith(selectedStudent360: result.value);
     }
@@ -75,6 +77,7 @@ class StaffController extends StateNotifier<StaffState> {
 
   Future<void> loadAvailableClasses() async {
     final result = await _repository.getAvailableClasses();
+    if (!mounted) return; // disposed during logout / user switch
     if (result.isSuccess) {
       state = state.copyWith(availableClasses: result.value);
     }
@@ -82,6 +85,7 @@ class StaffController extends StateNotifier<StaffState> {
 
   Future<void> loadRegisteredForms() async {
     final result = await _repository.getRegisteredForms();
+    if (!mounted) return; // disposed during logout / user switch
     if (result.isSuccess) {
       state = state.copyWith(registeredForms: result.value);
     }

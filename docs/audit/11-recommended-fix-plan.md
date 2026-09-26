@@ -74,6 +74,9 @@
 
 ## Phase 5 — Registration workflow (after domain-guardian decision on state machines)
 
+> **Status (2026-09-26):** implemented by the Phase 3 prompt (`Document/Acadora — Phase 3_ Registration, Enrollment & Commercial Flow.md`) — see `docs/registration-domain-decision.md`. 5.1 decided by the prompt (Registration: Draft/PendingApproval/PendingPayment/Approved/Rejected/Cancelled + Waitlisted; Course → Offering → Class, class keeps its Level). 5.2–5.9 done (single atomic idempotent server-priced command, legacy paths 410, Registration persisted with Enrollment on approval, invoice ↔ registration attribution incl. multi-branch revenue, row-locked capacity + single waitlist, partial unique index, course flags + registration window, minimal field rules, Flutter 7-step wizard with l10n). 5.10 done for the registration path (no login provisioning). **Open:** b2b bulk-enroll, refund endpoint defect, family billing, digital contract in the new flow, automatic sibling/referral discounts.
+
+
 | # | Fix | Findings |
 |---|---|---|
 | 5.1 | Decide canonical Registration and Enrollment state machines and product hierarchy (Offering vs Level) — spec conflict, **stop and ask** | 05 §0 |

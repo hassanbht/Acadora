@@ -43,24 +43,56 @@ public sealed class CourseWaitlistEntry : AggregateRoot<Guid>
         };
     }
 
-    public void OfferSeat(TimeSpan duration)
+    // Phase 3: the class waitlist is the single waitlist of the registration flow (Waiting → Offered → Accepted
+    // (= Enrolled) | Expired | Cancelled). Transitions are guarded; an invalid one returns a Conflict and changes nothing.
+    public Result OfferSeat(TimeSpan duration) => OfferSeat(duration, DateTime.UtcNow);
+
+    public Result OfferSeat(TimeSpan duration, DateTime utcNow)
     {
+        if (Status != WaitlistStatus.Waiting)
+            return Error.Conflict("waitlist.invalid_transition", $"پیشنهاد صندلی فقط برای وضعیت انتظار ممکن است ({Status})");
+        if (duration <= TimeSpan.Zero)
+            return Error.Validation("waitlist.invalid_offer_duration", "مهلت پیشنهاد صندلی نامعتبر است");
         Status = WaitlistStatus.OfferedSeat;
-        SeatOfferedAtUtc = DateTime.UtcNow;
-        SeatOfferExpiryUtc = DateTime.UtcNow.Add(duration);
-        UpdatedAtUtc = DateTime.UtcNow;
+        SeatOfferedAtUtc = utcNow;
+        SeatOfferExpiryUtc = utcNow.Add(duration);
+        UpdatedAtUtc = utcNow;
+        return Result.Success();
     }
 
-    public void MarkEnrolled()
+    /// <summary>True while an offered seat is still held for this entry.</summary>
+    public bool HoldsSeat(DateTime utcNow) =>
+        Status == WaitlistStatus.OfferedSeat && SeatOfferExpiryUtc.HasValue && SeatOfferExpiryUtc.Value > utcNow;
+
+    public Result MarkEnrolled() => MarkEnrolled(DateTime.UtcNow);
+
+    public Result MarkEnrolled(DateTime utcNow)
     {
+        if (Status is not (WaitlistStatus.Waiting or WaitlistStatus.OfferedSeat))
+            return Error.Conflict("waitlist.invalid_transition", $"این ردیف لیست انتظار قابل پذیرش نیست ({Status})");
         Status = WaitlistStatus.Enrolled;
-        UpdatedAtUtc = DateTime.UtcNow;
+        UpdatedAtUtc = utcNow;
+        return Result.Success();
     }
 
-    public void MarkExpired()
+    public Result MarkExpired() => MarkExpired(DateTime.UtcNow);
+
+    public Result MarkExpired(DateTime utcNow)
     {
+        if (Status is not (WaitlistStatus.Waiting or WaitlistStatus.OfferedSeat))
+            return Error.Conflict("waitlist.invalid_transition", $"این ردیف لیست انتظار قابل انقضا نیست ({Status})");
         Status = WaitlistStatus.Expired;
-        UpdatedAtUtc = DateTime.UtcNow;
+        UpdatedAtUtc = utcNow;
+        return Result.Success();
+    }
+
+    public Result Cancel(DateTime utcNow)
+    {
+        if (Status is not (WaitlistStatus.Waiting or WaitlistStatus.OfferedSeat))
+            return Error.Conflict("waitlist.invalid_transition", $"این ردیف لیست انتظار قابل لغو نیست ({Status})");
+        Status = WaitlistStatus.Cancelled;
+        UpdatedAtUtc = utcNow;
+        return Result.Success();
     }
 }
 

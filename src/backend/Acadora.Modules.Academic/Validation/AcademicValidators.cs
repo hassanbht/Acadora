@@ -177,7 +177,8 @@ public sealed record CreateClassGroupDto(
     DeliveryMode DeliveryMode = DeliveryMode.InPerson,
     int TotalPlannedSessions = 12,
     int DurationHours = 36,
-    string? Syllabus = null);
+    string? Syllabus = null,
+    Guid? CourseOfferingId = null);
 
 public sealed record UpdateClassGroupDto(
     Guid TeacherPersonId,

@@ -13,7 +13,8 @@ import '../features/gamification/presentation/gamification_badges_screen.dart';
 import '../features/portfolio/presentation/art_portfolio_screen.dart';
 import '../features/auth/presentation/widgets/profile_switcher_widget.dart';
 import '../features/staff/presentation/widgets/omnisearch_dialog.dart';
-import '../features/staff/presentation/screens/comprehensive_enrollment_screen.dart';
+import '../features/registration/application/registration_wizard_controller.dart';
+import '../features/registration/presentation/registration_wizard_screen.dart';
 import '../features/staff/presentation/screens/registered_enrollments_screen.dart';
 import '../features/crm/presentation/crm_kanban_board_screen.dart';
 import '../features/events/presentation/events_catalog_screen.dart';
@@ -263,8 +264,7 @@ class _StudentShellState extends ConsumerState<StudentShell> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => const ComprehensiveEnrollmentScreen(
-                      initialStudentName: ''),
+                  builder: (context) => const RegistrationWizardScreen(mode: RegistrationMode.student),
                 ),
               );
             },
@@ -402,7 +402,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
     // Body content by active tab
     final Widget currentBody = switch (selectedIndex) {
       0 => _buildConsoleDashboardTab(context, totalClassesCount),
-      1 => const ComprehensiveEnrollmentScreen(initialStudentName: ''),
+      1 => const RegistrationWizardScreen(mode: RegistrationMode.staff),
       2 => const CrmKanbanBoardScreen(),
       _ => _buildModulesHubView(
           context,
@@ -1038,8 +1038,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => const ComprehensiveEnrollmentScreen(
-                        initialStudentName: ''),
+                    builder: (context) => const RegistrationWizardScreen(mode: RegistrationMode.staff),
                   ),
                 );
               },
@@ -1065,8 +1064,7 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => const ComprehensiveEnrollmentScreen(
-                        initialStudentName: 'پذیرش و صدور فاکتور'),
+                    builder: (context) => const RegistrationWizardScreen(mode: RegistrationMode.staff),
                   ),
                 );
               },

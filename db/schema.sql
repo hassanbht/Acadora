@@ -278,8 +278,38 @@ CREATE TABLE enrollment (
   price_plan jsonb NOT NULL DEFAULT '{}'::jsonb,
   waitlist_position int,
   withdrawn_at timestamptz, withdraw_reason text,
+  registration_id uuid,                       -- Phase 3: the approved registration this enrollment came from
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX ON enrollment(registration_id) WHERE registration_id IS NOT NULL;
+
+-- Phase 3: Registration ≠ Enrollment (docs/registration-domain-decision.md). A registration is the commercial request
+-- for one class; the enrollment exists only once the registration is Approved. Price is a server snapshot.
+CREATE TABLE registration (
+  id uuid PRIMARY KEY, tenant_id uuid NOT NULL,
+  number text NOT NULL,
+  student_person_id uuid NOT NULL REFERENCES student(person_id),
+  guardian_person_id uuid,
+  channel text NOT NULL,                      -- Staff|Student|Guardian
+  initiated_by_user_id uuid NOT NULL,
+  branch_id uuid NOT NULL,                    -- revenue attribution (snapshot of the class branch)
+  course_id uuid NOT NULL, course_level_id uuid NOT NULL, course_offering_id uuid,
+  class_group_id uuid NOT NULL REFERENCES class_group(id),
+  base_price numeric(18,0) NOT NULL, registration_fee numeric(18,0) NOT NULL, material_fee numeric(18,0) NOT NULL,
+  discount numeric(18,0) NOT NULL DEFAULT 0, final_amount numeric(18,0) NOT NULL,
+  discount_kind text NOT NULL DEFAULT 'None', coupon_id uuid, discount_reason text, discount_authorized_by uuid,
+  payment_plan text NOT NULL DEFAULT 'Full', installment_count int NOT NULL DEFAULT 1,
+  status text NOT NULL DEFAULT 'Draft',       -- Draft|PendingApproval|PendingPayment|Approved|Rejected|Cancelled|Waitlisted
+  invoice_id uuid, enrollment_id uuid, waitlist_entry_id uuid, placement_test_id uuid,
+  idempotency_key text NOT NULL, request_hash text NOT NULL,
+  history jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(), deleted_at timestamptz,
+  UNIQUE (tenant_id, number), UNIQUE (tenant_id, idempotency_key)
+);
+CREATE UNIQUE INDEX registration_open_unique ON registration(tenant_id, student_person_id, class_group_id)
+  WHERE status IN ('Draft','PendingApproval','PendingPayment','Waitlisted') AND deleted_at IS NULL;
+CREATE INDEX ON registration(tenant_id, class_group_id, status);
+
 CREATE TABLE seat_assignment (
   id uuid PRIMARY KEY, tenant_id uuid NOT NULL,
   class_group_id uuid NOT NULL REFERENCES class_group(id),
@@ -430,9 +460,11 @@ CREATE TABLE invoice (
   total numeric(18,0) NOT NULL DEFAULT 0,
   paid numeric(18,0) NOT NULL DEFAULT 0,
   status text NOT NULL DEFAULT 'Draft',
+  registration_id uuid,                       -- Phase 3: Invoice → Registration → Class → Branch (attribution)
   created_at timestamptz NOT NULL DEFAULT now(), deleted_at timestamptz,
   UNIQUE (tenant_id, number)
 );
+CREATE UNIQUE INDEX ON invoice(registration_id) WHERE registration_id IS NOT NULL;
 CREATE INDEX ON invoice(tenant_id, student_person_id);
 CREATE INDEX ON invoice(tenant_id, status);
 CREATE INDEX ON invoice(tenant_id, due_at);

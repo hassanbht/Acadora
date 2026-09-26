@@ -1,5 +1,8 @@
 class ErrorMapper {
   static const Map<String, String> _persianMessages = {
+    'http.conflict': 'این عملیات با وضعیت فعلی اطلاعات تعارض دارد.',
+    'http.unprocessable': 'شرایط لازم برای این عملیات برقرار نیست.',
+    'http.gone': 'این قابلیت بازنشسته شده است؛ لطفاً برنامه را به‌روزرسانی کنید.',
     'session.already_finalized': 'این جلسه قبلاً نهایی شده است.',
     'attendance.session_finalized':
         'جلسه نهایی شده و امکان تغییر حضور و غیاب وجود ندارد.',

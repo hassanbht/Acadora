@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../registration/application/registration_wizard_controller.dart';
+import '../../../registration/presentation/registration_wizard_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/staff_controller.dart';
 import '../../data/staff_repository.dart';
@@ -126,7 +128,7 @@ class _RegisteredEnrollmentsScreenState
             context,
             MaterialPageRoute(
               builder: (context) =>
-                  const ComprehensiveEnrollmentScreen(initialStudentName: ''),
+                  const RegistrationWizardScreen(mode: RegistrationMode.staff),
             ),
           );
           if (result != null) {
@@ -282,8 +284,7 @@ class _RegisteredEnrollmentsScreenState
                     context,
                     MaterialPageRoute(
                       builder: (context) =>
-                          const ComprehensiveEnrollmentScreen(
-                              initialStudentName: ''),
+                          const RegistrationWizardScreen(mode: RegistrationMode.staff),
                     ),
                   );
                   ref
