@@ -61,7 +61,23 @@ public class FinancialAndIdempotencyIntegrationTests : IClassFixture<AcadoraApiT
     public async Task RecordPayment_WithSameIdempotencyKey_ReplaysExactSameResponseWithoutDuplicate()
     {
         var token = await GetAdminTokenAsync();
-        var invoiceId = Guid.NewGuid();
+        // Phase 3: this test used to pay a random, non-existent invoice id (which recorded an orphan payment). A payment
+        // is now only accepted for an existing, payable invoice ("wrong invoice cannot be paid"), so a real issued
+        // invoice is seeded; the idempotency assertions below are unchanged.
+        Guid invoiceId;
+        using (var seedScope = _factory.Services.CreateScope())
+        {
+            var seedDb = seedScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var studentId = Guid.NewGuid();
+            var account = BillingAccount.Create(DbSeeder.DemoTenantId, BillingAccountOwnerType.Student, studentId, "حساب آزمون").Value;
+            var seeded = Invoice.Create(DbSeeder.DemoTenantId, account.Id, studentId, "INV-IDEMP-" + Guid.NewGuid().ToString("N")[..8], Money.Zero).Value;
+            seeded.AddItem("شهریه آزمون", Money.FromRials(20_000_000));
+            seeded.Issue(DateTime.UtcNow.AddDays(7));
+            seedDb.BillingAccounts.Add(account);
+            seedDb.Invoices.Add(seeded);
+            await seedDb.SaveChangesAsync();
+            invoiceId = seeded.Id;
+        }
         var idempotencyKey = "PAY-IDEMP-" + Guid.NewGuid();
 
         var paymentPayload = new

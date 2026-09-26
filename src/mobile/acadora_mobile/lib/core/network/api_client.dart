@@ -348,6 +348,29 @@ class ApiClient {
     }
   }
 
+  /// Phase 3: POST with extra request headers (e.g. `Idempotency-Key` for the registration command). A separate method
+  /// so existing [post] overrides in tests stay source-compatible.
+  Future<Result<T>> postWithHeaders<T>(
+    String path, {
+    dynamic data,
+    required Map<String, String> headers,
+    required T Function(dynamic json) fromJson,
+  }) async {
+    if (_isTesting) {
+      return Result.failure(const AppError(
+          code: 'test_offline', message: 'Test offline environment'));
+    }
+    try {
+      final response = await _dio.post(path, data: data, options: Options(headers: headers));
+      return Result.success(fromJson(response.data));
+    } on DioException catch (e) {
+      return _handleDioError<T>(e);
+    } catch (e) {
+      return Result.failure(
+          AppError(code: 'unknown_error', message: e.toString()));
+    }
+  }
+
   Future<Result<T>> put<T>(
     String path, {
     dynamic data,
@@ -473,6 +496,7 @@ class ApiClient {
         final appErr = AppError(
           code: errorCode,
           message: ErrorMapper.mapToMessage(errorCode, customMsg),
+          details: data['details'], // Phase 3: e.g. eligibility issues / capacity of a registration error
         );
         AppLogger.error(
             'API_CLIENT',
@@ -588,6 +612,16 @@ class ApiClient {
           'Not Found (404): $method $uri',
           notFoundErr.message);
       return Result.failure(notFoundErr);
+    }
+
+    // Phase 3: business rejections without a structured body are NOT connectivity failures (no offline fallback).
+    if (statusCode == 409 || statusCode == 410 || statusCode == 422) {
+      final businessErr = AppError(
+        code: statusCode == 409 ? 'http.conflict' : statusCode == 410 ? 'http.gone' : 'http.unprocessable',
+        message: ErrorMapper.mapToMessage(statusCode == 409 ? 'http.conflict' : statusCode == 410 ? 'http.gone' : 'http.unprocessable'),
+      );
+      AppLogger.error('API_CLIENT', 'Business rejection ($statusCode): $method $uri', businessErr.message);
+      return Result.failure(businessErr);
     }
 
     final fallbackErr = AppError(

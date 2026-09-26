@@ -209,6 +209,22 @@ public sealed class Invoice : AggregateRoot<Guid>
     public InvoiceStatus Status { get; private set; } = InvoiceStatus.Draft;
     public DateTime? IssuedAtUtc { get; private set; }
     public DateTime? DueDateUtc { get; private set; }
+    /// <summary>
+    /// Phase 3: the Registration this invoice bills (null for manual/legacy invoices). Branch and class attribution
+    /// are derived from it (Invoice → Registration → Class/Offering → Branch) instead of a duplicated BranchId column.
+    /// Unique when set, so a retried registration can never produce a second invoice.
+    /// </summary>
+    public Guid? RegistrationId { get; private set; }
+
+    public Result LinkRegistration(Guid registrationId)
+    {
+        if (registrationId == Guid.Empty)
+            return Error.Validation("invoice.registration_empty", "شناسه ثبت‌نام الزامی است");
+        if (RegistrationId.HasValue && RegistrationId != registrationId)
+            return Error.Conflict("invoice.registration_already_linked", "این فاکتور به ثبت‌نام دیگری متصل است");
+        RegistrationId = registrationId;
+        return Result.Success();
+    }
 
     private readonly List<InvoiceItem> _items = new();
     public IReadOnlyCollection<InvoiceItem> Items => _items.AsReadOnly();

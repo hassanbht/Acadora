@@ -1,121 +1,323 @@
 {
   "@@locale": "fa",
   "@@last_modified": "2026-08-26",
-
   "appName": "",
-  "@appName": { "description": "نام اپلیکیشن" },
-
+  "@appName": {
+    "description": "نام اپلیکیشن"
+  },
   "loading": "در حال بارگذاری...",
-  "@loading": { "description": "وضعیت loading" },
-
+  "@loading": {
+    "description": "وضعیت loading"
+  },
   "error_network_timeout": "اتصال به سرور قطع شد. لطفاً اینترنت خود را بررسی کنید.",
-  "@error_network_timeout": { "description": "خطای timeout شبکه" },
-
+  "@error_network_timeout": {
+    "description": "خطای timeout شبکه"
+  },
   "error_server": "خطا در ارتباط با سرور",
-  "@error_server": { "description": "خطای سرور" },
-
+  "@error_server": {
+    "description": "خطای سرور"
+  },
   "error_unknown": "خطای ناشناخته رخ داد",
-  "@error_unknown": { "description": "خطای عمومی" },
+  "@error_unknown": {
+    "description": "خطای عمومی"
+  },
   "error_forbidden": "شما اجازه دسترسی به این اطلاعات را ندارید.",
-  "@error_forbidden": { "description": "Phase 1 — HTTP 403: مجوز یا دامنه دسترسی کافی نیست" },
+  "@error_forbidden": {
+    "description": "Phase 1 — HTTP 403: مجوز یا دامنه دسترسی کافی نیست"
+  },
   "error_not_found": "اطلاعات مورد نظر یافت نشد یا به آن دسترسی ندارید.",
-  "@error_not_found": { "description": "Phase 1 — HTTP 404: رکورد وجود ندارد یا خارج از دامنه کاربر است" },
+  "@error_not_found": {
+    "description": "Phase 1 — HTTP 404: رکورد وجود ندارد یا خارج از دامنه کاربر است"
+  },
   "error_session_expired": "نشست کاربری شما منقضی شده است. لطفاً دوباره وارد شوید.",
-  "@error_session_expired": { "description": "Phase 1 — HTTP 401: توکن نامعتبر یا حساب غیرفعال" },
-
+  "@error_session_expired": {
+    "description": "Phase 1 — HTTP 401: توکن نامعتبر یا حساب غیرفعال"
+  },
   "retry": "تلاش مجدد",
-  "@retry": { "description": "دکمه تلاش مجدد" },
-
+  "@retry": {
+    "description": "دکمه تلاش مجدد"
+  },
   "cancel": "لغو",
-  "@cancel": { "description": "دکمه لغو" },
-
+  "@cancel": {
+    "description": "دکمه لغو"
+  },
   "confirm": "تأیید",
-  "@confirm": { "description": "دکمه تأیید" },
-
+  "@confirm": {
+    "description": "دکمه تأیید"
+  },
   "save": "ذخیره",
-  "@save": { "description": "دکمه ذخیره" },
-
+  "@save": {
+    "description": "دکمه ذخیره"
+  },
   "logout": "خروج از حساب",
-  "@logout": { "description": "دکمه خروج" },
-
+  "@logout": {
+    "description": "دکمه خروج"
+  },
   "attendance_title": "حضور و غیاب",
-  "@attendance_title": { "description": "عنوان صفحه حضور و غیاب" },
-
+  "@attendance_title": {
+    "description": "عنوان صفحه حضور و غیاب"
+  },
   "attendance_no_session": "جلسه‌ای برای امروز ثبت نشده است",
-  "@attendance_no_session": { "description": "وقتی جلسه‌ای وجود ندارد" },
-
+  "@attendance_no_session": {
+    "description": "وقتی جلسه‌ای وجود ندارد"
+  },
   "attendance_mark_present": "حاضر",
-  "@attendance_mark_present": { "description": "وضعیت حضور" },
-
+  "@attendance_mark_present": {
+    "description": "وضعیت حضور"
+  },
   "attendance_mark_absent": "غایب",
-  "@attendance_mark_absent": { "description": "وضعیت غیاب" },
-
+  "@attendance_mark_absent": {
+    "description": "وضعیت غیاب"
+  },
   "attendance_mark_late": "تأخیر",
-  "@attendance_mark_late": { "description": "وضعیت تأخیر" },
-
+  "@attendance_mark_late": {
+    "description": "وضعیت تأخیر"
+  },
   "attendance_mark_all_present": "همه حاضر",
-  "@attendance_mark_all_present": { "description": "دکمه حضور همه" },
-
+  "@attendance_mark_all_present": {
+    "description": "دکمه حضور همه"
+  },
   "attendance_submit": "ثبت و تأیید جلسه",
-  "@attendance_submit": { "description": "دکمه ارسال حضور و غیاب" },
-
+  "@attendance_submit": {
+    "description": "دکمه ارسال حضور و غیاب"
+  },
   "attendance_submit_success": "جلسه با موفقیت ثبت و تأیید شد",
-  "@attendance_submit_success": { "description": "پیام موفقیت ارسال" },
-
+  "@attendance_submit_success": {
+    "description": "پیام موفقیت ارسال"
+  },
   "attendance_error_submit": "خطا در ثبت حضور و غیاب",
-  "@attendance_error_submit": { "description": "پیام خطای ارسال" },
-
+  "@attendance_error_submit": {
+    "description": "پیام خطای ارسال"
+  },
   "teacher_shell_title": "پوسته استاد",
-  "@teacher_shell_title": { "description": "عنوان پوسته استاد" },
-
+  "@teacher_shell_title": {
+    "description": "عنوان پوسته استاد"
+  },
   "parent_shell_title": "پوسته والد",
-  "@parent_shell_title": { "description": "عنوان پوسته والد" },
-
+  "@parent_shell_title": {
+    "description": "عنوان پوسته والد"
+  },
   "student_shell_title": "پوسته هنرجو",
-  "@student_shell_title": { "description": "عنوان پوسته هنرجو" },
-
+  "@student_shell_title": {
+    "description": "عنوان پوسته هنرجو"
+  },
   "kiosk_shell_title": "کیوسک حضور",
-  "@kiosk_shell_title": { "description": "عنوان پوسته کیوسک" },
-
+  "@kiosk_shell_title": {
+    "description": "عنوان پوسته کیوسک"
+  },
   "switch_experience": "تغییر نقش",
-  "@switch_experience": { "description": "عنوان منوی تغییر نقش" },
-
+  "@switch_experience": {
+    "description": "عنوان منوی تغییر نقش"
+  },
   "login_title": "ورود به ",
-  "@login_title": { "description": "عنوان صفحه ورود" },
-
+  "@login_title": {
+    "description": "عنوان صفحه ورود"
+  },
   "login_phone_hint": "شماره موبایل خود را وارد کنید",
-  "@login_phone_hint": { "description": "راهنمای فیلد شماره موبایل" },
-
+  "@login_phone_hint": {
+    "description": "راهنمای فیلد شماره موبایل"
+  },
   "login_otp_hint": "کد ۶ رقمی ارسال‌شده را وارد کنید",
-  "@login_otp_hint": { "description": "راهنمای فیلد OTP" },
-
+  "@login_otp_hint": {
+    "description": "راهنمای فیلد OTP"
+  },
   "login_send_otp": "ارسال کد",
-  "@login_send_otp": { "description": "دکمه ارسال کد OTP" },
-
+  "@login_send_otp": {
+    "description": "دکمه ارسال کد OTP"
+  },
   "login_verify": "ورود",
-  "@login_verify": { "description": "دکمه تأیید OTP" },
-
+  "@login_verify": {
+    "description": "دکمه تأیید OTP"
+  },
   "finance_balance": "موجودی حساب",
-  "@finance_balance": { "description": "برچسب موجودی" },
-
+  "@finance_balance": {
+    "description": "برچسب موجودی"
+  },
   "finance_debt": "بدهی",
-  "@finance_debt": { "description": "برچسب بدهی" },
-
+  "@finance_debt": {
+    "description": "برچسب بدهی"
+  },
   "finance_pay": "پرداخت",
-  "@finance_pay": { "description": "دکمه پرداخت" },
-
+  "@finance_pay": {
+    "description": "دکمه پرداخت"
+  },
   "session_number": "جلسه {number} از {total}",
   "@session_number": {
     "description": "شماره جلسه",
     "placeholders": {
-      "number": { "type": "int" },
-      "total": { "type": "int" }
+      "number": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
     }
   },
-
   "topics_covered_hint": "مباحث تدریس‌شده در این جلسه را وارد کنید",
-  "@topics_covered_hint": { "description": "راهنمای فیلد مباحث" },
-
+  "@topics_covered_hint": {
+    "description": "راهنمای فیلد مباحث"
+  },
   "homework_hint": "تکلیف این جلسه را وارد کنید (اختیاری)",
-  "@homework_hint": { "description": "راهنمای فیلد تکلیف" }
+  "@homework_hint": {
+    "description": "راهنمای فیلد تکلیف"
+  },
+  "reg_title": "ثبت‌نام در کلاس",
+  "reg_step_student": "هنرجو",
+  "reg_step_course": "دوره و ارائه",
+  "reg_step_class": "کلاس",
+  "reg_step_details": "جزئیات ثبت‌نام",
+  "reg_step_pricing": "قیمت و تخفیف",
+  "reg_step_plan": "روش پرداخت",
+  "reg_step_review": "بازبینی و تأیید",
+  "reg_next": "ادامه",
+  "reg_back": "قبلی",
+  "reg_submit": "ثبت نهایی",
+  "reg_search_student_hint": "جست‌وجو با نام، کد ملی یا موبایل",
+  "reg_existing_student": "هنرجوی موجود",
+  "reg_new_student": "هنرجوی جدید",
+  "reg_select_child": "فرزند خود را انتخاب کنید",
+  "reg_self_student": "ثبت‌نام برای خودم",
+  "reg_first_name": "نام *",
+  "reg_last_name": "نام خانوادگی *",
+  "reg_mobile_optional": "موبایل (اختیاری)",
+  "reg_birth_date_optional": "تاریخ تولد (برای دوره‌های دارای محدودیت سنی لازم است)",
+  "reg_national_code_optional": "کد ملی (اختیاری)",
+  "reg_guardian_section": "ولی / سرپرست",
+  "reg_guardian_hint": "برای هنرجوی زیر ۱۸ سال الزامی است",
+  "reg_guardian_mobile": "موبایل ولی *",
+  "reg_relationship": "نسبت",
+  "reg_branch": "شعبه",
+  "reg_all_branches": "همه شعبه‌های مجاز",
+  "reg_course": "دوره",
+  "reg_level": "سطح",
+  "reg_offering": "ارائه (ترم / قیمت)",
+  "reg_any": "همه",
+  "reg_empty": "موردی یافت نشد",
+  "reg_loading": "در حال بارگذاری…",
+  "reg_teacher": "مدرس: {name}",
+  "@reg_teacher": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reg_room": "کلاس/اتاق: {name}",
+  "@reg_room": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reg_seats": "ظرفیت {capacity} — خالی {available}",
+  "@reg_seats": {
+    "placeholders": {
+      "capacity": {
+        "type": "int"
+      },
+      "available": {
+        "type": "int"
+      }
+    }
+  },
+  "reg_class_full": "ظرفیت تکمیل",
+  "reg_join_waitlist": "در صورت تکمیل ظرفیت، به لیست انتظار اضافه شود",
+  "reg_notes": "توضیحات (اختیاری)",
+  "reg_coupon_code": "کد تخفیف",
+  "reg_manual_discount": "تخفیف دستی (ریال)",
+  "reg_manual_discount_reason": "دلیل تخفیف دستی *",
+  "reg_plan_full": "پرداخت کامل",
+  "reg_plan_installments": "اقساطی",
+  "reg_plan_pay_later": "پرداخت بعدی (مجوز مالی)",
+  "reg_installment_count": "تعداد اقساط",
+  "reg_get_quote": "محاسبه قیمت توسط سرور",
+  "reg_price_from_server": "مبالغ توسط سرور محاسبه شده است",
+  "reg_base_price": "شهریه پایه",
+  "reg_registration_fee": "هزینه ثبت‌نام",
+  "reg_material_fee": "هزینه مواد",
+  "reg_discount": "تخفیف",
+  "reg_final_amount": "مبلغ نهایی",
+  "reg_due_now": "پرداخت اولیه",
+  "reg_remaining": "باقی‌مانده",
+  "reg_installment_line": "قسط {number}: {amount} — سررسید {date}",
+  "@reg_installment_line": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "reg_amount_toman": "{amount} تومان",
+  "@reg_amount_toman": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "reg_summary_student": "هنرجو",
+  "reg_summary_schedule": "برنامه",
+  "reg_status_PendingPayment": "در انتظار پرداخت",
+  "reg_status_PendingApproval": "در انتظار تأیید",
+  "reg_status_Waitlisted": "در لیست انتظار",
+  "reg_status_Approved": "تأیید شد — ثبت‌نام قطعی",
+  "reg_status_Cancelled": "لغو شد",
+  "reg_status_Rejected": "رد شد",
+  "reg_status_Draft": "پیش‌نویس",
+  "reg_success_title": "درخواست ثبت‌نام ثبت شد",
+  "reg_number": "شماره ثبت‌نام: {number}",
+  "@reg_number": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "reg_invoice_number": "فاکتور: {number}",
+  "@reg_invoice_number": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "reg_payment_pending_hint": "ثبت‌نام پس از پرداخت (یا پرداخت قسط اول) قطعی می‌شود.",
+  "reg_waitlist_hint": "در صورت آزاد شدن صندلی به شما اطلاع داده می‌شود و تا مهلت تعیین‌شده فرصت پذیرش دارید.",
+  "reg_approval_hint": "این دوره نیاز به تأیید آموزشگاه دارد؛ فاکتور پس از تأیید صادر می‌شود.",
+  "reg_new_registration": "ثبت‌نام جدید",
+  "reg_cancel_registration": "لغو درخواست",
+  "reg_cancel_reason": "دلیل لغو",
+  "reg_retry": "تلاش دوباره",
+  "reg_err_forbidden": "شما مجاز به این ثبت‌نام نیستید.",
+  "reg_err_not_found": "هنرجو یا کلاس یافت نشد یا به آن دسترسی ندارید.",
+  "reg_err_class_full": "ظرفیت کلاس تکمیل است.",
+  "reg_err_period_closed": "مهلت ثبت‌نام بسته است.",
+  "reg_err_not_eligible": "هنرجو شرایط این دوره را ندارد.",
+  "reg_err_age": "سن هنرجو در بازه مجاز این دوره نیست.",
+  "reg_err_birth_date_required": "این دوره محدودیت سنی دارد؛ تاریخ تولد لازم است.",
+  "reg_err_placement_required": "تعیین سطح برای این دوره الزامی است.",
+  "reg_err_placement_mismatch": "سطح کلاس با نتیجه تعیین سطح یکسان نیست.",
+  "reg_err_prerequisite": "پیش‌نیاز این دوره گذرانده نشده است.",
+  "reg_err_already_enrolled": "هنرجو قبلاً در این کلاس ثبت‌نام قطعی دارد.",
+  "reg_err_already_submitted": "درخواست ثبت‌نام قبلاً ارسال شده است.",
+  "reg_err_idempotency": "این درخواست قبلاً با اطلاعات دیگری ارسال شده است؛ صفحه را تازه کنید.",
+  "reg_err_guardian_required": "برای هنرجوی زیر ۱۸ سال ثبت ولی الزامی است.",
+  "reg_err_inactive": "این دوره، ارائه، کلاس یا شعبه فعال نیست.",
+  "reg_err_online_not_allowed": "ثبت‌نام آنلاین این دوره فعال نیست؛ با پذیرش تماس بگیرید.",
+  "reg_err_discount": "تخفیف قابل اعمال نیست.",
+  "reg_err_discount_reason": "برای تخفیف دستی دلیل لازم است.",
+  "reg_err_installments": "روش اقساطی برای این دوره یا با این تعداد مجاز نیست.",
+  "reg_err_pay_later": "پرداخت بعدی فقط با مجوز مالی ممکن است.",
+  "reg_err_student_required": "هنرجو را انتخاب یا ثبت کنید.",
+  "reg_err_class_required": "یک کلاس انتخاب کنید.",
+  "reg_err_student_exists": "هنرجویی با این مشخصات وجود دارد؛ از جست‌وجو استفاده کنید.",
+  "reg_err_payment_pending": "پرداخت در انتظار است.",
+  "reg_err_cancel_has_payment": "برای این ثبت‌نام پرداخت ثبت شده؛ ابتدا بازپرداخت انجام شود."
 }

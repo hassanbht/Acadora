@@ -18,10 +18,9 @@ namespace Acadora.Api.Security;
 ///
 /// Conflict policy (docs/07-OFFLINE-SYNC-SPEC.md §قواعد حل تعارض, <c>academy-offline-sync</c> skill):
 /// duplicate commandId → duplicate; session finalized → conflict ("first finalize wins") with server state;
-/// session cancelled → rejected. The spec does not define "offline Present vs. a newer online edit by someone else
-/// on a non-finalized session". Following its rule "never silently merge — if in doubt, show the human", such a
-/// command is returned as <c>conflict</c> with the server values and nothing is written. This is recorded as an open
-/// DOMAIN DECISION in docs/07 and docs/09 (Phase 2), not an invented business rule.
+/// session cancelled → rejected. "Offline Present vs. a conflicting online edit by someone else on a non-finalized
+/// session" → <c>conflict</c> with the server values and nothing is written (no merge, no last-write-wins). This is
+/// the product decision approved in Phase 3 (docs/07-OFFLINE-SYNC-SPEC.md, docs/registration-domain-decision.md).
 /// </summary>
 public static class OfflineAttendanceCommandHandler
 {

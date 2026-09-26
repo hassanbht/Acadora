@@ -12,6 +12,12 @@ using Xunit;
 
 namespace Acadora.Api.Tests;
 
+/// <summary>
+/// Phase 3: this test used to drive the retired <c>POST /api/v1/academic/enrollments/wizard</c> (client-trusted
+/// discount, enrollment created as PendingPayment before any payment, invoice issued even when waitlisted). The same
+/// end-to-end scenario — new minor student + guardian + class + installment invoice — now runs through the single
+/// Registration API, and additionally asserts the Registration → payment → Enrollment transition.
+/// </summary>
 public class RegistrationWizardApiTests : IClassFixture<AcadoraApiTestFactory>
 {
     private readonly HttpClient _client;
@@ -32,7 +38,7 @@ public class RegistrationWizardApiTests : IClassFixture<AcadoraApiTestFactory>
     }
 
     [Fact]
-    public async Task RegistrationWizard_CompleteFlow_ShouldCreateStudentGuardianClassEnrollmentInvoiceAndContract()
+    public async Task RegistrationWizard_CompleteFlow_ShouldCreateStudentGuardianRegistrationInvoiceAndEnrollmentAfterPayment()
     {
         var token = await LoginAdminAsync();
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -41,7 +47,7 @@ public class RegistrationWizardApiTests : IClassFixture<AcadoraApiTestFactory>
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var branch = await db.Branches.FirstOrDefaultAsync(b => b.TenantId == DbSeeder.DemoTenantId)
+        var branch = await db.Branches.FirstOrDefaultAsync(b => b.TenantId == DbSeeder.DemoTenantId && b.IsActive)
                      ?? db.Branches.Add(Branch.Create(DbSeeder.DemoTenantId, "شعبه مرکزی", "BR-CENTRAL").Value).Entity;
 
         var teacher = await db.Persons.FirstOrDefaultAsync(p => p.Type == PersonType.Teacher && p.TenantId == DbSeeder.DemoTenantId)
@@ -52,7 +58,9 @@ public class RegistrationWizardApiTests : IClassFixture<AcadoraApiTestFactory>
             "خلاقیت و نقاشی دیجیتال کودکان",
             $"DIGI-KIDS-{Guid.NewGuid():N}"[..12],
             categoryId: null,
-            description: "دوره تصویرگری دیجیتال").Value;
+            description: "دوره تصویرگری دیجیتال",
+            minAge: 7,
+            maxAge: 14).Value;
         db.Courses.Add(course);
 
         var level = CourseLevel.Create(
@@ -81,98 +89,55 @@ public class RegistrationWizardApiTests : IClassFixture<AcadoraApiTestFactory>
         db.ClassGroups.Add(classGroup);
         await db.SaveChangesAsync();
 
-        // 2. Prepare EnrollmentWizardDto payload
-        var uniqueSuffix = Guid.NewGuid().ToString("N")[..4];
-        var nationalCode = "0077993047"; // Valid Iran Modulo 11 National Code
-        var mobile = $"0912{Random.Shared.Next(1000000, 9999999)}";
-
-        var wizardPayload = new
+        // 2. One registration command (selections only — the server prices it).
+        var payload = new
         {
-            student = new
+            newStudent = new
             {
-                firstName = $"امیرعلی_{uniqueSuffix}",
+                firstName = $"امیرعلی_{Guid.NewGuid().ToString("N")[..4]}",
                 lastName = "صادقی",
-                mobile = mobile,
-                nationalCode = nationalCode,
-                birthDateUtc = DateTime.UtcNow.AddYears(-10),
-                schoolName = "دبستان رشد نو",
-                gradeLevel = "چهارم ابتدایی",
-                allergies = "ندارد",
-                specialNeeds = "نیاز به توجه ویژه در آموزش کار با قلم نوری"
+                mobile = $"0912{Random.Shared.Next(1000000, 9999999)}",
+                birthDateUtc = DateTime.UtcNow.AddYears(-10)
             },
             guardian = new
             {
                 firstName = "محمدرضا",
                 lastName = "صادقی",
                 mobile = $"0912{Random.Shared.Next(1000000, 9999999)}",
-                nationalCode = "۰۰۷۷۹۹۳۰۴۷",
-                relationship = "پدر",
-                hasFinancialAccess = true,
-                hasEducationalAccess = true,
-                canPickup = true,
-                isEmergencyContact = true,
-                canConsentMedia = true,
-                priorityOrder = 1
+                relationship = "Father"
             },
             classGroupId = classGroup.Id,
-            payment = new
-            {
-                isInstallment = true,
-                installmentCount = 3,
-                discountRials = 2_000_000, // 200,000 Tomans discount
-                paymentMethod = "pos",
-                paymentRefNumber = "REF-1405-POS-01"
-            },
-            contract = new
-            {
-                rulesAccepted = true,
-                conductAccepted = true,
-                parentSignatureBase64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-                studentSignatureBase64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
-            }
+            paymentPlan = "Installments",
+            installmentCount = 3
         };
 
-        // 3. Act: Post to /wizard
-        var wizardRes = await _client.PostAsJsonAsync("/api/v1/academic/enrollments/wizard", wizardPayload);
-        Assert.Equal(HttpStatusCode.Created, wizardRes.StatusCode);
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/registrations") { Content = JsonContent.Create(payload) };
+        req.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var res = await _client.SendAsync(req);
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        var registration = await res.Content.ReadFromJsonAsync<JsonElement>();
 
-        var wizardResult = await wizardRes.Content.ReadFromJsonAsync<JsonElement>();
-        var enrollmentId = wizardResult.GetProperty("enrollmentId").GetGuid();
-        var contractTrackingCode = wizardResult.GetProperty("contractTrackingCode").GetString();
-        var sha256Seal = wizardResult.GetProperty("sha256Seal").GetString();
-        var isContractSigned = wizardResult.GetProperty("isContractSigned").GetBoolean();
-        var installmentsCount = wizardResult.GetProperty("installmentsCount").GetInt32();
+        Assert.Equal("PendingPayment", registration.GetProperty("status").GetString());
+        Assert.Equal(30_000_000, registration.GetProperty("pricing").GetProperty("finalAmountRials").GetInt64());
+        Assert.NotEqual(JsonValueKind.Null, registration.GetProperty("guardian").ValueKind);
+        Assert.Equal(JsonValueKind.Null, registration.GetProperty("enrollment").ValueKind);
+        var invoice = registration.GetProperty("invoice");
+        var installments = invoice.GetProperty("installments").EnumerateArray().ToList();
+        Assert.Equal(3, installments.Count);
+        Assert.Equal(30_000_000, installments.Sum(i => i.GetProperty("amountRials").GetInt64()));
 
-        Assert.NotEqual(Guid.Empty, enrollmentId);
-        Assert.StartsWith("REG-1405-", contractTrackingCode);
-        Assert.NotEmpty(sha256Seal!);
-        Assert.True(isContractSigned);
-        Assert.Equal(3, installmentsCount);
+        // 3. First installment paid at the counter → Approved + Enrollment.
+        var pay = await _client.PostAsJsonAsync($"/api/v1/finance/invoices/{invoice.GetProperty("id").GetGuid()}/payments",
+            new { amountRials = installments[0].GetProperty("amountRials").GetInt64(), idempotencyKey = Guid.NewGuid().ToString() });
+        Assert.Equal(HttpStatusCode.OK, pay.StatusCode);
 
-        // 4. Query Enrollment Details
-        var getEnrollmentRes = await _client.GetAsync($"/api/v1/academic/enrollments/{enrollmentId}");
-        Assert.Equal(HttpStatusCode.OK, getEnrollmentRes.StatusCode);
-        var enrollmentData = await getEnrollmentRes.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("PendingPayment", enrollmentData.GetProperty("status").GetString());
-        Assert.Equal(3, enrollmentData.GetProperty("invoice").GetProperty("installmentsCount").GetInt32());
+        var detail = await _client.GetFromJsonAsync<JsonElement>($"/api/v1/registrations/{registration.GetProperty("id").GetGuid()}");
+        Assert.Equal("Approved", detail.GetProperty("status").GetString());
+        var enrollmentId = detail.GetProperty("enrollment").GetProperty("id").GetGuid();
 
-        // 5. Query Digital Contract
-        var getContractRes = await _client.GetAsync($"/api/v1/academic/enrollments/{enrollmentId}/contract");
-        Assert.Equal(HttpStatusCode.OK, getContractRes.StatusCode);
-        var contractData = await getContractRes.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(contractTrackingCode, contractData.GetProperty("trackingCode").GetString());
-        Assert.True(contractData.GetProperty("isSigned").GetBoolean());
-        Assert.Equal(sha256Seal, contractData.GetProperty("sha256Seal").GetString());
-
-        // 6. Query Installments Schedule
-        var getInstallmentsRes = await _client.GetAsync($"/api/v1/academic/enrollments/{enrollmentId}/installments");
-        Assert.Equal(HttpStatusCode.OK, getInstallmentsRes.StatusCode);
-        var installmentsData = await getInstallmentsRes.Content.ReadFromJsonAsync<JsonElement>();
-        var installmentsArray = installmentsData.GetProperty("installments");
-        Assert.Equal(3, installmentsArray.GetArrayLength());
-
-        var firstInstallment = installmentsArray[0];
-        Assert.Equal(1, firstInstallment.GetProperty("installmentNumber").GetInt32());
-        Assert.NotEmpty(firstInstallment.GetProperty("dueDateJalali").GetString()!);
+        // 4. Enrollment detail and installment schedule resolve to this registration's invoice.
+        var enrollment = await _client.GetFromJsonAsync<JsonElement>($"/api/v1/academic/enrollments/{enrollmentId}");
+        Assert.Equal("Confirmed", enrollment.GetProperty("status").GetString());
+        Assert.Equal(3, enrollment.GetProperty("invoice").GetProperty("installmentsCount").GetInt32());
     }
 }

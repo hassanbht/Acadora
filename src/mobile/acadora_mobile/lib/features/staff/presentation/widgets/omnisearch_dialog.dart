@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../../registration/application/registration_wizard_controller.dart';
+import '../../../registration/presentation/registration_wizard_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/staff_controller.dart';
 import '../../data/staff_repository.dart';
 import 'student_360_drawer.dart';
 import 'quick_enrollment_wizard_dialog.dart';
-import '../screens/comprehensive_enrollment_screen.dart';
 
 class OmnisearchDialog extends ConsumerStatefulWidget {
   const OmnisearchDialog({super.key});
@@ -96,9 +97,7 @@ class _OmnisearchDialogState extends ConsumerState<OmnisearchDialog> {
                                           Navigator.push(
                                             context,
                                             MaterialPageRoute(
-                                              builder: (context) => ComprehensiveEnrollmentScreen(
-                                                initialStudentName: profile.fullName,
-                                              ),
+                                              builder: (context) => const RegistrationWizardScreen(mode: RegistrationMode.staff),
                                             ),
                                           );
                                         },

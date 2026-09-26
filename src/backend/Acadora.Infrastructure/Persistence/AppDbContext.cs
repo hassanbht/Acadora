@@ -89,7 +89,6 @@ public sealed class InvoiceSequenceCounter
 {
     public Guid TenantId { get; set; }
     public int CurrentValue { get; set; }
-    public byte[] RowVersion { get; set; } = [];
 }
 
 public sealed class AppDbContext : DbContext
@@ -235,6 +234,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<EquipmentLoanRecord> EquipmentLoanRecords => Set<EquipmentLoanRecord>();
     public DbSet<PersonDocument> PersonDocuments => Set<PersonDocument>();
     public DbSet<StoredFileRecord> StoredFiles => Set<StoredFileRecord>();
+    public DbSet<RegistrationApplication> Registrations => Set<RegistrationApplication>();
     public DbSet<PkiSignedDocumentToken> PkiSignedDocumentTokens => Set<PkiSignedDocumentToken>();
     public DbSet<WebhookSubscription> WebhookSubscriptions => Set<WebhookSubscription>();
 
@@ -699,6 +699,14 @@ public sealed class AppDbContext : DbContext
             b.HasIndex(x => new { x.TenantId, x.StudentPersonId });
             b.HasIndex(x => new { x.TenantId, x.Status });
             b.HasIndex(x => new { x.TenantId, x.EnrolledAtUtc });
+            // Phase 3 (R-09): one live enrollment per (student, class) — PendingPayment(1)/Confirmed(2). DB-level guard
+            // behind the registration workflow's own duplicate check; different class/term of the same course is allowed.
+            b.HasIndex(x => new { x.TenantId, x.StudentPersonId, x.ClassGroupId })
+                .IsUnique()
+                .HasFilter("\"Status\" IN (1, 2) AND \"DeletedAtUtc\" IS NULL")
+                .HasDatabaseName("UX_enrollment_active_student_class");
+            // Phase 3: at most one enrollment per registration (a retried approval can never enroll twice).
+            b.HasIndex(x => x.RegistrationId).IsUnique().HasFilter("\"RegistrationId\" IS NOT NULL");
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -789,6 +797,8 @@ public sealed class AppDbContext : DbContext
             b.HasIndex(x => new { x.TenantId, x.Status });
             b.HasIndex(x => new { x.TenantId, x.DueDateUtc });
             b.HasIndex(x => new { x.TenantId, x.CreatedAtUtc });
+            // Phase 3: one invoice per registration (retry-safe) and the join used by branch revenue attribution.
+            b.HasIndex(x => x.RegistrationId).IsUnique().HasFilter("\"RegistrationId\" IS NOT NULL");
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -847,8 +857,10 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("invoice_sequence_counter");
             b.HasKey(x => x.TenantId);
+            // Phase 3: CurrentValue is the optimistic concurrency token (and registrations row-lock the counter). The former
+            // RowVersion column was a SQL-Server-style rowversion that PostgreSQL never generates, so the first counter
+            // row of a tenant could never be inserted (NOT NULL violation) — dropped in Phase3RegistrationEnrollmentFlow.
             b.Property(x => x.CurrentValue).IsConcurrencyToken();
-            b.Property(x => x.RowVersion).IsRowVersion();
         });
 
         modelBuilder.Entity<OutboxMessage>(b =>
@@ -1117,6 +1129,7 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("course_waitlist");
             b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.TenantId, x.ClassGroupId, x.Status });
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -1245,6 +1258,39 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.StorageKey).HasMaxLength(512);
             b.HasIndex(x => new { x.TenantId, x.OwnerPersonId });
             b.HasIndex(x => new { x.TenantId, x.ClassGroupId });
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // Phase 3 — Registration aggregate (docs/registration-domain-decision.md).
+        modelBuilder.Entity<RegistrationApplication>(b =>
+        {
+            b.ToTable("registration");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.ApplicationNumber).IsRequired().HasMaxLength(32);
+            b.Property(x => x.IdempotencyKey).IsRequired().HasMaxLength(128);
+            b.Property(x => x.RequestHash).IsRequired().HasMaxLength(64);
+            b.Property(x => x.CourseTitle).HasMaxLength(200);
+            b.Property(x => x.LevelTitle).HasMaxLength(200);
+            b.Property(x => x.ClassTitle).HasMaxLength(200);
+            b.Property(x => x.CouponCode).HasMaxLength(64);
+            b.Property(x => x.DiscountReason).HasMaxLength(500);
+            b.Property(x => x.StatusReason).HasMaxLength(500);
+            b.Property(x => x.BasePrice).HasConversion(moneyConverter);
+            b.Property(x => x.RegistrationFee).HasConversion(moneyConverter);
+            b.Property(x => x.MaterialFee).HasConversion(moneyConverter);
+            b.Property(x => x.TotalAmount).HasConversion(moneyConverter);
+            b.Property(x => x.DiscountAmount).HasConversion(moneyConverter);
+            b.Property(x => x.FinalAmount).HasConversion(moneyConverter);
+            b.HasIndex(x => new { x.TenantId, x.ApplicationNumber }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+            // One open registration per (student, class): Draft(1)/PendingApproval(2)/PendingPayment(3)/Waitlisted(7).
+            b.HasIndex(x => new { x.TenantId, x.StudentPersonId, x.ClassGroupId })
+                .IsUnique()
+                .HasFilter("\"Status\" IN (1, 2, 3, 7) AND \"DeletedAtUtc\" IS NULL")
+                .HasDatabaseName("UX_registration_open_student_class");
+            b.HasIndex(x => new { x.TenantId, x.ClassGroupId, x.Status });
+            b.HasIndex(x => new { x.TenantId, x.BranchId, x.CreatedAtUtc });
+            b.HasIndex(x => x.InvoiceId);
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 

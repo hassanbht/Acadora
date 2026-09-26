@@ -399,11 +399,14 @@ void main() {
         signedAtJalali: '۱۴۰۵/۰۱/۱۵',
       );
 
+      // Phase 3: the legacy client-priced full registration is retired. It used to "succeed" by writing only to an
+      // in-memory list (and swallowing every server error); it now fails explicitly and records nothing locally.
+      // Real registrations go through RegistrationWizardScreen → POST /api/v1/registrations.
       final fullRegResult = await controller.submitFullRegistration(regModel);
-      expect(fullRegResult.isSuccess, true);
-      expect(controller.state.isEnrollmentSuccess, true);
+      expect(fullRegResult.isFailure, true);
+      expect(fullRegResult.error.code, 'registration.use_registrations_api');
       expect(controller.state.registeredForms.any((f) => f.id == 'reg-new-1'),
-          true);
+          false);
     });
   });
 }

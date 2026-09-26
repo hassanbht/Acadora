@@ -1,6 +1,7 @@
 using Acadora.Infrastructure.Persistence;
 using Acadora.Modules.Academic.Domain;
 using Acadora.Modules.Core.Domain;
+using Acadora.Modules.Finance.Domain;
 using Acadora.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -67,6 +68,12 @@ public interface IAccessScope
     IQueryable<Guid>? EnrollmentIds(AppDbContext db);
     /// <summary>Phase 2: students allowed to contribute to aggregates (branch-exclusive); <c>null</c> = unrestricted.</summary>
     IQueryable<Guid>? AggregateStudentIds(AppDbContext db);
+    /// <summary>
+    /// Phase 3: invoices that contribute to the caller's financial aggregates. Registration invoices are attributed to
+    /// the registration's branch (Invoice → Registration → Class → Branch), so a multi-branch student's revenue is
+    /// split correctly; legacy invoices without a registration keep the Phase 2 exclusive student rule.
+    /// </summary>
+    IQueryable<Invoice> AggregateInvoices(AppDbContext db, IQueryable<Invoice> invoices);
 
     Task<bool> CanAccessStudentAsync(AppDbContext db, Guid studentPersonId, GuardianAccess need = GuardianAccess.Any, CancellationToken ct = default);
     Task<bool> CanAccessClassAsync(AppDbContext db, Guid classGroupId, CancellationToken ct = default);
@@ -169,8 +176,12 @@ public sealed class AccessScope : IAccessScope
                 // (StudentProfile.HomeBranchId, set through the audited assign-branch workflow). A student with
                 // neither is "unassigned" and is NOT visible through normal branch endpoints any more — only through
                 // GET /api/v1/people/students/unassigned (minimal fields) until staff assign a branch.
+                // Phase 3: a registration in one of the branches (e.g. PendingPayment, not yet enrolled) also makes the
+                // student visible to that branch's staff, who must be able to process it.
+                var registeredInBranch = db.Registrations.Where(r => branchIds.Contains(r.BranchId)).Select(r => r.StudentPersonId);
                 return db.StudentProfiles
-                    .Where(s => inBranch.Contains(s.PersonId) || (s.HomeBranchId != null && branchIds.Contains(s.HomeBranchId.Value)))
+                    .Where(s => inBranch.Contains(s.PersonId) || registeredInBranch.Contains(s.PersonId)
+                                || (s.HomeBranchId != null && branchIds.Contains(s.HomeBranchId.Value)))
                     .Select(s => s.PersonId);
             }
             case DataScopeKind.Teacher:
@@ -289,6 +300,18 @@ public sealed class AccessScope : IAccessScope
                         (enrolledInside.Contains(s.PersonId) ||
                          (!enrolledAnywhere.Contains(s.PersonId) && s.HomeBranchId != null && branchIds.Contains(s.HomeBranchId.Value))))
             .Select(s => s.PersonId);
+    }
+
+    public IQueryable<Invoice> AggregateInvoices(AppDbContext db, IQueryable<Invoice> invoices)
+    {
+        if (Kind == DataScopeKind.AcademyWide) return invoices;
+        var legacyStudents = AggregateStudentIds(db) ?? Empty(db);
+        if (Kind != DataScopeKind.Branch)
+            return invoices.Where(i => legacyStudents.Contains(i.StudentPersonId));
+        var branchIds = _branchIds.ToList();
+        var branchRegistrations = db.Registrations.Where(r => branchIds.Contains(r.BranchId)).Select(r => r.Id);
+        return invoices.Where(i => (i.RegistrationId != null && branchRegistrations.Contains(i.RegistrationId.Value))
+                                   || (i.RegistrationId == null && legacyStudents.Contains(i.StudentPersonId)));
     }
 
     /// <summary>Phase 2 (P3): students with no enrollment and no home branch — not attributable to any branch.</summary>

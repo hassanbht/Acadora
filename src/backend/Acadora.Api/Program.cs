@@ -8,6 +8,7 @@ using Acadora.Api.Authorization;
 using Acadora.Api.Endpoints;
 using Acadora.Api.Middleware;
 using Acadora.Api.Security;
+using Acadora.Api.Registration;
 using Acadora.Infrastructure.Adapters;
 using Acadora.Infrastructure.BackgroundJobs;
 using Acadora.Infrastructure.Services;
@@ -277,6 +278,7 @@ app.MapGet("/health", () => Results.Ok(new
 app.MapStorageEndpoints();
 app.MapMeEndpoints(); // Phase 1: /api/v1/me/* (self-service with server-side identity)
 app.MapPhase2ScopeEndpoints(); // Phase 2: unassigned-student intake, scoped placement / renewal-offer reads
+app.MapRegistrationEndpoints(); // Phase 3: single Registration → Enrollment workflow (docs/registration-domain-decision.md)
 
 // Management, Finance, Coupons, Assignments, Certificates & Reconciliation Extensions
 app.MapManagementAndFinanceExtensions();
@@ -3514,30 +3516,25 @@ classes.MapPost("/", async (CreateClassGroupDto dto, IValidator<CreateClassGroup
     if (!exists)
     {
         var levelByCourse = await db.CourseLevels.FirstOrDefaultAsync(l => l.CourseId == courseLevelId);
-        if (levelByCourse != null)
-        {
-            courseLevelId = levelByCourse.Id;
-        }
-        else
-        {
-            var anyLevel = await db.CourseLevels.FirstOrDefaultAsync();
-            if (anyLevel != null)
-            {
-                courseLevelId = anyLevel.Id;
-            }
-        }
+        // Phase 3: no more silent fallback to "any level" / "any branch" — a class attached to the wrong course would
+        // be sold at the wrong price and checked against the wrong eligibility rules.
+        if (levelByCourse == null)
+            return Results.BadRequest(new { error = "class.level_not_found", message = "سطح دوره یافت نشد" });
+        courseLevelId = levelByCourse.Id;
     }
 
-    // Resolve branchId if not in DB
     var branchId = dto.BranchId;
-    var branchExists = await db.Branches.AnyAsync(b => b.Id == branchId && b.IsActive);
-    if (!branchExists)
+    if (!await db.Branches.AnyAsync(b => b.Id == branchId && b.IsActive))
+        return Results.BadRequest(new { error = "class.branch_not_found", message = "شعبه فعال یافت نشد" });
+
+    // Phase 3: Course → Offering → Class. A class may belong to an offering of the same course and branch; the
+    // offering is then its price source for registration.
+    if (dto.CourseOfferingId.HasValue)
     {
-        var anyBranch = await db.Branches.FirstOrDefaultAsync(b => b.IsActive);
-        if (anyBranch != null)
-        {
-            branchId = anyBranch.Id;
-        }
+        var levelCourseId = await db.CourseLevels.Where(l => l.Id == courseLevelId).Select(l => l.CourseId).FirstAsync();
+        var offering = await db.CourseOfferings.FirstOrDefaultAsync(o => o.Id == dto.CourseOfferingId.Value);
+        if (offering == null || offering.CourseId != levelCourseId || offering.BranchId != branchId)
+            return Results.BadRequest(new { error = "class.offering_mismatch", message = "ارائه دوره با دوره یا شعبه کلاس هم‌خوانی ندارد" });
     }
 
     // Phase 1: کارمند شعبه فقط در شعبه‌های تخصیص‌یافته خود کلاس می‌سازد.
@@ -3560,7 +3557,8 @@ classes.MapPost("/", async (CreateClassGroupDto dto, IValidator<CreateClassGroup
         dto.DeliveryMode,
         dto.TotalPlannedSessions,
         dto.DurationHours,
-        dto.Syllabus);
+        dto.Syllabus,
+        courseOfferingId: dto.CourseOfferingId);
 
     if (classGroup.IsFailure)
         return Results.BadRequest(new { error = classGroup.Error });
@@ -4338,7 +4336,8 @@ enrollments.MapGet("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext
             e.FinalTuitionAmount,
             e.DiscountApplied,
             e.WaitlistPosition,
-            e.EnrolledAtUtc
+            e.EnrolledAtUtc,
+            e.RegistrationId
         })
         .FirstOrDefaultAsync();
 
@@ -4361,8 +4360,12 @@ enrollments.MapGet("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext
         .Select(c => new { c.Id, c.ContractTrackingCode, c.IsSigned, c.SignedAtUtc, c.Sha256IntegrityHash })
         .FirstOrDefaultAsync();
 
+    // Phase 3: enrollments created by the registration workflow show their own invoice (Invoice.RegistrationId);
+    // only legacy enrollments fall back to "the student's first open invoice".
     var invoiceTask = db.Invoices.AsNoTracking()
-        .Where(i => i.StudentPersonId == enrollment.StudentPersonId && i.Status != InvoiceStatus.Cancelled)
+        .Where(i => enrollment.RegistrationId != null
+            ? i.RegistrationId == enrollment.RegistrationId
+            : i.StudentPersonId == enrollment.StudentPersonId && i.Status != InvoiceStatus.Cancelled)
         .Select(i => new
         {
             i.Id,
@@ -4392,6 +4395,7 @@ enrollments.MapGet("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext
         isWaitlisted = enrollment.Status == EnrollmentStatus.Waitlisted,
         waitlistPosition = enrollment.WaitlistPosition,
         enrolledAtUtc = enrollment.EnrolledAtUtc,
+        registrationId = enrollment.RegistrationId,
         contract = contract != null ? new
         {
             id = contract.Id,
@@ -4412,435 +4416,18 @@ enrollments.MapGet("/{id:guid}", async (Guid id, AppDbContext db, ITenantContext
     });
 }).RequireCapability(AppPermissions.StudentsRead).RequireEnrollmentScope("id");
 
-enrollments.MapPost("/", async (CreateEnrollmentDto dto, IValidator<CreateEnrollmentDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks, IAccessScope scope) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    // Phase 1: کارمند شعبه فقط هنرجوی داخل دامنه را در کلاس شعبه خود ثبت‌نام می‌کند.
-    if (!await scope.CanAccessClassAsync(db, dto.ClassGroupId))
-        return ScopeEndpointFilters.OutOfScope("class.not_found", "کلاس یافت نشد");
-    if (!await scope.CanAccessStudentAsync(db, dto.StudentPersonId))
-        return ScopeEndpointFilters.OutOfScope("student.not_found", "هنرجو یافت نشد");
-
-    var classGroup = await db.ClassGroups.FirstOrDefaultAsync(c => c.Id == dto.ClassGroupId);
-    var courseLevel = classGroup != null ? await db.CourseLevels.FirstOrDefaultAsync(cl => cl.Id == classGroup.CourseLevelId) : null;
-    var finalTuition = courseLevel?.Tuition ?? Money.FromTomans(2_500_000);
-    var totalSessions = classGroup?.TotalPlannedSessions ?? 12;
-
-    var discount = Money.FromRials(dto.DiscountAmountRials);
-
-    var enrollment = Enrollment.Create(
-        tenant.TenantId,
-        dto.StudentPersonId,
-        dto.ClassGroupId,
-        dto.EnrollmentType,
-        finalTuition,
-        totalSessions: totalSessions,
-        discount: discount,
-        packageId: dto.PackageId,
-        isWaitlisted: false);
-
-    if (enrollment.IsFailure)
-        return Results.BadRequest(new { error = enrollment.Error });
-
-    db.Enrollments.Add(enrollment.Value);
-    await db.SaveChangesAsync();
-
-    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "enrollment.created", new
-    {
-        enrollmentId = enrollment.Value.Id,
-        studentPersonId = dto.StudentPersonId,
-        classGroupId = dto.ClassGroupId,
-        status = enrollment.Value.Status.ToString(),
-        tuitionTomans = enrollment.Value.FinalTuitionAmount.ToTomans()
-    });
-
-    return Results.Created($"/api/v1/academic/enrollments/{enrollment.Value.Id}", new
-    {
-        id = enrollment.Value.Id,
-        status = enrollment.Value.Status.ToString(),
-        tuitionTomans = enrollment.Value.FinalTuitionAmount.ToTomans(),
-        message = "ثبت‌نام کلاسی با موفقیت در دیتابیس ذخیره شد"
-    });
-}).RequireCapability(AppPermissions.StudentsCreate);
+enrollments.MapPost("/", () => // Phase 3 (R-01/R-02/R-03/R-14): retired. It created enrollments with a hardcoded fallback price, client-supplied discount and no capacity/duplicate check.
+    // Every registration now goes through POST /api/v1/registrations (server price, eligibility, row-locked capacity,
+    // Idempotency-Key, Registration ≠ Enrollment). Kept as an explicit 410 so old clients fail loudly instead of silently.
+    Results.Json(new { error = "registration.use_registrations_api", message = "این مسیر ثبت‌نام بازنشسته شده است؛ از /api/v1/registrations استفاده کنید" }, statusCode: StatusCodes.Status410Gone))
+    .RequireAuthorization().ExcludeFromDescription();
 
 // Comprehensive Registration Wizard (Data & Form Spec Modules 09, 10, 11, 16)
-enrollments.MapPost("/wizard", async (
-    EnrollmentWizardDto dto,
-    IValidator<EnrollmentWizardDto> validator,
-    AppDbContext db,
-    ITenantContext tenant,
-    EnrollmentService enrollmentService,
-    ScheduleConflictDetector conflictDetector,
-    IClock clock,
-    ClaimsPrincipal user,
-    IAccessScope scope) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    // Phase 1: کلاس مقصد و هنرجوی موجود باید داخل دامنه فراخواننده باشند.
-    if (!await scope.CanAccessClassAsync(db, dto.ClassGroupId))
-        return ScopeEndpointFilters.OutOfScope("class.not_found", "کلاس یافت نشد");
-    if (dto.Student.ExistingStudentPersonId is { } existingStudentId && !await scope.CanAccessStudentAsync(db, existingStudentId))
-        return ScopeEndpointFilters.OutOfScope("student.not_found", "هنرجو یافت نشد");
-
-    // 1. Resolve or Create Student
-    Person studentPerson;
-    if (dto.Student.ExistingStudentPersonId.HasValue)
-    {
-        var existing = await db.Persons.FirstOrDefaultAsync(p => p.Id == dto.Student.ExistingStudentPersonId.Value && p.DeletedAtUtc == null);
-        if (existing == null)
-            return Results.NotFound(new { error = "هنرجوی انتخابی یافت نشد" });
-        studentPerson = existing;
-    }
-    else
-    {
-        // Duplicate check
-        var existingStudents = await db.Persons.Where(p => p.Type == PersonType.Student && p.DeletedAtUtc == null).ToListAsync();
-        var dupCheck = StudentDuplicateDetectionEngine.Evaluate(
-            new DuplicateCheckRequest(dto.Student.FirstName!, dto.Student.LastName!, dto.Student.NationalCode, dto.Student.Mobile),
-            existingStudents);
-
-        if (dupCheck.HasPotentialDuplicate && dupCheck.HighestRiskLevel == DuplicateRiskLevel.ExactMatch)
-        {
-            return Results.Conflict(new { error = "هنرجویی با این کدملی قبلاً در سیستم ثبت شده است", candidates = dupCheck.Candidates });
-        }
-
-        var phone = !string.IsNullOrWhiteSpace(dto.Student.Mobile) ? PhoneNumber.Create(dto.Student.Mobile).Value : null;
-        var pResult = Person.Create(
-            tenant.TenantId,
-            dto.Student.FirstName!,
-            dto.Student.LastName!,
-            PersonType.Student,
-            phone,
-            dto.Student.NationalCode,
-            dto.Student.BirthDateUtc);
-
-        if (pResult.IsFailure)
-            return Results.BadRequest(new { error = pResult.Error });
-
-        studentPerson = pResult.Value;
-        db.Persons.Add(studentPerson);
-
-        var profile = StudentProfile.Create(
-            tenant.TenantId,
-            studentPerson.Id,
-            StudentStatus.Active,
-            MediaConsentScope.None,
-            dto.Student.SchoolName,
-            dto.Student.GradeLevel,
-            new MedicalInfo(dto.Student.Allergies, dto.Student.SpecialNeeds));
-
-        if (profile.IsSuccess)
-            db.StudentProfiles.Add(profile.Value);
-    }
-
-    // 2. Resolve or Create Guardian & Link
-    Person? guardianPerson = null;
-    if (dto.Guardian != null)
-    {
-        if (dto.Guardian.ExistingGuardianPersonId.HasValue)
-        {
-            guardianPerson = await db.Persons.FirstOrDefaultAsync(p => p.Id == dto.Guardian.ExistingGuardianPersonId.Value && p.DeletedAtUtc == null);
-        }
-        else if (!string.IsNullOrWhiteSpace(dto.Guardian.FirstName) && !string.IsNullOrWhiteSpace(dto.Guardian.LastName))
-        {
-            var gPhone = !string.IsNullOrWhiteSpace(dto.Guardian.Mobile) ? PhoneNumber.Create(dto.Guardian.Mobile).Value : null;
-            var gResult = Person.Create(
-                tenant.TenantId,
-                dto.Guardian.FirstName,
-                dto.Guardian.LastName,
-                PersonType.Guardian,
-                gPhone,
-                dto.Guardian.NationalCode);
-
-            if (gResult.IsSuccess)
-            {
-                guardianPerson = gResult.Value;
-                db.Persons.Add(guardianPerson);
-            }
-        }
-
-        if (guardianPerson != null)
-        {
-            var existingLink = await db.GuardianStudentLinks
-                .FirstOrDefaultAsync(l => l.StudentPersonId == studentPerson.Id && l.GuardianPersonId == guardianPerson.Id);
-
-            if (existingLink == null)
-            {
-                var link = GuardianStudentLink.Create(
-                    tenant.TenantId,
-                    guardianPerson.Id,
-                    studentPerson.Id,
-                    dto.Guardian.Relationship,
-                    isPrimary: true,
-                    canPickup: dto.Guardian.CanPickup,
-                    financialAccess: dto.Guardian.HasFinancialAccess,
-                    educationalAccess: dto.Guardian.HasEducationalAccess,
-                    isEmergencyContact: dto.Guardian.IsEmergencyContact,
-                    canConsentMedia: dto.Guardian.CanConsentMedia,
-                    priorityOrder: dto.Guardian.PriorityOrder);
-                db.GuardianStudentLinks.Add(link);
-            }
-        }
-    }
-
-    // 3. Resolve Class, Course & Validations
-    var classGroup = await db.ClassGroups.FirstOrDefaultAsync(c => c.Id == dto.ClassGroupId);
-    if (classGroup == null)
-        return Results.NotFound(new { error = "کلاس آموزشی یافت نشد" });
-
-    // Check if student already actively enrolled in this class
-    var activeEnrollmentExists = await db.Enrollments.AnyAsync(e =>
-        e.ClassGroupId == classGroup.Id &&
-        e.StudentPersonId == studentPerson.Id &&
-        e.Status != EnrollmentStatus.Cancelled &&
-        e.Status != EnrollmentStatus.Dropped &&
-        e.Status != EnrollmentStatus.Transferred);
-
-    if (activeEnrollmentExists)
-        return Results.Conflict(new { error = "هنرجو در حال حاضر ثبت‌نام فعال در این کلاس دارد" });
-
-    // Find course offering and course
-    CourseOffering? offering = null;
-    if (classGroup.CourseOfferingId.HasValue)
-    {
-        offering = await db.CourseOfferings.FirstOrDefaultAsync(o => o.Id == classGroup.CourseOfferingId.Value);
-    }
-
-    Course? course = null;
-    if (offering != null)
-    {
-        course = await db.Courses.Include(c => c.Prerequisites).FirstOrDefaultAsync(c => c.Id == offering.CourseId);
-    }
-    else
-    {
-        var level = await db.CourseLevels.FirstOrDefaultAsync(l => l.Id == classGroup.CourseLevelId);
-        if (level != null)
-            course = await db.Courses.Include(c => c.Prerequisites).FirstOrDefaultAsync(c => c.Id == level.CourseId);
-    }
-
-    // Age validation
-    if (course != null && studentPerson.BirthDateUtc.HasValue)
-    {
-        var ageYears = (int)((clock.UtcNow - studentPerson.BirthDateUtc.Value).TotalDays / 365.25);
-        var ageCheck = enrollmentService.ValidateCourseAge(ageYears, course);
-        if (ageCheck.IsFailure)
-            return Results.BadRequest(new { error = ageCheck.Error });
-    }
-
-    // Prerequisites validation
-    if (course != null && course.Prerequisites.Any(p => p.IsMandatory))
-    {
-        var completedCourses = await db.Enrollments
-            .Where(e => e.StudentPersonId == studentPerson.Id && e.Status == EnrollmentStatus.Completed)
-            .Join(db.ClassGroups, e => e.ClassGroupId, cg => cg.Id, (e, cg) => cg)
-            .Join(db.CourseLevels, cg => cg.CourseLevelId, cl => cl.Id, (cg, cl) => cl.CourseId)
-            .ToListAsync();
-
-        var prereqCheck = enrollmentService.ValidatePrerequisites(course, completedCourses);
-        if (prereqCheck.IsFailure)
-            return Results.BadRequest(new { error = prereqCheck.Error });
-    }
-
-    // Student schedule conflict validation
-    var classSessions = await db.ClassSessions
-        .Where(s => s.ClassGroupId == classGroup.Id && s.Status != SessionStatus.Cancelled)
-        .ToListAsync();
-
-    var existingStudentSessions = await db.AttendanceRecords
-        .Where(a => a.StudentPersonId == studentPerson.Id)
-        .Join(db.ClassSessions.Where(s => s.Status != SessionStatus.Cancelled), a => a.ClassSessionId, s => s.Id, (a, s) => s)
-        .ToListAsync();
-
-    foreach (var session in classSessions)
-    {
-        var conflict = conflictDetector.CheckStudentScheduleConflict(session.ScheduledStartUtc, session.ScheduledEndUtc, existingStudentSessions);
-        if (conflict.HasConflict)
-        {
-            return Results.Conflict(new { error = conflict.Description });
-        }
-    }
-
-    // 4. Capacity & Waitlist determination
-    var confirmedCount = await db.Enrollments.CountAsync(e =>
-        e.ClassGroupId == classGroup.Id &&
-        (e.Status == EnrollmentStatus.Confirmed || e.Status == EnrollmentStatus.PendingPayment));
-
-    var isFull = confirmedCount >= classGroup.MaxCapacity;
-    var waitlistCount = isFull ? await db.Enrollments.CountAsync(e => e.ClassGroupId == classGroup.Id && e.Status == EnrollmentStatus.Waitlisted) : 0;
-    var waitlistPosition = isFull ? waitlistCount + 1 : (int?)null;
-
-    // 5. Tuition Calculation
-    Money basePrice;
-    Money regFee = Money.Zero;
-    Money matFee = Money.Zero;
-
-    if (offering != null)
-    {
-        basePrice = offering.BasePrice;
-        regFee = offering.RegistrationFee;
-        matFee = offering.MaterialFee;
-    }
-    else
-    {
-        var level = await db.CourseLevels.FirstOrDefaultAsync(l => l.Id == classGroup.CourseLevelId);
-        basePrice = level?.Tuition ?? Money.FromTomans(2_500_000);
-    }
-
-    var totalTuition = basePrice + regFee + matFee;
-    var discount = Money.FromRials(dto.Payment.DiscountRials);
-    var finalPayable = totalTuition > discount ? (totalTuition - discount) : Money.Zero;
-
-    var enrollment = Enrollment.Create(
-        tenant.TenantId,
-        studentPerson.Id,
-        classGroup.Id,
-        EnrollmentType.FullCourse,
-        finalPayable,
-        classGroup.TotalPlannedSessions,
-        discount,
-        isWaitlisted: isFull,
-        waitlistPosition: waitlistPosition);
-
-    if (enrollment.IsFailure)
-        return Results.BadRequest(new { error = enrollment.Error });
-
-    db.Enrollments.Add(enrollment.Value);
-
-    // 6. Billing Account & Automated Invoice
-    var billingAccount = await db.BillingAccounts.FirstOrDefaultAsync(b => b.OwnerPersonId == studentPerson.Id);
-    if (billingAccount == null)
-    {
-        var baRes = BillingAccount.Create(tenant.TenantId, BillingAccountOwnerType.Student, studentPerson.Id, $"حساب مالی {studentPerson.FullName}");
-        if (baRes.IsFailure)
-            return Results.BadRequest(new { error = baRes.Error });
-        billingAccount = baRes.Value;
-        db.BillingAccounts.Add(billingAccount);
-    }
-
-    var jalaliYear = JalaliDate.FromDateTimeUtc(clock.UtcNow).Year;
-    var invoiceCount = await db.Invoices.CountAsync() + 1;
-    var invoiceNumber = Invoice.FormatInvoiceNumber(jalaliYear, invoiceCount);
-
-    var invoiceRes = Invoice.Create(tenant.TenantId, billingAccount.Id, studentPerson.Id, invoiceNumber, discount);
-    if (invoiceRes.IsFailure)
-        return Results.BadRequest(new { error = invoiceRes.Error });
-
-    var invoice = invoiceRes.Value;
-    invoice.AddItem($"شهریه کلاس {classGroup.Title}", basePrice, 1, InvoiceItemType.Tuition);
-    if (regFee.Rials > 0)
-        invoice.AddItem("هزینه ثبت‌نام و تشکیل پرونده", regFee, 1, InvoiceItemType.Addon);
-    if (matFee.Rials > 0)
-        invoice.AddItem("هزینه اقلام و مواد مصرفی کارگاهی", matFee, 1, InvoiceItemType.Kit);
-
-    // Installments
-    if (dto.Payment.IsInstallment && dto.Payment.InstallmentCount > 1 && finalPayable.Rials > 0)
-    {
-        var planRes = enrollmentService.GenerateInstallmentPlan(finalPayable, dto.Payment.InstallmentCount, clock.UtcNow.AddDays(7));
-        if (planRes.IsSuccess)
-        {
-            foreach (var item in planRes.Value)
-            {
-                invoice.AddInstallment(new Installment(tenant.TenantId, invoice.Id, item.InstallmentNumber, item.DueDateUtc, item.Amount));
-            }
-        }
-    }
-
-    invoice.Issue(clock.UtcNow.AddDays(7));
-    db.Invoices.Add(invoice);
-
-    // 7. Digital Enrollment Contract
-    var parentName = guardianPerson?.FullName ?? (string.IsNullOrWhiteSpace(dto.Guardian?.FirstName) ? "ولی محترم" : $"{dto.Guardian?.FirstName} {dto.Guardian?.LastName}");
-    var parentNationalCode = guardianPerson?.NationalCode ?? dto.Guardian?.NationalCode ?? "";
-
-    var contract = DigitalEnrollmentContract.CreateComprehensiveRegistration(
-        tenant.TenantId,
-        studentPerson.Id,
-        course?.Id ?? Guid.Empty,
-        studentFullName: studentPerson.FullName,
-        fatherName: guardianPerson?.FullName ?? "نامشخص",
-        studentNationalCode: studentPerson.NationalCode ?? "",
-        studentBirthDateJalali: studentPerson.BirthDateUtc.HasValue ? JalaliDate.FromDateTimeUtc(studentPerson.BirthDateUtc.Value).ToString() : "",
-        homeAddress: studentPerson.Address ?? "",
-        landlinePhone: "",
-        mobilePhone: studentPerson.MobilePhone?.Value ?? "",
-        referralSources: "",
-        motivation: "",
-        healthAndAllergies: dto.Student.Allergies ?? "ندارد",
-        livingSituation: "",
-        livingSituationDetails: "",
-        className: classGroup.Title,
-        teacherName: course?.Title ?? "مدرس آموزشگاه",
-        scheduleDays: "طبق برنامه کلاسی",
-        scheduleHours: "طبق ساعات اعلام شده",
-        tuitionFeeRials: totalTuition.Rials,
-        discountRials: discount.Rials,
-        finalPayableRials: finalPayable.Rials,
-        paymentMethod: dto.Payment.PaymentMethod,
-        paymentRefNumber: dto.Payment.PaymentRefNumber ?? "",
-        parentName: parentName,
-        parentNationalCode: parentNationalCode,
-        parentSignatureBase64: dto.Contract.ParentSignatureBase64,
-        studentSignatureBase64: dto.Contract.StudentSignatureBase64,
-        staffSignatureBase64: null,
-        rulesAccepted: dto.Contract.RulesAccepted,
-        conductAccepted: dto.Contract.ConductAccepted);
-
-    db.DigitalEnrollmentContracts.Add(contract);
-
-    // 8. Timeline event
-    var timelineRes = StudentActivityTimeline.Create(
-        tenant.TenantId,
-        studentPerson.Id,
-        StudentActivityType.EnrollmentCreated,
-        $"ثبت‌نام در کلاس {classGroup.Title}",
-        isFull ? $"به علت تکمیل ظرفیت، در نوبت {waitlistPosition} لیست انتظار ثبت گردید." : "ثبت‌نام با موفقیت انجام شد.",
-        $"{{\"enrollmentId\":\"{enrollment.Value.Id}\",\"classGroupId\":\"{classGroup.Id}\",\"totalTomans\":{finalPayable.ToTomans()},\"isWaitlisted\":{isFull.ToString().ToLowerInvariant()}}}");
-
-    if (timelineRes.IsSuccess)
-        db.StudentActivityTimelines.Add(timelineRes.Value);
-
-    if (contract.IsSigned)
-    {
-        var contractTimeline = StudentActivityTimeline.Create(
-            tenant.TenantId,
-            studentPerson.Id,
-            StudentActivityType.GeneralNote,
-            $"امضای قرارداد دیجیتال ثبت‌نام ({contract.ContractTrackingCode})",
-            $"قرارداد توسط {parentName} با مهر امنیتی SHA-256 امضا شد.");
-        if (contractTimeline.IsSuccess)
-            db.StudentActivityTimelines.Add(contractTimeline.Value);
-    }
-
-    await db.SaveChangesAsync();
-
-    return Results.Created($"/api/v1/academic/enrollments/{enrollment.Value.Id}", new
-    {
-        enrollmentId = enrollment.Value.Id,
-        studentPersonId = studentPerson.Id,
-        guardianPersonId = guardianPerson?.Id,
-        classGroupId = classGroup.Id,
-        status = enrollment.Value.Status.ToString(),
-        isWaitlisted = isFull,
-        waitlistPosition = waitlistPosition,
-        invoiceId = invoice.Id,
-        invoiceNumber = invoice.InvoiceNumber,
-        contractId = contract.Id,
-        contractTrackingCode = contract.ContractTrackingCode,
-        sha256Seal = contract.Sha256IntegrityHash,
-        isContractSigned = contract.IsSigned,
-        tuitionTomans = finalPayable.ToTomans(),
-        installmentsCount = invoice.Installments.Count,
-        message = isFull
-            ? $"ظرفیت کلاس تکمیل است. هنرجو در نوبت {waitlistPosition} لیست انتظار قرار گرفت."
-            : "ثبت‌نام، صدور فاکتور و قرارداد دیجیتال با موفقیت انجام شد."
-    });
-}).RequireCapability(AppPermissions.StudentsCreate);
+enrollments.MapPost("/wizard", () => // Phase 3 (R-01/R-02/R-03/R-14): retired. It trusted the client discount, invoiced waitlisted students, never confirmed enrollments and had no idempotency.
+    // Every registration now goes through POST /api/v1/registrations (server price, eligibility, row-locked capacity,
+    // Idempotency-Key, Registration ≠ Enrollment). Kept as an explicit 410 so old clients fail loudly instead of silently.
+    Results.Json(new { error = "registration.use_registrations_api", message = "این مسیر ثبت‌نام بازنشسته شده است؛ از /api/v1/registrations استفاده کنید" }, statusCode: StatusCodes.Status410Gone))
+    .RequireAuthorization().ExcludeFromDescription();
 
 enrollments.MapGet("/{id:guid}/contract", async (Guid id, AppDbContext db, ITenantContext tenant) =>
 {
@@ -4938,7 +4525,7 @@ enrollments.MapGet("/{id:guid}/installments", async (Guid id, AppDbContext db, I
 }).RequireCapability(AppPermissions.StudentsRead).RequireEnrollmentScope("id");
 
 // Enrollment: Drop
-enrollments.MapPost("/{id:guid}/drop", async (Guid id, DropEnrollmentDto dto, AppDbContext db, ITenantContext tenant) =>
+enrollments.MapPost("/{id:guid}/drop", async (Guid id, DropEnrollmentDto dto, AppDbContext db, ITenantContext tenant, IClock clock) =>
 {
     var enrollment = await db.Enrollments.FirstOrDefaultAsync(e => e.Id == id);
     if (enrollment == null)
@@ -4948,6 +4535,10 @@ enrollments.MapPost("/{id:guid}/drop", async (Guid id, DropEnrollmentDto dto, Ap
     if (dropResult.IsFailure)
         return Results.BadRequest(new { error = dropResult.Error.Code, message = dropResult.Error.Message });
 
+    // Phase 3: cancelling an enrollment releases its seat → the next waitlisted registration gets a timed offer.
+    // No refund is created automatically (refunds stay an explicit finance action).
+    await db.SaveChangesAsync();
+    await RegistrationWorkflow.ReleaseSeatAsync(db, enrollment.ClassGroupId, clock.UtcNow);
     await db.SaveChangesAsync();
     return Results.Ok(new { status = enrollment.Status.ToString(), message = "ثبت‌نام کنسل شد" });
 }).RequireCapability(AppPermissions.StudentsUpdate).RequireEnrollmentScope("id");
@@ -4958,6 +4549,11 @@ enrollments.MapPost("/{id:guid}/promote", async (Guid id, AppDbContext db, ITena
     var enrollment = await db.Enrollments.FirstOrDefaultAsync(e => e.Id == id);
     if (enrollment == null)
         return Results.NotFound(new { error = "enrollment.not_found", message = "ثبت‌نام یافت نشد" });
+
+    // Phase 3 (R-13): promotion consumes a seat, so capacity is re-checked (same seat count as registration).
+    var promoteClass = await db.ClassGroups.FirstOrDefaultAsync(c => c.Id == enrollment.ClassGroupId);
+    if (promoteClass != null && await RegistrationEligibility.SeatsTakenAsync(db, promoteClass.Id, DateTime.UtcNow) >= promoteClass.MaxCapacity)
+        return Results.Conflict(new { error = "registration.class_full", message = "ظرفیت این کلاس تکمیل است" });
 
     var promoteResult = enrollment.PromoteFromWaitlist();
     if (promoteResult.IsFailure)
@@ -5810,7 +5406,7 @@ finance.MapPost("/invoices/{id:guid}/discount/sibling", async (Guid id, ApplySib
     });
 }).RequireCapability(AppPermissions.FinanceInvoicesManage).RequireInvoiceScope("id");
 
-finance.MapPost("/invoices/{id:guid}/payments", async (Guid id, RecordPaymentDto dto, IValidator<RecordPaymentDto> validator, AppDbContext db, ITenantContext tenant) =>
+finance.MapPost("/invoices/{id:guid}/payments", async (Guid id, RecordPaymentDto dto, IValidator<RecordPaymentDto> validator, AppDbContext db, ITenantContext tenant, IClock clock) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -5831,6 +5427,16 @@ finance.MapPost("/invoices/{id:guid}/payments", async (Guid id, RecordPaymentDto
     var amount = Money.FromRials(dto.AmountRials);
     var paidAt = dto.PaidAtUtc ?? DateTime.UtcNow;
 
+    // Phase 3: a payment is only recorded against an existing, payable invoice and never beyond what is owed
+    // (a wrong/cancelled/settled invoice cannot be paid; the registration linked to it reacts only to real payments).
+    var targetInvoice = await db.Invoices.FirstOrDefaultAsync(inv => inv.Id == id);
+    if (targetInvoice == null)
+        return Results.NotFound(new { error = "invoice.not_found", message = "فاکتور یافت نشد" });
+    if (targetInvoice.Status is InvoiceStatus.Cancelled or InvoiceStatus.Paid)
+        return Results.Conflict(new { error = "invoice.not_payable", message = "این فاکتور قابل پرداخت نیست (لغو یا تسویه شده)" });
+    if (amount > targetInvoice.RemainingAmount)
+        return Results.UnprocessableEntity(new { error = "invoice.overpayment", message = "مبلغ پرداخت از مانده فاکتور بیشتر است" });
+
     var payment = PaymentTransaction.Initiate(
         tenant.TenantId,
         id,
@@ -5850,6 +5456,7 @@ finance.MapPost("/invoices/{id:guid}/payments", async (Guid id, RecordPaymentDto
         invoice.RecordPayment(amount, paidAt);
         var account = await db.BillingAccounts.FirstOrDefaultAsync(a => a.Id == invoice.BillingAccountId);
         account?.RecordTransaction(LedgerEntryType.Credit, amount, LedgerCategory.Payment, $"پرداخت بابت فاکتور {id}");
+        await RegistrationWorkflow.OnInvoicePaymentRecordedAsync(db, invoice, tenant.UserId, clock.UtcNow);
     }
 
     var responseObj = new
@@ -5986,6 +5593,7 @@ parentPortal.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallme
         invoice.RecordPayment(amount, clock.UtcNow);
         var account = await db.BillingAccounts.FirstOrDefaultAsync(a => a.Id == invoice.BillingAccountId);
         account?.RecordTransaction(LedgerEntryType.Credit, amount, LedgerCategory.Payment, $"پرداخت قسط شماره {installment.InstallmentNumber} فاکتور {invoice.InvoiceNumber}");
+        await RegistrationWorkflow.OnInvoicePaymentRecordedAsync(db, invoice, tenant.UserId, clock.UtcNow);
     }
 
     var paymentTx = PaymentTransaction.Initiate(
@@ -6291,7 +5899,25 @@ finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbCont
     var cardMasked = verifyResult.Value.CardNumberMasked;
 
     Invoice? invoice = null;
+    // Phase 3: a replayed or concurrent verify settles exactly once — the transaction row is locked and re-read, and
+    // only the first verifier records the payment (and, through it, may approve the linked registration).
+    await using (var settleTx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync() : null)
     {
+        await RegistrationWorkflow.LockRowAsync(db, "payment_transaction", tx.Id, CancellationToken.None);
+        await db.Entry(tx).ReloadAsync();
+        if (tx.Status == PaymentStatus.Verified)
+        {
+            return Results.Ok(new
+            {
+                isSuccess = true,
+                trackingCode = tx.TrackingCode ?? "",
+                referenceId = tx.ReferenceId,
+                cardNumberMasked = tx.CardNumberMasked,
+                paidAmountTomans = tx.Amount.ToTomans(),
+                status = "Verified",
+                message = "این تراکنش قبلاً با موفقیت تایید و تسویه شده است"
+            });
+        }
         tx.Verify(trackingCode, refId, cardMasked);
         if (tx.InvoiceId != Guid.Empty)
         {
@@ -6301,9 +5927,11 @@ finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbCont
                 invoice.RecordPayment(tx.Amount, clock.UtcNow);
                 var account = await db.BillingAccounts.FirstOrDefaultAsync(a => a.Id == invoice.BillingAccountId);
                 account?.RecordTransaction(LedgerEntryType.Credit, tx.Amount, LedgerCategory.Payment, $"پرداخت آنلاین درگاه PayPing (کد رهگیری: {trackingCode})");
+                await RegistrationWorkflow.OnInvoicePaymentRecordedAsync(db, invoice, tenant.UserId, clock.UtcNow);
             }
         }
         await db.SaveChangesAsync();
+        if (settleTx != null) await settleTx.CommitAsync();
 
         if (invoice != null && invoice.Status == InvoiceStatus.Paid)
         {
@@ -6447,6 +6075,7 @@ finance.MapPost("/payments/receipts/{id:guid}/review", async (Guid id, ReviewMan
 
         var invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == receipt.InvoiceId);
         invoice?.RecordPayment(receipt.Amount, clock.UtcNow);
+        if (invoice != null) await RegistrationWorkflow.OnInvoicePaymentRecordedAsync(db, invoice, tenant.UserId, clock.UtcNow);
 
         var account = await db.BillingAccounts.FirstOrDefaultAsync(a => a.Id == receipt.BillingAccountId);
         account?.RecordTransaction(LedgerEntryType.Credit, receipt.Amount, LedgerCategory.Payment,
@@ -8123,9 +7752,10 @@ var analytics = app.MapGroup("/api/v1/analytics").WithTags("Analytics & Business
 // اصلاح بحرانی: قبلاً همه ورودی‌های KPI hardcode بودند. الان از داده واقعی محاسبه می‌شود.
 // این متد مشترک هم توسط /kpis و هم توسط /executive-summary استفاده می‌شود تا کوئری دیتابیس تکرار نشود.
 // Phase 2 (P2): every figure is filtered server-side by the caller's scope. Branch scope:
-//  • invoices / students — only students attributable exclusively to the caller's branches (AggregateStudentIds):
-//    invoices carry no branch column, so a student also enrolled in another branch is left out rather than letting
-//    the other branch's money into this branch's totals;
+//  • invoices — Phase 3: a registration invoice counts for the branch of its registration (Invoice → Registration →
+//    Class → Branch), so a multi-branch student's revenue is split correctly; legacy invoices without a registration
+//    keep the Phase 2 exclusive rule (student attributable only to the caller's branches, otherwise left out);
+//  • students — only students attributable exclusively to the caller's branches (AggregateStudentIds);
 //  • attendance — sessions of classes in the branches (a session belongs to exactly one class/branch);
 //  • expenses — Expense.BranchId in the branches; teacher payouts (no branch on payslips) are academy-level only.
 async Task<object> BuildExecutiveKpiPayloadAsync(AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService, IAccessScope scope)
@@ -8135,7 +7765,7 @@ async Task<object> BuildExecutiveKpiPayloadAsync(AppDbContext db, IClock clock, 
     var branchIds = scope.BranchIds.ToList();
 
     var invoiceQuery = db.Invoices.Where(i => i.Status != InvoiceStatus.Cancelled);
-    if (aggregateStudents != null) invoiceQuery = invoiceQuery.Where(i => aggregateStudents.Contains(i.StudentPersonId));
+    invoiceQuery = scope.AggregateInvoices(db, invoiceQuery); // Phase 3: registration invoices by their branch
     var invoices = await invoiceQuery.ToListAsync();
     var totalRevenue = Money.FromRials(invoices.Sum(i => i.TotalAmount.Rials));
     var collectedRevenue = Money.FromRials(invoices.Sum(i => i.PaidAmount.Rials));
@@ -9334,7 +8964,9 @@ waitlist.MapPost("/{id:guid}/offer-seat", async (Guid id, OfferSeatDto dto, AppD
     if (entry == null)
         return Results.NotFound(new { error = "waitlist.not_found", message = "ورودی لیست انتظار یافت نشد" });
 
-    entry.OfferSeat(dto.OfferDuration);
+    var transition = entry.OfferSeat(dto.OfferDuration);
+    if (transition.IsFailure)
+        return Results.Conflict(new { error = transition.Error.Code, message = transition.Error.Message });
     await db.SaveChangesAsync();
     return Results.Ok(new { status = entry.Status.ToString(), offerExpiresAtUtc = entry.SeatOfferExpiryUtc, message = "ظرفیت به هنرجو پیشنهاد شد" });
 }).RequireCapability(AppPermissions.ClassesManage);
@@ -9346,7 +8978,11 @@ waitlist.MapPost("/{id:guid}/mark-enrolled", async (Guid id, AppDbContext db, IT
     if (entry == null)
         return Results.NotFound(new { error = "waitlist.not_found", message = "ورودی لیست انتظار یافت نشد" });
 
-    entry.MarkEnrolled();
+    if (await db.Registrations.AnyAsync(r => r.WaitlistEntryId == entry.Id && r.Status == RegistrationApplicationStatus.Waitlisted))
+        return Results.Conflict(new { error = "waitlist.managed_by_registration", message = "این ردیف به یک درخواست ثبت‌نام متصل است؛ پذیرش از مسیر ثبت‌نام انجام می‌شود" });
+    var transition = entry.MarkEnrolled();
+    if (transition.IsFailure)
+        return Results.Conflict(new { error = transition.Error.Code, message = transition.Error.Message });
     await db.SaveChangesAsync();
     return Results.Ok(new { status = entry.Status.ToString(), message = "هنرجو به عنوان ثبت‌نام‌شده علامت خورد" });
 }).RequireCapability(AppPermissions.ClassesManage);
@@ -9358,7 +8994,9 @@ waitlist.MapPost("/{id:guid}/mark-expired", async (Guid id, AppDbContext db, ITe
     if (entry == null)
         return Results.NotFound(new { error = "waitlist.not_found", message = "ورودی لیست انتظار یافت نشد" });
 
-    entry.MarkExpired();
+    var transition = entry.MarkExpired();
+    if (transition.IsFailure)
+        return Results.Conflict(new { error = transition.Error.Code, message = transition.Error.Message });
     await db.SaveChangesAsync();
     return Results.Ok(new { status = entry.Status.ToString(), message = "ورودی لیست انتظار منقضی شد" });
 }).RequireCapability(AppPermissions.ClassesManage);
@@ -10535,7 +10173,7 @@ finance.MapGet("/invoices/{id:guid}/installments", async (Guid id, AppDbContext 
     }));
 }).RequireCapability(AppPermissions.FinanceRead).RequireInvoiceScope("id");
 
-finance.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallmentDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks, IAccessScope scope) =>
+finance.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallmentDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks, IAccessScope scope, IClock clock) =>
 {
     var inst = await db.Installments.FirstOrDefaultAsync(i => i.Id == id);
     if (inst == null || !await scope.CanAccessInvoiceAsync(db, inst.InvoiceId))
@@ -10547,6 +10185,7 @@ finance.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallmentDto
     if (invoice != null)
     {
         invoice.RecordPayment(inst.Amount, DateTime.UtcNow);
+        await RegistrationWorkflow.OnInvoicePaymentRecordedAsync(db, invoice, tenant.UserId, clock.UtcNow);
     }
 
     await db.SaveChangesAsync();
@@ -11248,7 +10887,6 @@ adminOps.MapGet("/dashboard-summary", async (AppDbContext db, ITenantContext ten
     // dashboard showed "6 classes today". Branch B data never contributes to a Branch A dashboard.
     var dashboardClassIds = scope.ClassGroupIds(db);
     var dashboardSessionIds = scope.SessionIds(db);
-    var aggregateStudentIds = scope.AggregateStudentIds(db);
     var dayStart = clock.UtcNow.Date;
     var dayEnd = dayStart.AddDays(1);
 
@@ -11260,7 +10898,7 @@ adminOps.MapGet("/dashboard-summary", async (AppDbContext db, ITenantContext ten
     var todayAbsencesCount = await db.AttendanceRecords.CountAsync(a => todaySessionIds.Contains(a.ClassSessionId) && a.Status == AttendanceStatus.Absent);
 
     var invoiceQuery = db.Invoices.Where(i => i.Status == InvoiceStatus.Issued && i.DueDateUtc < clock.UtcNow);
-    if (aggregateStudentIds != null) invoiceQuery = invoiceQuery.Where(i => aggregateStudentIds.Contains(i.StudentPersonId));
+    invoiceQuery = scope.AggregateInvoices(db, invoiceQuery); // Phase 3: registration invoices by their branch
     var overdueInvoicesCount = await invoiceQuery.CountAsync();
 
     var openClasses = db.ClassGroups.Where(c => c.Status == ClassGroupStatus.Ongoing || c.Status == ClassGroupStatus.Enrolling);
@@ -11327,10 +10965,9 @@ finance.MapGet("/expenses", async (AppDbContext db, ITenantContext tenant, Expen
 finance.MapGet("/cashflow-summary", async (AppDbContext db, ITenantContext tenant, IAccessScope scope) =>
 {
     // Phase 2 (P2): branch scope = invoices of students attributable exclusively to the branches + branch expenses.
-    var cashflowStudents = scope.AggregateStudentIds(db);
     var cashflowBranchIds = scope.BranchIds.ToList();
     var invoiceQuery = db.Invoices.AsQueryable();
-    if (cashflowStudents != null) invoiceQuery = invoiceQuery.Where(i => cashflowStudents.Contains(i.StudentPersonId));
+    invoiceQuery = scope.AggregateInvoices(db, invoiceQuery); // Phase 3: registration invoices by their branch
     var expenseQuery = db.Expenses.AsQueryable();
     if (!scope.IsAcademyWide) expenseQuery = expenseQuery.Where(e => e.BranchId != null && cashflowBranchIds.Contains(e.BranchId.Value));
     var allInvoices = await invoiceQuery.ToListAsync();
@@ -12590,146 +12227,11 @@ contractOps.MapGet("/details/{id:guid}", async (Guid id, AppDbContext db, ITenan
         : ScopeEndpointFilters.OutOfScope("contract.not_found", "قرارداد یافت نشد");
 });
 
-contractOps.MapPost("/full-registration", async (
-    ComprehensiveRegistrationRequestDto dto,
-    IValidator<ComprehensiveRegistrationRequestDto> validator,
-    AppDbContext db,
-    ITenantContext tenant,
-    ITenantCacheService cache) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    // 1. Create or link Student Person
-    var phone = PhoneNumber.Create(dto.MobilePhone).IsSuccess ? PhoneNumber.Create(dto.MobilePhone).Value : null;
-    var person = Person.Create(
-        tenant.TenantId,
-        dto.FirstName,
-        dto.LastName,
-        PersonType.Student,
-        phone,
-        dto.NationalCode,
-        null,
-        null,
-        dto.HomeAddress,
-        !string.IsNullOrWhiteSpace(dto.ParentName) ? $"{dto.ParentName} ({dto.MobilePhone})" : null
-    );
-
-    Guid studentPersonId;
-    if (person.IsSuccess)
-    {
-        db.Persons.Add(person.Value);
-        studentPersonId = person.Value.Id;
-
-        // 2. Create Student Profile with medical & living notes
-        var medInfo = new MedicalInfo(dto.HealthAndAllergies, null);
-        var emgInfo = new EmergencyContactInfo(dto.ParentName, "ولی / سرپرست", dto.MobilePhone);
-        var notes = $"فرزند: {dto.FatherName} | انگیزه: {dto.Motivation} | وضعیت زندگی: {dto.LivingSituation} {dto.LivingSituationDetails} | آشنایی: {string.Join("، ", dto.ReferralSources ?? new List<string>())}";
-
-        var profile = StudentProfile.Create(
-            tenant.TenantId,
-            studentPersonId,
-            StudentStatus.Active,
-            MediaConsentScope.SocialMedia,
-            null,
-            null,
-            medInfo,
-            emgInfo,
-            notes
-        );
-
-        if (profile.IsSuccess)
-        {
-            db.StudentProfiles.Add(profile.Value);
-        }
-    }
-    else
-    {
-        studentPersonId = Guid.NewGuid();
-    }
-
-    // 3. Create or link Enrollment if ClassGroupId supplied
-    var classGroupId = dto.ClassGroupId ?? Guid.NewGuid();
-    var courseId = dto.CourseId ?? Guid.NewGuid();
-
-    var enrollment = Enrollment.Create(
-        tenant.TenantId,
-        studentPersonId,
-        classGroupId,
-        EnrollmentType.FullCourse,
-        Money.FromRials(dto.FinalPayableRials),
-        totalSessions: 12,
-        discount: Money.FromRials(dto.DiscountRials)
-    );
-
-    if (enrollment.IsSuccess)
-    {
-        enrollment.Value.Confirm();
-        db.Enrollments.Add(enrollment.Value);
-    }
-
-    // 4. Create DigitalEnrollmentContract with full 1405 data & SHA-256 seal
-    var referralStr = string.Join("، ", dto.ReferralSources ?? new List<string>());
-    if (!string.IsNullOrWhiteSpace(dto.ReferralOtherDetails))
-    {
-        referralStr = string.IsNullOrWhiteSpace(referralStr) ? dto.ReferralOtherDetails : $"{referralStr} ({dto.ReferralOtherDetails})";
-    }
-
-    var contract = DigitalEnrollmentContract.CreateComprehensiveRegistration(
-        tenant.TenantId,
-        studentPersonId,
-        courseId,
-        $"{dto.FirstName} {dto.LastName}".Trim(),
-        dto.FatherName,
-        dto.NationalCode,
-        dto.BirthDateJalali,
-        dto.HomeAddress,
-        dto.LandlinePhone,
-        dto.MobilePhone,
-        referralStr,
-        dto.Motivation,
-        dto.HealthAndAllergies,
-        dto.LivingSituation,
-        dto.LivingSituationDetails ?? "",
-        dto.CourseTitle,
-        dto.TeacherName,
-        dto.ScheduleDays,
-        dto.ScheduleHours,
-        dto.TuitionFeeRials,
-        dto.DiscountRials,
-        dto.FinalPayableRials,
-        dto.PaymentMethod,
-        dto.PaymentRefNumber ?? "",
-        dto.ParentName,
-        dto.ParentNationalCode,
-        dto.ParentSignatureBase64,
-        dto.StudentSignatureBase64,
-        null,
-        dto.RulesAccepted,
-        dto.ConductAccepted
-    );
-
-    db.DigitalEnrollmentContracts.Add(contract);
-    await db.SaveChangesAsync();
-    await cache.RemoveByPrefixAsync("academic:contracts:");
-    await cache.RemoveByPrefixAsync("people:students:");
-    await cache.RemoveByPrefixAsync("academic:classes:");
-
-    return Results.Created($"/api/v1/academic/enrollment-contracts/details/{contract.Id}", new
-    {
-        id = contract.Id,
-        trackingCode = contract.ContractTrackingCode,
-        studentId = contract.StudentId,
-        studentFullName = contract.StudentFullName,
-        courseTitle = contract.ClassName,
-        teacherName = contract.TeacherName,
-        isSigned = contract.IsSigned,
-        sha256IntegrityHash = contract.Sha256IntegrityHash,
-        signedAtUtc = contract.SignedAtUtc,
-        message = "ثبت‌نام سال ۱۴۰۵ با موفقیت انجام شد و سند دیجیتال ممهور به پلمپ امنیتی صادر گردید."
-    });
-}).RequireCapability(AppPermissions.StudentsCreate);
+contractOps.MapPost("/full-registration", () => // Phase 3 (R-01/R-02/R-03/R-14): retired. It trusted client prices, invented placeholder ids and confirmed enrollments without payment, capacity or invoice.
+    // Every registration now goes through POST /api/v1/registrations (server price, eligibility, row-locked capacity,
+    // Idempotency-Key, Registration ≠ Enrollment). Kept as an explicit 410 so old clients fail loudly instead of silently.
+    Results.Json(new { error = "registration.use_registrations_api", message = "این مسیر ثبت‌نام بازنشسته شده است؛ از /api/v1/registrations استفاده کنید" }, statusCode: StatusCodes.Status410Gone))
+    .RequireAuthorization().ExcludeFromDescription();
 
 contractOps.MapPost("/{id:guid}/sign", async (Guid id, SignContractDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
 {

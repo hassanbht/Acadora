@@ -59,6 +59,7 @@ class ParentController extends StateNotifier<ParentState> {
   Future<void> loadChildren() async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     final result = await _repository.getFamilyChildren();
+    if (!mounted) return; // disposed during logout / user switch
     if (result.isSuccess) {
       final children = result.value;
       state = state.copyWith(
@@ -84,6 +85,7 @@ class ParentController extends StateNotifier<ParentState> {
 
   Future<void> _loadScheduleForChild(String studentId) async {
     final scheduleResult = await _repository.getChildSchedule(studentId);
+    if (!mounted) return; // disposed during logout / user switch
     if (scheduleResult.isSuccess) {
       state = state.copyWith(activeChildSchedule: scheduleResult.value);
     } else {

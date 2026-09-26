@@ -8,6 +8,9 @@ import '../../features/me/data/me_repository.dart';
 import '../../features/parent/application/parent_controller.dart';
 import '../../features/parent/data/parent_repository.dart';
 import '../../features/staff/data/staff_repository.dart';
+import '../../features/staff/application/staff_controller.dart';
+import '../../features/staff/application/enrollment_form_controller.dart';
+import '../../features/registration/application/registration_wizard_controller.dart';
 
 /// Phase 1 (§52 — logout / user switch): clears every in-memory, user-specific cache so the next account
 /// never sees the previous account's data (children, invoices, classes, registration forms, debug logs).
@@ -31,4 +34,8 @@ void resetUserScopedState(Ref ref) {
 
   ref.invalidate(parentControllerProvider);
   ref.invalidate(myStudentEnrollmentsProvider);
+  // Phase 3 (§57): no previous student / guardian / class / price / invoice / payment state after a user switch.
+  ref.invalidate(registrationWizardControllerProvider);
+  ref.invalidate(enrollmentFormControllerProvider);
+  ref.invalidate(staffControllerProvider);
 }

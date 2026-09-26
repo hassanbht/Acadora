@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
+import '../l10n/app_localizations.dart';
+import '../features/registration/application/registration_wizard_controller.dart';
+import '../features/registration/presentation/registration_wizard_screen.dart';
 import '../core/jalali_utils.dart';
 import '../features/auth/application/auth_controller.dart';
 import '../features/auth/presentation/widgets/profile_switcher_widget.dart';
@@ -166,6 +169,20 @@ class _ParentShellState extends ConsumerState<ParentShell> {
       children: [
         // Multi-Child Selector
         const MultiChildSelectorWidget(),
+
+        // Phase 3: guardian registration of a linked child (same server rules as reception).
+        Card(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: ListTile(
+            leading: const Icon(Icons.app_registration),
+            title: Text(AppLocalizations.of(context).reg_new_registration),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 14),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const RegistrationWizardScreen(mode: RegistrationMode.guardian)),
+            ),
+          ),
+        ),
 
         // Child Attendance Status Banner
         if (activeChild != null)
