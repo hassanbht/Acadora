@@ -16,7 +16,9 @@ public enum InvoiceStatus
     PartiallyPaid = 3,
     Paid = 4,
     Overdue = 5,
-    Cancelled = 6
+    Cancelled = 6,
+    /// <summary>Phase 4: every captured payment was refunded (net paid = 0 after at least one refund).</summary>
+    Refunded = 7
 }
 
 public enum InvoiceItemType
@@ -204,7 +206,13 @@ public sealed class Invoice : AggregateRoot<Guid>
     public string InvoiceNumber { get; private set; } = string.Empty;
     public Money TotalAmount { get; private set; } = Money.Zero;
     public Money DiscountAmount { get; private set; } = Money.Zero;
+    /// <summary>
+    /// Net paid = captured payments − refunds (Phase 4: the refund accounting rule). Refunds never delete or rewrite a
+    /// payment; each refund is its own <c>RefundRecord</c> + ledger debit, and <see cref="RefundedAmount"/> keeps the total.
+    /// </summary>
     public Money PaidAmount { get; private set; } = Money.Zero;
+    /// <summary>Phase 4: cumulative refunded amount (captured = PaidAmount + RefundedAmount).</summary>
+    public Money RefundedAmount { get; private set; } = Money.Zero;
     public Money RemainingAmount => TotalAmount > PaidAmount ? (TotalAmount - PaidAmount) : Money.Zero;
     public InvoiceStatus Status { get; private set; } = InvoiceStatus.Draft;
     public DateTime? IssuedAtUtc { get; private set; }
@@ -323,6 +331,31 @@ public sealed class Invoice : AggregateRoot<Guid>
             Status = InvoiceStatus.PartiallyPaid;
         }
         UpdatedAtUtc = DateTime.UtcNow;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Phase 4 refund accounting: reduces the net paid amount (never below zero) and recomputes the status from the
+    /// remaining net amount. The refundable amount is exactly <see cref="PaidAmount"/> (captured − already refunded).
+    /// </summary>
+    public Result RecordRefund(Money amount, DateTime refundedAtUtc)
+    {
+        if (amount.Rials <= 0)
+            return Error.Validation("refund.amount_invalid", "مبلغ استرداد باید بیشتر از صفر باشد");
+        if (Status is InvoiceStatus.Draft or InvoiceStatus.Cancelled)
+            return Error.Conflict("refund.invoice_not_refundable", "برای این فاکتور پرداختی قابل استرداد ثبت نشده است");
+        if (amount > PaidAmount)
+            return Error.Conflict("refund.limit_exceeded", "مبلغ استرداد از مبلغ خالص پرداخت‌شده فاکتور بیشتر است");
+
+        PaidAmount -= amount;
+        RefundedAmount += amount;
+        if (PaidAmount.Rials == 0)
+            Status = InvoiceStatus.Refunded;
+        else if (PaidAmount >= TotalAmount)
+            Status = InvoiceStatus.Paid;
+        else
+            Status = InvoiceStatus.PartiallyPaid;
+        UpdatedAtUtc = refundedAtUtc;
         return Result.Success();
     }
 
@@ -539,6 +572,10 @@ public sealed class PaymentTransaction : AggregateRoot<Guid>
     public string? CardNumberMasked { get; private set; }
     public PaymentStatus Status { get; private set; } = PaymentStatus.Pending;
     public string IdempotencyKey { get; private set; } = string.Empty;
+    /// <summary>Phase 4: why the gateway/verification rejected the payment (never card data).</summary>
+    public string? FailureReason { get; private set; }
+    /// <summary>Phase 4: when the gateway posted its return/callback for this attempt (SizPay), if it did.</summary>
+    public DateTime? GatewayCallbackAtUtc { get; private set; }
 
     private PaymentTransaction() { }
 
@@ -576,18 +613,49 @@ public sealed class PaymentTransaction : AggregateRoot<Guid>
         UpdatedAtUtc = DateTime.UtcNow;
     }
 
-    public void Verify(string trackingCode, string? referenceId, string? cardNumberMasked = null)
+    /// <summary>
+    /// Settles the attempt after a successful server-to-server gateway verification. Allowed from Pending, Failed or
+    /// Cancelled (superseded/expired) because the gateway is authoritative: money it confirms as captured must be
+    /// recorded. A Verified attempt is never re-verified (settlement happens once).
+    /// </summary>
+    public Result Verify(string trackingCode, string? referenceId, string? cardNumberMasked = null)
     {
+        if (Status == PaymentStatus.Verified)
+            return Error.Conflict("payment.already_processed", "این تراکنش قبلاً تأیید و تسویه شده است");
         Status = PaymentStatus.Verified;
+        FailureReason = null;
         TrackingCode = trackingCode;
         ReferenceId = referenceId;
         CardNumberMasked = cardNumberMasked;
         UpdatedAtUtc = DateTime.UtcNow;
+        return Result.Success();
     }
 
-    public void MarkFailed(string reason)
+    /// <summary>Only a Pending attempt can fail; a settled payment is never downgraded by a late/duplicate callback.</summary>
+    public Result MarkFailed(string reason)
     {
+        if (Status != PaymentStatus.Pending)
+            return Error.Conflict("payment.not_pending", "وضعیت این تراکنش قابل تغییر نیست");
         Status = PaymentStatus.Failed;
+        FailureReason = string.IsNullOrWhiteSpace(reason) ? null : (reason.Length > 256 ? reason[..256] : reason);
         UpdatedAtUtc = DateTime.UtcNow;
+        return Result.Success();
+    }
+
+    /// <summary>An abandoned attempt (no gateway result within its window) is expired so a new attempt can start.</summary>
+    public Result Expire()
+    {
+        if (Status != PaymentStatus.Pending)
+            return Error.Conflict("payment.not_pending", "وضعیت این تراکنش قابل تغییر نیست");
+        Status = PaymentStatus.Cancelled;
+        FailureReason = "expired";
+        UpdatedAtUtc = DateTime.UtcNow;
+        return Result.Success();
+    }
+
+    public void RecordGatewayCallback(DateTime utcNow)
+    {
+        GatewayCallbackAtUtc ??= utcNow;
+        UpdatedAtUtc = utcNow;
     }
 }

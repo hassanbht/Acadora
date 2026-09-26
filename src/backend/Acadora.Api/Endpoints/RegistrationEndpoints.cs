@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Acadora.Api.Authorization;
 using Acadora.Api.Registration;
 using Acadora.Api.Security;
@@ -38,8 +39,9 @@ public static class RegistrationEndpoints
             var digits = PersianTextNormalizer.ToEnglishDigits(term);
             if (term.Length > 0)
             {
-                // Name (Persian-normalized), national code (partial) or an exact mobile number.
+                // Name (Persian-normalized), national code (partial), student number (Phase 4) or an exact mobile number.
                 var phone = PhoneNumber.Create(digits);
+                var numberTerm = digits.ToUpperInvariant();
                 if (phone.IsSuccess)
                 {
                     var mobile = phone.Value;
@@ -47,16 +49,21 @@ public static class RegistrationEndpoints
                 }
                 else
                 {
+                    var byNumber = db.StudentProfiles.Where(sp => sp.StudentNumber != null && sp.StudentNumber.Contains(numberTerm)).Select(sp => sp.PersonId);
                     query = query.Where(p => (p.FirstName + " " + p.LastName).Contains(term)
-                        || (p.NationalCode != null && p.NationalCode.Contains(digits)));
+                        || (p.NationalCode != null && p.NationalCode.Contains(digits))
+                        || byNumber.Contains(p.Id));
                 }
             }
             var rows = await query.OrderBy(p => p.LastName).ThenBy(p => p.FirstName).Take(Math.Clamp(take ?? 20, 1, 50))
                 .Select(p => new { p.Id, p.FirstName, p.LastName, p.NationalCode, p.MobilePhone, p.BirthDateUtc }).ToListAsync();
+            var ids = rows.Select(r => r.Id).ToList();
+            var studentNumbers = await db.StudentProfiles.AsNoTracking().Where(sp => ids.Contains(sp.PersonId)).ToDictionaryAsync(sp => sp.PersonId, sp => sp.StudentNumber);
             return Results.Ok(rows.Select(p => new
             {
                 personId = p.Id,
                 fullName = $"{p.FirstName} {p.LastName}",
+                studentNumber = studentNumbers.GetValueOrDefault(p.Id),
                 nationalCodeLast4 = p.NationalCode is { Length: >= 4 } nc ? nc[^4..] : null,
                 mobileLast4 = p.MobilePhone?.Value is { Length: >= 4 } m ? m[^4..] : null,
                 birthDateUtc = p.BirthDateUtc
@@ -127,21 +134,26 @@ public static class RegistrationEndpoints
                 var levelIds = db.CourseLevels.Where(l => l.CourseId == courseId.Value).Select(l => l.Id);
                 classes = classes.Where(c => levelIds.Contains(c.CourseLevelId));
             }
+            // Phase 4 (P11): batched — a fixed number of queries per request instead of 5 per class (was 1 + 5×N, N ≤ 200).
             var list = await classes.OrderBy(c => c.StartDateUtc).Take(200).ToListAsync();
             var now = clock.UtcNow;
+            var contexts = await RegistrationEligibility.LoadClassesAsync(db, list);
+            var ids = list.Select(c => c.Id).ToList();
+            var taken = await RegistrationEligibility.SeatsTakenBatchAsync(db, ids, now);
+            var teacherIds = list.Select(c => c.TeacherPersonId).Distinct().ToList();
+            var teachers = await db.Persons.AsNoTracking().Where(p => teacherIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.FirstName + " " + p.LastName);
+            var roomIds = list.Where(c => c.RoomId.HasValue).Select(c => c.RoomId!.Value).Distinct().ToList();
+            var rooms = await db.Rooms.AsNoTracking().Where(r => roomIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.Name);
+            var schedules = (await db.ClassSchedulePatterns.AsNoTracking().Where(sp => ids.Contains(sp.ClassGroupId)).ToListAsync())
+                .GroupBy(sp => sp.ClassGroupId)
+                .ToDictionary(g => g.Key, g => g.Select(sp => new { dayOfWeek = sp.DayOfWeek.ToString(), startTime = sp.StartTime.ToString(@"hh\:mm"), endTime = sp.EndTime.ToString(@"hh\:mm") }).ToList());
             var result = new List<object>();
             foreach (var cls in list)
             {
-                var ctx = await RegistrationEligibility.LoadClassAsync(db, cls.Id);
-                if (ctx.IsFailure) continue;
-                var c = ctx.Value;
+                if (!contexts.TryGetValue(cls.Id, out var c)) continue;
                 if ((scope.IsStudent || scope.IsGuardian) && !c.Course.AllowOnlineRegistration) continue;
                 if (c.Course.Status != CourseStatus.Active || !c.Level.IsActive || c.Offering is { IsActive: false }) continue;
-                var taken = await RegistrationEligibility.SeatsTakenAsync(db, cls.Id, now);
-                var teacher = await db.Persons.AsNoTracking().Where(p => p.Id == cls.TeacherPersonId).Select(p => p.FirstName + " " + p.LastName).FirstOrDefaultAsync();
-                var room = cls.RoomId.HasValue ? await db.Rooms.AsNoTracking().Where(r => r.Id == cls.RoomId.Value).Select(r => r.Name).FirstOrDefaultAsync() : null;
-                var schedule = await db.ClassSchedulePatterns.AsNoTracking().Where(s => s.ClassGroupId == cls.Id)
-                    .Select(s => new { dayOfWeek = s.DayOfWeek.ToString(), startTime = s.StartTime.ToString(@"hh\:mm"), endTime = s.EndTime.ToString(@"hh\:mm") }).ToListAsync();
+                var seats = taken.GetValueOrDefault(cls.Id);
                 result.Add(new
                 {
                     id = cls.Id,
@@ -151,14 +163,14 @@ public static class RegistrationEndpoints
                     level = new { id = c.Level.Id, title = c.Level.Title },
                     offeringId = c.Offering?.Id,
                     branch = new { id = c.Branch.Id, name = c.Branch.Name },
-                    teacherName = teacher,
-                    roomName = room,
-                    schedule,
+                    teacherName = teachers.GetValueOrDefault(cls.TeacherPersonId),
+                    roomName = cls.RoomId.HasValue ? rooms.GetValueOrDefault(cls.RoomId.Value) : null,
+                    schedule = schedules.GetValueOrDefault(cls.Id) ?? [],
                     startDateUtc = cls.StartDateUtc,
                     endDateUtc = cls.EndDateUtc,
                     capacity = cls.MaxCapacity,
-                    availableSeats = Math.Max(0, cls.MaxCapacity - taken),
-                    isFull = taken >= cls.MaxCapacity,
+                    availableSeats = Math.Max(0, cls.MaxCapacity - seats),
+                    isFull = seats >= cls.MaxCapacity,
                     priceRials = (c.BasePrice + c.RegistrationFee + c.MaterialFee).Rials
                 });
             }
@@ -233,13 +245,31 @@ public static class RegistrationEndpoints
             });
         }).DeclaresDataScope("RegistrationWorkflow.Scoped");
 
-        group.MapGet("/{id:guid}", async (Guid id, IAccessScope scope, AppDbContext db) =>
+        group.MapGet("/{id:guid}", async (Guid id, IAccessScope scope, ClaimsPrincipal user, AppDbContext db) =>
         {
             var registration = await db.Registrations.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id);
             if (registration == null || !await RegistrationWorkflow.CanActAsync(db, scope, registration))
                 return new RegistrationError("registration.not_found", "ثبت‌نام یافت نشد", 404).ToHttp();
-            return Results.Ok(await RegistrationWorkflow.DetailAsync(db, registration));
+            return Results.Ok(await RegistrationWorkflow.DetailAsync(db, registration, scope, user));
         }).DeclaresDataScope("RegistrationWorkflow.CanActAsync");
+
+        // ── Phase 4: server-backed edit (notes; plan before invoice). Immutable fields → 409. ─────
+        group.MapPut("/{id:guid}", async (Guid id, JsonElement body, IAccessScope scope, ClaimsPrincipal user, AppDbContext db, IClock clock) =>
+            await RegistrationWorkflow.EditAsync(db, scope, user, clock, id, body))
+            .RequireCapability(AppPermissions.StudentsUpdate).DeclaresDataScope("RegistrationWorkflow.CanStaffManageAsync");
+
+        // ── Phase 4: registration contract ───────────────────────────────────────────────────
+        group.MapGet("/{id:guid}/contract", async (Guid id, IAccessScope scope, AppDbContext db) =>
+            await RegistrationWorkflow.ContractAsync(db, scope, id))
+            .DeclaresDataScope("RegistrationWorkflow.CanActAsync");
+
+        group.MapPost("/{id:guid}/contract/sign", async (Guid id, SignRegistrationContractDto dto, IAccessScope scope, ClaimsPrincipal user, AppDbContext db, IClock clock) =>
+            await RegistrationWorkflow.SignContractAsync(db, scope, user, clock, id, dto))
+            .DeclaresDataScope("RegistrationWorkflow.CanActAsync");
+
+        group.MapPost("/{id:guid}/contract/decline", async (Guid id, RegistrationReasonDto dto, IAccessScope scope, ClaimsPrincipal user, AppDbContext db, IClock clock) =>
+            await RegistrationWorkflow.DeclineContractAsync(db, scope, user, clock, id, dto.Reason))
+            .DeclaresDataScope("RegistrationWorkflow.CanActAsync");
 
         // ── Transitions ────────────────────────────────────────────────────────────────────────
         group.MapPost("/{id:guid}/approve", async (Guid id, IAccessScope scope, AppDbContext db, IClock clock) =>

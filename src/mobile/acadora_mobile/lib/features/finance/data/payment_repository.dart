@@ -314,14 +314,10 @@ class PaymentRepository {
         fromJson: (json) => PaymentInitiationModel.fromJson(json as Map<String, dynamic>),
       );
 
-      if (response.isSuccess) {
-        return response;
-      }
-
-      // در صورت بروز خطای شبکه یا عدم دسترسی به سرور، شبیه‌ساز امن محلی
-      return Result.success(_simulateLocalInitiation(amountTomans, key, gateway));
+      // Phase 4: a failed request is a failed request — never a locally simulated "initiated" payment.
+      return response;
     } catch (_) {
-      return Result.success(_simulateLocalInitiation(amountTomans, key, gateway));
+      return Result.failure(const AppError(code: 'network.timeout', message: 'network.timeout'));
     }
   }
 
@@ -351,40 +347,10 @@ class PaymentRepository {
         fromJson: (json) => PaymentVerificationModel.fromJson(json as Map<String, dynamic>),
       );
 
-      if (response.isSuccess) {
-        return response;
-      }
-
-      return Result.success(_simulateLocalVerification(paymentCode, refId, amountTomans));
+      // Phase 4: only the server decides that a payment succeeded; failures are returned as failures.
+      return response;
     } catch (_) {
-      return Result.success(_simulateLocalVerification(paymentCode, refId, amountTomans));
+      return Result.failure(const AppError(code: 'network.timeout', message: 'network.timeout'));
     }
-  }
-
-  PaymentInitiationModel _simulateLocalInitiation(int amountTomans, String idempotencyKey, String gateway) {
-    final code = 'PAYPING-${DateTime.now().millisecondsSinceEpoch.toString().substring(5)}';
-    return PaymentInitiationModel(
-      paymentCode: code,
-      authority: code,
-      redirectUrl: 'https://api.payping.ir/v3/pay/start/$code',
-      amountTomans: amountTomans,
-      amountRials: amountTomans * 10,
-      gateway: gateway,
-      idempotencyKey: idempotencyKey,
-      message: 'دستور پرداخت پی‌پینگ با موفقیت ایجاد شد',
-    );
-  }
-
-  PaymentVerificationModel _simulateLocalVerification(String paymentCode, String refId, int amountTomans) {
-    return PaymentVerificationModel(
-      isSuccess: true,
-      trackingCode: refId.isNotEmpty ? refId : 'TRK-${DateTime.now().millisecondsSinceEpoch.toString().substring(4)}',
-      referenceId: paymentCode,
-      cardNumberMasked: '۶۰۳۷-۹۹**-****-۲۸۴۱',
-      paidAmountTomans: amountTomans,
-      status: 'Verified',
-      invoiceStatus: 'Paid',
-      message: 'تراکنش با موفقیت در پی‌پینگ تایید و تسویه شد',
-    );
   }
 }

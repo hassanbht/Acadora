@@ -4,6 +4,7 @@ import '../core/theme.dart';
 import '../l10n/app_localizations.dart';
 import '../features/registration/application/registration_wizard_controller.dart';
 import '../features/registration/presentation/registration_wizard_screen.dart';
+import '../features/registration/presentation/enrollment_detail_screen.dart';
 import '../core/jalali_utils.dart';
 import '../features/auth/application/auth_controller.dart';
 import '../features/auth/presentation/widgets/profile_switcher_widget.dart';
@@ -183,6 +184,14 @@ class _ParentShellState extends ConsumerState<ParentShell> {
             ),
           ),
         ),
+
+        // Phase 4 (P3): the selected child's current enrollments (course, class, teacher, schedule, attendance, and the
+        // financial summary when this guardian has financial access) — from the server read model.
+        if (activeChild != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: StudentEnrollmentsSection(key: ValueKey('enr-${activeChild.studentId}'), studentId: activeChild.studentId),
+          ),
 
         // Child Attendance Status Banner
         if (activeChild != null)

@@ -463,4 +463,367 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reg_err_cancel_has_payment => 'A payment exists; refund it first.';
+
+  @override
+  String get reg_detail_title => 'Registration details';
+
+  @override
+  String reg_registered_at(String date) {
+    return 'Registered: $date';
+  }
+
+  @override
+  String reg_student_number(String number) {
+    return 'Student number: $number';
+  }
+
+  @override
+  String get reg_section_catalog => 'Course & class';
+
+  @override
+  String get reg_department => 'Department';
+
+  @override
+  String get reg_section_pricing => 'Amounts (calculated by the server)';
+
+  @override
+  String get reg_discount_kind_None => 'No discount';
+
+  @override
+  String get reg_discount_kind_Coupon => 'Coupon';
+
+  @override
+  String get reg_discount_kind_Manual => 'Manual discount';
+
+  @override
+  String get reg_discount_kind_Sibling => 'Sibling discount';
+
+  @override
+  String get reg_discount_kind_Referral => 'Referral discount';
+
+  @override
+  String reg_discount_percent(String percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get reg_section_payment => 'Payment & invoice';
+
+  @override
+  String get reg_payment_state_NotRequired => 'No payment required';
+
+  @override
+  String get reg_payment_state_NotIssued => 'Invoice not issued yet';
+
+  @override
+  String get reg_payment_state_Draft => 'Draft';
+
+  @override
+  String get reg_payment_state_Issued => 'Awaiting payment';
+
+  @override
+  String get reg_payment_state_PartiallyPaid => 'Partially paid';
+
+  @override
+  String get reg_payment_state_Paid => 'Paid';
+
+  @override
+  String get reg_payment_state_Overdue => 'Overdue';
+
+  @override
+  String get reg_payment_state_Cancelled => 'Cancelled';
+
+  @override
+  String get reg_payment_state_Refunded => 'Refunded';
+
+  @override
+  String get reg_paid => 'Paid';
+
+  @override
+  String get reg_refunded => 'Refunded';
+
+  @override
+  String reg_billed_to_family(String name) {
+    return 'Billed to guardian/family: $name';
+  }
+
+  @override
+  String get reg_billed_to_student => 'Billed to the student';
+
+  @override
+  String get reg_section_enrollment => 'Enrollment';
+
+  @override
+  String get reg_no_enrollment_yet => 'No enrollment yet.';
+
+  @override
+  String get reg_view_enrollment => 'View enrollment';
+
+  @override
+  String get reg_view_invoice => 'View invoice';
+
+  @override
+  String get reg_section_contract => 'Contract';
+
+  @override
+  String get reg_contract_status_PendingSignature => 'Awaiting signature';
+
+  @override
+  String get reg_contract_status_Signed => 'Signed';
+
+  @override
+  String get reg_contract_status_Declined => 'Declined';
+
+  @override
+  String get reg_contract_status_Cancelled => 'Cancelled';
+
+  @override
+  String reg_contract_version(int version) {
+    return 'Template version: $version';
+  }
+
+  @override
+  String get reg_sign_contract => 'Read & sign the contract';
+
+  @override
+  String get reg_decline_contract => 'Decline contract';
+
+  @override
+  String get reg_contract_accept => 'I have read and accept the contract';
+
+  @override
+  String get reg_signature_hint => 'Sign in the box below';
+
+  @override
+  String get reg_signature_clear => 'Clear';
+
+  @override
+  String get reg_signature_confirm => 'Submit signature';
+
+  @override
+  String get reg_signature_required => 'A signature is required';
+
+  @override
+  String get reg_section_history => 'History';
+
+  @override
+  String reg_history_line(String note, String date) {
+    return '$note — $date';
+  }
+
+  @override
+  String get reg_action_pay => 'Pay online';
+
+  @override
+  String get reg_action_pay_remaining => 'Pay the remaining amount';
+
+  @override
+  String get reg_action_approve => 'Approve';
+
+  @override
+  String get reg_action_reject => 'Reject';
+
+  @override
+  String get reg_action_edit => 'Edit';
+
+  @override
+  String get reg_action_accept_offer => 'Accept the offered seat';
+
+  @override
+  String get reg_reject_reason => 'Rejection reason';
+
+  @override
+  String get reg_edit_title => 'Edit registration';
+
+  @override
+  String get reg_edit_notes => 'Administrative notes';
+
+  @override
+  String get reg_edit_saved => 'Changes saved on the server';
+
+  @override
+  String get reg_edit_plan_locked =>
+      'After the invoice is issued, price, discount and payment plan cannot change.';
+
+  @override
+  String get reg_save => 'Save';
+
+  @override
+  String get reg_dialog_cancel => 'Cancel';
+
+  @override
+  String get reg_refresh => 'Refresh';
+
+  @override
+  String get reg_open_details => 'Open registration details';
+
+  @override
+  String reg_waitlist_offer_until(String date) {
+    return 'Accept before $date';
+  }
+
+  @override
+  String get reg_referral_code => 'Referral code';
+
+  @override
+  String get reg_err_referral_invalid =>
+      'The referral code is invalid or used up.';
+
+  @override
+  String get reg_err_referral_used =>
+      'This student has already used a referral code.';
+
+  @override
+  String get reg_err_referral_self =>
+      'You cannot use your own family\'s referral code.';
+
+  @override
+  String get reg_err_referral_not_new =>
+      'Referral codes are for new students only.';
+
+  @override
+  String get reg_err_not_editable => 'This cannot be edited.';
+
+  @override
+  String get reg_err_contract_required =>
+      'Please sign the registration contract first.';
+
+  @override
+  String get reg_err_unauthorized_payer => 'The selected payer is not allowed.';
+
+  @override
+  String get reg_err_waitlist_expired => 'The seat offer has expired.';
+
+  @override
+  String get reg_err_invalid_transition =>
+      'This action is not possible in the current status.';
+
+  @override
+  String get pay_title => 'Online payment';
+
+  @override
+  String get pay_amount_from_server => 'Amount due (set by the server)';
+
+  @override
+  String get pay_start => 'Go to the payment gateway';
+
+  @override
+  String get pay_initiating => 'Preparing the payment…';
+
+  @override
+  String get pay_pending =>
+      'The payment is in progress at the gateway. Return to the app afterwards; the server confirms the result.';
+
+  @override
+  String get pay_check_status => 'Check payment result';
+
+  @override
+  String get pay_reopen => 'Reopen the gateway';
+
+  @override
+  String get pay_succeeded => 'The server confirmed the payment.';
+
+  @override
+  String get pay_enrolled => 'The enrollment is confirmed.';
+
+  @override
+  String get pay_failed => 'The payment failed or was not confirmed.';
+
+  @override
+  String get pay_expired => 'This payment attempt expired.';
+
+  @override
+  String get pay_already_paid => 'This invoice is already paid.';
+
+  @override
+  String get pay_retry => 'Pay again';
+
+  @override
+  String pay_tracking(String code) {
+    return 'Tracking code: $code';
+  }
+
+  @override
+  String get pay_close => 'Close';
+
+  @override
+  String pay_error(String message) {
+    return 'The payment could not start: $message';
+  }
+
+  @override
+  String get enr_title => 'Enrollment details';
+
+  @override
+  String enr_start(String date) {
+    return 'Starts: $date';
+  }
+
+  @override
+  String get enr_attendance => 'Attendance';
+
+  @override
+  String enr_attendance_summary(
+      int present, int late, int absent, int recorded) {
+    return 'Present $present • Late $late • Absent $absent (of $recorded recorded)';
+  }
+
+  @override
+  String enr_sessions(int held, int planned) {
+    return 'Sessions held: $held of $planned';
+  }
+
+  @override
+  String get enr_financial => 'Financial status';
+
+  @override
+  String get enr_financial_hidden =>
+      'Financial information is not available to you.';
+
+  @override
+  String enr_registration_ref(String number) {
+    return 'Registration: $number';
+  }
+
+  @override
+  String get enr_current => 'Current enrollments';
+
+  @override
+  String get enr_none => 'No active enrollments.';
+
+  @override
+  String get enr_status_PendingPayment => 'Payment pending';
+
+  @override
+  String get enr_status_Confirmed => 'Confirmed';
+
+  @override
+  String get enr_status_Waitlisted => 'Waitlisted';
+
+  @override
+  String get enr_status_Cancelled => 'Cancelled';
+
+  @override
+  String get enr_status_Transferred => 'Transferred';
+
+  @override
+  String get enr_status_Dropped => 'Dropped';
+
+  @override
+  String get enr_status_Completed => 'Completed';
+
+  @override
+  String get reglist_title => 'Registrations';
+
+  @override
+  String get reglist_all => 'All';
+
+  @override
+  String get reglist_load_more => 'Load more';
+
+  @override
+  String get reglist_empty => 'No registrations found.';
+
+  @override
+  String get reg_confirm_action => 'Confirm';
 }

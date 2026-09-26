@@ -72,7 +72,61 @@ class RegistrationRepository {
 
   Future<Result<RegistrationDetail>> acceptWaitlistOffer(String id) => _api.post('$base/$id/accept-waitlist-offer',
       data: const <String, dynamic>{}, fromJson: (json) => RegistrationDetail.fromJson(json as Map<String, dynamic>));
+  // ── Phase 4 ────────────────────────────────────────────────────────────────────────────────
+
+  /// Staff list (server keyset pagination; scope enforced by the server).
+  Future<Result<RegistrationPage>> list({String? status, String? before, String? beforeId, int take = 30}) => _api.get(
+        base,
+        queryParameters: {
+          if (status != null) 'status': status,
+          if (before != null) 'before': before,
+          if (beforeId != null) 'beforeId': beforeId,
+          'take': take,
+        },
+        fromJson: (json) {
+          final m = json as Map<String, dynamic>;
+          final next = m['nextCursor'] as Map<String, dynamic>?;
+          return RegistrationPage(
+            items: (m['items'] as List? ?? const []).map((e) => RegistrationListItem.fromJson(e as Map<String, dynamic>)).toList(),
+            nextBefore: next?['before']?.toString(),
+            nextBeforeId: next?['beforeId']?.toString(),
+          );
+        },
+      );
+
+  Future<Result<RegistrationDetail>> approve(String id) => _api.post('$base/$id/approve',
+      data: const <String, dynamic>{}, fromJson: (json) => RegistrationDetail.fromJson(json as Map<String, dynamic>));
+
+  Future<Result<RegistrationDetail>> reject(String id, String reason) => _api.post('$base/$id/reject',
+      data: {'reason': reason}, fromJson: (json) => RegistrationDetail.fromJson(json as Map<String, dynamic>));
+
+  /// Server-backed edit: only the fields given are sent; the server refuses immutable fields (409).
+  Future<Result<RegistrationDetail>> edit(String id, {String? notes, String? paymentPlan, int? installmentCount}) => _api.put('$base/$id',
+      data: {
+        if (notes != null) 'notes': notes,
+        if (paymentPlan != null) 'paymentPlan': paymentPlan,
+        if (installmentCount != null) 'installmentCount': installmentCount,
+      },
+      fromJson: (json) => RegistrationDetail.fromJson(json as Map<String, dynamic>));
+
+  Future<Result<RegistrationContract>> contract(String id) =>
+      _api.get('$base/$id/contract', fromJson: (json) => RegistrationContract.fromJson(json as Map<String, dynamic>));
+
+  Future<Result<RegistrationDetail>> signContract(String id, String signatureBase64) => _api.post('$base/$id/contract/sign',
+      data: {'signatureBase64': signatureBase64},
+      fromJson: (json) => RegistrationDetail.fromJson((json as Map<String, dynamic>)['registration'] as Map<String, dynamic>));
+
+  Future<Result<RegistrationDetail>> declineContract(String id, String reason) => _api.post('$base/$id/contract/decline',
+      data: {'reason': reason},
+      fromJson: (json) => RegistrationDetail.fromJson((json as Map<String, dynamic>)['registration'] as Map<String, dynamic>));
+
+  Future<Result<EnrollmentView>> enrollment(String enrollmentId) =>
+      _api.get('/api/v1/enrollment-views/$enrollmentId', fromJson: (json) => EnrollmentView.fromJson(json as Map<String, dynamic>));
+
+  Future<Result<List<EnrollmentView>>> studentEnrollments(String studentId) => _api.get('/api/v1/enrollment-views/students/$studentId',
+      fromJson: (json) => (json as List).map((e) => EnrollmentView.fromJson(e as Map<String, dynamic>)).toList());
 }
+
 
 final registrationRepositoryProvider = Provider<RegistrationRepository>((ref) => RegistrationRepository(ref.watch(apiClientProvider)));
 
@@ -294,7 +348,24 @@ class RegistrationIssue {
       RegistrationIssue(code: (j['code'] ?? j['Code'] ?? '').toString(), message: (j['message'] ?? j['Message'] ?? '').toString());
 }
 
-/// Registration as returned by the server (status, snapshot price, invoice, enrollment, waitlist, history).
+/// One entry of the registration's append-only history (server-recorded).
+class RegistrationHistoryItem {
+  const RegistrationHistoryItem({required this.atUtc, required this.to, required this.note, this.from});
+  final String? atUtc;
+  final String? from;
+  final String to;
+  final String note;
+
+  factory RegistrationHistoryItem.fromJson(Map<String, dynamic> j) => RegistrationHistoryItem(
+        atUtc: _str(j['atUtc'] ?? j['AtUtc']),
+        from: _str(j['from'] ?? j['From']),
+        to: (j['to'] ?? j['To'] ?? '').toString(),
+        note: (j['note'] ?? j['Note'] ?? '').toString(),
+      );
+}
+
+/// Registration as returned by the server (status, snapshot price, invoice, enrollment, waitlist, contract, history).
+/// Phase 4: every value on the detail screen comes from here — financial state is never reconstructed on the device.
 class RegistrationDetail {
   const RegistrationDetail({
     required this.id,
@@ -315,6 +386,42 @@ class RegistrationDetail {
     this.enrollmentId,
     this.waitlistStatus,
     this.waitlistOfferExpiresAtUtc,
+    this.studentId,
+    this.studentNumber,
+    this.channel,
+    this.registeredAtUtc,
+    this.departmentName,
+    this.levelTitle,
+    this.offeringId,
+    this.offeringStartUtc,
+    this.offeringEndUtc,
+    this.schedule = const [],
+    this.basePriceRials = 0,
+    this.registrationFeeRials = 0,
+    this.materialFeeRials = 0,
+    this.subtotalRials = 0,
+    this.discountKind = 'None',
+    this.discountPercent,
+    this.couponCode,
+    this.discountReason,
+    this.paymentPlan = 'Full',
+    this.installmentCount = 1,
+    this.invoiceStatus,
+    this.invoiceTotalRials = 0,
+    this.invoicePaidRials = 0,
+    this.invoiceRefundedRials = 0,
+    this.billedToOwnerType,
+    this.payerName,
+    this.payerKind,
+    this.pendingPaymentCode,
+    this.enrollmentStatus,
+    this.contractId,
+    this.contractStatus,
+    this.contractTemplateVersion,
+    this.notes,
+    this.statusReason,
+    this.allowedActions = const [],
+    this.history = const [],
   });
 
   final String id;
@@ -335,33 +442,278 @@ class RegistrationDetail {
   final String? enrollmentId;
   final String? waitlistStatus;
   final String? waitlistOfferExpiresAtUtc;
+  final String? studentId;
+  final String? studentNumber;
+  final String? channel;
+  final String? registeredAtUtc;
+  final String? departmentName;
+  final String? levelTitle;
+  final String? offeringId;
+  final String? offeringStartUtc;
+  final String? offeringEndUtc;
+  final List<String> schedule;
+  final int basePriceRials;
+  final int registrationFeeRials;
+  final int materialFeeRials;
+  final int subtotalRials;
+  final String discountKind;
+  final double? discountPercent;
+  final String? couponCode;
+  final String? discountReason;
+  final String paymentPlan;
+  final int installmentCount;
+  final String? invoiceStatus;
+  final int invoiceTotalRials;
+  final int invoicePaidRials;
+  final int invoiceRefundedRials;
+  final String? billedToOwnerType;
+  final String? payerName;
+  final String? payerKind;
+  final String? pendingPaymentCode;
+  final String? enrollmentStatus;
+  final String? contractId;
+  final String? contractStatus;
+  final int? contractTemplateVersion;
+  final String? notes;
+  final String? statusReason;
+
+  /// Actions the server says the current user may perform now (permission + status + payment state).
+  final List<String> allowedActions;
+  final List<RegistrationHistoryItem> history;
 
   bool get isPendingPayment => status == 'PendingPayment';
   bool get isWaitlisted => status == 'Waitlisted';
   bool get isApproved => status == 'Approved';
+  bool can(String action) => allowedActions.contains(action);
+  bool get canPay => can('pay') || can('pay_remaining');
 
   factory RegistrationDetail.fromJson(Map<String, dynamic> j) {
     final invoice = j['invoice'] as Map<String, dynamic>?;
     final waitlist = j['waitlist'] as Map<String, dynamic>?;
+    final pricing = j['pricing'] as Map<String, dynamic>?;
+    final discount = j['discount'] as Map<String, dynamic>?;
+    final plan = j['paymentPlan'] as Map<String, dynamic>?;
+    final offering = j['offering'] as Map<String, dynamic>?;
+    final payer = j['payer'] as Map<String, dynamic>?;
+    final enrollment = j['enrollment'] as Map<String, dynamic>?;
+    final contract = j['contract'] as Map<String, dynamic>?;
+    final student = j['student'] as Map<String, dynamic>?;
     return RegistrationDetail(
       id: j['id'].toString(),
       registrationNumber: j['registrationNumber']?.toString() ?? '',
       status: j['status']?.toString() ?? '',
-      studentName: (j['student'] as Map<String, dynamic>?)?['fullName']?.toString() ?? '',
+      studentName: student?['fullName']?.toString() ?? '',
       classTitle: (j['class'] as Map<String, dynamic>?)?['title']?.toString() ?? '',
       courseTitle: (j['course'] as Map<String, dynamic>?)?['title']?.toString() ?? '',
       branchName: (j['branch'] as Map<String, dynamic>?)?['name']?.toString() ?? '',
       teacherName: (j['teacher'] as Map<String, dynamic>?)?['fullName']?.toString(),
-      finalAmountRials: _int((j['pricing'] as Map<String, dynamic>?)?['finalAmountRials']),
-      discountRials: _int((j['pricing'] as Map<String, dynamic>?)?['discountRials']),
+      finalAmountRials: _int(pricing?['finalAmountRials']),
+      discountRials: _int(pricing?['discountRials']),
       paymentState: j['paymentState']?.toString() ?? '',
       invoiceId: _str(invoice?['id']),
       invoiceNumber: _str(invoice?['invoiceNumber']),
       invoiceRemainingRials: _int(invoice?['remainingRials']),
       installments: (invoice?['installments'] as List? ?? const []).map((e) => InstallmentLine.fromJson(e as Map<String, dynamic>)).toList(),
-      enrollmentId: _str((j['enrollment'] as Map<String, dynamic>?)?['id']),
+      enrollmentId: _str(enrollment?['id']),
       waitlistStatus: _str(waitlist?['status']),
       waitlistOfferExpiresAtUtc: _str(waitlist?['offerExpiresAtUtc']),
+      studentId: _str(student?['id']),
+      studentNumber: _str(student?['studentNumber']),
+      channel: _str(j['channel']),
+      registeredAtUtc: _str(j['registeredAtUtc']),
+      departmentName: _str((j['department'] as Map<String, dynamic>?)?['name']),
+      levelTitle: _str((j['level'] as Map<String, dynamic>?)?['title']),
+      offeringId: _str(j['offeringId']),
+      offeringStartUtc: _str(offering?['startDateUtc']),
+      offeringEndUtc: _str(offering?['endDateUtc']),
+      schedule: _schedule(j['schedule']),
+      basePriceRials: _int(pricing?['basePriceRials']),
+      registrationFeeRials: _int(pricing?['registrationFeeRials']),
+      materialFeeRials: _int(pricing?['materialFeeRials']),
+      subtotalRials: _int(pricing?['subtotalRials']),
+      discountKind: discount?['kind']?.toString() ?? 'None',
+      discountPercent: (discount?['percent'] as num?)?.toDouble(),
+      couponCode: _str(discount?['couponCode']),
+      discountReason: _str(discount?['reason']),
+      paymentPlan: plan?['plan']?.toString() ?? 'Full',
+      installmentCount: _int(plan?['installmentCount']),
+      invoiceStatus: _str(invoice?['status']),
+      invoiceTotalRials: _int(invoice?['totalRials']),
+      invoicePaidRials: _int(invoice?['paidRials']),
+      invoiceRefundedRials: _int(invoice?['refundedRials']),
+      billedToOwnerType: _str((invoice?['billedTo'] as Map<String, dynamic>?)?['ownerType']),
+      payerName: _str(payer?['fullName']),
+      payerKind: _str(payer?['kind']),
+      pendingPaymentCode: _str(invoice?['pendingPaymentCode']),
+      enrollmentStatus: _str(enrollment?['status']),
+      contractId: _str(contract?['id']),
+      contractStatus: _str(contract?['status']),
+      contractTemplateVersion: contract?['templateVersion'] == null ? null : _int(contract?['templateVersion']),
+      notes: _str(j['notes']),
+      statusReason: _str(j['statusReason']),
+      allowedActions: (j['allowedActions'] as List? ?? const []).map((e) => e.toString()).toList(),
+      history: (j['history'] as List? ?? const []).map((e) => RegistrationHistoryItem.fromJson(e as Map<String, dynamic>)).toList(),
+    );
+  }
+}
+
+List<String> _schedule(dynamic raw) => (raw as List? ?? const [])
+    .map((s) => '${(s as Map<String, dynamic>)['dayOfWeek']} ${s['startTime']}–${s['endTime']}')
+    .toList();
+
+/// Row of the staff registrations list (server keyset page).
+class RegistrationListItem {
+  const RegistrationListItem({
+    required this.id,
+    required this.registrationNumber,
+    required this.status,
+    required this.courseTitle,
+    required this.classTitle,
+    required this.finalAmountRials,
+    this.createdAtUtc,
+    this.enrollmentId,
+  });
+  final String id;
+  final String registrationNumber;
+  final String status;
+  final String courseTitle;
+  final String classTitle;
+  final int finalAmountRials;
+  final String? createdAtUtc;
+  final String? enrollmentId;
+
+  factory RegistrationListItem.fromJson(Map<String, dynamic> j) => RegistrationListItem(
+        id: j['id'].toString(),
+        registrationNumber: j['registrationNumber']?.toString() ?? '',
+        status: j['status']?.toString() ?? '',
+        courseTitle: j['courseTitle']?.toString() ?? '',
+        classTitle: j['classTitle']?.toString() ?? '',
+        finalAmountRials: _int(j['finalAmountRials']),
+        createdAtUtc: _str(j['createdAtUtc']),
+        enrollmentId: _str(j['enrollmentId']),
+      );
+}
+
+class RegistrationPage {
+  const RegistrationPage({required this.items, this.nextBefore, this.nextBeforeId});
+  final List<RegistrationListItem> items;
+  final String? nextBefore;
+  final String? nextBeforeId;
+  bool get hasMore => nextBefore != null;
+}
+
+/// Registration contract (terms snapshot of the template version used at registration time).
+class RegistrationContract {
+  const RegistrationContract({required this.id, required this.status, required this.terms, this.templateVersion, this.signedAtUtc, this.trackingCode});
+  final String id;
+  final String status;
+  final String terms;
+  final int? templateVersion;
+  final String? signedAtUtc;
+  final String? trackingCode;
+  bool get isPendingSignature => status == 'PendingSignature';
+
+  factory RegistrationContract.fromJson(Map<String, dynamic> j) => RegistrationContract(
+        id: j['id'].toString(),
+        status: j['status']?.toString() ?? '',
+        terms: j['terms']?.toString() ?? '',
+        templateVersion: j['templateVersion'] == null ? null : _int(j['templateVersion']),
+        signedAtUtc: _str(j['signedAtUtc']),
+        trackingCode: _str(j['trackingCode']),
+      );
+}
+
+/// Enrollment read model (`/api/v1/enrollment-views`): catalog, schedule, attendance and — only for callers with
+/// financial access — the invoice summary of the enrollment's own registration.
+class EnrollmentView {
+  const EnrollmentView({
+    required this.id,
+    required this.status,
+    this.studentName,
+    this.studentNumber,
+    this.courseTitle,
+    this.levelTitle,
+    this.classTitle,
+    this.branchName,
+    this.teacherName,
+    this.offeringId,
+    this.startDateUtc,
+    this.schedule = const [],
+    this.attendanceRecorded = 0,
+    this.attendancePresent = 0,
+    this.attendanceLate = 0,
+    this.attendanceAbsent = 0,
+    this.plannedSessions = 0,
+    this.heldSessions = 0,
+    this.registrationId,
+    this.registrationNumber,
+    this.financialVisible = false,
+    this.invoiceNumber,
+    this.financialStatus,
+    this.totalRials = 0,
+    this.paidRials = 0,
+    this.remainingRials = 0,
+  });
+
+  final String id;
+  final String status;
+  final String? studentName;
+  final String? studentNumber;
+  final String? courseTitle;
+  final String? levelTitle;
+  final String? classTitle;
+  final String? branchName;
+  final String? teacherName;
+  final String? offeringId;
+  final String? startDateUtc;
+  final List<String> schedule;
+  final int attendanceRecorded;
+  final int attendancePresent;
+  final int attendanceLate;
+  final int attendanceAbsent;
+  final int plannedSessions;
+  final int heldSessions;
+  final String? registrationId;
+  final String? registrationNumber;
+  final bool financialVisible;
+  final String? invoiceNumber;
+  final String? financialStatus;
+  final int totalRials;
+  final int paidRials;
+  final int remainingRials;
+
+  factory EnrollmentView.fromJson(Map<String, dynamic> j) {
+    final att = j['attendance'] as Map<String, dynamic>?;
+    final reg = j['registration'] as Map<String, dynamic>?;
+    final fin = j['financial'] as Map<String, dynamic>?;
+    final student = j['student'] as Map<String, dynamic>?;
+    return EnrollmentView(
+      id: j['id'].toString(),
+      status: j['status']?.toString() ?? '',
+      studentName: _str(student?['fullName']),
+      studentNumber: _str(student?['studentNumber']),
+      courseTitle: _str((j['course'] as Map<String, dynamic>?)?['title']),
+      levelTitle: _str((j['level'] as Map<String, dynamic>?)?['title']),
+      classTitle: _str((j['class'] as Map<String, dynamic>?)?['title']),
+      branchName: _str((j['branch'] as Map<String, dynamic>?)?['name']),
+      teacherName: _str((j['teacher'] as Map<String, dynamic>?)?['fullName']),
+      offeringId: _str(j['offeringId']),
+      startDateUtc: _str(j['startDateUtc']),
+      schedule: _schedule(j['schedule']),
+      attendanceRecorded: _int(att?['recorded']),
+      attendancePresent: _int(att?['present']),
+      attendanceLate: _int(att?['late']),
+      attendanceAbsent: _int(att?['absent']),
+      plannedSessions: _int(att?['plannedSessions']),
+      heldSessions: _int(att?['heldSessions']),
+      registrationId: _str(reg?['id']),
+      registrationNumber: _str(reg?['registrationNumber']),
+      financialVisible: fin != null,
+      invoiceNumber: _str(fin?['invoiceNumber']),
+      financialStatus: _str(fin?['status']),
+      totalRials: _int(fin?['totalRials']),
+      paidRials: _int(fin?['paidRials']),
+      remainingRials: _int(fin?['remainingRials']),
     );
   }
 }

@@ -7,6 +7,8 @@ import '../../../core/result.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/registration_wizard_controller.dart';
 import '../data/registration_repository.dart';
+import 'online_checkout_sheet.dart';
+import 'registration_detail_screen.dart';
 
 /// Phase 3 — the registration wizard for reception/admin, students and guardians (same server rules for all).
 /// Logical steps: Student → Course/Offering → Class → Details → Price/Discount → Payment plan → Review.
@@ -23,6 +25,7 @@ class RegistrationWizardScreen extends ConsumerStatefulWidget {
 class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScreen> {
   final _search = TextEditingController();
   final _coupon = TextEditingController();
+  final _referral = TextEditingController();
   final _manualAmount = TextEditingController();
   final _manualReason = TextEditingController();
 
@@ -36,6 +39,7 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
   void dispose() {
     _search.dispose();
     _coupon.dispose();
+    _referral.dispose();
     _manualAmount.dispose();
     _manualReason.dispose();
     super.dispose();
@@ -56,7 +60,7 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
     final s = ref.watch(registrationWizardControllerProvider);
 
     if (s.status == RegistrationUiStatus.success && s.result != null) {
-      return Scaffold(appBar: AppBar(title: Text(l.reg_title)), body: _ResultView(detail: s.result!, toman: (r) => _toman(l, r), date: _date));
+      return Scaffold(appBar: AppBar(title: Text(l.reg_title)), body: _ResultView(detail: s.result!, mode: s.mode, toman: (r) => _toman(l, r), date: _date));
     }
 
     final steps = RegistrationStep.values;
@@ -264,6 +268,7 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
   Widget _pricingStep(AppLocalizations l, RegistrationWizardState s) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (s.selectedCourse?.allowDiscount != false) ...[
           TextField(controller: _coupon, decoration: InputDecoration(labelText: l.reg_coupon_code), onChanged: _c.setCoupon),
+          TextField(key: const Key('reg-referral'), controller: _referral, decoration: InputDecoration(labelText: l.reg_referral_code), onChanged: _c.setReferral),
           if (s.mode == RegistrationMode.staff) ...[
             TextField(
               controller: _manualAmount,
@@ -360,9 +365,10 @@ class _QuoteView extends StatelessWidget {
 }
 
 class _ResultView extends ConsumerWidget {
-  const _ResultView({required this.detail, required this.toman, required this.date});
+  const _ResultView({required this.detail, required this.mode, required this.toman, required this.date});
 
   final RegistrationDetail detail;
+  final RegistrationMode mode;
   final String Function(int) toman;
   final String Function(String?) date;
 
@@ -392,6 +398,23 @@ class _ResultView extends ConsumerWidget {
       if (detail.isWaitlisted) Card(child: ListTile(leading: const Icon(Icons.schedule), title: Text(l.reg_waitlist_hint))),
       if (detail.status == 'PendingApproval') Card(child: ListTile(leading: const Icon(Icons.verified_user), title: Text(l.reg_approval_hint))),
       const SizedBox(height: 12),
+      // Phase 4 (P1): the family can pay online right away (amount, gateway and result are the server's). A contract
+      // that still needs a signature is handled on the detail screen (the server refuses payment before signing).
+      if (detail.isPendingPayment && detail.invoiceId != null && mode != RegistrationMode.staff && detail.contractStatus != 'PendingSignature')
+        FilledButton.icon(
+          key: const Key('reg-result-pay'),
+          onPressed: () => OnlineCheckoutSheet.show(context, invoiceId: detail.invoiceId!, onFinished: () => ref.read(registrationWizardControllerProvider.notifier).refreshResult())
+              .then((_) => ref.read(registrationWizardControllerProvider.notifier).refreshResult()),
+          icon: const Icon(Icons.payment),
+          label: Text(l.reg_action_pay),
+        ),
+      OutlinedButton.icon(
+        key: const Key('reg-result-details'),
+        onPressed: () => RegistrationDetailScreen.open(context, detail.id),
+        icon: const Icon(Icons.receipt_long),
+        label: Text(l.reg_open_details),
+      ),
+      const SizedBox(height: 8),
       FilledButton(onPressed: () => ref.invalidate(registrationWizardControllerProvider), child: Text(l.reg_new_registration)),
     ]);
   }
@@ -450,6 +473,17 @@ String registrationErrorText(AppLocalizations l, AppError e) {
     'registration.class_required' => l.reg_err_class_required,
     'registration.student_exists' || 'registration.possible_duplicate_student' => l.reg_err_student_exists,
     'registration.cancel_has_payment' => l.reg_err_cancel_has_payment,
+    'registration.referral_invalid' => l.reg_err_referral_invalid,
+    'registration.referral_already_used' => l.reg_err_referral_used,
+    'registration.referral_self' => l.reg_err_referral_self,
+    'registration.referral_not_new_student' => l.reg_err_referral_not_new,
+    'registration.not_editable' || 'registration.legacy_edit_retired' => l.reg_err_not_editable,
+    'contract.signature_required' => l.reg_err_contract_required,
+    'registration.unauthorized_payer' => l.reg_err_unauthorized_payer,
+    'registration.waitlist_offer_expired' => l.reg_err_waitlist_expired,
+    'registration.invalid_transition' || 'contract.not_signable' => l.reg_err_invalid_transition,
+    'payment.already_paid_or_not_payable' || 'payment.already_processed' => l.pay_already_paid,
+    'payment.failed' => l.pay_failed,
     _ => e.message.isNotEmpty && e.message != code ? e.message : l.reg_err_not_eligible,
   };
 }

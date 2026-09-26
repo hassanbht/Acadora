@@ -15,6 +15,7 @@ import '../features/auth/presentation/widgets/profile_switcher_widget.dart';
 import '../features/staff/presentation/widgets/omnisearch_dialog.dart';
 import '../features/registration/application/registration_wizard_controller.dart';
 import '../features/registration/presentation/registration_wizard_screen.dart';
+import '../features/registration/presentation/enrollment_detail_screen.dart';
 import '../features/staff/presentation/screens/registered_enrollments_screen.dart';
 import '../features/crm/presentation/crm_kanban_board_screen.dart';
 import '../features/events/presentation/events_catalog_screen.dart';
@@ -308,6 +309,8 @@ class _StudentShellState extends ConsumerState<StudentShell> {
                     ? enrollment.classStatus
                     : 'شروع: ${JalaliUtils.formatJalali(enrollment.classStartDateUtc!.toLocal())}'),
                 trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                // Phase 4 (P2/P3): full server view (level, teacher, branch, schedule, attendance, financial state).
+                onTap: () => EnrollmentDetailScreen.open(context, enrollment.enrollmentId),
               ),
             ),
           ),

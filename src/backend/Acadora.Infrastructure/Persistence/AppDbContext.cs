@@ -91,6 +91,17 @@ public sealed class InvoiceSequenceCounter
     public int CurrentValue { get; set; }
 }
 
+/// <summary>
+/// Phase 4: generic per-tenant counter (e.g. <c>student_number</c>). Incremented atomically with
+/// <c>INSERT … ON CONFLICT DO UPDATE … RETURNING</c>, so concurrent creations never receive the same value.
+/// </summary>
+public sealed class TenantSequence
+{
+    public Guid TenantId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public long CurrentValue { get; set; }
+}
+
 public sealed class AppDbContext : DbContext
 {
     private readonly ITenantContext _tenantContext;
@@ -240,6 +251,7 @@ public sealed class AppDbContext : DbContext
 
     // Invoice Sequence (thread-safe numbering per tenant)
     public DbSet<InvoiceSequenceCounter> InvoiceSequenceCounters => Set<InvoiceSequenceCounter>();
+    public DbSet<TenantSequence> TenantSequences => Set<TenantSequence>();
 
     // Infrastructure Outbox
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
@@ -403,6 +415,9 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.PersonId }).IsUnique();
             b.HasIndex(x => new { x.TenantId, x.HomeBranchId });
+            // Phase 4: tenant-wide unique, server-generated student number (backfilled for existing profiles).
+            b.Property(x => x.StudentNumber).HasMaxLength(32);
+            b.HasIndex(x => new { x.TenantId, x.StudentNumber }).IsUnique().HasFilter("\"StudentNumber\" IS NOT NULL");
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -729,6 +744,10 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.StudentFullName).IsRequired().HasMaxLength(128);
             b.HasIndex(x => new { x.TenantId, x.ContractTrackingCode }).IsUnique();
             b.HasIndex(x => new { x.TenantId, x.StudentId });
+            // Phase 4: one contract per registration; template key/version snapshot.
+            b.Property(x => x.TemplateKey).HasMaxLength(64);
+            b.Property(x => x.StatusReason).HasMaxLength(500);
+            b.HasIndex(x => x.RegistrationId).IsUnique().HasFilter("\"RegistrationId\" IS NOT NULL");
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -792,6 +811,7 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.TotalAmount).HasConversion(moneyConverter);
             b.Property(x => x.DiscountAmount).HasConversion(moneyConverter);
             b.Property(x => x.PaidAmount).HasConversion(moneyConverter);
+            b.Property(x => x.RefundedAmount).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.InvoiceNumber }).IsUnique();
             b.HasIndex(x => new { x.TenantId, x.StudentPersonId });
             b.HasIndex(x => new { x.TenantId, x.Status });
@@ -848,6 +868,9 @@ public sealed class AppDbContext : DbContext
             b.HasIndex(x => new { x.TenantId, x.InvoiceId });
             b.HasIndex(x => new { x.TenantId, x.Status });
             b.HasIndex(x => new { x.TenantId, x.CreatedAtUtc });
+            // Phase 4: verify/callback look a transaction up by its gateway code (the anonymous gateway return has no tenant).
+            b.Property(x => x.FailureReason).HasMaxLength(256);
+            b.HasIndex(x => x.PaymentCode);
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -861,6 +884,13 @@ public sealed class AppDbContext : DbContext
             // RowVersion column was a SQL-Server-style rowversion that PostgreSQL never generates, so the first counter
             // row of a tenant could never be inserted (NOT NULL violation) — dropped in Phase3RegistrationEnrollmentFlow.
             b.Property(x => x.CurrentValue).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<TenantSequence>(b =>
+        {
+            b.ToTable("tenant_sequence");
+            b.HasKey(x => new { x.TenantId, x.Name });
+            b.Property(x => x.Name).HasMaxLength(64);
         });
 
         modelBuilder.Entity<OutboxMessage>(b =>
@@ -1275,6 +1305,8 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.CouponCode).HasMaxLength(64);
             b.Property(x => x.DiscountReason).HasMaxLength(500);
             b.Property(x => x.StatusReason).HasMaxLength(500);
+            b.Property(x => x.DiscountSource).HasMaxLength(500);
+            b.Property(x => x.DiscountPercent).HasPrecision(5, 2);
             b.Property(x => x.BasePrice).HasConversion(moneyConverter);
             b.Property(x => x.RegistrationFee).HasConversion(moneyConverter);
             b.Property(x => x.MaterialFee).HasConversion(moneyConverter);
@@ -1291,6 +1323,12 @@ public sealed class AppDbContext : DbContext
             b.HasIndex(x => new { x.TenantId, x.ClassGroupId, x.Status });
             b.HasIndex(x => new { x.TenantId, x.BranchId, x.CreatedAtUtc });
             b.HasIndex(x => x.InvoiceId);
+            // Phase 4: a student redeems a referral discount at most once (live registrations; cancelled/rejected free it).
+            b.HasIndex(x => new { x.TenantId, x.StudentPersonId })
+                .IsUnique()
+                .HasFilter("\"DiscountKind\" = 4 AND \"Status\" NOT IN (5, 6) AND \"DeletedAtUtc\" IS NULL")
+                .HasDatabaseName("UX_registration_referral_once_per_student");
+            b.HasIndex(x => new { x.TenantId, x.PayerPersonId });
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -1319,6 +1357,8 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("referral_code");
             b.HasKey(x => x.Id);
+            // Phase 4: registration referral lookup by code (unique per tenant, as in db/schema.sql).
+            b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -1425,6 +1465,11 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.Amount).HasConversion(moneyConverter);
             b.HasIndex(x => new { x.TenantId, x.InvoiceId });
+            // Phase 4: one logical refund per Idempotency-Key; per-payment refunds are summed by PaymentTransactionId.
+            b.Property(x => x.IdempotencyKey).HasMaxLength(128);
+            b.Property(x => x.RequestHash).HasMaxLength(64);
+            b.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL");
+            b.HasIndex(x => x.PaymentTransactionId);
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -1570,6 +1615,8 @@ public sealed class AppDbContext : DbContext
             await Database.ExecuteSqlRawAsync($"SET app.tenant_id = '{_tenantContext.TenantId}';", cancellationToken);
         }
 
+        await AssignStudentNumbersAsync(cancellationToken);
+
         var aggregates = ChangeTracker.Entries<AggregateRoot<Guid>>()
             .Where(e => e.Entity.DomainEvents.Any())
             .Select(e => e.Entity)
@@ -1591,6 +1638,50 @@ public sealed class AppDbContext : DbContext
         }
 
         return await base.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Phase 4: every new student profile gets its server-generated number here, whichever endpoint, import or
+    /// workflow created it (one place instead of every creation path).
+    /// </summary>
+    private async Task AssignStudentNumbersAsync(CancellationToken ct)
+    {
+        var pending = ChangeTracker.Entries<StudentProfile>()
+            .Where(e => e.State == EntityState.Added && e.Entity.StudentNumber == null)
+            .Select(e => e.Entity)
+            .ToList();
+        foreach (var group in pending.GroupBy(p => p.TenantId))
+        {
+            var ordered = group.OrderBy(p => p.CreatedAtUtc).ToList();
+            var last = await NextSequenceBlockAsync(group.Key, StudentProfile.StudentNumberSequence, ordered.Count, ct);
+            var next = last - ordered.Count + 1;
+            foreach (var profile in ordered)
+                profile.AssignStudentNumber(next++);
+        }
+    }
+
+    /// <summary>Reserves <paramref name="count"/> consecutive values and returns the last one.</summary>
+    public async Task<long> NextSequenceBlockAsync(Guid tenantId, string name, int count, CancellationToken ct = default)
+    {
+        if (Database.IsRelational())
+        {
+            var values = await Database.SqlQueryRaw<long>(
+                "INSERT INTO tenant_sequence (\"TenantId\", \"Name\", \"CurrentValue\") VALUES ({0}, {1}, {2}) " +
+                "ON CONFLICT (\"TenantId\", \"Name\") DO UPDATE SET \"CurrentValue\" = tenant_sequence.\"CurrentValue\" + EXCLUDED.\"CurrentValue\" " +
+                "RETURNING \"CurrentValue\" AS \"Value\"", tenantId, name, (long)count).ToListAsync(ct);
+            return values.Single();
+        }
+
+        // In-memory provider (tests): single-threaded per context; the tracked row is saved with this SaveChanges.
+        var row = TenantSequences.Local.FirstOrDefault(x => x.TenantId == tenantId && x.Name == name)
+                  ?? await TenantSequences.FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Name == name, ct);
+        if (row == null)
+        {
+            row = new TenantSequence { TenantId = tenantId, Name = name, CurrentValue = 0 };
+            TenantSequences.Add(row);
+        }
+        row.CurrentValue += count;
+        return row.CurrentValue;
     }
 }
 

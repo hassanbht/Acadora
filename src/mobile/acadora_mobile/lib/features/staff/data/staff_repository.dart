@@ -24,12 +24,16 @@ class SearchResultItem {
   final SearchResultType type;
   final String? avatarUrl;
 
+  /// Phase 4: a student found by the server's scoped search (id = person id, opens the server profile).
+  final bool fromServer;
+
   SearchResultItem({
     required this.id,
     required this.title,
     required this.subtitle,
     required this.type,
     this.avatarUrl,
+    this.fromServer = false,
   });
 }
 
@@ -480,6 +484,30 @@ class StaffRepository {
             i.subtitle.toLowerCase().contains(clean))
         .toList();
 
+    // Phase 4 (P3/P8): real students from the server's scoped search (name, national code, mobile or Student
+    // Number) come first; they open the server-backed profile with the current enrollments.
+    if (clean.length >= 2) {
+      final server = await _apiClient.get<List<SearchResultItem>>(
+        '/api/v1/registrations/students/search',
+        queryParameters: {'q': query.trim(), 'take': 10},
+        fromJson: (json) => (json as List).map((e) {
+          final m = e as Map<String, dynamic>;
+          final number = m['studentNumber']?.toString();
+          return SearchResultItem(
+            id: m['personId'].toString(),
+            title: m['fullName']?.toString() ?? '',
+            subtitle: number == null ? 'هنرجو' : 'هنرجو • $number',
+            type: SearchResultType.student,
+            fromServer: true,
+          );
+        }).toList(),
+      );
+      if (server.isSuccess) {
+        final ids = server.value.map((e) => e.title).toSet();
+        return Result.success([...server.value, ...filtered.where((i) => i.type != SearchResultType.student || !ids.contains(i.title))]);
+      }
+    }
+
     return Result.success(filtered);
   }
 
@@ -710,41 +738,16 @@ class StaffRepository {
     return Result.success(updated);
   }
 
+  /// Phase 4 (P9): the legacy edit only replaced the in-memory copy and reported success ("saved") although nothing
+  /// reached the server. Registrations are edited through the Registration API (RegistrationDetailScreen → PUT
+  /// /api/v1/registrations/{id}); this path now fails explicitly instead of faking a save.
   Future<Result<ComprehensiveRegistrationModel>> updateRegistration(
     ComprehensiveRegistrationModel model,
   ) async {
-    final index = _registeredForms.indexWhere((f) => f.id == model.id);
-    if (index != -1) {
-      _registeredForms[index] = model;
-    } else {
-      _registeredForms.insert(0, model);
-    }
-
-    final isDebt = model.paymentMethod != 'pos';
-    final payable = model.finalPayableTomans;
-
-    final updatedProfile = Student360ProfileModel(
-      studentId: model.id,
-      fullName: model.studentFullName,
-      nationalCode: model.studentNationalCode,
-      phoneNumber: model.mobilePhone,
-      guardianName:
-          '${model.parentName} (${model.fatherName.isNotEmpty ? "پدر" : "ولی"})',
-      guardianPhone: model.mobilePhone,
-      activeCoursesCount: 1,
-      attendanceRatePercent: 100,
-      financialBalanceTomans: isDebt ? -payable : 0,
-      enrolledCourses: [model.courseTitle],
-      recentInvoices: [
-        'فاکتور #${model.trackingCode} — ثبت‌نام ${model.courseTitle} ($payable تومان - ${isDebt ? "بدهکار" : "تسویه شده"})',
-      ],
-    );
-
-    _studentProfiles[model.id] = updatedProfile;
-    _studentProfiles[model.studentNationalCode] = updatedProfile;
-    _studentProfiles[model.studentFullName] = updatedProfile;
-
-    return Result.success(model);
+    return Result.failure(const AppError(
+      code: 'registration.legacy_edit_retired',
+      message: 'registration.legacy_edit_retired',
+    ));
   }
 
   Future<Result<bool>> deleteRegistration(

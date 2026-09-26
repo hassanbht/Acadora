@@ -16,8 +16,13 @@ class InstallmentItemModel {
   final DateTime? paidDate;
   final InstallmentMobileStatus status;
 
+  /// Phase 4: the server invoice this installment belongs to (online payment always pays an invoice; the installment
+  /// id was previously sent as if it were an invoice id).
+  final String? invoiceId;
+
   InstallmentItemModel({
     required this.id,
+    this.invoiceId,
     required this.installmentNumber,
     required this.totalInstallments,
     required this.amountTomans,
@@ -265,7 +270,7 @@ class _InstallmentsScreenState extends State<InstallmentsScreen> {
                     context,
                     amountTomans: inst.amountTomans + inst.penaltyTomans,
                     title: 'پرداخت قسط شماره ${JalaliUtils.toPersianDigits(inst.installmentNumber.toString())}',
-                    invoiceId: inst.id,
+                    invoiceId: inst.invoiceId,
                     onPaymentSuccess: () {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(

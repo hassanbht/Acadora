@@ -460,4 +460,365 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get reg_err_cancel_has_payment =>
       'برای این ثبت‌نام پرداخت ثبت شده؛ ابتدا بازپرداخت انجام شود.';
+
+  @override
+  String get reg_detail_title => 'جزئیات ثبت‌نام';
+
+  @override
+  String reg_registered_at(String date) {
+    return 'تاریخ ثبت: $date';
+  }
+
+  @override
+  String reg_student_number(String number) {
+    return 'شماره هنرجو: $number';
+  }
+
+  @override
+  String get reg_section_catalog => 'دوره و کلاس';
+
+  @override
+  String get reg_department => 'دپارتمان';
+
+  @override
+  String get reg_section_pricing => 'مبالغ (محاسبه سرور)';
+
+  @override
+  String get reg_discount_kind_None => 'بدون تخفیف';
+
+  @override
+  String get reg_discount_kind_Coupon => 'کد تخفیف';
+
+  @override
+  String get reg_discount_kind_Manual => 'تخفیف دستی';
+
+  @override
+  String get reg_discount_kind_Sibling => 'تخفیف خواهر/برادر';
+
+  @override
+  String get reg_discount_kind_Referral => 'تخفیف معرفی';
+
+  @override
+  String reg_discount_percent(String percent) {
+    return '$percent٪';
+  }
+
+  @override
+  String get reg_section_payment => 'پرداخت و فاکتور';
+
+  @override
+  String get reg_payment_state_NotRequired => 'پرداختی لازم نیست';
+
+  @override
+  String get reg_payment_state_NotIssued => 'فاکتور هنوز صادر نشده';
+
+  @override
+  String get reg_payment_state_Draft => 'پیش‌نویس';
+
+  @override
+  String get reg_payment_state_Issued => 'در انتظار پرداخت';
+
+  @override
+  String get reg_payment_state_PartiallyPaid => 'بخشی پرداخت شده';
+
+  @override
+  String get reg_payment_state_Paid => 'پرداخت‌شده';
+
+  @override
+  String get reg_payment_state_Overdue => 'سررسید گذشته';
+
+  @override
+  String get reg_payment_state_Cancelled => 'لغوشده';
+
+  @override
+  String get reg_payment_state_Refunded => 'مستردشده';
+
+  @override
+  String get reg_paid => 'پرداخت‌شده';
+
+  @override
+  String get reg_refunded => 'مستردشده';
+
+  @override
+  String reg_billed_to_family(String name) {
+    return 'صورت‌حساب به نام ولی/خانواده: $name';
+  }
+
+  @override
+  String get reg_billed_to_student => 'صورت‌حساب به نام خود هنرجو';
+
+  @override
+  String get reg_section_enrollment => 'ثبت‌نام قطعی';
+
+  @override
+  String get reg_no_enrollment_yet => 'هنوز ثبت‌نام قطعی ایجاد نشده است.';
+
+  @override
+  String get reg_view_enrollment => 'مشاهده ثبت‌نام قطعی';
+
+  @override
+  String get reg_view_invoice => 'مشاهده فاکتور';
+
+  @override
+  String get reg_section_contract => 'قرارداد';
+
+  @override
+  String get reg_contract_status_PendingSignature => 'در انتظار امضا';
+
+  @override
+  String get reg_contract_status_Signed => 'امضا شد';
+
+  @override
+  String get reg_contract_status_Declined => 'رد شد';
+
+  @override
+  String get reg_contract_status_Cancelled => 'لغو شد';
+
+  @override
+  String reg_contract_version(int version) {
+    return 'نسخه قالب: $version';
+  }
+
+  @override
+  String get reg_sign_contract => 'مطالعه و امضای قرارداد';
+
+  @override
+  String get reg_decline_contract => 'رد قرارداد';
+
+  @override
+  String get reg_contract_accept => 'متن قرارداد را خواندم و می‌پذیرم';
+
+  @override
+  String get reg_signature_hint => 'در کادر زیر امضا کنید';
+
+  @override
+  String get reg_signature_clear => 'پاک کردن';
+
+  @override
+  String get reg_signature_confirm => 'ثبت امضا';
+
+  @override
+  String get reg_signature_required => 'امضا الزامی است';
+
+  @override
+  String get reg_section_history => 'تاریخچه';
+
+  @override
+  String reg_history_line(String note, String date) {
+    return '$note — $date';
+  }
+
+  @override
+  String get reg_action_pay => 'پرداخت آنلاین';
+
+  @override
+  String get reg_action_pay_remaining => 'پرداخت مانده';
+
+  @override
+  String get reg_action_approve => 'تأیید';
+
+  @override
+  String get reg_action_reject => 'رد درخواست';
+
+  @override
+  String get reg_action_edit => 'ویرایش';
+
+  @override
+  String get reg_action_accept_offer => 'پذیرش صندلی پیشنهادی';
+
+  @override
+  String get reg_reject_reason => 'دلیل رد';
+
+  @override
+  String get reg_edit_title => 'ویرایش ثبت‌نام';
+
+  @override
+  String get reg_edit_notes => 'توضیحات اداری';
+
+  @override
+  String get reg_edit_saved => 'تغییرات در سرور ذخیره شد';
+
+  @override
+  String get reg_edit_plan_locked =>
+      'پس از صدور فاکتور، قیمت، تخفیف و روش پرداخت قابل تغییر نیست.';
+
+  @override
+  String get reg_save => 'ذخیره';
+
+  @override
+  String get reg_dialog_cancel => 'انصراف';
+
+  @override
+  String get reg_refresh => 'به‌روزرسانی';
+
+  @override
+  String get reg_open_details => 'مشاهده جزئیات ثبت‌نام';
+
+  @override
+  String reg_waitlist_offer_until(String date) {
+    return 'مهلت پذیرش تا $date';
+  }
+
+  @override
+  String get reg_referral_code => 'کد معرف';
+
+  @override
+  String get reg_err_referral_invalid =>
+      'کد معرف معتبر نیست یا سقف استفاده آن تکمیل شده است.';
+
+  @override
+  String get reg_err_referral_used =>
+      'این هنرجو قبلاً از کد معرف استفاده کرده است.';
+
+  @override
+  String get reg_err_referral_self =>
+      'کد معرفِ خانواده خودتان قابل استفاده نیست.';
+
+  @override
+  String get reg_err_referral_not_new => 'کد معرف فقط برای هنرجوی جدید است.';
+
+  @override
+  String get reg_err_not_editable => 'این مورد قابل ویرایش نیست.';
+
+  @override
+  String get reg_err_contract_required => 'ابتدا قرارداد ثبت‌نام را امضا کنید.';
+
+  @override
+  String get reg_err_unauthorized_payer => 'پرداخت‌کننده انتخاب‌شده مجاز نیست.';
+
+  @override
+  String get reg_err_waitlist_expired =>
+      'مهلت پذیرش صندلی پیشنهادی تمام شده است.';
+
+  @override
+  String get reg_err_invalid_transition =>
+      'این عملیات در وضعیت فعلی ثبت‌نام ممکن نیست.';
+
+  @override
+  String get pay_title => 'پرداخت آنلاین';
+
+  @override
+  String get pay_amount_from_server => 'مبلغ قابل پرداخت (تعیین‌شده توسط سرور)';
+
+  @override
+  String get pay_start => 'انتقال به درگاه پرداخت';
+
+  @override
+  String get pay_initiating => 'در حال آماده‌سازی پرداخت…';
+
+  @override
+  String get pay_pending =>
+      'پرداخت در درگاه در جریان است. پس از پایان پرداخت به برنامه بازگردید؛ نتیجه را سرور تأیید می‌کند.';
+
+  @override
+  String get pay_check_status => 'بررسی نتیجه پرداخت';
+
+  @override
+  String get pay_reopen => 'بازکردن دوباره درگاه';
+
+  @override
+  String get pay_succeeded => 'پرداخت توسط سرور تأیید شد.';
+
+  @override
+  String get pay_enrolled => 'ثبت‌نام قطعی شد.';
+
+  @override
+  String get pay_failed => 'پرداخت ناموفق بود یا تأیید نشد.';
+
+  @override
+  String get pay_expired => 'مهلت این تلاش پرداخت تمام شد.';
+
+  @override
+  String get pay_already_paid => 'این فاکتور قبلاً پرداخت شده است.';
+
+  @override
+  String get pay_retry => 'پرداخت دوباره';
+
+  @override
+  String pay_tracking(String code) {
+    return 'کد رهگیری: $code';
+  }
+
+  @override
+  String get pay_close => 'بستن';
+
+  @override
+  String pay_error(String message) {
+    return 'پرداخت آغاز نشد: $message';
+  }
+
+  @override
+  String get enr_title => 'جزئیات ثبت‌نام قطعی';
+
+  @override
+  String enr_start(String date) {
+    return 'شروع: $date';
+  }
+
+  @override
+  String get enr_attendance => 'حضور و غیاب';
+
+  @override
+  String enr_attendance_summary(
+      int present, int late, int absent, int recorded) {
+    return 'حاضر $present • تأخیر $late • غایب $absent (از $recorded جلسه ثبت‌شده)';
+  }
+
+  @override
+  String enr_sessions(int held, int planned) {
+    return 'جلسات برگزارشده: $held از $planned';
+  }
+
+  @override
+  String get enr_financial => 'وضعیت مالی';
+
+  @override
+  String get enr_financial_hidden => 'اطلاعات مالی برای شما قابل مشاهده نیست.';
+
+  @override
+  String enr_registration_ref(String number) {
+    return 'شماره ثبت‌نام: $number';
+  }
+
+  @override
+  String get enr_current => 'ثبت‌نام‌های فعلی';
+
+  @override
+  String get enr_none => 'ثبت‌نام فعالی وجود ندارد.';
+
+  @override
+  String get enr_status_PendingPayment => 'در انتظار پرداخت';
+
+  @override
+  String get enr_status_Confirmed => 'قطعی';
+
+  @override
+  String get enr_status_Waitlisted => 'لیست انتظار';
+
+  @override
+  String get enr_status_Cancelled => 'لغوشده';
+
+  @override
+  String get enr_status_Transferred => 'منتقل‌شده';
+
+  @override
+  String get enr_status_Dropped => 'انصراف';
+
+  @override
+  String get enr_status_Completed => 'پایان‌یافته';
+
+  @override
+  String get reglist_title => 'ثبت‌نام‌ها';
+
+  @override
+  String get reglist_all => 'همه';
+
+  @override
+  String get reglist_load_more => 'نمایش بیشتر';
+
+  @override
+  String get reglist_empty => 'ثبت‌نامی یافت نشد.';
+
+  @override
+  String get reg_confirm_action => 'تأیید';
 }

@@ -44,6 +44,7 @@ class RegistrationWizardState {
     this.selectedClassId,
     this.joinWaitlistIfFull = false,
     this.couponCode = '',
+    this.referralCode = '',
     this.manualDiscountRials,
     this.manualDiscountReason = '',
     this.paymentPlan = 'Full',
@@ -84,6 +85,9 @@ class RegistrationWizardState {
   final bool joinWaitlistIfFull;
 
   final String couponCode;
+
+  /// Phase 4: a referral code (eligibility, usage limit and discount are decided by the server).
+  final String referralCode;
   final int? manualDiscountRials;
   final String manualDiscountReason;
   final String paymentPlan;
@@ -144,6 +148,7 @@ class RegistrationWizardState {
     bool clearClass = false,
     bool? joinWaitlistIfFull,
     String? couponCode,
+    String? referralCode,
     int? manualDiscountRials,
     bool clearManualDiscount = false,
     String? manualDiscountReason,
@@ -183,6 +188,7 @@ class RegistrationWizardState {
         selectedClassId: clearClass ? null : (selectedClassId ?? this.selectedClassId),
         joinWaitlistIfFull: joinWaitlistIfFull ?? this.joinWaitlistIfFull,
         couponCode: couponCode ?? this.couponCode,
+        referralCode: referralCode ?? this.referralCode,
         manualDiscountRials: clearManualDiscount ? null : (manualDiscountRials ?? this.manualDiscountRials),
         manualDiscountReason: manualDiscountReason ?? this.manualDiscountReason,
         paymentPlan: paymentPlan ?? this.paymentPlan,
@@ -275,6 +281,7 @@ class RegistrationWizardController extends StateNotifier<RegistrationWizardState
   void setJoinWaitlist(bool value) => _changed(state.copyWith(joinWaitlistIfFull: value));
   void setNotes(String value) => _changed(state.copyWith(notes: value));
   void setCoupon(String code) => _changed(state.copyWith(couponCode: code, clearManualDiscount: code.trim().isNotEmpty));
+  void setReferral(String code) => _changed(state.copyWith(referralCode: code));
   void setManualDiscount(int? rials, String reason) =>
       _changed(state.copyWith(manualDiscountRials: rials, clearManualDiscount: rials == null, manualDiscountReason: reason, couponCode: rials != null ? '' : null));
   void setPaymentPlan(String plan, {int? installments}) => _changed(state.copyWith(paymentPlan: plan, installmentCount: installments));
@@ -303,6 +310,7 @@ class RegistrationWizardController extends StateNotifier<RegistrationWizardState
         },
       'classGroupId': s.selectedClassId,
       if (s.couponCode.trim().isNotEmpty) 'couponCode': s.couponCode.trim(),
+      if (s.referralCode.trim().isNotEmpty) 'referralCode': s.referralCode.trim(),
       if (s.manualDiscountRials != null) 'manualDiscountRials': s.manualDiscountRials,
       if (s.manualDiscountRials != null) 'manualDiscountReason': s.manualDiscountReason.trim(),
       'paymentPlan': s.paymentPlan,

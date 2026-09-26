@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../registration/presentation/staff_student_profile_sheet.dart';
 import '../../../registration/application/registration_wizard_controller.dart';
 import '../../../registration/presentation/registration_wizard_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -79,7 +80,10 @@ class _OmnisearchDialogState extends ConsumerState<OmnisearchDialog> {
                               subtitle: Text(item.subtitle, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
                               trailing: const Icon(Icons.chevron_left, size: 18),
                               onTap: () async {
-                                if (item.type == SearchResultType.student) {
+                                if (item.type == SearchResultType.student && item.fromServer) {
+                                  Navigator.pop(context);
+                                  StaffStudentProfileSheet.show(context, studentId: item.id, fullName: item.title, subtitle: item.subtitle);
+                                } else if (item.type == SearchResultType.student) {
                                   await ref.read(staffControllerProvider.notifier).loadStudent360(item.id);
                                   final profile = ref.read(staffControllerProvider).selectedStudent360;
                                   if (profile != null && context.mounted) {

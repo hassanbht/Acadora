@@ -272,7 +272,7 @@ public class SpecializedFeaturesTests : IClassFixture<AcadoraApiTestFactory>
     }
 
     [Fact]
-    public async Task B2BBulkEnroll_CreatesRealEnrollmentsAndReport_ReflectsRealData()
+    public async Task B2BBulkEnroll_IsRetired_AndCreatesNothing()
     {
         var token = await GetAdminTokenAsync();
         Guid organizationId, contractId, classGroupId;
@@ -318,29 +318,25 @@ public class SpecializedFeaturesTests : IClassFixture<AcadoraApiTestFactory>
             totalAmountTomans = 4_000_000
         });
 
+        // Phase 4 (§55 security check): bulk-enroll took the per-employee price from the client and confirmed
+        // enrollments without payment/capacity/idempotency, so it was retired (410). The test now asserts that the
+        // retired path creates nothing — no person, enrollment, invoice or corporate-employee link.
         var enrollRes = await _client.SendAsync(enrollRequest);
-        Assert.Equal(HttpStatusCode.OK, enrollRes.StatusCode);
-        var enrollBody = await enrollRes.Content.ReadAsStringAsync();
-        var enrollJson = JsonSerializer.Deserialize<JsonElement>(enrollBody);
-        Assert.Equal(2, enrollJson.GetProperty("enrolledCount").GetInt32());
+        Assert.Equal(HttpStatusCode.Gone, enrollRes.StatusCode);
+        var enrollJson = JsonSerializer.Deserialize<JsonElement>(await enrollRes.Content.ReadAsStringAsync());
+        Assert.Equal("b2b.bulk_enroll_retired", enrollJson.GetProperty("error").GetString());
 
         var reportRes = await _client.SendAsync(
             Authorized(HttpMethod.Get, $"/api/v1/academic/b2b/corporate-accounts/{organizationId}/report", token));
         Assert.Equal(HttpStatusCode.OK, reportRes.StatusCode);
-        var reportBody = await reportRes.Content.ReadAsStringAsync();
-        var reportJson = JsonSerializer.Deserialize<JsonElement>(reportBody);
-
-        Assert.Equal(2, reportJson.GetProperty("sponsoredEmployeeCount").GetInt32());
-        Assert.Equal(4_000_000, reportJson.GetProperty("totalSponsoredCostTomans").GetInt64());
-        var employees = reportJson.GetProperty("employees").EnumerateArray().ToList();
-        Assert.Contains(employees, e => e.GetProperty("employeeName").GetString() == "رضا احمدی"
-            && e.GetProperty("sponsoredTuitionTomans").GetInt64() == 2_000_000);
+        var reportJson = JsonSerializer.Deserialize<JsonElement>(await reportRes.Content.ReadAsStringAsync());
+        Assert.Equal(0, reportJson.GetProperty("sponsoredEmployeeCount").GetInt32());
 
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var linkedEmployeeCount = await db.CorporateEmployees.CountAsync(e => e.OrganizationId == organizationId);
-            Assert.Equal(2, linkedEmployeeCount);
+            Assert.Equal(0, await db.CorporateEmployees.CountAsync(e => e.OrganizationId == organizationId));
+            Assert.Equal(0, await db.Enrollments.CountAsync(e => e.ClassGroupId == classGroupId));
         }
     }
 }

@@ -81,6 +81,59 @@ public static class RegistrationEligibility
         return enrolled + holding + offered;
     }
 
+    /// <summary>
+    /// Phase 4 (P11): batch version of <see cref="LoadClassAsync"/> for the catalog (same consistency rules; classes with
+    /// an inconsistent catalog are left out, exactly as the per-class load skipped them). Fixed number of queries.
+    /// </summary>
+    public static async Task<Dictionary<Guid, RegistrationClassContext>> LoadClassesAsync(AppDbContext db, IReadOnlyCollection<ClassGroup> classes, CancellationToken ct = default)
+    {
+        var levelIds = classes.Select(c => c.CourseLevelId).Distinct().ToList();
+        var levels = await db.CourseLevels.AsNoTracking().Where(l => levelIds.Contains(l.Id)).ToDictionaryAsync(l => l.Id, ct);
+        var courseIds = levels.Values.Select(l => l.CourseId).Distinct().ToList();
+        var courses = await db.Courses.AsNoTracking().Where(c => courseIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
+        var branchIds = classes.Select(c => c.BranchId).Distinct().ToList();
+        var branches = await db.Branches.AsNoTracking().Where(b => branchIds.Contains(b.Id)).ToDictionaryAsync(b => b.Id, ct);
+        var offeringIds = classes.Where(c => c.CourseOfferingId.HasValue).Select(c => c.CourseOfferingId!.Value).Distinct().ToList();
+        var offerings = await db.CourseOfferings.AsNoTracking().Where(o => offeringIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id, ct);
+        var termIds = offerings.Values.Where(o => o.AcademicTermId.HasValue).Select(o => o.AcademicTermId!.Value).Distinct().ToList();
+        var terms = await db.Terms.AsNoTracking().Where(t => termIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
+
+        var result = new Dictionary<Guid, RegistrationClassContext>();
+        foreach (var cls in classes)
+        {
+            if (!levels.TryGetValue(cls.CourseLevelId, out var level) || !courses.TryGetValue(level.CourseId, out var course) || !branches.TryGetValue(cls.BranchId, out var branch))
+                continue;
+            CourseOffering? offering = null;
+            Term? term = null;
+            if (cls.CourseOfferingId.HasValue)
+            {
+                if (!offerings.TryGetValue(cls.CourseOfferingId.Value, out offering) || offering.CourseId != course.Id || offering.BranchId != cls.BranchId)
+                    continue;
+                if (offering.AcademicTermId.HasValue) terms.TryGetValue(offering.AcademicTermId.Value, out term);
+            }
+            result[cls.Id] = new RegistrationClassContext(cls, level, course, offering, term, branch);
+        }
+        return result;
+    }
+
+    /// <summary>Phase 4 (P11): <see cref="SeatsTakenAsync"/> for many classes in three grouped queries.</summary>
+    public static async Task<Dictionary<Guid, int>> SeatsTakenBatchAsync(AppDbContext db, IReadOnlyCollection<Guid> classIds, DateTime utcNow, CancellationToken ct = default)
+    {
+        var enrolled = await db.Enrollments.Where(e => classIds.Contains(e.ClassGroupId)
+                && (e.Status == EnrollmentStatus.PendingPayment || e.Status == EnrollmentStatus.Confirmed))
+            .GroupBy(e => e.ClassGroupId).Select(g => new { g.Key, n = g.Count() }).ToListAsync(ct);
+        var holding = await db.Registrations.Where(r => classIds.Contains(r.ClassGroupId) && r.EnrollmentId == null
+                && (r.Status == RegistrationApplicationStatus.PendingApproval || r.Status == RegistrationApplicationStatus.PendingPayment))
+            .GroupBy(r => r.ClassGroupId).Select(g => new { g.Key, n = g.Count() }).ToListAsync(ct);
+        var offered = await db.CourseWaitlistEntries.Where(w => w.ClassGroupId != null && classIds.Contains(w.ClassGroupId.Value)
+                && w.Status == WaitlistStatus.OfferedSeat && w.SeatOfferExpiryUtc != null && w.SeatOfferExpiryUtc > utcNow)
+            .GroupBy(w => w.ClassGroupId!.Value).Select(g => new { g.Key, n = g.Count() }).ToListAsync(ct);
+        var result = classIds.ToDictionary(id => id, _ => 0);
+        foreach (var row in enrolled.Concat(holding).Concat(offered))
+            result[row.Key] = result.GetValueOrDefault(row.Key) + row.n;
+        return result;
+    }
+
     public static int AgeInYears(DateTime birthDateUtc, DateTime utcNow)
     {
         var age = utcNow.Year - birthDateUtc.Year;

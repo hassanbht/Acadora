@@ -33,7 +33,15 @@ public sealed record SubmitRegistrationDto(
     int? InstallmentCount,
     bool JoinWaitlistIfFull = false,
     bool ConfirmNewStudentDespiteDuplicate = false,
-    string? Notes = null);
+    string? Notes = null,
+    string? ReferralCode = null,
+    Guid? PayerGuardianPersonId = null,
+    bool BillToGuardian = false);
+
+/// <summary>Phase 4 edit command: only administrative/plan fields; everything else is immutable (409).</summary>
+public sealed record EditRegistrationDto(string? Notes, string? PaymentPlan, int? InstallmentCount);
+
+public sealed record SignRegistrationContractDto(string? SignatureBase64);
 
 public sealed record RegistrationReasonDto(string? Reason);
 
@@ -43,7 +51,8 @@ public sealed record RegistrationCaller(
     Guid? StudentPersonId,
     Guid? GuardianPersonId,
     bool CanAuthorizeManualDiscount,
-    bool CanUsePayLater);
+    bool CanUsePayLater,
+    Guid? PayerPersonId = null);
 
 /// <summary>
 /// Phase 3 — Registration → Eligibility → Pricing → Invoice → Payment/Approval → Enrollment, in one place.
@@ -97,7 +106,16 @@ public static class RegistrationWorkflow
             if (dto.StudentPersonId.HasValue && !await scope.CanAccessStudentAsync(db, dto.StudentPersonId.Value, ct: ct))
                 return new RegistrationError("registration.student_not_found", "هنرجو یافت نشد", 404);
             var finance = HasPermission(user, AppPermissions.FinanceInvoicesManage);
-            return new RegistrationCaller(RegistrationChannel.Staff, dto.StudentPersonId, null, finance, finance);
+            // Family billing (staff): an existing guardian linked to this student with financial access may be the payer.
+            Guid? payer = null;
+            if (dto.PayerGuardianPersonId.HasValue)
+            {
+                if (!dto.StudentPersonId.HasValue || !await db.GuardianStudentLinks.AnyAsync(l => l.GuardianPersonId == dto.PayerGuardianPersonId.Value
+                        && l.StudentPersonId == dto.StudentPersonId.Value && l.HasFinancialAccess, ct))
+                    return new RegistrationError("registration.unauthorized_payer", "پرداخت‌کننده باید ولیِ دارای دسترسی مالی همین هنرجو باشد", 422);
+                payer = dto.PayerGuardianPersonId.Value;
+            }
+            return new RegistrationCaller(RegistrationChannel.Staff, dto.StudentPersonId, null, finance, finance, payer);
         }
 
         if (scope.IsStudent && scope.PersonId.HasValue)
@@ -107,6 +125,9 @@ public static class RegistrationWorkflow
                 return new RegistrationError("registration.new_student_not_allowed", "ثبت هنرجوی جدید فقط توسط پذیرش ممکن است", 400);
             if (dto.StudentPersonId.HasValue && dto.StudentPersonId.Value != scope.PersonId.Value)
                 return new RegistrationError("registration.student_not_found", "هنرجو یافت نشد", 404);
+            // A student pays for themself; choosing someone else as payer is not a self-service decision.
+            if (dto.PayerGuardianPersonId.HasValue || dto.BillToGuardian)
+                return new RegistrationError("registration.unauthorized_payer", "تعیین پرداخت‌کننده دیگر برای هنرجو مجاز نیست", 403);
             return new RegistrationCaller(RegistrationChannel.Student, scope.PersonId.Value, null, false, false);
         }
 
@@ -117,7 +138,10 @@ public static class RegistrationWorkflow
                 return new RegistrationError("registration.new_student_not_allowed", "ثبت هنرجوی جدید فقط توسط پذیرش ممکن است", 400);
             if (!dto.StudentPersonId.HasValue || !await scope.CanAccessStudentAsync(db, dto.StudentPersonId.Value, GuardianAccess.Financial, ct))
                 return new RegistrationError("registration.student_not_found", "هنرجو یافت نشد", 404);
-            return new RegistrationCaller(RegistrationChannel.Guardian, dto.StudentPersonId.Value, scope.PersonId.Value, false, false);
+            if (dto.PayerGuardianPersonId.HasValue && dto.PayerGuardianPersonId.Value != scope.PersonId.Value)
+                return new RegistrationError("registration.unauthorized_payer", "پرداخت‌کننده فقط خود ولی می‌تواند باشد", 403);
+            // Family billing: a guardian registering a child is the payer (their family billing account).
+            return new RegistrationCaller(RegistrationChannel.Guardian, dto.StudentPersonId.Value, scope.PersonId.Value, false, false, scope.PersonId.Value);
         }
 
         return new RegistrationError("registration.forbidden", "شما مجاز به ثبت‌نام نیستید", 403);
@@ -206,20 +230,41 @@ public static class RegistrationWorkflow
                 if (linked.IsFailure) return linked.Error!.ToHttp();
                 guardianId = linked.Value;
             }
+            var payerId = caller.Value.PayerPersonId;
+            if (dto.BillToGuardian && caller.Value.Channel == RegistrationChannel.Staff)
+            {
+                if (guardianId == null)
+                    return new RegistrationError("registration.unauthorized_payer", "برای صدور فاکتور به نام ولی، ولی را مشخص کنید", 422).ToHttp();
+                payerId = guardianId;
+            }
 
             var catalog = new RegistrationCatalogSnapshot(ctx.Branch.Id, ctx.Course.Id, ctx.Level.Id, ctx.Offering?.Id, ctx.Class.Id,
                 ctx.Class.TeacherPersonId, ctx.Course.Title, ctx.Level.Title, ctx.Class.Title, report.PlacementTestId);
             var number = $"REG-{JalaliDate.FromDateTimeUtc(now).Year}-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
             var created2 = RegistrationApplication.Create(scope.TenantId, number, studentId, caller.Value.Channel, scope.UserId, guardianId,
-                catalog, quote.Snapshot, idempotencyKey, requestHash, now, dto.Notes);
+                catalog, quote.Snapshot, idempotencyKey, requestHash, now, dto.Notes, payerId);
             if (created2.IsFailure)
                 return new RegistrationError(created2.Error.Code, created2.Error.Message, 400).ToHttp();
             var registration = created2.Value;
             db.Registrations.Add(registration);
             if (quote.Coupon != null) quote.Coupon.IncrementUsage();
+            if (quote.Referral != null)
+            {
+                // Referral usage is counted inside the same transaction, with the code row locked (usage limit race).
+                var referral = await db.ReferralCodes.FirstAsync(r => r.Id == quote.Referral.Id, ct);
+                var used = referral.RecordUsage();
+                if (used.IsFailure)
+                    return new RegistrationError("registration.referral_invalid", used.Error.Message, 422).ToHttp();
+            }
             registration.RecordEvent(scope.UserId, now, $"price_calculated:{quote.Final.Rials}");
             if (quote.Snapshot.DiscountKind != RegistrationDiscountKind.None)
                 registration.RecordEvent(scope.UserId, now, $"discount_applied:{quote.Snapshot.DiscountKind}:{quote.Discount.Rials}");
+            if (payerId.HasValue) registration.RecordEvent(scope.UserId, now, $"payer_set:{payerId}");
+
+            // Phase 4: a tenant with an active registration contract template gets a contract per registration, generated
+            // now from the current template version; it must be signed before the registration can become Approved.
+            var contractError = await GenerateContractAsync(db, registration, ctx, now, ct);
+            if (contractError != null) return contractError.ToHttp();
 
             RegistrationError? routeError;
             if (waitlist)
@@ -295,6 +340,7 @@ public static class RegistrationWorkflow
             return Results.Ok(await DetailAsync(db, registration, ct));
         var rejected = registration.Reject(scope.UserId, reason ?? string.Empty, clock.UtcNow);
         if (rejected.IsFailure) return FromDomain(rejected.Error).ToHttp();
+        await CancelContractAsync(db, registration, "registration_rejected", clock.UtcNow, ct);
         await ReleaseSeatAsync(db, registration.ClassGroupId, clock.UtcNow, ct);
         db.OutboxMessages.Add(Outbox(registration, "registration.rejected", clock.UtcNow));
         await db.SaveChangesAsync(ct);
@@ -331,6 +377,7 @@ public static class RegistrationWorkflow
             var entry = await db.CourseWaitlistEntries.FirstOrDefaultAsync(w => w.Id == registration.WaitlistEntryId.Value, ct);
             entry?.Cancel(now);
         }
+        await CancelContractAsync(db, registration, "registration_cancelled", now, ct);
         await ReleaseSeatAsync(db, registration.ClassGroupId, now, ct);
         db.OutboxMessages.Add(Outbox(registration, "registration.cancelled", now));
         await db.SaveChangesAsync(ct);
@@ -396,20 +443,36 @@ public static class RegistrationWorkflow
         if (!invoice.RegistrationId.HasValue) return;
         var registration = await db.Registrations.FirstOrDefaultAsync(r => r.Id == invoice.RegistrationId.Value, ct);
         if (registration == null || registration.InvoiceId != invoice.Id) return;
-        if (registration.Status != RegistrationApplicationStatus.PendingPayment || registration.EnrollmentId.HasValue)
+        registration.RecordEvent(actorUserId, utcNow, $"payment_linked:{invoice.PaidAmount.Rials}");
+        await CompleteApprovalAsync(db, registration, invoice, actorUserId, utcNow, ct);
+    }
+
+    /// <summary>
+    /// Phase 4 — the single place a PendingPayment registration becomes Approved (+ exactly one Enrollment). Conditions:
+    /// (1) the contract, if one exists, is Signed; (2) the amount due for approval is covered — Full: invoice Paid;
+    /// Installments: first installment covered; PayLater (staff exception) or nothing due: no payment needed. Called after
+    /// every recorded payment and after a contract signature; returns quietly when a condition is still open.
+    /// </summary>
+    public static async Task CompleteApprovalAsync(AppDbContext db, RegistrationApplication registration, Invoice? invoice, Guid? actorUserId, DateTime utcNow, CancellationToken ct = default)
+    {
+        if (registration.Status != RegistrationApplicationStatus.PendingPayment || registration.EnrollmentId.HasValue) return;
+        if (!await ContractSatisfiedAsync(db, registration, ct))
         {
-            registration?.RecordEvent(actorUserId, utcNow, $"payment_linked:{invoice.PaidAmount.Rials}");
+            registration.RecordEvent(actorUserId, utcNow, "awaiting_contract_signature");
             return;
         }
-
-        var due = registration.FinalAmount;
-        if (registration.PaymentPlan == RegistrationPaymentPlan.Installments)
+        if (registration.InvoiceId.HasValue && registration.PaymentPlan != RegistrationPaymentPlan.PayLater && registration.FinalAmount.Rials > 0)
         {
-            var first = await db.Installments.Where(i => i.InvoiceId == invoice.Id).OrderBy(i => i.InstallmentNumber).FirstOrDefaultAsync(ct);
-            if (first != null) due = first.Amount;
+            invoice ??= await db.Invoices.FirstOrDefaultAsync(i => i.Id == registration.InvoiceId.Value, ct);
+            if (invoice == null || invoice.Status == InvoiceStatus.Cancelled) return;
+            var due = registration.FinalAmount;
+            if (registration.PaymentPlan == RegistrationPaymentPlan.Installments)
+            {
+                var first = await db.Installments.Where(i => i.InvoiceId == invoice.Id).OrderBy(i => i.InstallmentNumber).FirstOrDefaultAsync(ct);
+                if (first != null) due = first.Amount;
+            }
+            if (invoice.PaidAmount < due) return;
         }
-        registration.RecordEvent(actorUserId, utcNow, $"payment_linked:{invoice.PaidAmount.Rials}");
-        if (invoice.Status == InvoiceStatus.Cancelled || invoice.PaidAmount < due) return;
 
         var cls = await db.ClassGroups.FirstOrDefaultAsync(c => c.Id == registration.ClassGroupId, ct);
         var level = cls == null ? null : await db.CourseLevels.FirstOrDefaultAsync(l => l.Id == cls.CourseLevelId, ct);
@@ -418,7 +481,9 @@ public static class RegistrationWorkflow
             registration.ClassGroupId, registration.FinalAmount, registration.DiscountAmount, sessions, utcNow);
         if (enrollment.IsFailure) return;
         db.Enrollments.Add(enrollment.Value);
-        registration.Approve(enrollment.Value.Id, invoice.Id, actorUserId ?? Guid.Empty, utcNow, "payment_received");
+        var reason = registration.FinalAmount.Rials == 0 ? "no_payment_due"
+            : registration.PaymentPlan == RegistrationPaymentPlan.PayLater ? "pay_later_exception" : "payment_received";
+        registration.Approve(enrollment.Value.Id, registration.InvoiceId, actorUserId ?? Guid.Empty, utcNow, reason);
         db.OutboxMessages.Add(Outbox(registration, "registration.approved", utcNow));
         db.OutboxMessages.Add(Outbox(registration, "enrollment.created", utcNow));
     }
@@ -427,41 +492,51 @@ public static class RegistrationWorkflow
     /// A seat was released (registration cancelled/rejected, enrollment dropped): expire stale offers and, when a
     /// seat is free, offer it to the next waiting registration of this class with a deadline and a notification.
     /// </summary>
-    public static async Task ReleaseSeatAsync(AppDbContext db, Guid classGroupId, DateTime utcNow, CancellationToken ct = default)
+    public static async Task<(int Expired, int Offered)> ReleaseSeatAsync(AppDbContext db, Guid classGroupId, DateTime utcNow, CancellationToken ct = default)
     {
         var stale = await db.CourseWaitlistEntries
             .Where(w => w.ClassGroupId == classGroupId && w.Status == WaitlistStatus.OfferedSeat && w.SeatOfferExpiryUtc != null && w.SeatOfferExpiryUtc <= utcNow)
             .ToListAsync(ct);
+        var cls = await db.ClassGroups.FirstOrDefaultAsync(c => c.Id == classGroupId, ct);
+        var expired = 0;
         foreach (var entry in stale)
         {
-            entry.MarkExpired(utcNow);
+            if (entry.MarkExpired(utcNow).IsFailure) continue;
+            expired++;
+            // An expired offer never creates an enrollment: its registration is cancelled (no invoice existed).
             var staleRegistration = await db.Registrations.FirstOrDefaultAsync(r => r.WaitlistEntryId == entry.Id && r.Status == RegistrationApplicationStatus.Waitlisted, ct);
             staleRegistration?.Cancel(Guid.Empty, "waitlist_offer_expired", utcNow);
+            await NotifyFamilyOnceAsync(db, entry, $"registration.waitlist_expired:{entry.Id}", "مهلت پذیرش صندلی به پایان رسید",
+                $"مهلت پذیرش صندلی پیشنهادی کلاس «{cls?.Title}» به پایان رسید و درخواست لغو شد.", NotificationPriority.Normal, ct);
         }
-        if (stale.Count > 0) await db.SaveChangesAsync(ct);
+        if (expired > 0) await db.SaveChangesAsync(ct);
 
-        var cls = await db.ClassGroups.FirstOrDefaultAsync(c => c.Id == classGroupId, ct);
-        if (cls == null) return;
+        if (cls == null) return (expired, 0);
         var taken = await RegistrationEligibility.SeatsTakenAsync(db, classGroupId, utcNow, ct);
-        if (taken >= cls.MaxCapacity) return;
+        if (taken >= cls.MaxCapacity) return (expired, 0);
 
         var next = await db.CourseWaitlistEntries
             .Where(w => w.ClassGroupId == classGroupId && w.Status == WaitlistStatus.Waiting)
             .OrderBy(w => w.PriorityIndex).ThenBy(w => w.CreatedAtUtc)
             .FirstOrDefaultAsync(ct);
-        if (next == null || next.OfferSeat(WaitlistOfferDuration, utcNow).IsFailure) return;
+        if (next == null || next.OfferSeat(WaitlistOfferDuration, utcNow).IsFailure) return (expired, 0);
 
         var registration = await db.Registrations.FirstOrDefaultAsync(r => r.WaitlistEntryId == next.Id, ct);
         registration?.RecordEvent(null, utcNow, "waitlist_seat_offered");
         var deadline = next.SeatOfferExpiryUtc!.Value;
-        var title = "صندلی کلاس برای شما آزاد شد";
-        var body = $"یک صندلی در کلاس «{cls.Title}» برای شما رزرو شد. تا {JalaliDate.FromDateTimeUtc(deadline)} فرصت دارید ثبت‌نام را تکمیل کنید.";
-        db.NotificationMessages.Add(NotificationMessage.Create(next.TenantId, next.StudentId, NotificationChannel.InApp, title, body,
-            NotificationPriority.High, templateKey: "registration.waitlist_offer"));
-        var guardians = await db.GuardianStudentLinks.Where(l => l.StudentPersonId == next.StudentId && l.HasFinancialAccess).Select(l => l.GuardianPersonId).ToListAsync(ct);
-        foreach (var guardianId in guardians.Distinct())
-            db.NotificationMessages.Add(NotificationMessage.Create(next.TenantId, guardianId, NotificationChannel.InApp, title, body,
-                NotificationPriority.High, templateKey: "registration.waitlist_offer"));
+        await NotifyFamilyOnceAsync(db, next, $"registration.waitlist_offer:{next.Id}", "صندلی کلاس برای شما آزاد شد",
+            $"یک صندلی در کلاس «{cls.Title}» برای شما رزرو شد. تا {JalaliDate.FromDateTimeUtc(deadline)} فرصت دارید ثبت‌نام را تکمیل کنید.", NotificationPriority.High, ct);
+        return (expired, 1);
+    }
+
+    /// <summary>In-app notification to the student and financially linked guardians, at most once per key (retry-safe).</summary>
+    private static async Task NotifyFamilyOnceAsync(AppDbContext db, CourseWaitlistEntry entry, string key, string title, string body, NotificationPriority priority, CancellationToken ct)
+    {
+        if (await db.NotificationMessages.AnyAsync(n => n.TemplateKey == key, ct) || db.NotificationMessages.Local.Any(n => n.TemplateKey == key)) return;
+        var recipients = new List<Guid> { entry.StudentId };
+        recipients.AddRange(await db.GuardianStudentLinks.Where(l => l.StudentPersonId == entry.StudentId && l.HasFinancialAccess).Select(l => l.GuardianPersonId).ToListAsync(ct));
+        foreach (var personId in recipients.Distinct())
+            db.NotificationMessages.Add(NotificationMessage.Create(entry.TenantId, personId, NotificationChannel.InApp, title, body, priority, templateKey: key));
     }
 
     // ── internals ─────────────────────────────────────────────────────────────────────────────
@@ -472,24 +547,28 @@ public static class RegistrationWorkflow
     /// </summary>
     private static async Task<RegistrationError?> AdvanceAfterApprovalAsync(AppDbContext db, RegistrationApplication registration, RegistrationClassContext ctx, Guid actorUserId, DateTime utcNow, CancellationToken ct)
     {
-        Guid? invoiceId = null;
         if (registration.FinalAmount.Rials > 0)
         {
             if (registration.InvoiceId.HasValue)
                 return new RegistrationError("registration.invoice_exists", "برای این ثبت‌نام قبلاً فاکتور صادر شده است", 409);
             var invoice = await IssueInvoiceAsync(db, registration, utcNow, ct);
             if (invoice.IsFailure) return invoice.Error;
-            invoiceId = invoice.Value.Id;
-            if (registration.PaymentPlan != RegistrationPaymentPlan.PayLater)
-                return ToError(registration.AwaitPayment(invoice.Value.Id, actorUserId, utcNow));
+            var awaiting = ToError(registration.AwaitPayment(invoice.Value.Id, actorUserId, utcNow));
+            if (awaiting != null) return awaiting;
+            // PayLater (staff exception) completes at once unless a contract still needs a signature.
+            if (registration.PaymentPlan == RegistrationPaymentPlan.PayLater)
+                await CompleteApprovalAsync(db, registration, invoice.Value, actorUserId, utcNow, ct);
+            return null;
         }
 
+        // Nothing to pay: approve now, or wait for the contract signature first.
+        if (!await ContractSatisfiedAsync(db, registration, ct))
+            return ToError(registration.AwaitContract(actorUserId, utcNow));
         var enrollment = Enrollment.CreateFromApprovedRegistration(registration.TenantId, registration.Id, registration.StudentPersonId,
             registration.ClassGroupId, registration.FinalAmount, registration.DiscountAmount, ctx.TotalSessions, utcNow);
         if (enrollment.IsFailure) return FromDomain(enrollment.Error);
         db.Enrollments.Add(enrollment.Value);
-        var reason = registration.FinalAmount.Rials == 0 ? "no_payment_due" : "pay_later_exception";
-        var approved = ToError(registration.Approve(enrollment.Value.Id, invoiceId, actorUserId, utcNow, reason));
+        var approved = ToError(registration.Approve(enrollment.Value.Id, null, actorUserId, utcNow, "no_payment_due"));
         if (approved == null)
         {
             db.OutboxMessages.Add(Outbox(registration, "registration.approved", utcNow));
@@ -500,10 +579,15 @@ public static class RegistrationWorkflow
 
     private static async Task<RegistrationResult<Invoice>> IssueInvoiceAsync(AppDbContext db, RegistrationApplication registration, DateTime utcNow, CancellationToken ct)
     {
-        var account = await db.BillingAccounts.FirstOrDefaultAsync(b => b.OwnerPersonId == registration.StudentPersonId, ct);
+        // Phase 4 family billing: the invoice is billed to the payer's account — the guardian's Family account when a
+        // payer was set on the registration, otherwise the student's own account (individual billing, unchanged).
+        var payerId = registration.PayerPersonId ?? registration.StudentPersonId;
+        var ownerType = registration.PayerPersonId.HasValue ? BillingAccountOwnerType.Family : BillingAccountOwnerType.Student;
+        var account = await db.BillingAccounts.FirstOrDefaultAsync(b => b.OwnerPersonId == payerId && b.OwnerType == ownerType, ct)
+                      ?? db.BillingAccounts.Local.FirstOrDefault(b => b.OwnerPersonId == payerId && b.OwnerType == ownerType);
         if (account == null)
         {
-            var createdAccount = BillingAccount.Create(registration.TenantId, BillingAccountOwnerType.Student, registration.StudentPersonId, "حساب هنرجو");
+            var createdAccount = BillingAccount.Create(registration.TenantId, ownerType, payerId, ownerType == BillingAccountOwnerType.Family ? "حساب خانواده" : "حساب هنرجو");
             if (createdAccount.IsFailure) return FromDomain(createdAccount.Error);
             account = createdAccount.Value;
             db.BillingAccounts.Add(account);
@@ -567,9 +651,77 @@ public static class RegistrationWorkflow
                 await db.Entry(coupon).ReloadAsync(ct);
             }
         }
+        var guardianIds = await GuardianIdsAsync(db, caller, dto, ct);
+        var (siblingCount, siblingSource) = await ActiveSiblingsAsync(db, caller.StudentPersonId, guardianIds, ct);
+        ReferralCandidate? referral = null;
+        RegistrationError? referralError = null;
+        if (!string.IsNullOrWhiteSpace(dto.ReferralCode))
+            (referral, referralError) = await ResolveReferralAsync(db, dto.ReferralCode, caller.StudentPersonId, guardianIds, lockCoupon, ct);
         return RegistrationPricing.Calculate(new RegistrationPricingInput(ctx.BasePrice, ctx.RegistrationFee, ctx.MaterialFee,
             ctx.Course.AllowDiscount, ctx.Course.AllowInstallment, dto.CouponCode, coupon, dto.ManualDiscountRials, dto.ManualDiscountReason,
-            caller.CanAuthorizeManualDiscount, scope.UserId, plan.Value, dto.InstallmentCount, caller.CanUsePayLater, utcNow));
+            caller.CanAuthorizeManualDiscount, scope.UserId, plan.Value, dto.InstallmentCount, caller.CanUsePayLater, utcNow,
+            siblingCount, siblingSource, dto.ReferralCode, referral, referralError));
+    }
+
+    /// <summary>Guardians of the student (links) plus the guardian known from this request (caller / existing guardian).</summary>
+    private static async Task<List<Guid>> GuardianIdsAsync(AppDbContext db, RegistrationCaller caller, SubmitRegistrationDto dto, CancellationToken ct)
+    {
+        var ids = new List<Guid>();
+        if (caller.StudentPersonId.HasValue)
+            ids.AddRange(await db.GuardianStudentLinks.Where(l => l.StudentPersonId == caller.StudentPersonId.Value).Select(l => l.GuardianPersonId).ToListAsync(ct));
+        if (caller.GuardianPersonId.HasValue) ids.Add(caller.GuardianPersonId.Value);
+        if (dto.Guardian?.ExistingGuardianPersonId is { } existing && caller.Channel == RegistrationChannel.Staff) ids.Add(existing);
+        return ids.Distinct().ToList();
+    }
+
+    /// <summary>
+    /// Sibling rule input: other students linked to the same guardian(s) with a live enrollment (PendingPayment/
+    /// Confirmed) — actual relationships only, never surname/mobile/address matching. Returns the family's active child
+    /// count including this student, and the sibling ids for the discount snapshot.
+    /// </summary>
+    public static async Task<(int Count, string? Source)> ActiveSiblingsAsync(AppDbContext db, Guid? studentId, IReadOnlyCollection<Guid> guardianIds, CancellationToken ct = default)
+    {
+        if (guardianIds.Count == 0) return (0, null);
+        var self = studentId ?? Guid.Empty;
+        var siblings = await db.GuardianStudentLinks
+            .Where(l => guardianIds.Contains(l.GuardianPersonId) && l.StudentPersonId != self)
+            .Select(l => l.StudentPersonId).Distinct()
+            .Where(id => db.Enrollments.Any(e => e.StudentPersonId == id && (e.Status == EnrollmentStatus.PendingPayment || e.Status == EnrollmentStatus.Confirmed)))
+            .OrderBy(id => id)
+            .ToListAsync(ct);
+        return siblings.Count == 0 ? (0, null) : (siblings.Count + 1, "siblings:" + string.Join(",", siblings));
+    }
+
+    /// <summary>
+    /// Referral eligibility (server only): the code exists, is active and under its usage limit; it does not belong to
+    /// the student or the student's own guardians; the student is new (no enrollment, no approved registration); and the
+    /// student has not redeemed a referral before (live registrations; also enforced by a partial unique index).
+    /// </summary>
+    private static async Task<(ReferralCandidate?, RegistrationError?)> ResolveReferralAsync(AppDbContext db, string codeText, Guid? studentId,
+        IReadOnlyCollection<Guid> guardianIds, bool lockRow, CancellationToken ct)
+    {
+        var code = codeText.Trim().ToUpperInvariant();
+        var referral = await db.ReferralCodes.FirstOrDefaultAsync(r => r.Code == code, ct);
+        if (referral != null && lockRow)
+        {
+            await LockRowAsync(db, "referral_code", referral.Id, ct);
+            await db.Entry(referral).ReloadAsync(ct);
+        }
+        if (referral == null || !referral.IsActive || referral.UsagesCount >= referral.MaxUsages)
+            return (null, new RegistrationError("registration.referral_invalid", "کد معرف معتبر نیست یا سقف استفاده آن تکمیل شده است", 422));
+        if ((studentId.HasValue && referral.OwnerPersonId == studentId.Value) || guardianIds.Contains(referral.OwnerPersonId))
+            return (null, new RegistrationError("registration.referral_self", "استفاده از کد معرفِ خانواده خود مجاز نیست", 422));
+        if (studentId.HasValue)
+        {
+            var sid = studentId.Value;
+            if (await db.Enrollments.AnyAsync(e => e.StudentPersonId == sid, ct)
+                || await db.Registrations.AnyAsync(r => r.StudentPersonId == sid && r.Status == RegistrationApplicationStatus.Approved, ct))
+                return (null, new RegistrationError("registration.referral_not_new_student", "کد معرف فقط برای هنرجوی جدید قابل استفاده است", 422));
+            if (await db.Registrations.AnyAsync(r => r.StudentPersonId == sid && r.DiscountKind == RegistrationDiscountKind.Referral
+                    && r.Status != RegistrationApplicationStatus.Cancelled && r.Status != RegistrationApplicationStatus.Rejected, ct))
+                return (null, new RegistrationError("registration.referral_already_used", "این هنرجو قبلاً از کد معرف استفاده کرده است", 409));
+        }
+        return (new ReferralCandidate(referral.Id, referral.Code, referral.NewStudentDiscountPercentage), null);
     }
 
     private static async Task<RegistrationResult<RegistrationStudentFacts>> StudentFactsAsync(AppDbContext db, RegistrationCaller caller, SubmitRegistrationDto dto, CancellationToken ct)
@@ -698,41 +850,77 @@ public static class RegistrationWorkflow
         return query.Where(_ => false);
     }
 
-    public static async Task<object> DetailAsync(AppDbContext db, RegistrationApplication r, CancellationToken ct = default)
+    public static async Task<object> DetailAsync(AppDbContext db, RegistrationApplication r, CancellationToken ct = default) =>
+        await DetailAsync(db, r, null, null, ct);
+
+    /// <summary>
+    /// Server view of one registration (the app never reconstructs financial state). With a caller, it also lists the
+    /// actions that caller can perform now (permission + status + payment state), so the UI only offers what the server
+    /// would accept.
+    /// </summary>
+    public static async Task<object> DetailAsync(AppDbContext db, RegistrationApplication r, IAccessScope? scope, ClaimsPrincipal? user, CancellationToken ct = default)
     {
         var student = await db.Persons.AsNoTracking().Where(p => p.Id == r.StudentPersonId).Select(p => new { p.FirstName, p.LastName }).FirstOrDefaultAsync(ct);
+        var studentNumber = await db.StudentProfiles.AsNoTracking().Where(sp => sp.PersonId == r.StudentPersonId).Select(sp => sp.StudentNumber).FirstOrDefaultAsync(ct);
         var guardian = r.GuardianPersonId.HasValue
             ? await db.Persons.AsNoTracking().Where(p => p.Id == r.GuardianPersonId.Value).Select(p => new { p.FirstName, p.LastName }).FirstOrDefaultAsync(ct)
+            : null;
+        var payer = r.PayerPersonId.HasValue
+            ? await db.Persons.AsNoTracking().Where(p => p.Id == r.PayerPersonId.Value).Select(p => new { p.FirstName, p.LastName }).FirstOrDefaultAsync(ct)
             : null;
         var teacher = r.TeacherPersonId.HasValue
             ? await db.Persons.AsNoTracking().Where(p => p.Id == r.TeacherPersonId.Value).Select(p => new { p.FirstName, p.LastName }).FirstOrDefaultAsync(ct)
             : null;
         var branchName = await db.Branches.AsNoTracking().Where(b => b.Id == r.BranchId).Select(b => b.Name).FirstOrDefaultAsync(ct);
+        var department = await (from c in db.Courses.AsNoTracking()
+                                join d in db.Departments.AsNoTracking() on c.DepartmentId equals d.Id
+                                where c.Id == r.CourseId
+                                select new { id = d.Id, name = d.Name }).FirstOrDefaultAsync(ct);
+        var offering = r.CourseOfferingId.HasValue
+            ? await db.CourseOfferings.AsNoTracking().Where(o => o.Id == r.CourseOfferingId.Value)
+                .Select(o => new { id = o.Id, startDateUtc = o.StartDateUtc, endDateUtc = o.EndDateUtc, sessionCount = o.SessionCount }).FirstOrDefaultAsync(ct)
+            : null;
+        var schedule = await db.ClassSchedulePatterns.AsNoTracking().Where(sp => sp.ClassGroupId == r.ClassGroupId)
+            .Select(sp => new { dayOfWeek = sp.DayOfWeek.ToString(), startTime = sp.StartTime.ToString(@"hh\:mm"), endTime = sp.EndTime.ToString(@"hh\:mm") }).ToListAsync(ct);
         var invoice = r.InvoiceId.HasValue ? await db.Invoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == r.InvoiceId.Value, ct) : null;
         var installments = invoice == null
             ? new List<Installment>()
             : await db.Installments.AsNoTracking().Where(i => i.InvoiceId == invoice.Id).OrderBy(i => i.InstallmentNumber).ToListAsync(ct);
+        var billedTo = invoice == null ? null : await db.BillingAccounts.AsNoTracking().Where(b => b.Id == invoice.BillingAccountId)
+            .Select(b => new { ownerType = b.OwnerType.ToString(), ownerPersonId = b.OwnerPersonId }).FirstOrDefaultAsync(ct);
+        var pendingAttempt = invoice == null ? null : await db.PaymentTransactions.AsNoTracking()
+            .Where(t => t.InvoiceId == invoice.Id && t.Status == PaymentStatus.Pending).OrderByDescending(t => t.CreatedAtUtc)
+            .Select(t => new { t.PaymentCode, t.CreatedAtUtc }).FirstOrDefaultAsync(ct);
         var enrollment = r.EnrollmentId.HasValue ? await db.Enrollments.AsNoTracking().FirstOrDefaultAsync(e => e.Id == r.EnrollmentId.Value, ct) : null;
         var waitlist = r.WaitlistEntryId.HasValue ? await db.CourseWaitlistEntries.AsNoTracking().FirstOrDefaultAsync(w => w.Id == r.WaitlistEntryId.Value, ct) : null;
+        var contract = r.ContractId.HasValue ? await db.DigitalEnrollmentContracts.AsNoTracking().FirstOrDefaultAsync(c => c.Id == r.ContractId.Value, ct) : null;
 
         var paymentState = invoice == null
             ? (r.FinalAmount.Rials == 0 ? "NotRequired" : "NotIssued")
             : invoice.Status.ToString();
+        var actions = scope == null || user == null ? null : AllowedActions(r, invoice, contract, waitlist, scope, user);
         return new
         {
             id = r.Id,
             registrationNumber = r.ApplicationNumber,
             status = r.Status.ToString(),
             channel = r.Channel.ToString(),
-            student = new { id = r.StudentPersonId, fullName = student == null ? null : $"{student.FirstName} {student.LastName}" },
+            student = new { id = r.StudentPersonId, fullName = student == null ? null : $"{student.FirstName} {student.LastName}", studentNumber },
             guardian = r.GuardianPersonId.HasValue ? new { id = r.GuardianPersonId, fullName = guardian == null ? null : $"{guardian.FirstName} {guardian.LastName}" } : null,
+            payer = r.PayerPersonId.HasValue
+                ? new { id = r.PayerPersonId, fullName = payer == null ? null : $"{payer.FirstName} {payer.LastName}", kind = "Guardian" }
+                : new { id = (Guid?)r.StudentPersonId, fullName = student == null ? null : $"{student.FirstName} {student.LastName}", kind = "Student" },
             branch = new { id = r.BranchId, name = branchName },
+            department,
             course = new { id = r.CourseId, title = r.CourseTitle },
             level = new { id = r.CourseLevelId, title = r.LevelTitle },
             offeringId = r.CourseOfferingId,
+            offering,
             @class = new { id = r.ClassGroupId, title = r.ClassTitle },
             teacher = r.TeacherPersonId.HasValue ? new { id = r.TeacherPersonId, fullName = teacher == null ? null : $"{teacher.FirstName} {teacher.LastName}" } : null,
+            schedule,
             registeredAtUtc = r.SubmittedAtUtc ?? r.CreatedAtUtc,
+            notes = r.Notes,
             pricing = new
             {
                 basePriceRials = r.BasePrice.Rials,
@@ -742,7 +930,11 @@ public static class RegistrationWorkflow
                 discountRials = r.DiscountAmount.Rials,
                 finalAmountRials = r.FinalAmount.Rials
             },
-            discount = new { kind = r.DiscountKind.ToString(), couponCode = r.CouponCode, reason = r.DiscountReason, authorizedByUserId = r.DiscountAuthorizedByUserId },
+            discount = new
+            {
+                kind = r.DiscountKind.ToString(), couponCode = r.CouponCode, reason = r.DiscountReason, authorizedByUserId = r.DiscountAuthorizedByUserId,
+                percent = r.DiscountPercent, source = r.DiscountSource, amountRials = r.DiscountAmount.Rials
+            },
             paymentPlan = new { plan = r.PaymentPlan.ToString(), installmentCount = r.InstallmentCount },
             invoice = invoice == null ? null : new
             {
@@ -751,16 +943,264 @@ public static class RegistrationWorkflow
                 status = invoice.Status.ToString(),
                 totalRials = invoice.TotalAmount.Rials,
                 paidRials = invoice.PaidAmount.Rials,
+                refundedRials = invoice.RefundedAmount.Rials,
                 remainingRials = invoice.RemainingAmount.Rials,
                 dueDateUtc = invoice.DueDateUtc,
+                billedTo,
+                pendingPaymentCode = pendingAttempt?.PaymentCode,
                 installments = installments.Select(i => new { number = i.InstallmentNumber, dueDateUtc = i.DueDateUtc, amountRials = i.Amount.Rials, paidRials = i.PaidAmount.Rials, status = i.Status.ToString() })
             },
             paymentState,
             enrollment = enrollment == null ? null : new { id = enrollment.Id, status = enrollment.Status.ToString(), enrolledAtUtc = enrollment.EnrolledAtUtc },
             waitlist = waitlist == null ? null : new { id = waitlist.Id, status = waitlist.Status.ToString(), priority = waitlist.PriorityIndex, offerExpiresAtUtc = waitlist.SeatOfferExpiryUtc },
+            contract = contract == null ? null : new
+            {
+                id = contract.Id, status = contract.Status.ToString(), templateKey = contract.TemplateKey, templateVersion = contract.TemplateVersion, signedAtUtc = contract.SignedAtUtc
+            },
             statusReason = r.StatusReason,
+            allowedActions = actions,
             history = r.History()
         };
+    }
+
+    /// <summary>What the caller may do now; mirrors the server checks of each action.</summary>
+    private static List<string> AllowedActions(RegistrationApplication r, Invoice? invoice, DigitalEnrollmentContract? contract, CourseWaitlistEntry? waitlist,
+        IAccessScope scope, ClaimsPrincipal user)
+    {
+        var list = new List<string> { "view" };
+        var staff = IsStaffCaller(scope);
+        var family = scope.IsStudent || scope.IsGuardian;
+        var open = r.Status is RegistrationApplicationStatus.Draft or RegistrationApplicationStatus.Waitlisted
+            or RegistrationApplicationStatus.PendingApproval or RegistrationApplicationStatus.PendingPayment;
+        var unpaid = invoice == null || invoice.PaidAmount.Rials == 0;
+        if (open && unpaid) list.Add("cancel");
+        if (staff && r.Status == RegistrationApplicationStatus.PendingApproval && HasPermission(user, AppPermissions.StudentsUpdate))
+        {
+            list.Add("approve");
+            list.Add("reject");
+        }
+        if (staff && !r.IsTerminal && HasPermission(user, AppPermissions.StudentsUpdate)) list.Add("edit");
+        var contractOpen = contract?.Status is ContractStatus.PendingSignature;
+        if (contractOpen && !r.IsTerminal) { list.Add("sign_contract"); list.Add("decline_contract"); }
+        var payable = invoice != null && invoice.RemainingAmount.Rials > 0
+                      && invoice.Status is InvoiceStatus.Issued or InvoiceStatus.PartiallyPaid or InvoiceStatus.Overdue
+                      && !r.IsTerminal && contract?.Status is not (ContractStatus.PendingSignature or ContractStatus.Declined);
+        if (payable && (HasPermission(user, AppPermissions.FinancePayOnline) || HasPermission(user, AppPermissions.FinanceCollect)) && (family || staff))
+            list.Add(invoice!.PaidAmount.Rials > 0 || invoice.Status == InvoiceStatus.PartiallyPaid ? "pay_remaining" : "pay");
+        if (invoice != null) list.Add("view_invoice");
+        if (r.EnrollmentId.HasValue) list.Add("view_enrollment");
+        if (r.Status == RegistrationApplicationStatus.Waitlisted && waitlist?.Status == WaitlistStatus.OfferedSeat) list.Add("accept_waitlist_offer");
+        return list;
+    }
+
+    // ── Phase 4: contract ────────────────────────────────────────────────────────────────────
+
+    /// <summary>Template key of the registration contract (a <c>FormTemplate</c>; its DescriptionFa is the contract text).</summary>
+    public const string ContractTemplateKey = "registration_contract";
+
+    /// <summary>
+    /// Contract rule (docs/registration-domain-decision.md §17): required when the tenant has an active
+    /// <c>registration_contract</c> template. Generated at submit from the highest active version (terms + version
+    /// snapshot), linked to the registration, and must be Signed before the registration becomes Approved (enrollment).
+    /// Online payment is refused until it is signed; counter payments are still recorded (the approval then waits).
+    /// </summary>
+    private static async Task<RegistrationError?> GenerateContractAsync(AppDbContext db, RegistrationApplication registration, RegistrationClassContext ctx, DateTime utcNow, CancellationToken ct)
+    {
+        var template = await db.FormTemplates.AsNoTracking()
+            .Where(t => t.Key == ContractTemplateKey && t.IsActive)
+            .OrderByDescending(t => t.Version)
+            .FirstOrDefaultAsync(ct);
+        if (template == null) return null;
+        var student = await db.Persons.AsNoTracking().Where(p => p.Id == registration.StudentPersonId)
+            .Select(p => new { p.FirstName, p.LastName, p.NationalCode }).FirstOrDefaultAsync(ct)
+            ?? db.Persons.Local.Where(p => p.Id == registration.StudentPersonId).Select(p => new { p.FirstName, p.LastName, p.NationalCode }).FirstOrDefault();
+        var teacher = registration.TeacherPersonId.HasValue
+            ? await db.Persons.AsNoTracking().Where(p => p.Id == registration.TeacherPersonId.Value).Select(p => p.FirstName + " " + p.LastName).FirstOrDefaultAsync(ct)
+            : null;
+        var created = DigitalEnrollmentContract.CreateForRegistration(registration.TenantId, registration.Id, registration.StudentPersonId, ctx.Course.Id,
+            registration.ApplicationNumber, template.Key, template.Version, template.DescriptionFa ?? template.TitleFa,
+            student == null ? string.Empty : $"{student.FirstName} {student.LastName}", student?.NationalCode, registration.ClassTitle, teacher,
+            registration.TotalAmount.Rials, registration.DiscountAmount.Rials, registration.FinalAmount.Rials, utcNow);
+        if (created.IsFailure) return FromDomain(created.Error);
+        db.DigitalEnrollmentContracts.Add(created.Value);
+        var linked = registration.LinkContract(created.Value.Id);
+        if (linked.IsFailure) return FromDomain(linked.Error);
+        registration.RecordEvent(null, utcNow, $"contract_generated:{template.Key}:v{template.Version}");
+        return null;
+    }
+
+    private static async Task<bool> ContractSatisfiedAsync(AppDbContext db, RegistrationApplication registration, CancellationToken ct)
+    {
+        if (!registration.ContractId.HasValue) return true;
+        // The tracked entity first (a signature in this unit of work is not saved yet), then the database.
+        var status = db.DigitalEnrollmentContracts.Local.Where(c => c.Id == registration.ContractId.Value).Select(c => (ContractStatus?)c.Status).FirstOrDefault()
+                     ?? await db.DigitalEnrollmentContracts.Where(c => c.Id == registration.ContractId.Value).Select(c => (ContractStatus?)c.Status).FirstOrDefaultAsync(ct);
+        return status == ContractStatus.Signed;
+    }
+
+    private static async Task CancelContractAsync(AppDbContext db, RegistrationApplication registration, string reason, DateTime utcNow, CancellationToken ct)
+    {
+        if (!registration.ContractId.HasValue) return;
+        var contract = await db.DigitalEnrollmentContracts.FirstOrDefaultAsync(c => c.Id == registration.ContractId.Value, ct);
+        contract?.CancelRegistrationContract(reason, utcNow); // a signed contract stays signed (historical fact)
+    }
+
+    public static async Task<IResult> ContractAsync(AppDbContext db, IAccessScope scope, Guid id, CancellationToken ct = default)
+    {
+        var registration = await db.Registrations.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
+        if (registration == null || !await CanActAsync(db, scope, registration, ct))
+            return new RegistrationError("registration.not_found", "ثبت‌نام یافت نشد", 404).ToHttp();
+        if (!registration.ContractId.HasValue)
+            return new RegistrationError("contract.not_required", "برای این ثبت‌نام قراردادی لازم نیست", 404).ToHttp();
+        var c = await db.DigitalEnrollmentContracts.AsNoTracking().FirstAsync(x => x.Id == registration.ContractId.Value, ct);
+        return Results.Ok(ContractView(c));
+    }
+
+    /// <summary>
+    /// Sign (once). Families sign for themselves (student = self, adults only; guardian = linked with financial access);
+    /// staff in the branch record an in-person signature of the guardian (or adult student). A signed contract cannot be
+    /// changed by anyone (409); other families get 404. Signing may complete the approval (payment already covered).
+    /// </summary>
+    public static async Task<IResult> SignContractAsync(AppDbContext db, IAccessScope scope, ClaimsPrincipal user, IClock clock, Guid id, SignRegistrationContractDto dto, CancellationToken ct = default)
+    {
+        var now = clock.UtcNow;
+        var registration = await db.Registrations.FirstOrDefaultAsync(r => r.Id == id, ct);
+        if (registration == null || !await CanActAsync(db, scope, registration, ct))
+            return new RegistrationError("registration.not_found", "ثبت‌نام یافت نشد", 404).ToHttp();
+        if (!registration.ContractId.HasValue)
+            return new RegistrationError("contract.not_required", "برای این ثبت‌نام قراردادی لازم نیست", 404).ToHttp();
+        var signer = await ResolveSignerAsync(db, scope, user, registration, ct);
+        if (signer.IsFailure) return signer.Error!.ToHttp();
+
+        await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        await LockRowAsync(db, "registration", registration.Id, ct);
+        await db.Entry(registration).ReloadAsync(ct);
+        var contract = await db.DigitalEnrollmentContracts.FirstAsync(c => c.Id == registration.ContractId!.Value, ct);
+        await db.Entry(contract).ReloadAsync(ct);
+        var signed = contract.SignRegistrationContract(dto.SignatureBase64 ?? string.Empty, signer.Value, scope.UserId, now);
+        if (signed.IsFailure) return FromDomain(signed.Error).ToHttp();
+        registration.RecordEvent(scope.UserId, now, "contract_signed");
+        await CompleteApprovalAsync(db, registration, null, scope.UserId, now, ct);
+        db.OutboxMessages.Add(Outbox(registration, "contract.signed", now));
+        await db.SaveChangesAsync(ct);
+        if (tx != null) await tx.CommitAsync(ct);
+        return Results.Ok(new { contract = ContractView(contract), registration = await DetailAsync(db, registration, ct) });
+    }
+
+    public static async Task<IResult> DeclineContractAsync(AppDbContext db, IAccessScope scope, ClaimsPrincipal user, IClock clock, Guid id, string? reason, CancellationToken ct = default)
+    {
+        var now = clock.UtcNow;
+        var registration = await db.Registrations.FirstOrDefaultAsync(r => r.Id == id, ct);
+        if (registration == null || !await CanActAsync(db, scope, registration, ct))
+            return new RegistrationError("registration.not_found", "ثبت‌نام یافت نشد", 404).ToHttp();
+        if (!registration.ContractId.HasValue)
+            return new RegistrationError("contract.not_required", "برای این ثبت‌نام قراردادی لازم نیست", 404).ToHttp();
+        var signer = await ResolveSignerAsync(db, scope, user, registration, ct);
+        if (signer.IsFailure) return signer.Error!.ToHttp();
+        var contract = await db.DigitalEnrollmentContracts.FirstAsync(c => c.Id == registration.ContractId.Value, ct);
+        var declined = contract.DeclineRegistrationContract(reason, signer.Value, now);
+        if (declined.IsFailure) return FromDomain(declined.Error).ToHttp();
+        registration.RecordEvent(scope.UserId, now, "contract_declined");
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new { contract = ContractView(contract), registration = await DetailAsync(db, registration, ct) });
+    }
+
+    private static async Task<RegistrationResult<Guid>> ResolveSignerAsync(AppDbContext db, IAccessScope scope, ClaimsPrincipal user, RegistrationApplication registration, CancellationToken ct)
+    {
+        if (IsStaffCaller(scope))
+        {
+            if (!HasPermission(user, AppPermissions.StudentsUpdate) && !HasPermission(user, AppPermissions.StudentsCreate))
+                return new RegistrationError("contract.forbidden", "مجوز ثبت امضای قرارداد را ندارید", 403);
+            return registration.GuardianPersonId ?? registration.StudentPersonId;
+        }
+        if (scope.IsGuardian && scope.PersonId.HasValue) return scope.PersonId.Value;
+        if (scope.IsStudent && scope.PersonId == registration.StudentPersonId)
+        {
+            var birth = await db.Persons.Where(p => p.Id == registration.StudentPersonId).Select(p => p.BirthDateUtc).FirstOrDefaultAsync(ct);
+            if (birth.HasValue && RegistrationEligibility.AgeInYears(birth.Value, DateTime.UtcNow) < 18)
+                return new RegistrationError("contract.guardian_signature_required", "قرارداد هنرجوی زیر ۱۸ سال را ولی امضا می‌کند", 403);
+            return registration.StudentPersonId;
+        }
+        return new RegistrationError("contract.forbidden", "شما مجاز به امضای این قرارداد نیستید", 403);
+    }
+
+    private static object ContractView(DigitalEnrollmentContract c) => new
+    {
+        id = c.Id,
+        registrationId = c.RegistrationId,
+        trackingCode = c.ContractTrackingCode,
+        status = c.Status.ToString(),
+        templateKey = c.TemplateKey,
+        templateVersion = c.TemplateVersion,
+        terms = c.TermsAndConditionsText,
+        className = c.ClassName,
+        teacherName = c.TeacherName,
+        finalPayableRials = c.FinalPayableRials,
+        signerPersonId = c.SignerPersonId,
+        signedAtUtc = c.SignedAtUtc,
+        declinedAtUtc = c.DeclinedAtUtc,
+        statusReason = c.StatusReason,
+        sha256Seal = c.Sha256IntegrityHash
+    };
+
+    // ── Phase 4: edit ────────────────────────────────────────────────────────────────────────
+
+    /// <summary>Fields the edit command accepts; anything else in the body is an immutable field (409).</summary>
+    public static readonly string[] EditableFields = ["notes", "paymentPlan", "installmentCount"];
+
+    /// <summary>
+    /// Server-backed registration edit (replaces the legacy local-only save). Staff with <c>students.update</c> in the
+    /// registration's branch. Notes: any non-terminal state. Payment plan / installment count: only while no invoice
+    /// exists (Waitlisted / PendingApproval) — the price and discount snapshot stay as they are, the plan is rebuilt by the
+    /// server. Class, course, price, discount, invoice, payment and enrollment are never editable (409). Every change is
+    /// in the registration history and the audit log.
+    /// </summary>
+    public static async Task<IResult> EditAsync(AppDbContext db, IAccessScope scope, ClaimsPrincipal user, IClock clock, Guid id, JsonElement body, CancellationToken ct = default)
+    {
+        if (body.ValueKind != JsonValueKind.Object)
+            return new RegistrationError("registration.edit_invalid", "بدنه درخواست نامعتبر است", 400).ToHttp();
+        var immutable = body.EnumerateObject().Select(p => p.Name).Where(n => !EditableFields.Contains(n, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (immutable.Count > 0)
+            return new RegistrationError("registration.not_editable", "این فیلدها قابل ویرایش نیستند: " + string.Join(", ", immutable), 409, new { fields = immutable }).ToHttp();
+        var dto = body.Deserialize<EditRegistrationDto>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? new EditRegistrationDto(null, null, null);
+
+        var now = clock.UtcNow;
+        var registration = await db.Registrations.FirstOrDefaultAsync(r => r.Id == id, ct);
+        if (registration == null || !await CanStaffManageAsync(db, scope, registration, ct))
+            return new RegistrationError("registration.not_found", "ثبت‌نام یافت نشد", 404).ToHttp();
+        if (registration.IsTerminal)
+            return new RegistrationError("registration.not_editable", "ثبت‌نام لغو یا ردشده قابل ویرایش نیست", 409).ToHttp();
+
+        bool Has(string name) => body.EnumerateObject().Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (Has("notes"))
+        {
+            var notes = registration.UpdateNotes(dto.Notes, scope.UserId, now);
+            if (notes.IsFailure) return FromDomain(notes.Error).ToHttp();
+        }
+        if (Has("paymentPlan") || Has("installmentCount"))
+        {
+            var plan = Has("paymentPlan") ? ParsePlan(dto.PaymentPlan) : registration.PaymentPlan;
+            if (plan == null) return new RegistrationError("registration.payment_plan_invalid", "روش پرداخت نامعتبر است", 400).ToHttp();
+            var count = plan == RegistrationPaymentPlan.Installments ? (dto.InstallmentCount ?? registration.InstallmentCount) : 1;
+            var ctx = await RegistrationEligibility.LoadClassAsync(db, registration.ClassGroupId, ct);
+            if (ctx.IsFailure) return ctx.Error!.ToHttp();
+            if (plan == RegistrationPaymentPlan.Installments)
+            {
+                if (!ctx.Value.Course.AllowInstallment)
+                    return new RegistrationError("registration.installments_not_allowed", "پرداخت اقساطی برای این دوره مجاز نیست", 422).ToHttp();
+                var built = RegistrationPricing.BuildInstallmentPlan(registration.FinalAmount, count, now);
+                if (built.IsFailure) return built.Error!.ToHttp();
+            }
+            if (plan == RegistrationPaymentPlan.PayLater && !HasPermission(user, AppPermissions.FinanceInvoicesManage))
+                return new RegistrationError("registration.pay_later_forbidden", "پرداخت بعدی فقط با تأیید کارمند مالی ممکن است", 403).ToHttp();
+            var snapshot = new RegistrationPriceSnapshot(registration.BasePrice, registration.RegistrationFee, registration.MaterialFee, registration.DiscountAmount,
+                registration.DiscountKind, registration.CouponId, registration.CouponCode, registration.DiscountReason, registration.DiscountAuthorizedByUserId,
+                plan.Value, count, registration.DiscountPercent, registration.DiscountSource);
+            var changed = registration.ChangePricing(snapshot, scope.UserId, now);
+            if (changed.IsFailure) return FromDomain(changed.Error).ToHttp();
+        }
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(await DetailAsync(db, registration, ct));
     }
 
     /// <summary>Row lock for the critical section (PostgreSQL only; the in-memory test provider is single-threaded per call).</summary>

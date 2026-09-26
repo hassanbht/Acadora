@@ -131,7 +131,7 @@ ALTER TABLE family ADD CONSTRAINT family_primary_contact_fk
 
 CREATE TABLE student (
   person_id uuid PRIMARY KEY REFERENCES person(id),
-  tenant_id uuid NOT NULL, student_code text NOT NULL,
+  tenant_id uuid NOT NULL, student_code text NOT NULL,  -- Phase 4: EF student_profile."StudentNumber" (S-000123), server-generated from tenant_sequence, never changed
   status text NOT NULL DEFAULT 'Active',    -- Lead|Trial|Active|Suspended|Withdrawn|Alumni
   joined_at date, default_branch_id uuid REFERENCES branch(id),
   -- ICP: kids / teens
@@ -297,7 +297,10 @@ CREATE TABLE registration (
   class_group_id uuid NOT NULL REFERENCES class_group(id),
   base_price numeric(18,0) NOT NULL, registration_fee numeric(18,0) NOT NULL, material_fee numeric(18,0) NOT NULL,
   discount numeric(18,0) NOT NULL DEFAULT 0, final_amount numeric(18,0) NOT NULL,
-  discount_kind text NOT NULL DEFAULT 'None', coupon_id uuid, discount_reason text, discount_authorized_by uuid,
+  discount_kind text NOT NULL DEFAULT 'None', coupon_id uuid, discount_reason text, discount_authorized_by uuid,  -- None|Coupon|Manual|Sibling|Referral
+  discount_percent numeric(5,2), discount_source text,   -- Phase 4 snapshot: rule value + source (sibling ids, referral code id, coupon id)
+  payer_person_id uuid,                        -- Phase 4 family billing: guardian paying (null = the student pays); invoice → payer's billing_account
+  contract_id uuid,                            -- Phase 4: registration contract (versioned template snapshot)
   payment_plan text NOT NULL DEFAULT 'Full', installment_count int NOT NULL DEFAULT 1,
   status text NOT NULL DEFAULT 'Draft',       -- Draft|PendingApproval|PendingPayment|Approved|Rejected|Cancelled|Waitlisted
   invoice_id uuid, enrollment_id uuid, waitlist_entry_id uuid, placement_test_id uuid,
@@ -309,6 +312,15 @@ CREATE TABLE registration (
 CREATE UNIQUE INDEX registration_open_unique ON registration(tenant_id, student_person_id, class_group_id)
   WHERE status IN ('Draft','PendingApproval','PendingPayment','Waitlisted') AND deleted_at IS NULL;
 CREATE INDEX ON registration(tenant_id, class_group_id, status);
+-- Phase 4: a student redeems a referral discount at most once (live registrations).
+CREATE UNIQUE INDEX registration_referral_once ON registration(tenant_id, student_person_id)
+  WHERE discount_kind = 'Referral' AND status NOT IN ('Rejected','Cancelled') AND deleted_at IS NULL;
+
+-- Phase 4: generic per-tenant counters (student_number); incremented with INSERT … ON CONFLICT DO UPDATE … RETURNING.
+CREATE TABLE tenant_sequence (
+  tenant_id uuid NOT NULL, name text NOT NULL, current_value bigint NOT NULL,
+  PRIMARY KEY (tenant_id, name)
+);
 
 CREATE TABLE seat_assignment (
   id uuid PRIMARY KEY, tenant_id uuid NOT NULL,
@@ -458,8 +470,9 @@ CREATE TABLE invoice (
   subtotal numeric(18,0) NOT NULL DEFAULT 0,
   discount numeric(18,0) NOT NULL DEFAULT 0,
   total numeric(18,0) NOT NULL DEFAULT 0,
-  paid numeric(18,0) NOT NULL DEFAULT 0,
-  status text NOT NULL DEFAULT 'Draft',
+  paid numeric(18,0) NOT NULL DEFAULT 0,        -- Phase 4: NET paid = captured − refunded
+  refunded numeric(18,0) NOT NULL DEFAULT 0,    -- Phase 4: cumulative refunds (each one is a refund_record + ledger debit)
+  status text NOT NULL DEFAULT 'Draft',         -- Draft|Issued|PartiallyPaid|Paid|Overdue|Cancelled|Refunded
   registration_id uuid,                       -- Phase 3: Invoice → Registration → Class → Branch (attribution)
   created_at timestamptz NOT NULL DEFAULT now(), deleted_at timestamptz,
   UNIQUE (tenant_id, number)
@@ -499,10 +512,26 @@ CREATE TABLE payment (
   status text NOT NULL DEFAULT 'Pending',   -- Pending|Succeeded|Failed|Refunded
   receipt_file_id uuid, verified_by uuid,
   idempotency_key text,
+  failure_reason text, gateway_callback_at timestamptz,   -- Phase 4 (EF payment_transaction)
   paid_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, idempotency_key)
 );
 CREATE INDEX ON payment(tenant_id, invoice_id);
+CREATE INDEX ON payment(authority);            -- Phase 4: gateway return lookup (token/payment code)
+
+-- Phase 4: refunds are append-only events (never a negative payment, never a deleted payment).
+CREATE TABLE refund_record (
+  id uuid PRIMARY KEY, tenant_id uuid NOT NULL,
+  invoice_id uuid NOT NULL REFERENCES invoice(id),
+  billing_account_id uuid NOT NULL REFERENCES billing_account(id),
+  payment_id uuid REFERENCES payment(id),      -- optional: refund capped by that captured payment
+  amount numeric(18,0) NOT NULL CHECK (amount > 0),
+  reason text NOT NULL, approved_by_person_id uuid NOT NULL, created_by_user_id uuid,
+  idempotency_key text, request_hash text,
+  status text NOT NULL DEFAULT 'Completed',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, idempotency_key)
+);
 CREATE INDEX ON payment(tenant_id, status);
 CREATE INDEX ON payment(tenant_id, created_at DESC);
 

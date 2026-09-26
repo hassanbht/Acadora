@@ -25,8 +25,11 @@ public sealed class RegistrationResult<T>
 
 public sealed record InstallmentPlanItem(int Number, DateTime DueDateUtc, Money Amount);
 
+/// <summary>A referral code already validated by the workflow (existence, active, usage limit, not own family, new student, not used before).</summary>
+public sealed record ReferralCandidate(Guid Id, string Code, decimal Percent);
+
 /// <summary>The server-calculated price for one registration (the client never supplies any amount).</summary>
-public sealed record RegistrationQuote(RegistrationPriceSnapshot Snapshot, IReadOnlyList<InstallmentPlanItem> Installments, Coupon? Coupon)
+public sealed record RegistrationQuote(RegistrationPriceSnapshot Snapshot, IReadOnlyList<InstallmentPlanItem> Installments, Coupon? Coupon, ReferralCandidate? Referral = null)
 {
     public Money Subtotal => Snapshot.Subtotal;
     public Money Discount => Snapshot.Discount;
@@ -55,14 +58,23 @@ public sealed record RegistrationPricingInput(
     RegistrationPaymentPlan Plan,
     int? InstallmentCount,
     bool CanUsePayLater,
-    DateTime UtcNow);
+    DateTime UtcNow,
+    int ActiveSiblingCount = 0,
+    string? SiblingSource = null,
+    string? ReferralCodeText = null,
+    ReferralCandidate? Referral = null,
+    RegistrationError? ReferralError = null);
 
 /// <summary>
-/// Phase 3 pricing — pure and deterministic. Price source: the class's CourseOffering (base + registration fee +
-/// material fee) or, for a class without an offering, the CourseLevel tuition (loaded by the caller). Discounts:
-/// one server-validated coupon OR one manual discount (staff with <c>finance.invoices.manage</c>, reason required);
-/// both gated by <c>Course.AllowDiscount</c>. Payment plans: Full, Installments (Course.AllowInstallment, 2–12,
-/// remainder on the first installment, first due now, then every 30 days) and PayLater (staff exception only).
+/// Phase 3/4 pricing — pure and deterministic. Price source: the class's CourseOffering (base + registration fee +
+/// material fee) or, for a class without an offering, the CourseLevel tuition (loaded by the caller).
+/// <para><b>Discounts (one per registration, never stacked; all gated by <c>Course.AllowDiscount</c>):</b> a manual
+/// discount (staff with <c>finance.invoices.manage</c>, reason required) is an explicit override and replaces the
+/// automatic ones. Otherwise the server compares the eligible candidates — an entered coupon, an entered referral code
+/// (validated by the workflow) and the automatic sibling rule (family's 2nd child 10%, 3rd+ 15% of tuition, siblings from
+/// guardian links only) — and applies the largest. At most one explicit code (coupon or referral) per request.</para>
+/// Payment plans: Full, Installments (Course.AllowInstallment, 2–12, remainder on the first installment, first due now,
+/// then every 30 days) and PayLater (staff exception only).
 /// </summary>
 public static class RegistrationPricing
 {
@@ -75,10 +87,11 @@ public static class RegistrationPricing
         var subtotal = input.BasePrice + input.RegistrationFee + input.MaterialFee;
         var hasCoupon = !string.IsNullOrWhiteSpace(input.CouponCode);
         var hasManual = input.ManualDiscountRials.HasValue && input.ManualDiscountRials.Value != 0;
+        var hasReferral = !string.IsNullOrWhiteSpace(input.ReferralCodeText);
 
-        if (hasCoupon && hasManual)
-            return new RegistrationError("registration.single_discount_only", "فقط یک نوع تخفیف (کد تخفیف یا تخفیف دستی) قابل اعمال است", 400);
-        if ((hasCoupon || hasManual) && !input.AllowDiscount)
+        if ((hasCoupon ? 1 : 0) + (hasManual ? 1 : 0) + (hasReferral ? 1 : 0) > 1)
+            return new RegistrationError("registration.single_discount_only", "فقط یک نوع تخفیف (کد تخفیف، کد معرف یا تخفیف دستی) قابل اعمال است", 400);
+        if ((hasCoupon || hasManual || hasReferral) && !input.AllowDiscount)
             return new RegistrationError("registration.discount_not_allowed", "برای این دوره تخفیف مجاز نیست", 422);
 
         var discount = Money.Zero;
@@ -87,18 +100,59 @@ public static class RegistrationPricing
         string? couponCode = null;
         string? reason = null;
         Guid? authorizedBy = null;
+        decimal? percent = null;
+        string? source = null;
+        Coupon? appliedCoupon = null;
+        ReferralCandidate? appliedReferral = null;
 
-        if (hasCoupon)
+        if (!hasManual)
         {
-            if (input.Coupon == null)
-                return new RegistrationError("registration.coupon_invalid", "کد تخفیف معتبر نیست", 422);
-            var calc = input.Coupon.ValidateAndCalculateDiscount(subtotal, input.UtcNow);
-            if (calc.IsFailure)
-                return new RegistrationError("registration.coupon_invalid", calc.Error.Message, 422, new { couponError = calc.Error.Code });
-            discount = calc.Value > subtotal ? subtotal : calc.Value;
-            kind = RegistrationDiscountKind.Coupon;
-            couponId = input.Coupon.Id;
-            couponCode = input.Coupon.Code;
+            // Candidates (explicit codes are validated even when a larger automatic discount wins, so a bad code is reported).
+            var candidates = new List<(RegistrationDiscountKind Kind, Money Amount, decimal? Percent, string? Source)>();
+            if (hasCoupon)
+            {
+                if (input.Coupon == null)
+                    return new RegistrationError("registration.coupon_invalid", "کد تخفیف معتبر نیست", 422);
+                var calc = input.Coupon.ValidateAndCalculateDiscount(subtotal, input.UtcNow);
+                if (calc.IsFailure)
+                    return new RegistrationError("registration.coupon_invalid", calc.Error.Message, 422, new { couponError = calc.Error.Code });
+                candidates.Add((RegistrationDiscountKind.Coupon, calc.Value > subtotal ? subtotal : calc.Value, null, $"coupon:{input.Coupon.Id}"));
+            }
+            if (hasReferral)
+            {
+                if (input.ReferralError != null) return input.ReferralError;
+                if (input.Referral == null)
+                    return new RegistrationError("registration.referral_invalid", "کد معرف معتبر نیست", 422);
+                var amount = PercentOf(input.BasePrice, input.Referral.Percent);
+                candidates.Add((RegistrationDiscountKind.Referral, amount > subtotal ? subtotal : amount, input.Referral.Percent, $"referral:{input.Referral.Id}"));
+            }
+            var siblingPercent = input.AllowDiscount ? FinanceService.SiblingDiscountPercent(input.ActiveSiblingCount) : 0m;
+            if (siblingPercent > 0)
+            {
+                var amount = PercentOf(input.BasePrice, siblingPercent);
+                if (amount.Rials > 0)
+                    candidates.Add((RegistrationDiscountKind.Sibling, amount > subtotal ? subtotal : amount, siblingPercent, input.SiblingSource));
+            }
+            if (candidates.Count > 0)
+            {
+                // Largest benefit wins; on a tie the explicit code the family entered is kept.
+                var best = candidates.OrderByDescending(c => c.Amount.Rials).ThenBy(c => c.Kind == RegistrationDiscountKind.Sibling ? 1 : 0).First();
+                discount = best.Amount;
+                kind = best.Kind;
+                percent = best.Percent;
+                source = best.Source;
+                if (best.Kind == RegistrationDiscountKind.Coupon)
+                {
+                    appliedCoupon = input.Coupon;
+                    couponId = input.Coupon!.Id;
+                    couponCode = input.Coupon.Code;
+                }
+                else if (best.Kind == RegistrationDiscountKind.Referral)
+                {
+                    appliedReferral = input.Referral;
+                    couponCode = input.Referral!.Code;
+                }
+            }
         }
         else if (hasManual)
         {
@@ -115,6 +169,7 @@ public static class RegistrationPricing
             kind = RegistrationDiscountKind.Manual;
             reason = input.ManualDiscountReason.Trim();
             authorizedBy = input.ActorUserId;
+            source = "manual";
         }
 
         var final = subtotal - discount;
@@ -144,9 +199,13 @@ public static class RegistrationPricing
         }
 
         var snapshot = new RegistrationPriceSnapshot(input.BasePrice, input.RegistrationFee, input.MaterialFee, discount, kind,
-            couponId, couponCode, reason, authorizedBy, input.Plan, count);
-        return new RegistrationQuote(snapshot, plan, hasCoupon ? input.Coupon : null);
+            couponId, couponCode, reason, authorizedBy, input.Plan, count, percent, source);
+        return new RegistrationQuote(snapshot, plan, appliedCoupon, appliedReferral);
     }
+
+    /// <summary>Percentage of an amount, rounded to the rial.</summary>
+    public static Money PercentOf(Money amount, decimal percent) =>
+        percent <= 0 ? Money.Zero : Money.FromRials((long)Math.Round(amount.Rials * (percent / 100m), MidpointRounding.AwayFromZero));
 
     /// <summary>Equal split to the exact rial (remainder on the first installment); first due now, then every 30 days.</summary>
     public static RegistrationResult<IReadOnlyList<InstallmentPlanItem>> BuildInstallmentPlan(Money total, int count, DateTime firstDueUtc)

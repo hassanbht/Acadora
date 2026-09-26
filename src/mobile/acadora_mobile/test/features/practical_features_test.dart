@@ -1,3 +1,4 @@
+import 'package:acadora_mobile/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,9 +49,13 @@ void main() {
     testWidgets('Renders installments timeline and triggers pay callback', (tester) async {
       InstallmentItemModel? paidInstallment;
 
+      // Phase 4: the pay button now opens the real (server-verified, localized) checkout, so the harness provides
+      // the app's localizations like the real app does.
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
             home: InstallmentsScreen(
               onPay: (inst) {
                 paidInstallment = inst;

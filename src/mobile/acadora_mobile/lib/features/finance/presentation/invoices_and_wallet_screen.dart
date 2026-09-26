@@ -371,25 +371,6 @@ class _InvoicesAndWalletScreenState
                                 Row(
                                   children: [
                                     Expanded(
-                                      child: OutlinedButton.icon(
-                                        onPressed: () {
-                                          _payWithWallet(inv);
-                                        },
-                                        icon:
-                                            const Icon(Icons.wallet, size: 16),
-                                        label: const Text('پرداخت از کیف پول',
-                                            style: TextStyle(fontSize: 12)),
-                                        style: OutlinedButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(
-                                              vertical: 10),
-                                          shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(10)),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
                                       child: ElevatedButton.icon(
                                         onPressed: () {
                                           _payOnline(inv);
@@ -424,74 +405,16 @@ class _InvoicesAndWalletScreenState
     );
   }
 
-  void _payWithWallet(InvoiceModel invoice) {
-    final amount = invoice.remainingAmountTomans > 0
-        ? invoice.remainingAmountTomans
-        : invoice.totalAmountTomans;
-    final currentBalance = ref.read(walletBalanceProvider);
-    if (currentBalance >= amount) {
-      ref.read(walletBalanceProvider.notifier).state -= amount;
-      final list = List<InvoiceModel>.from(ref.read(invoicesListProvider));
-      final index = list.indexWhere((i) => i.id == invoice.id);
-      if (index != -1) {
-        list[index] = InvoiceModel(
-          id: invoice.id,
-          invoiceNumber: invoice.invoiceNumber,
-          studentPersonId: invoice.studentPersonId,
-          totalAmountTomans: invoice.totalAmountTomans,
-          paidAmountTomans: invoice.totalAmountTomans,
-          remainingAmountTomans: 0,
-          status: 'Paid',
-          dueDate: invoice.dueDate,
-        );
-        ref.read(invoicesListProvider.notifier).state = list;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('پرداخت با موفقیت از موجودی کیف پول انجام شد')),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text(
-                'موجودی کیف پول کافی نیست. لطفاً کیف پول را شارژ نمایید.')),
-      );
-    }
-  }
-
+  /// Phase 4: online payment through the server (amount, gateway and result are the server's). After the sheet
+  /// closes the list is reloaded from the server — nothing is marked "Paid" locally (the old wallet button, which
+  /// deducted a local balance and marked the invoice paid without any server call, was removed).
   void _payOnline(InvoiceModel invoice) {
-    final amount = invoice.remainingAmountTomans > 0
-        ? invoice.remainingAmountTomans
-        : invoice.totalAmountTomans;
     PayPingPaymentSheet.show(
       context,
-      amountTomans: amount,
+      amountTomans: invoice.remainingAmountTomans > 0 ? invoice.remainingAmountTomans : invoice.totalAmountTomans,
       title: 'پرداخت فاکتور ${invoice.invoiceNumber}',
       invoiceId: invoice.id,
-      onPaymentSuccess: () {
-        final list = List<InvoiceModel>.from(ref.read(invoicesListProvider));
-        final index = list.indexWhere((i) => i.id == invoice.id);
-        if (index != -1) {
-          list[index] = InvoiceModel(
-            id: invoice.id,
-            invoiceNumber: invoice.invoiceNumber,
-            studentPersonId: invoice.studentPersonId,
-            totalAmountTomans: invoice.totalAmountTomans,
-            paidAmountTomans: invoice.totalAmountTomans,
-            remainingAmountTomans: 0,
-            status: 'Paid',
-            dueDate: invoice.dueDate,
-          );
-          ref.read(invoicesListProvider.notifier).state = list;
-        }
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content:
-                Text('تراکنش با موفقیت در درگاه PayPing v3 تایید و ثبت شد'),
-            backgroundColor: Color(0xFF059669),
-          ),
-        );
-      },
+      onPaymentSuccess: _loadFinancialData,
     );
   }
 
