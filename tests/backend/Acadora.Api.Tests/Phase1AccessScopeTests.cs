@@ -511,7 +511,12 @@ public class Phase1AccessScopeTests : IClassFixture<Phase1ScopeFixture>
     public async Task BranchManager_DashboardScopedAndAcademyAggregatesClosed()
     {
         Assert.Equal(HttpStatusCode.OK, (await _f.GetAsync("/api/v1/admin/operations/dashboard-summary", "p1_branch_manager_a1")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await _f.GetAsync("/api/v1/finance/cashflow-summary", "p1_branch_manager_a1")).StatusCode);
+        // Phase 2 (P2) replaces Phase 1's temporary 403: the branch manager now gets a cash-flow summary computed over
+        // their own branch only (numbers verified in Phase2AccessScopeTests); academy-wide aggregates stay closed.
+        var branchCashflow = await _f.GetAsync("/api/v1/finance/cashflow-summary", "p1_branch_manager_a1");
+        Assert.Equal(HttpStatusCode.OK, branchCashflow.StatusCode);
+        Assert.Equal("Branch", (await JsonAsync(branchCashflow)).GetProperty("dataScope").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await _f.GetAsync("/api/v1/tenants/export", "p1_branch_manager_a1")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await _f.GetAsync("/api/v1/finance/cashflow-summary", "p1_academy_manager")).StatusCode);
     }
 

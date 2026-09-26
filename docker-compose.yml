@@ -11,11 +11,14 @@ services:
       # SEC-02: رمزها از فایل .env (خارج از Git) یا متغیر محیطی؛ نبودشان = توقف docker compose.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: acadora_production
+      # Phase 2 (P7): password of the non-superuser application role created by db/init/02-app-role.sh
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+      - ./db/init/02-app-role.sh:/docker-entrypoint-initdb.d/02-app-role.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U acadora_admin -d acadora_production"]
       interval: 5s
@@ -51,7 +54,12 @@ services:
         condition: service_healthy
     environment:
       - ASPNETCORE_ENVIRONMENT=Production
-      - ConnectionStrings__DefaultConnection=Host=acadora-db;Port=5432;Database=acadora_production;Username=acadora_admin;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # Phase 2 (P7): the API runs as acadora_app (NOSUPERUSER NOBYPASSRLS) so RLS is enforced; migrations,
+      # RLS policies and grants run as the owner through MigrationConnection. RequireRlsEnforcedRole makes the
+      # API refuse to start if DefaultConnection is ever pointed at a role that bypasses RLS again.
+      - ConnectionStrings__DefaultConnection=Host=acadora-db;Port=5432;Database=acadora_production;Username=acadora_app;Password=${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+      - ConnectionStrings__MigrationConnection=Host=acadora-db;Port=5432;Database=acadora_production;Username=acadora_admin;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      - Database__RequireRlsEnforcedRole=true
       - Redis__ConnectionString=acadora-cache:6379
       - Jwt__Key=${JWT_KEY:?set JWT_KEY in .env}
       - Storage__SigningSecret=${STORAGE_SIGNING_SECRET:?set STORAGE_SIGNING_SECRET in .env}

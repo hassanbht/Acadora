@@ -783,8 +783,12 @@ BEGIN
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY;', t);
     EXECUTE format($f$CREATE POLICY tenant_isolation ON %I
-      USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
-      WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);$f$, t);
+      USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+             OR current_setting('app.system_context', true) = 'on')
+      WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+             OR current_setting('app.system_context', true) = 'on');$f$, t);
   END LOOP;
 END $$;
--- NOTE: the application DB role must NOT have BYPASSRLS.
+-- NOTE: the application DB role must NOT have BYPASSRLS (docker-compose: acadora_app, see db/init/02-app-role.sh).
+-- Phase 2: empty app.tenant_id matches nothing; app.system_context='on' is set only by the API for system jobs
+-- and reviewed anonymous cross-tenant lookups (the EF runtime applies the same policy text: DatabaseIsolation.PolicySql).

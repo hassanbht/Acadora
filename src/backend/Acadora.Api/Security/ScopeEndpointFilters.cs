@@ -13,9 +13,20 @@ namespace Acadora.Api.Security;
 /// </summary>
 public static class ScopeEndpointFilters
 {
+    /// <summary>
+    /// Phase 2 (P6): marks an endpoint as data-scoped so tests can prove that no export/report/download route exists
+    /// without a declared scope. Added automatically by every Require*Scope filter; handlers that check scope inside
+    /// the handler (e.g. storage download via FileAccessPolicy) declare it with <see cref="DeclaresDataScope{TBuilder}"/>.
+    /// </summary>
+    public sealed record DataScopeMetadata(string Kind);
+
+    public static TBuilder DeclaresDataScope<TBuilder>(this TBuilder builder, string how)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.WithMetadata(new DataScopeMetadata(how));
+
     public static TBuilder RequireStudentScope<TBuilder>(this TBuilder builder, string key = "studentId", GuardianAccess need = GuardianAccess.Any)
         where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(async (ctx, next) =>
+        builder.WithMetadata(new DataScopeMetadata("Student")).AddEndpointFilter(async (ctx, next) =>
         {
             if (!TryGetId(ctx.HttpContext, key, out var id)) return await next(ctx);
             var (scope, db) = Resolve(ctx.HttpContext);
@@ -26,7 +37,7 @@ public static class ScopeEndpointFilters
 
     public static TBuilder RequireClassScope<TBuilder>(this TBuilder builder, string key = "id")
         where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(async (ctx, next) =>
+        builder.WithMetadata(new DataScopeMetadata("Class")).AddEndpointFilter(async (ctx, next) =>
         {
             if (!TryGetId(ctx.HttpContext, key, out var id)) return await next(ctx);
             var (scope, db) = Resolve(ctx.HttpContext);
@@ -37,7 +48,7 @@ public static class ScopeEndpointFilters
 
     public static TBuilder RequireSessionScope<TBuilder>(this TBuilder builder, string key = "sessionId")
         where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(async (ctx, next) =>
+        builder.WithMetadata(new DataScopeMetadata("Session")).AddEndpointFilter(async (ctx, next) =>
         {
             if (!TryGetId(ctx.HttpContext, key, out var id)) return await next(ctx);
             var (scope, db) = Resolve(ctx.HttpContext);
@@ -48,7 +59,7 @@ public static class ScopeEndpointFilters
 
     public static TBuilder RequireInvoiceScope<TBuilder>(this TBuilder builder, string key = "id")
         where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(async (ctx, next) =>
+        builder.WithMetadata(new DataScopeMetadata("Invoice")).AddEndpointFilter(async (ctx, next) =>
         {
             if (!TryGetId(ctx.HttpContext, key, out var id)) return await next(ctx);
             var (scope, db) = Resolve(ctx.HttpContext);
@@ -59,7 +70,7 @@ public static class ScopeEndpointFilters
 
     public static TBuilder RequireEnrollmentScope<TBuilder>(this TBuilder builder, string key = "id")
         where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(async (ctx, next) =>
+        builder.WithMetadata(new DataScopeMetadata("Enrollment")).AddEndpointFilter(async (ctx, next) =>
         {
             if (!TryGetId(ctx.HttpContext, key, out var id)) return await next(ctx);
             var (scope, db) = Resolve(ctx.HttpContext);
@@ -71,7 +82,7 @@ public static class ScopeEndpointFilters
     /// <summary>Branch id in route/query must be one of the caller's branches (or caller is academy-wide).</summary>
     public static TBuilder RequireBranchScope<TBuilder>(this TBuilder builder, string key = "branchId")
         where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(async (ctx, next) =>
+        builder.WithMetadata(new DataScopeMetadata("Branch")).AddEndpointFilter(async (ctx, next) =>
         {
             if (!TryGetId(ctx.HttpContext, key, out var id)) return await next(ctx);
             var scope = ctx.HttpContext.RequestServices.GetRequiredService<IAccessScope>();
@@ -84,7 +95,7 @@ public static class ScopeEndpointFilters
     /// For Student/Guardian callers this means "yourself / your linked child"; for staff, the branch/class scope.
     /// </summary>
     public static RouteHandlerBuilder RequireStudentScopeFromBody<TDto>(this RouteHandlerBuilder builder, Func<TDto, Guid?> selector, GuardianAccess need = GuardianAccess.Any) =>
-        builder.AddEndpointFilter(async (ctx, next) =>
+        builder.WithMetadata(new DataScopeMetadata("Student")).AddEndpointFilter(async (ctx, next) =>
         {
             var dto = ctx.Arguments.OfType<TDto>().FirstOrDefault();
             if (dto == null) return await next(ctx);
@@ -100,7 +111,7 @@ public static class ScopeEndpointFilters
     /// <summary>Homework assignment: its class must be in the caller's class scope.</summary>
     public static TBuilder RequireAssignmentScope<TBuilder>(this TBuilder builder, string key = "id")
         where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(async (ctx, next) =>
+        builder.WithMetadata(new DataScopeMetadata("Assignment")).AddEndpointFilter(async (ctx, next) =>
         {
             if (!TryGetId(ctx.HttpContext, key, out var id)) return await next(ctx);
             var (scope, db) = Resolve(ctx.HttpContext);
@@ -113,7 +124,7 @@ public static class ScopeEndpointFilters
     /// <summary>Report card (ProgressReportCard): its class must be in the caller's class scope (H-14).</summary>
     public static TBuilder RequireReportCardScope<TBuilder>(this TBuilder builder, string key = "id")
         where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(async (ctx, next) =>
+        builder.WithMetadata(new DataScopeMetadata("ReportCard")).AddEndpointFilter(async (ctx, next) =>
         {
             if (!TryGetId(ctx.HttpContext, key, out var id)) return await next(ctx);
             var (scope, db) = Resolve(ctx.HttpContext);
@@ -130,12 +141,29 @@ public static class ScopeEndpointFilters
     /// </summary>
     public static TBuilder RequireAcademyWideScope<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(async (ctx, next) =>
+        builder.WithMetadata(new DataScopeMetadata("AcademyWide")).AddEndpointFilter(async (ctx, next) =>
         {
             var scope = ctx.HttpContext.RequestServices.GetRequiredService<IAccessScope>();
             return scope.IsAcademyWide
                 ? await next(ctx)
                 : PrivilegeGuard.Forbidden("scope.academy_wide_required", "این گزارش فقط در سطح کل آموزشگاه در دسترس است");
+        });
+
+    /// <summary>
+    /// Phase 2 (P2): aggregate report computed server-side for the caller's scope — academy-wide, or restricted to
+    /// assigned branches (a branch account with no assignment gets 403 rather than an empty-looking "zero" report).
+    /// Teacher / family / scope-less accounts get 403: aggregates are never computed over their data.
+    /// </summary>
+    public static TBuilder RequireAggregateScope<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.WithMetadata(new DataScopeMetadata("Aggregate")).AddEndpointFilter(async (ctx, next) =>
+        {
+            var scope = ctx.HttpContext.RequestServices.GetRequiredService<IAccessScope>();
+            if (scope.IsAcademyWide || (scope.IsBranchScoped && scope.BranchIds.Count > 0))
+                return await next(ctx);
+            return scope.IsBranchScoped
+                ? PrivilegeGuard.Forbidden("scope.branch_assignment_required", "برای مشاهده گزارش، ابتدا باید شعبه‌ای به حساب شما تخصیص داده شود")
+                : PrivilegeGuard.Forbidden("scope.aggregate_not_available", "این گزارش تجمیعی برای نوع حساب شما در دسترس نیست");
         });
 
     public static IResult OutOfScope(string code, string message) =>

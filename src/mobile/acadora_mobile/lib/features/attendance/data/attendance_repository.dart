@@ -150,37 +150,36 @@ class AttendanceRepository {
     await _database.cacheAttendance(
         sessionId, attendanceList.map((e) => e.toJson()).toList());
 
-    // 2. درج در صف Outbox محلی
-    final command = LocalSyncCommand(
-      commandId: 'att-${DateTime.now().millisecondsSinceEpoch}',
-      commandType: 'MarkAttendance',
-      aggregateId: sessionId,
-      payload: {'attendance': attendanceList.map((e) => e.toJson()).toList()},
-      createdAtUtc: DateTime.now().toUtc(),
-    );
+    // 2. درج در صف Outbox محلی (Phase 2: شناسه GUID ثابت + برچسب مالک)
+    final command = OfflineSyncEngine.newCommand('MarkAttendance', sessionId,
+        {'attendance': attendanceList.map((e) => e.toJson()).toList()});
     await _database.enqueueCommand(command);
 
-    // 3. ارسال به سرور
-    final result = await _apiClient.post<bool>(
-      ApiEndpoints.sessionAttendance(sessionId),
-      data: {'attendance': attendanceList.map((e) => e.toJson()).toList()},
-      fromJson: (json) => true,
-    );
+    // 3. ارسال همان دستور از مسیر idempotent سرور (/api/v1/sync/commands). قبلاً به
+    // /academic/sessions/{id}/attendance ارسال می‌شد که روی سرور وجود ندارد، پس حضور و غیاب هرگز ثبت نمی‌شد.
+    return _sendRecordedCommand(command);
+  }
 
-    if (result.isSuccess) {
-      await _database.markCommandSynced(command.commandId);
-      return Result.success(true);
-    } else {
-      // فقط در صورتی که خطای بیزینس (مانند session.already_finalized) باشد، خطا را به کاربر نشان می‌دهیم
-      if (result.error.code.startsWith('session.') ||
-          result.error.code.startsWith('student.') ||
-          result.error.code.startsWith('validation.')) {
-        await _database.markCommandFailed(
-            command.commandId, result.error.message);
-        return Result.failure(result.error);
-      }
-      // در غیر این صورت (خطای شبکه، آفلاین، تایم‌اوت)، موفقیت محلی برگردانده شده و در Outbox می‌ماند
-      return Result.success(true);
+  /// Server verdict → UI result. Rejected/Conflict are shown to the teacher (never silently merged);
+  /// a network failure keeps the command queued and returns local success (offline-first).
+  Future<Result<bool>> _sendRecordedCommand(LocalSyncCommand command) async {
+    final sent = await _syncEngine.pushCommand(command);
+    if (sent.isFailure) {
+      return Result.success(true); // offline / timeout: stays in the outbox for the next sync
+    }
+    final verdict = sent.value;
+    switch (verdict.status) {
+      case 'Applied':
+      case 'Duplicate':
+        return Result.success(true);
+      case 'Conflict':
+        return Result.failure(AppError(
+            code: 'sync.conflict',
+            message: verdict.message ?? 'تعارض با داده ثبت‌شده در سرور؛ لطفاً بررسی کنید'));
+      default:
+        return Result.failure(AppError(
+            code: 'sync.rejected',
+            message: verdict.message ?? 'دستور توسط سرور رد شد'));
     }
   }
 
@@ -189,40 +188,13 @@ class AttendanceRepository {
     String topicsCovered,
     String homeworkAssigned,
   ) async {
-    final command = LocalSyncCommand(
-      commandId: 'cnf-${DateTime.now().millisecondsSinceEpoch}',
-      commandType: 'ConfirmSessionJournal',
-      aggregateId: sessionId,
-      payload: {
-        'topicsCovered': topicsCovered,
-        'homeworkAssigned': homeworkAssigned,
-      },
-      createdAtUtc: DateTime.now().toUtc(),
-    );
+    final command = OfflineSyncEngine.newCommand('ConfirmSessionJournal', sessionId, {
+      'topicsCovered': topicsCovered,
+      'homeworkAssigned': homeworkAssigned,
+    });
     await _database.enqueueCommand(command);
 
-    final result = await _apiClient.post<bool>(
-      ApiEndpoints.confirmSession(sessionId),
-      data: {
-        'topicsCovered': topicsCovered,
-        'homeworkAssigned': homeworkAssigned,
-        'confirmed': true,
-      },
-      fromJson: (json) => true,
-    );
-
-    if (result.isSuccess) {
-      await _database.markCommandSynced(command.commandId);
-      return Result.success(true);
-    } else {
-      if (result.error.code.startsWith('session.') ||
-          result.error.code.startsWith('teacher.') ||
-          result.error.code.startsWith('validation.')) {
-        await _database.markCommandFailed(
-            command.commandId, result.error.message);
-        return Result.failure(result.error);
-      }
-      return Result.success(true);
-    }
+    // Phase 2: via /sync/commands (was POST /academic/sessions/{id}/confirm, which does not exist on the server).
+    return _sendRecordedCommand(command);
   }
 }

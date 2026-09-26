@@ -29,7 +29,8 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         typeof(Enrollment),
         typeof(AppUser),
         typeof(AppRole),
-        typeof(Tenant)
+        typeof(Tenant),
+        typeof(StoredFileRecord) // Phase 2: upload / soft-delete of files is audited
     ];
 
     private readonly ITenantContext _tenantContext;

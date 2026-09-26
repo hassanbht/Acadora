@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app_database.dart';
+import '../sync/sync_ownership.dart';
 
 final localDatabaseProvider = Provider<LocalAppDatabase>((ref) {
   final appDb = ref.watch(appDatabaseProvider);
@@ -38,11 +39,15 @@ class LocalSyncCommand {
     this.errorMessage,
   });
 
+  /// Phase 2: user who recorded the command (local bookkeeping only — never sent as authority).
+  String? get ownerUserId => payload[SyncOwnership.ownerPayloadKey] as String?;
+
   Map<String, dynamic> toServerEnvelope(String deviceId) => {
         'commandId': commandId,
         'commandType': commandType,
         'aggregateId': aggregateId,
-        'payloadJson': jsonEncode(payload),
+        'payloadJson': jsonEncode(Map<String, dynamic>.from(payload)
+          ..remove(SyncOwnership.ownerPayloadKey)),
         'clientCreatedAtUtc': createdAtUtc.toIso8601String(),
         'deviceId': deviceId,
         'baseVersion': 1,
@@ -161,6 +166,13 @@ class LocalAppDatabase {
 
   Future<void> clearAll() async {
     await _driftDb.clearAll();
+  }
+
+  /// Phase 2 (§30): per-user caches (today's sessions, attendance drafts, sync-pull data and cursor) are cleared
+  /// when the signed-in user changes. The outbox is kept: its commands are owner-tagged and only replayed for
+  /// their owner (see OfflineSyncEngine.pushPendingCommands).
+  Future<void> clearUserScopedCache() async {
+    await _driftDb.clearUserScopedCache();
   }
 
   // ─── Sync Cursor (persisted so pull resumes from the last delta, not from zero) ─

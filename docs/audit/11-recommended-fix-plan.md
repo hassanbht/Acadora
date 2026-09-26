@@ -39,6 +39,9 @@
 
 ## Phase 2 — Cross-branch and tenant isolation
 
+> **Status (2026-09-26):** Phase 2 prompt (`Document/Acadora — Phase 2_ Complete Data Scope, Branch Isolation & Access Hardening.md`) implemented — see `docs/BUILD-CHECKLIST.md` → "Remediation Roadmap — Phase 2" and `docs/09-SECURITY-MULTITENANCY.md` → "Complete Data Scope & Access Hardening (Phase 2)". Closes the Phase 1 gaps: 1.8 file ownership (`stored_file` + `FileAccessPolicy`), per-branch analytics/dashboards (exclusive attribution), 2.3/2.4 database isolation (fail-closed RLS policy, non-superuser app role `acadora_app` + separate migration role, startup guard `Database:RequireRlsEnforcedRole`), offline attendance scope + enrollment validation + real idempotent apply, unassigned-student intake (`HomeBranchId`), placement and renewal scope, export scope guard. **Open:** legacy file owner assignment, invoice branch attribution (Registration), CRM lead branch scope, offline "offline Present vs online Absent" domain decision, running the whole API suite on the restricted DB role.
+
+
 | # | Fix | Findings |
 |---|---|---|
 | 2.1 | Enforce branch scope for BranchManager/Receptionist (and Accountant per policy): empty set = no access for branch roles; filter lists, details, search, dropdowns, analytics | H-01 |

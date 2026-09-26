@@ -154,7 +154,8 @@ public sealed class AppRole : AggregateRoot<Guid>
                     AppPermissions.FinanceRead, AppPermissions.FinanceCollect,
                     AppPermissions.CrmLeadsRead, AppPermissions.CrmLeadsManage,
                     AppPermissions.CommsSend, AppPermissions.FilesManage,
-                    AppPermissions.ReportsView
+                    // Phase 2 (P2): branch revenue/KPIs — computed only over the manager's assigned branches.
+                    AppPermissions.ReportsView, AppPermissions.ReportsFinance
                 ]),
 
             CreateSystemRole(tenantId, "Receptionist", "منشی و پذیرش", "پذیرش هنرجو، صدور فاکتور، دریافت شهریه و ثبت حضور و غیاب",

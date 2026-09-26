@@ -102,6 +102,8 @@ builder.Services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantCon
 // Phase 1: دامنه دسترسی داده (User → Person → Branch/Class/Child) برای هر درخواست احراز هویت‌شده.
 builder.Services.AddScoped<AccessScope>();
 builder.Services.AddScoped<IAccessScope>(sp => sp.GetRequiredService<AccessScope>());
+// Phase 2 (P7): result of the startup check of the DB role (reported by /healthz/ready).
+builder.Services.AddSingleton<DatabaseIsolationStatus>();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<ITenantCacheService, TenantCacheService>();
 
@@ -274,6 +276,7 @@ app.MapGet("/health", () => Results.Ok(new
 // File Storage Subsystem (Upload, Download, Metadata, Presigned URLs)
 app.MapStorageEndpoints();
 app.MapMeEndpoints(); // Phase 1: /api/v1/me/* (self-service with server-side identity)
+app.MapPhase2ScopeEndpoints(); // Phase 2: unassigned-student intake, scoped placement / renewal-offer reads
 
 // Management, Finance, Coupons, Assignments, Certificates & Reconciliation Extensions
 app.MapManagementAndFinanceExtensions();
@@ -481,7 +484,7 @@ auth.MapPost("/login", async (AuthLoginRequest req, AppDbContext db, IPasswordHa
         },
         tenant = new { tenantId = user.TenantId, brandName = string.Empty }
     });
-}).WithName("Login").AllowAnonymous();
+}).WithName("Login").AllowAnonymous().AllowCrossTenantLookup(); // Phase 2 (P7): finds the tenant of an anonymous caller
 
 auth.MapPost("/send-otp", async (SendOtpRequest req, AppDbContext db, IPasswordHasher hasher, IClock clock, RateLimitingEngine rateLimiter, IIranSmsGateway smsGateway) =>
 {
@@ -506,7 +509,7 @@ auth.MapPost("/send-otp", async (SendOtpRequest req, AppDbContext db, IPasswordH
     await smsGateway.SendPatternSmsAsync(phone, "otp-login", new Dictionary<string, string> { ["code"] = code });
 
     return Results.Ok(new { success = true });
-}).WithName("SendOtp").AllowAnonymous();
+}).WithName("SendOtp").AllowAnonymous().AllowCrossTenantLookup(); // Phase 2 (P7): finds the tenant of an anonymous caller
 
 auth.MapPost("/change-password", async (ChangePasswordRequest req, AppDbContext db, IPasswordHasher hasher, HttpContext httpContext) =>
 {
@@ -616,7 +619,7 @@ auth.MapPost("/verify-otp", async (VerifyOtpRequest req, AppDbContext db, IPassw
         },
         tenant = new { tenantId = user.TenantId, brandName = string.Empty }
     });
-}).WithName("VerifyOtp").AllowAnonymous();
+}).WithName("VerifyOtp").AllowAnonymous().AllowCrossTenantLookup(); // Phase 2 (P7): finds the tenant of an anonymous caller
 
 auth.MapPost("/register", async (RegisterRequest req, AppDbContext db, IPasswordHasher hasher, IClock clock, RateLimitingEngine rateLimiter, IConfiguration configuration, ITenantContext tenantContext) =>
 {
@@ -769,7 +772,7 @@ auth.MapPost("/register", async (RegisterRequest req, AppDbContext db, IPassword
         },
         tenant = new { tenantId = userResult.Value.TenantId, brandName = string.Empty }
     });
-}).WithName("Register").AllowAnonymous();
+}).WithName("Register").AllowAnonymous().AllowCrossTenantLookup(); // Phase 2 (P7): finds the tenant of an anonymous caller
 
 auth.MapPost("/refresh", async (RefreshTokenRequestDto req, AppDbContext db, IPasswordHasher hasher, IClock clock) =>
 {
@@ -831,7 +834,7 @@ auth.MapPost("/refresh", async (RefreshTokenRequestDto req, AppDbContext db, IPa
     await db.SaveChangesAsync();
 
     return Results.Ok(new { accessToken, refreshToken = newRefreshToken, expiresInSeconds });
-}).WithName("RefreshToken").AllowAnonymous();
+}).WithName("RefreshToken").AllowAnonymous().AllowCrossTenantLookup(); // Phase 2 (P7): finds the tenant of an anonymous caller
 
 auth.MapGet("/me", (ITenantContext tenant, IAccessScope scope) =>
 {
@@ -852,7 +855,7 @@ auth.MapGet("/me", (ITenantContext tenant, IAccessScope scope) =>
 // 1a. Platform Onboarding — public SaaS signup for a brand-new academy tenant (no JWT exists yet).
 // Wires together TenantDatabaseProvisioner (tenant + branch + rooms + owner person/login + AppRole.CreateDefaultSystemRoles),
 // which previously existed but was never called from any endpoint — new tenants had no seeded roles/capabilities.
-var platformOnboarding = app.MapGroup("/api/v1/platform").WithTags("Platform Onboarding").AllowAnonymous();
+var platformOnboarding = app.MapGroup("/api/v1/platform").WithTags("Platform Onboarding").AllowAnonymous().AllowCrossTenantLookup() /* Phase 2 (P7) */;
 
 platformOnboarding.MapPost("/tenants/onboard", async (
     CreateTenantDto dto,
@@ -1700,11 +1703,26 @@ people.MapGet("/students", async (AppDbContext db, ITenantContext tenant, ITenan
     return Results.Ok(result);
 }).RequireCapability(AppPermissions.StudentsRead);
 
-people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStudentDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks, IPasswordHasher hasher) =>
+people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStudentDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks, IPasswordHasher hasher, IAccessScope scope, Guid? branchId) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
+
+    // Phase 2 (P3): a new student is attributed to a branch explicitly — ?branchId= (must be in the caller's scope)
+    // or, for single-branch staff, their branch. Otherwise the student lands in the unassigned intake queue
+    // (GET /api/v1/people/students/unassigned) instead of being visible to every branch.
+    Guid? homeBranchId = null;
+    if (branchId is { } requestedBranch)
+    {
+        if (!scope.CanAccessBranch(requestedBranch))
+            return ScopeEndpointFilters.OutOfScope("branch.not_found", "شعبه یافت نشد");
+        homeBranchId = requestedBranch;
+    }
+    else if (scope.IsBranchScoped && scope.BranchIds.Count == 1)
+    {
+        homeBranchId = scope.BranchIds.First();
+    }
 
     var phoneResult = PhoneNumber.Create(dto.Mobile);
     var phone = phoneResult.IsSuccess ? phoneResult.Value : null;
@@ -1744,6 +1762,8 @@ people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStuden
 
     if (profile.IsSuccess)
     {
+        if (homeBranchId is { } hb)
+            profile.Value.AssignHomeBranch(hb);
         db.StudentProfiles.Add(profile.Value);
     }
 
@@ -3960,11 +3980,19 @@ classes.MapGet("/weekly-schedule", async (Guid? branchId, Guid? teacherId, Guid?
 // Add a proper "enrollments.manage" constant if this ever needs its own bar.
 var placements = app.MapGroup("/api/v1/academic/placements").WithTags("Placement Tests");
 
-placements.MapPost("/", async (CreatePlacementTestDto dto, IValidator<CreatePlacementTestDto> validator, AppDbContext db, ITenantContext tenant) =>
+placements.MapPost("/", async (CreatePlacementTestDto dto, IValidator<CreatePlacementTestDto> validator, AppDbContext db, ITenantContext tenant, IAccessScope scope) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
+
+    // Phase 2 (P4): student must be in the caller's scope and the assessor must be a teacher of this tenant.
+    if (!await scope.CanAccessStudentAsync(db, dto.StudentPersonId))
+        return ScopeEndpointFilters.OutOfScope("student.not_found", "هنرجو یافت نشد");
+    var assessorIsTeacher = await db.Persons.AnyAsync(p => p.Id == dto.AssessorTeacherPersonId && p.Type == PersonType.Teacher)
+                            || await db.TeacherProfiles.AnyAsync(t => t.PersonId == dto.AssessorTeacherPersonId);
+    if (!assessorIsTeacher)
+        return Results.BadRequest(new { error = "placement.assessor_invalid", message = "ارزیاب باید یکی از مدرسین آموزشگاه باشد" });
 
     var fee = Money.FromRials(dto.FeeRials);
     var test = PlacementTest.Create(
@@ -4955,10 +4983,14 @@ enrollments.MapPost("/{id:guid}/transfer", async (Guid id, AppDbContext db, ITen
 }).RequireCapability(AppPermissions.StudentsUpdate).RequireEnrollmentScope("id");
 
 // PlacementTest: Complete
-enrollments.MapPost("/placements/{id:guid}/complete", async (Guid id, CompletePlacementTestDto dto, AppDbContext db, ITenantContext tenant) =>
+enrollments.MapPost("/placements/{id:guid}/complete", async (Guid id, CompletePlacementTestDto dto, AppDbContext db, ITenantContext tenant, IAccessScope scope) =>
 {
     var placement = await db.PlacementTests.FirstOrDefaultAsync(p => p.Id == id);
-    if (placement == null)
+    // Phase 2 (P4): staff with students.update within their scope, or the assigned assessor teacher only.
+    var mayComplete = placement != null && (
+        (scope.IsTeacher && placement.AssessorTeacherPersonId == scope.PersonId) ||
+        (FileAccessPolicy.IsStaff(scope) && tenant.HasPermission(AppPermissions.StudentsUpdate) && await Phase2ScopeEndpoints.CanAccessPlacementAsync(db, scope, id)));
+    if (placement == null || !mayComplete)
         return Results.NotFound(new { error = "placement.not_found", message = "آزمون تعیین سطح یافت نشد" });
 
     var completeResult = placement.Complete(dto.RecommendedLevelId, dto.Score, dto.Notes);
@@ -4967,13 +4999,14 @@ enrollments.MapPost("/placements/{id:guid}/complete", async (Guid id, CompletePl
 
     await db.SaveChangesAsync();
     return Results.Ok(new { status = placement.Status.ToString(), message = "آزمون تعیین سطح تکمیل شد" });
-}).RequireCapability(AppPermissions.StudentsUpdate);
+}).RequireAuthorization(); // Phase 2: capability + scope decided in the handler (assessor teacher or scoped staff)
 
 // PlacementTest: Cancel
-enrollments.MapPost("/placements/{id:guid}/cancel", async (Guid id, CancelPlacementTestDto dto, AppDbContext db, ITenantContext tenant) =>
+enrollments.MapPost("/placements/{id:guid}/cancel", async (Guid id, CancelPlacementTestDto dto, AppDbContext db, ITenantContext tenant, IAccessScope scope) =>
 {
     var placement = await db.PlacementTests.FirstOrDefaultAsync(p => p.Id == id);
-    if (placement == null)
+    // Phase 2 (P4): staff only, within their scope.
+    if (placement == null || !FileAccessPolicy.IsStaff(scope) || !await Phase2ScopeEndpoints.CanAccessPlacementAsync(db, scope, id))
         return Results.NotFound(new { error = "placement.not_found", message = "آزمون تعیین سطح یافت نشد" });
 
     var cancelResult = placement.Cancel(dto.Reason);
@@ -5009,15 +5042,17 @@ attendance.MapGet("/sessions/today", async (AppDbContext db, ITenantContext tena
     }));
 }).RequireCapability(AppPermissions.AttendanceRead);
 
-attendance.MapPost("/sessions/{sessionId:guid}/mark", async (Guid sessionId, MarkAttendanceDto dto, IValidator<MarkAttendanceDto> validator, AppDbContext db, IClock clock, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
+attendance.MapPost("/sessions/{sessionId:guid}/mark", async (Guid sessionId, MarkAttendanceDto dto, IValidator<MarkAttendanceDto> validator, AppDbContext db, IClock clock, ITenantContext tenant, IAccessScope scope, WebhookDispatcherEngine webhooks) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
-    var session = await db.ClassSessions.FirstOrDefaultAsync(s => s.Id == sessionId);
-    if (session == null)
-        return Results.NotFound(new { message = "جلسه کلاسی یافت نشد" });
+    // Phase 2 (P1): same gate as offline sync — session in scope, not cancelled/finalized, student validly enrolled.
+    var guard = await AttendanceWriteGuard.CheckAsync(db, scope, sessionId, new[] { dto.StudentPersonId });
+    if (!guard.IsAllowed)
+        return AttendanceWriteGuard.ToHttp(guard);
+    var session = guard.Session!;
 
     var existing = await db.AttendanceRecords
         .FirstOrDefaultAsync(a => a.ClassSessionId == sessionId && a.StudentPersonId == dto.StudentPersonId);
@@ -5071,21 +5106,27 @@ attendance.MapPost("/sessions/{sessionId:guid}/quick-mark-all", async (
     IValidator<QuickMarkAllAttendanceDto> validator,
     AppDbContext db,
     IClock clock,
-    ITenantContext tenant) =>
+    ITenantContext tenant,
+    IAccessScope scope) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
-    var session = await db.ClassSessions.FirstOrDefaultAsync(s => s.Id == sessionId);
-    if (session == null)
-        return Results.NotFound(new { error = "جلسه کلاسی یافت نشد" });
+    // Phase 2 (P1): absent/late ids must be validly enrolled; cancelled/finalized sessions are refused.
+    var namedStudents = (dto.AbsentStudentIds ?? new List<Guid>()).Concat(dto.LateStudents?.Select(l => l.StudentPersonId) ?? Enumerable.Empty<Guid>()).ToList();
+    var guard = await AttendanceWriteGuard.CheckAsync(db, scope, sessionId, namedStudents);
+    if (!guard.IsAllowed)
+        return AttendanceWriteGuard.ToHttp(guard);
+    var session = guard.Session!;
 
-    // Find all enrolled students in this class group
-    var enrollments = await db.Enrollments
+    // Find all enrolled students in this class group (only enrollments valid for this session's date)
+    var activeEnrollments = await db.Enrollments
         .Where(e => e.ClassGroupId == session.ClassGroupId &&
                     (e.Status == EnrollmentStatus.Confirmed || e.Status == EnrollmentStatus.PendingPayment))
         .ToListAsync();
+    var validForSession = await AttendanceWriteGuard.ValidStudentIdsAsync(db, session, activeEnrollments.Select(e => e.StudentPersonId).ToList());
+    var enrollments = activeEnrollments.Where(e => validForSession.Contains(e.StudentPersonId)).ToList();
 
     if (enrollments.Count == 0)
         return Results.BadRequest(new { error = "هیچ هنرجوی فعالی در این کلاس ثبت‌نام نکرده است" });
@@ -5214,15 +5255,16 @@ attendance.MapPost("/sessions/{sessionId:guid}/quick-mark-all", async (
     });
 }).RequireCapability(AppPermissions.AttendanceMark).RequireSessionScope("sessionId");
 
-attendance.MapPost("/sessions/{sessionId:guid}/confirm", async (Guid sessionId, TeacherConfirmSessionDto dto, IValidator<TeacherConfirmSessionDto> validator, AppDbContext db, IClock clock, ITenantContext tenant) =>
+attendance.MapPost("/sessions/{sessionId:guid}/confirm", async (Guid sessionId, TeacherConfirmSessionDto dto, IValidator<TeacherConfirmSessionDto> validator, AppDbContext db, IClock clock, ITenantContext tenant, IAccessScope scope) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
-    var session = await db.ClassSessions.FirstOrDefaultAsync(s => s.Id == sessionId);
-    if (session == null)
-        return Results.NotFound(new { message = "جلسه کلاسی یافت نشد" });
+    var guard = await AttendanceWriteGuard.CheckAsync(db, scope, sessionId, Array.Empty<Guid>());
+    if (!guard.IsAllowed)
+        return AttendanceWriteGuard.ToHttp(guard);
+    var session = guard.Session!;
 
     var existingConfirmation = await db.TeacherSessionConfirmations.FirstOrDefaultAsync(c => c.ClassSessionId == sessionId);
     if (existingConfirmation != null)
@@ -5231,7 +5273,9 @@ attendance.MapPost("/sessions/{sessionId:guid}/confirm", async (Guid sessionId, 
     var confirmation = new TeacherSessionConfirmation(
         session.TenantId,
         sessionId,
-        dto.TeacherPersonId != Guid.Empty ? dto.TeacherPersonId : session.TeacherPersonId,
+        // Phase 2: the confirming teacher is the authenticated teacher (staff confirming → the scheduled teacher);
+        // dto.TeacherPersonId is ignored — actor identity never comes from the request body.
+        scope.IsTeacher && scope.PersonId is { } confirmingTeacher ? confirmingTeacher : session.TeacherPersonId,
         dto.TopicsCovered ?? "مباحث آموزشی تدریس‌شده جلسه",
         dto.Notes ?? "تأییدیه حضور و غیاب استاد");
 
@@ -6339,7 +6383,7 @@ finance.MapGet("/payments/callback", (string? code, string? paymentCode, string?
 </body>
 </html>";
     return Results.Content(html, "text/html; charset=utf-8");
-}).AllowAnonymous(); // بازگشت درگاه — عمداً بدون احراز هویت (کاربر مستقیماً از درگاه پرداخت PayPing ریدایرکت می‌شود)
+}).AllowAnonymous().AllowCrossTenantLookup(); // بازگشت درگاه — عمداً بدون احراز هویت (کاربر مستقیماً از درگاه پرداخت PayPing ریدایرکت می‌شود)
 
 finance.MapPost("/payments/receipts", async (SubmitManualReceiptDto dto, IValidator<SubmitManualReceiptDto> validator, AppDbContext db, ITenantContext tenant, IAccessScope scope) =>
 {
@@ -6382,7 +6426,7 @@ finance.MapPost("/payments/receipts", async (SubmitManualReceiptDto dto, IValida
         status = receipt.Value.Status.ToString(),
         message = "رسید پرداخت دستی با موفقیت ثبت شد و در صف تأیید منشی قرار گرفت"
     });
-}).RequireAnyCapability(AppPermissions.FinancePayOnline, AppPermissions.FinanceCollect);
+}).RequireAnyCapability(AppPermissions.FinancePayOnline, AppPermissions.FinanceCollect).DeclaresDataScope("Invoice (handler: invoice must be in the caller's financial scope)");
 
 finance.MapPost("/payments/receipts/{id:guid}/review", async (Guid id, ReviewManualReceiptDto dto, AppDbContext db, IClock clock, ITenantContext tenant, WebhookDispatcherEngine webhooks, HttpContext http, IAccessScope scope) =>
 {
@@ -6448,7 +6492,7 @@ finance.MapPost("/payments/receipts/{id:guid}/review", async (Guid id, ReviewMan
             message = "رسید پرداخت رد گردید"
         });
     }
-}).RequireCapability(AppPermissions.FinanceCollect);
+}).RequireCapability(AppPermissions.FinanceCollect).DeclaresDataScope("Invoice (handler: invoice must be in the caller's financial scope)");
 
 finance.MapPost("/expenses", async (CreateExpenseDto dto, IValidator<CreateExpenseDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
@@ -7786,7 +7830,7 @@ certificates.MapGet("/verify/{code}", async (string code, AcademicAssessmentServ
 
     var verification = assessmentService.VerifyCertificate(cert);
     return Results.Ok(verification);
-}).AllowAnonymous();
+}).AllowAnonymous().AllowCrossTenantLookup();
 
 certificates.MapPost("/", async (IssueCertificateDto dto, IValidator<IssueCertificateDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks, ITenantCacheService cache) =>
 {
@@ -8072,31 +8116,52 @@ feedback.MapGet("/general/summary", async (AppDbContext db, ITenantContext tenan
 }).RequireCapability(AppPermissions.ReportsView);
 
 // --- Phase 12: Business Intelligence, Executive Analytics, Churn Prediction & Profitability ---
-var analytics = app.MapGroup("/api/v1/analytics").WithTags("Analytics & Business Intelligence").RequireAcademyWideScope() /* Phase 1: aggregate — academy-wide scope only */;
+// Phase 2 (P2): aggregates are computed server-side for the caller's scope (academy-wide or assigned branches)
+// instead of Phase 1's blanket 403 for branch staff. Each endpoint declares its scope below.
+var analytics = app.MapGroup("/api/v1/analytics").WithTags("Analytics & Business Intelligence");
 
 // اصلاح بحرانی: قبلاً همه ورودی‌های KPI hardcode بودند. الان از داده واقعی محاسبه می‌شود.
 // این متد مشترک هم توسط /kpis و هم توسط /executive-summary استفاده می‌شود تا کوئری دیتابیس تکرار نشود.
-async Task<object> BuildExecutiveKpiPayloadAsync(AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService)
+// Phase 2 (P2): every figure is filtered server-side by the caller's scope. Branch scope:
+//  • invoices / students — only students attributable exclusively to the caller's branches (AggregateStudentIds):
+//    invoices carry no branch column, so a student also enrolled in another branch is left out rather than letting
+//    the other branch's money into this branch's totals;
+//  • attendance — sessions of classes in the branches (a session belongs to exactly one class/branch);
+//  • expenses — Expense.BranchId in the branches; teacher payouts (no branch on payslips) are academy-level only.
+async Task<object> BuildExecutiveKpiPayloadAsync(AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService, IAccessScope scope)
 {
-    var invoices = await db.Invoices.Where(i => i.Status != InvoiceStatus.Cancelled).ToListAsync();
+    var aggregateStudents = scope.AggregateStudentIds(db);
+    var visibleSessions = scope.SessionIds(db);
+    var branchIds = scope.BranchIds.ToList();
+
+    var invoiceQuery = db.Invoices.Where(i => i.Status != InvoiceStatus.Cancelled);
+    if (aggregateStudents != null) invoiceQuery = invoiceQuery.Where(i => aggregateStudents.Contains(i.StudentPersonId));
+    var invoices = await invoiceQuery.ToListAsync();
     var totalRevenue = Money.FromRials(invoices.Sum(i => i.TotalAmount.Rials));
     var collectedRevenue = Money.FromRials(invoices.Sum(i => i.PaidAmount.Rials));
     var outstandingDebt = Money.FromRials(invoices.Sum(i => i.RemainingAmount.Rials));
 
-    var payslips = await db.TeacherPayslips.ToListAsync();
+    var teacherPayoutsIncluded = scope.IsAcademyWide;
+    var payslips = teacherPayoutsIncluded ? await db.TeacherPayslips.ToListAsync() : new List<TeacherPayslip>();
     var teacherPayouts = Money.FromRials(payslips.Sum(p => p.NetAmount.Rials));
 
-    var expenses = await db.Expenses.Where(e => e.Status != ExpenseStatus.Cancelled).ToListAsync();
+    var expenseQuery = db.Expenses.Where(e => e.Status != ExpenseStatus.Cancelled);
+    if (!scope.IsAcademyWide) expenseQuery = expenseQuery.Where(e => e.BranchId != null && branchIds.Contains(e.BranchId.Value));
+    var expenses = await expenseQuery.ToListAsync();
     var directExpenses = Money.FromRials(expenses.Sum(e => e.Amount.Rials));
 
     var thirtyDaysAgo = clock.UtcNow.AddDays(-30);
-    var activeStudents = await db.StudentProfiles.Where(s => s.Status == StudentStatus.Active).ToListAsync();
+    var studentQuery = db.StudentProfiles.Where(s => s.Status == StudentStatus.Active);
+    if (aggregateStudents != null) studentQuery = studentQuery.Where(s => aggregateStudents.Contains(s.PersonId));
+    var activeStudents = await studentQuery.ToListAsync();
     var activeStudentsCount = activeStudents.Count;
     var newStudentsCount = activeStudents.Count(s => s.CreatedAtUtc >= thirtyDaysAgo);
     var returningStudentsCount = activeStudentsCount - newStudentsCount;
 
-    var totalExpectedAttendances = await db.AttendanceRecords.CountAsync();
-    var totalPresentAttendances = await db.AttendanceRecords.CountAsync(a => a.Status == AttendanceStatus.Present || a.Status == AttendanceStatus.Late);
+    var attendanceQuery = db.AttendanceRecords.AsQueryable();
+    if (visibleSessions != null) attendanceQuery = attendanceQuery.Where(a => visibleSessions.Contains(a.ClassSessionId));
+    var totalExpectedAttendances = await attendanceQuery.CountAsync();
+    var totalPresentAttendances = await attendanceQuery.CountAsync(a => a.Status == AttendanceStatus.Present || a.Status == AttendanceStatus.Late);
 
     var report = analyticsService.CalculateExecutiveKpis(
         totalRevenue: totalRevenue,
@@ -8124,13 +8189,16 @@ async Task<object> BuildExecutiveKpiPayloadAsync(AppDbContext db, IClock clock, 
         retentionRatePercent = report.RetentionRatePercent,
         arpuTomans = report.Arpu.ToTomans(),
         averageAttendanceRatePercent = report.AverageAttendanceRatePercent,
+        dataScope = scope.Kind.ToString(),
+        branchIds = scope.IsAcademyWide ? Array.Empty<Guid>() : branchIds.ToArray(),
+        teacherPayoutsIncluded,
         message = "گزارش شاخص‌های کلیدی عملکرد با موفقیت محاسبه شد"
     };
 }
 
-analytics.MapGet("/kpis", async (AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService, ITenantContext tenant) =>
-    Results.Ok(await BuildExecutiveKpiPayloadAsync(db, clock, analyticsService))
-).RequireCapability(AppPermissions.ReportsFinance);
+analytics.MapGet("/kpis", async (AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService, ITenantContext tenant, IAccessScope scope) =>
+    Results.Ok(await BuildExecutiveKpiPayloadAsync(db, clock, analyticsService, scope))
+).RequireCapability(AppPermissions.ReportsFinance).RequireAggregateScope();
 
 analytics.MapPost("/churn-risk/assess", (AssessChurnRiskDto dto, IValidator<AssessChurnRiskDto> validator, ChurnPredictionEngine engine, ITenantContext tenant) =>
 {
@@ -8159,9 +8227,9 @@ analytics.MapPost("/churn-risk/assess", (AssessChurnRiskDto dto, IValidator<Asse
         recommendedAction = assessment.RecommendedAction,
         assessedAtUtc = assessment.AssessedAtUtc
     });
-}).RequireCapability(AppPermissions.ReportsView);
+}).RequireCapability(AppPermissions.ReportsView); // Phase 2: pure calculation on the request body — reads no tenant data
 
-analytics.MapGet("/room-utilization", async (AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService, ITenantContext tenant) =>
+analytics.MapGet("/room-utilization", async (AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService, ITenantContext tenant, IAccessScope scope) =>
 {
     // ponytail: بدون ستون «ساعات کاری هفتگی شعبه/اتاق» در مدل فعلی، ۶۰ ساعت (شش روز × ۱۰ ساعت)
     // به‌عنوان ظرفیت هفتگی فرضی استاندارد در نظر گرفته می‌شود. وقتی ساعت کاری واقعی به Branch/Room
@@ -8169,9 +8237,14 @@ analytics.MapGet("/room-utilization", async (AppDbContext db, IClock clock, Exec
     const double assumedWeeklyAvailableHours = 60.0;
     var weekAgo = clock.UtcNow.AddDays(-7);
 
-    var rooms = await db.Rooms.Where(r => r.IsActive).ToListAsync();
+    // Phase 2: rooms of the caller's branches only (Room.BranchId); sessions limited to the caller's scope.
+    var roomBranchIds = scope.BranchIds.ToList();
+    var roomQuery = db.Rooms.Where(r => r.IsActive);
+    if (!scope.IsAcademyWide) roomQuery = roomQuery.Where(r => roomBranchIds.Contains(r.BranchId));
+    var rooms = await roomQuery.ToListAsync();
+    var roomIds = rooms.Select(r => r.Id).ToList();
     var recentSessions = await db.ClassSessions
-        .Where(s => s.RoomId != null && s.ScheduledStartUtc >= weekAgo && s.Status != SessionStatus.Cancelled)
+        .Where(s => s.RoomId != null && roomIds.Contains(s.RoomId.Value) && s.ScheduledStartUtc >= weekAgo && s.Status != SessionStatus.Cancelled)
         .ToListAsync();
 
     var results = new List<object>();
@@ -8210,16 +8283,25 @@ analytics.MapGet("/room-utilization", async (AppDbContext db, IClock clock, Exec
     }
 
     return Results.Ok(results);
-}).RequireCapability(AppPermissions.ReportsView);
+}).RequireCapability(AppPermissions.ReportsView).RequireAggregateScope();
 
-analytics.MapGet("/profitability/courses", async (AppDbContext db, ExecutiveAnalyticsService analyticsService, ITenantContext tenant) =>
+analytics.MapGet("/profitability/courses", async (AppDbContext db, ExecutiveAnalyticsService analyticsService, ITenantContext tenant, IAccessScope scope) =>
 {
+    // Phase 2: revenue = enrollments in classes of the caller's scope (an enrollment belongs to one class → one
+    // branch, so this attribution is exact); expenses of the caller's branches; payouts academy-level only.
+    var visibleClasses = scope.ClassGroupIds(db);
+    var profitBranchIds = scope.BranchIds.ToList();
     var courses = await db.Courses.Where(c => c.Status == CourseStatus.Active).ToListAsync();
     var courseLevels = await db.CourseLevels.ToListAsync();
-    var classGroups = await db.ClassGroups.ToListAsync();
-    var confirmedEnrollments = await db.Enrollments.Where(e => e.Status == EnrollmentStatus.Confirmed).ToListAsync();
-    var payslips = await db.TeacherPayslips.ToListAsync();
-    var expenses = await db.Expenses.Where(e => e.Status != ExpenseStatus.Cancelled).ToListAsync();
+    var classGroups = visibleClasses == null
+        ? await db.ClassGroups.ToListAsync()
+        : await db.ClassGroups.Where(g => visibleClasses.Contains(g.Id)).ToListAsync();
+    var visibleClassIds = classGroups.Select(g => g.Id).ToList();
+    var confirmedEnrollments = await db.Enrollments.Where(e => e.Status == EnrollmentStatus.Confirmed && visibleClassIds.Contains(e.ClassGroupId)).ToListAsync();
+    var payslips = scope.IsAcademyWide ? await db.TeacherPayslips.ToListAsync() : new List<TeacherPayslip>();
+    var expenses = scope.IsAcademyWide
+        ? await db.Expenses.Where(e => e.Status != ExpenseStatus.Cancelled).ToListAsync()
+        : await db.Expenses.Where(e => e.Status != ExpenseStatus.Cancelled && e.BranchId != null && profitBranchIds.Contains(e.BranchId.Value)).ToListAsync();
 
     var activeCoursesCount = Math.Max(courses.Count, 1);
     // ponytail: هزینه عملیاتی و حق‌التدریس هیچ رابطه مستقیمی با یک دوره خاص در مدل فعلی ندارند
@@ -8256,21 +8338,24 @@ analytics.MapGet("/profitability/courses", async (AppDbContext db, ExecutiveAnal
     }
 
     return Results.Ok(results);
-}).RequireCapability(AppPermissions.ReportsFinance);
+}).RequireCapability(AppPermissions.ReportsFinance).RequireAggregateScope();
 
 // --- Teacher & Course Performance Reports (Phase 5: Management Intelligence) ---
-async Task<TeacherPerformanceSummary> BuildTeacherPerformanceSummaryAsync(AppDbContext db, IClock clock, Guid teacherPersonId, string teacherFullName)
+// Phase 2: metrics count only classes inside the caller's scope (a branch manager sees the teacher's work in
+// their branches, not in other branches); payroll and private feedback (no branch attribution) are academy-level only.
+async Task<TeacherPerformanceSummary> BuildTeacherPerformanceSummaryAsync(AppDbContext db, IClock clock, Guid teacherPersonId, string teacherFullName, IAccessScope scope)
 {
     var periodStart = clock.UtcNow.AddDays(-30);
+    var visibleClasses = scope.ClassGroupIds(db);
+    var teacherClassQuery = db.ClassGroups.Where(g => g.TeacherPersonId == teacherPersonId);
+    if (visibleClasses != null) teacherClassQuery = teacherClassQuery.Where(g => visibleClasses.Contains(g.Id));
+    var teacherClassGroupIds = await teacherClassQuery.Select(g => g.Id).ToListAsync();
+
     var heldSessionsCount = await db.ClassSessions.CountAsync(s =>
         s.TeacherPersonId == teacherPersonId &&
+        teacherClassGroupIds.Contains(s.ClassGroupId) &&
         (s.Status == SessionStatus.Held || s.Status == SessionStatus.Finalized) &&
         s.ScheduledStartUtc >= periodStart);
-
-    var teacherClassGroupIds = await db.ClassGroups
-        .Where(g => g.TeacherPersonId == teacherPersonId)
-        .Select(g => g.Id)
-        .ToListAsync();
 
     var confirmedEnrollments = await db.Enrollments
         .Where(e => teacherClassGroupIds.Contains(e.ClassGroupId) && e.Status == EnrollmentStatus.Confirmed)
@@ -8279,10 +8364,12 @@ async Task<TeacherPerformanceSummary> BuildTeacherPerformanceSummaryAsync(AppDbC
     var studentsCount = confirmedEnrollments.Select(e => e.StudentPersonId).Distinct().Count();
     var revenueGenerated = Money.FromRials(confirmedEnrollments.Sum(e => e.FinalTuitionAmount.Rials));
 
-    var payslips = await db.TeacherPayslips.Where(p => p.TeacherPersonId == teacherPersonId).ToListAsync();
+    var payslips = scope.IsAcademyWide ? await db.TeacherPayslips.Where(p => p.TeacherPersonId == teacherPersonId).ToListAsync() : new List<TeacherPayslip>();
     var payrollAmount = Money.FromRials(payslips.Sum(p => p.NetAmount.Rials));
 
-    var feedbacks = await db.TeacherPrivateFeedbacks.Where(f => f.TeacherPersonId == teacherPersonId).ToListAsync();
+    var feedbacks = scope.IsAcademyWide
+        ? await db.TeacherPrivateFeedbacks.Where(f => f.TeacherPersonId == teacherPersonId).ToListAsync()
+        : new List<TeacherPrivateFeedback>();
     double? averageFeedbackRating = feedbacks.Count > 0 ? Math.Round(feedbacks.Average(f => f.AverageScore), 2) : null;
 
     return new TeacherPerformanceSummary(
@@ -8304,41 +8391,75 @@ object ToTeacherPerformanceJson(TeacherPerformanceSummary summary) => new
     // تنها TeacherSessionConfirmation وجود دارد که معادل حضور فیزیکی نیست، پس این فیلد فعلاً حذف شده.
 };
 
-analytics.MapGet("/teacher-performance/{teacherPersonId:guid}", async (Guid teacherPersonId, AppDbContext db, IClock clock, ITenantContext tenant) =>
+analytics.MapGet("/teacher-performance/{teacherPersonId:guid}", async (Guid teacherPersonId, AppDbContext db, IClock clock, ITenantContext tenant, IAccessScope scope) =>
 {
     var teacherPerson = await db.Persons.FirstOrDefaultAsync(p => p.Id == teacherPersonId);
     if (teacherPerson is null)
         return Results.NotFound(new { error = "استاد یافت نشد" });
 
-    var summary = await BuildTeacherPerformanceSummaryAsync(db, clock, teacherPersonId, teacherPerson.FullName);
+    // Phase 2: a teacher may see only their own figures; branch staff only teachers assigned to / teaching in their branches.
+    if (!scope.IsAcademyWide)
+    {
+        var inScope = scope.IsTeacher
+            ? teacherPersonId == scope.PersonId
+            : scope.IsBranchScoped && await IsTeacherInBranchScopeAsync(db, scope, teacherPersonId);
+        if (!inScope)
+            return ScopeEndpointFilters.OutOfScope("teacher.not_found", "استاد یافت نشد");
+    }
+
+    var summary = await BuildTeacherPerformanceSummaryAsync(db, clock, teacherPersonId, teacherPerson.FullName, scope);
     return Results.Ok(ToTeacherPerformanceJson(summary));
 }).RequireCapability(AppPermissions.ReportsView);
 
-analytics.MapGet("/teacher-performance", async (AppDbContext db, IClock clock, ITenantContext tenant, Guid? branchId) =>
+static async Task<bool> IsTeacherInBranchScopeAsync(AppDbContext db, IAccessScope scope, Guid teacherPersonId)
 {
+    var branchIds = scope.BranchIds.ToList();
+    var profile = await db.TeacherProfiles.AsNoTracking().FirstOrDefaultAsync(t => t.PersonId == teacherPersonId);
+    if (profile != null && profile.AssignedBranchIds.Any(branchIds.Contains))
+        return true;
+    return await db.ClassGroups.AnyAsync(g => g.TeacherPersonId == teacherPersonId && branchIds.Contains(g.BranchId));
+}
+
+analytics.MapGet("/teacher-performance", async (AppDbContext db, IClock clock, ITenantContext tenant, IAccessScope scope, Guid? branchId) =>
+{
+    // Phase 2: the branch filter can only narrow within the caller's branches, never widen.
+    if (branchId.HasValue && !scope.CanAccessBranch(branchId.Value))
+        return ScopeEndpointFilters.OutOfScope("branch.not_found", "شعبه یافت نشد");
+
     var teacherProfiles = await db.TeacherProfiles.Where(t => t.Status == TeacherStatus.Active).ToListAsync();
     if (branchId.HasValue)
         teacherProfiles = teacherProfiles.Where(t => t.AssignedBranchIds.Contains(branchId.Value)).ToList();
+    if (!scope.IsAcademyWide)
+    {
+        var inScope = new List<TeacherProfile>();
+        foreach (var t in teacherProfiles)
+            if (await IsTeacherInBranchScopeAsync(db, scope, t.PersonId)) inScope.Add(t);
+        teacherProfiles = inScope;
+    }
 
     var results = new List<object>();
     foreach (var teacher in teacherProfiles)
     {
         var person = await db.Persons.FirstOrDefaultAsync(p => p.Id == teacher.PersonId);
-        var summary = await BuildTeacherPerformanceSummaryAsync(db, clock, teacher.PersonId, person?.FullName ?? "نامشخص");
+        var summary = await BuildTeacherPerformanceSummaryAsync(db, clock, teacher.PersonId, person?.FullName ?? "نامشخص", scope);
         results.Add(ToTeacherPerformanceJson(summary));
     }
 
     return Results.Ok(results);
-}).RequireCapability(AppPermissions.ReportsView);
+}).RequireCapability(AppPermissions.ReportsView).RequireAggregateScope();
 
-analytics.MapGet("/course-performance/{courseId:guid}", async (Guid courseId, AppDbContext db, ITenantContext tenant) =>
+analytics.MapGet("/course-performance/{courseId:guid}", async (Guid courseId, AppDbContext db, ITenantContext tenant, IAccessScope scope) =>
 {
     var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == courseId);
     if (course is null)
         return Results.NotFound(new { error = "دوره یافت نشد" });
 
     var levelIds = await db.CourseLevels.Where(l => l.CourseId == courseId).Select(l => l.Id).ToListAsync();
-    var classGroups = await db.ClassGroups.Where(g => levelIds.Contains(g.CourseLevelId)).ToListAsync();
+    // Phase 2: only this course's classes inside the caller's scope contribute (capacity, enrollment, revenue, attendance).
+    var visibleClasses = scope.ClassGroupIds(db);
+    var classGroupQuery = db.ClassGroups.Where(g => levelIds.Contains(g.CourseLevelId));
+    if (visibleClasses != null) classGroupQuery = classGroupQuery.Where(g => visibleClasses.Contains(g.Id));
+    var classGroups = await classGroupQuery.ToListAsync();
     var groupIds = classGroups.Select(g => g.Id).ToList();
 
     var confirmedEnrollments = await db.Enrollments
@@ -8372,45 +8493,69 @@ analytics.MapGet("/course-performance/{courseId:guid}", async (Guid courseId, Ap
         // ponytail: نرخ تمدید (renewal rate) بدون رابطه صریح و مستقیم RenewalOffer↔Course در مدل فعلی
         // قابل محاسبه دقیق نیست؛ حذف شده تا زمانی که این رابطه اضافه شود (به‌جای جعل عدد).
     });
-}).RequireCapability(AppPermissions.ReportsFinance);
+}).RequireCapability(AppPermissions.ReportsFinance).RequireAggregateScope();
 
 // --- Phase 13: Offline-First Synchronization & Outbox Protocol ---
 // Sync endpoints are used by every authenticated mobile device regardless of role — no single
 // capability fits, so these stay at "any authenticated tenant user".
 var sync = app.MapGroup("/api/v1/sync").WithTags("Offline Sync Protocol").RequireAuthorization();
 
-sync.MapPost("/commands", async (PushSyncCommandsRequestDto dto, IValidator<PushSyncCommandsRequestDto> validator, OfflineSyncEngine syncEngine, ISyncStateProvider stateProvider, AppDbContext db, IClock clock, ITenantContext tenant) =>
+sync.MapPost("/commands", async (PushSyncCommandsRequestDto dto, IValidator<PushSyncCommandsRequestDto> validator, OfflineSyncEngine syncEngine, ISyncStateProvider stateProvider, AppDbContext db, IClock clock, ITenantContext tenant, IAccessScope scope) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
     var results = new List<SyncCommandResult>();
+    var seenInBatch = new HashSet<Guid>();
+    var callerUserId = tenant.UserId ?? Guid.Empty;
 
     foreach (var c in dto.Commands)
     {
-        // Idempotency Check (P1-037): جدول ماندگار sync_command_log، نه Dictionary در حافظه
-        var existing = await db.SyncCommandLogs.FirstOrDefaultAsync(x => x.CommandId == c.CommandId);
+        if (c.CommandId == Guid.Empty)
+        {
+            results.Add(new SyncCommandResult(c.CommandId, SyncCommandStatus.Rejected, ErrorMessage: "شناسه دستور (commandId) الزامی است", ProcessedAtUtc: clock.UtcNow));
+            continue;
+        }
+        // The same command twice in one batch is processed once (idempotency is per commandId, not per request).
+        if (!seenInBatch.Add(c.CommandId))
+        {
+            results.Add(new SyncCommandResult(c.CommandId, SyncCommandStatus.Duplicate, ErrorMessage: "دستور تکراری در همین ارسال", ProcessedAtUtc: clock.UtcNow));
+            continue;
+        }
+
+        // Idempotency Check (P1-037): جدول ماندگار sync_command_log. Phase 2: lookup ignores the tenant filter because
+        // commandId is the table's global key — a colliding id from another tenant/user is rejected without leaking
+        // that command's stored result, and a retried rejected/conflicted command keeps its original status
+        // (previously it came back "Duplicate", which the app treats as successfully synced).
+        var existing = await db.SyncCommandLogs.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.CommandId == c.CommandId);
         if (existing != null)
         {
+            if (existing.TenantId != tenant.TenantId || existing.UserId != callerUserId)
+            {
+                results.Add(new SyncCommandResult(c.CommandId, SyncCommandStatus.Rejected, ErrorMessage: "این شناسه دستور قبلاً توسط کاربر دیگری استفاده شده است", ProcessedAtUtc: clock.UtcNow));
+                continue;
+            }
+            var originalStatus = Enum.TryParse<SyncCommandStatus>(existing.Result, out var st) ? st : SyncCommandStatus.Applied;
             results.Add(new SyncCommandResult(
                 c.CommandId,
-                SyncCommandStatus.Duplicate,
+                originalStatus == SyncCommandStatus.Applied || originalStatus == SyncCommandStatus.Duplicate ? SyncCommandStatus.Duplicate : originalStatus,
                 existing.AppliedResultJson,
                 existing.ServerStateJson,
-                "دستور قبلاً پردازش شده است",
-                DateTime.UtcNow));
+                originalStatus == SyncCommandStatus.Applied ? "دستور قبلاً پردازش شده است" : existing.ErrorMessage,
+                clock.UtcNow));
             continue;
         }
 
         var envelope = new SyncCommandEnvelope(c.CommandId, c.CommandType, c.AggregateId, c.PayloadJson, c.ClientCreatedAtUtc, c.DeviceId, c.BaseVersion, c.AttemptsCount);
-        var result = await syncEngine.ProcessCommandAsync(envelope, stateProvider);
+        // Phase 2 (P1): commands are really applied, with the same scope/enrollment/session-state rules as REST.
+        var result = await OfflineAttendanceCommandHandler.ApplyAsync(envelope, db, scope, tenant, clock, syncEngine, stateProvider);
 
         db.SyncCommandLogs.Add(new SyncCommandLogEntry
         {
             CommandId = c.CommandId,
             TenantId = tenant.TenantId,
-            UserId = tenant.UserId ?? Guid.Empty,
+            UserId = callerUserId,
             DeviceId = c.DeviceId,
             CommandType = c.CommandType,
             PayloadJson = c.PayloadJson,
@@ -8418,14 +8563,27 @@ sync.MapPost("/commands", async (PushSyncCommandsRequestDto dto, IValidator<Push
             AppliedResultJson = result.AppliedResultJson,
             ServerStateJson = result.ServerStateJson,
             ErrorMessage = result.ErrorMessage,
-            ClientCreatedAtUtc = c.ClientCreatedAtUtc,
+            ClientCreatedAtUtc = c.ClientCreatedAtUtc, // display/ordering hint only — clocks lie
             ReceivedAtUtc = clock.UtcNow
         });
 
+        // Attendance rows and the log row are saved together, per command: a crash or a concurrent retry can never
+        // leave "applied but not logged" (duplicate rows on retry) or "logged but not applied".
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            if (!await db.SyncCommandLogs.IgnoreQueryFilters().AsNoTracking().AnyAsync(x => x.CommandId == c.CommandId))
+                throw;
+            // a parallel request with the same commandId won the race and applied it
+            result = new SyncCommandResult(c.CommandId, SyncCommandStatus.Duplicate, ErrorMessage: "دستور قبلاً پردازش شده است", ProcessedAtUtc: clock.UtcNow);
+        }
+
         results.Add(result);
     }
-
-    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
@@ -8447,14 +8605,25 @@ sync.MapPost("/commands", async (PushSyncCommandsRequestDto dto, IValidator<Push
     });
 }).RequireAnyCapability(AppPermissions.AttendanceMark, AppPermissions.SessionsManage);
 
-sync.MapGet("/pull", async (long? cursor, int? limit, AppDbContext db, ITenantContext tenant) =>
+sync.MapGet("/pull", async (long? cursor, int? limit, AppDbContext db, ITenantContext tenant, IAccessScope scope) =>
 {
     var currentCursor = cursor ?? 0L;
-    var batchLimit = limit ?? 50;
+    var batchLimit = Math.Clamp(limit ?? 50, 1, 500);
 
     // Delta Sync با Cursor از جدول ماندگار sync_change_feed (P1-038)، نه List در حافظه
-    var changes = await db.SyncChangeFeed
-        .Where(c => c.SequenceNumber > currentCursor)
+    var feed = db.SyncChangeFeed.Where(c => c.SequenceNumber > currentCursor);
+    // Phase 2 (P1): a teacher / branch device only receives changes of sessions in its scope (previously the whole
+    // tenant's feed). Entity types without a session relation are only sent to academy-wide callers.
+    var visibleSessionIds = scope.SessionIds(db);
+    if (visibleSessionIds != null)
+    {
+        var visibleAttendanceIds = db.AttendanceRecords.Where(a => visibleSessionIds.Contains(a.ClassSessionId)).Select(a => a.Id);
+        feed = feed.Where(c =>
+            (c.EntityType == "ClassSession" && visibleSessionIds.Contains(c.EntityId)) ||
+            (c.EntityType == "AttendanceRecord" && visibleAttendanceIds.Contains(c.EntityId)));
+    }
+
+    var changes = await feed
         .OrderBy(c => c.SequenceNumber)
         .Take(batchLimit)
         .ToListAsync();
@@ -8751,11 +8920,13 @@ b2b.MapPost("/contracts/calculate-shares", async (CalculateB2BSharesRequest requ
     });
 });
 
+// Phase 2 (P6): PLACEHOLDER — TenantDataExportService returns fixed sample counts, no real rows. It is a whole-tenant
+// export by definition, so it is academy-wide only; a real implementation must stay behind this scope.
 app.MapGet("/api/v1/tenants/export", (TenantDataExportService exportService, ITenantContext tenant) =>
 {
     var jsonExport = exportService.GenerateExportJson(tenant.TenantId, "آکادمی هنر و انیمیشن پویا");
     return Results.Content(jsonExport, "application/json");
-}).RequireCapability(AppPermissions.AcademySettings);
+}).RequireCapability(AppPermissions.AcademySettings).RequireAcademyWideScope();
 
 // --- Phase 17: Dynamic TOTP QR Access Control, Kiosk Device Binding, Parent Alerts & Staff Time Tracking ---
 var access = app.MapGroup("/api/v1/access").WithTags("Access Control & Kiosk");
@@ -8808,7 +8979,8 @@ access.MapPost("/scan-user", async (ScanUserAccessEventRequestDto dto, TotpQrSec
             return Results.BadRequest(new { error = "کد QR منقضی شده یا نامعتبر است" });
     }
 
-    var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == dto.UserId && u.DeletedAtUtc == null);
+    // Phase 2: explicit tenant predicate — this lookup previously matched users of every tenant (RLS now also blocks it).
+    var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == dto.UserId && u.TenantId == tenant.TenantId && u.DeletedAtUtc == null);
     if (user == null)
         return Results.NotFound(new { error = "user_not_found", message = "کاربر یافت نشد" });
 
@@ -8990,66 +9162,125 @@ access.MapPost("/staff/clock-out", async (StaffClockOutRequestDto dto, AppDbCont
 // --- Phase 18: Person Document Center, Expiry Jobs, Smart Waitlist & Public Art Exhibition with Media Consent ---
 var documents = app.MapGroup("/api/v1/documents").WithTags("Person Document Center");
 
-// TODO(authz): document upload is self-service (a student/guardian uploading their own paperwork, or
-// staff uploading on someone's behalf) — no dedicated permission fits, so this is "any authenticated
-// tenant user" rather than a specific capability.
-documents.MapPost("/upload", (UploadPersonDocumentRequestDto dto, IValidator<UploadPersonDocumentRequestDto> validator, ITenantContext tenant) =>
+// Phase 2 (P0): person documents are real rows linked to a stored_file the caller may read. Previously
+// upload built a PersonDocument and never saved it, and verify approved/rejected a freshly invented document.
+// Read: the person themself, guardians of a student (HasEducationalAccess), staff whose scope covers the person
+// (non-student persons: academy-wide staff). Teachers do not see identity/medical papers.
+static async Task<bool> CanAccessPersonDocumentsAsync(Guid personId, IAccessScope scope, AppDbContext db)
+{
+    if (!scope.IsAuthenticated) return false;
+    if (personId == scope.PersonId) return true;
+    var isStudent = await db.Persons.AnyAsync(p => p.Id == personId && p.Type == PersonType.Student);
+    if (isStudent)
+    {
+        if (scope.IsTeacher || scope.IsStudent) return false;
+        return await scope.CanAccessStudentAsync(db, personId, GuardianAccess.Educational);
+    }
+    // Non-student persons (guardian/teacher/staff papers): academy-wide staff only (writes and reads alike).
+    return scope.IsAcademyWide && await db.Persons.AnyAsync(p => p.Id == personId);
+}
+
+static Guid? ParseStoredFileId(string? reference)
+{
+    if (string.IsNullOrWhiteSpace(reference)) return null;
+    var tail = reference.Trim().TrimEnd('/').Split('/').Last();
+    var q = tail.IndexOf('?');
+    if (q >= 0) tail = tail[..q];
+    return Guid.TryParse(tail, out var id) ? id : null;
+}
+
+static object PersonDocumentJson(PersonDocument d) => new
+{
+    id = d.Id,
+    personId = d.PersonId,
+    title = d.Title,
+    docType = d.DocType.ToString(),
+    status = d.Status.ToString(),
+    fileId = ParseStoredFileId(d.FileStoragePath),
+    downloadUrl = ParseStoredFileId(d.FileStoragePath) is { } fid ? $"/api/v1/storage/download/{fid}" : null,
+    expiryDate = d.ExpiryDate?.ToString("O"),
+    verifiedAtUtc = d.VerifiedAtUtc,
+    rejectionReason = d.RejectionReason
+};
+
+// Self-service (student/guardian for self or a linked child) or staff on behalf of a person in their scope.
+// FileStoragePath must reference a file uploaded through /api/v1/storage/upload ("{fileId}" or its download URL)
+// that the caller can read and that is owned by the same person — a document can no longer point at someone else's file.
+documents.MapPost("/upload", async (UploadPersonDocumentRequestDto dto, IValidator<UploadPersonDocumentRequestDto> validator,
+    ITenantContext tenant, IAccessScope scope, AppDbContext db) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
+
+    if (!await CanAccessPersonDocumentsAsync(dto.PersonId, scope, db))
+        return ScopeEndpointFilters.OutOfScope("person.not_found", "شخص یافت نشد");
+
+    var fileId = ParseStoredFileId(dto.FileStoragePath);
+    var file = fileId is { } fid ? await db.StoredFiles.FirstOrDefaultAsync(f => f.Id == fid) : null;
+    if (file == null || !await FileAccessPolicy.CanReadAsync(file, scope, db) || file.OwnerPersonId != dto.PersonId)
+        return Results.BadRequest(new { error = "document.file_reference_invalid", message = "فایل مدرک باید ابتدا برای همین شخص آپلود شده باشد" });
 
     var doc = PersonDocument.Create(
         tenant.TenantId,
         dto.PersonId,
         dto.DocType,
         dto.Title,
-        dto.FileStoragePath,
-        dto.FileSha256Hash,
+        file.Id.ToString(),
+        string.IsNullOrWhiteSpace(dto.FileSha256Hash) ? file.Sha256Hash : dto.FileSha256Hash,
         dto.ExpiryDate);
 
-    return Results.Created($"/api/v1/documents/{doc.Id}", new
-    {
-        id = doc.Id,
-        personId = doc.PersonId,
-        title = doc.Title,
-        docType = doc.DocType.ToString(),
-        status = doc.Status.ToString(),
-        expiryDate = doc.ExpiryDate?.ToString("O")
-    });
-}).RequireAuthorization().AddEndpointFilter(async (ctx, next) =>
-{
-    // Phase 1: مدرک فقط برای خود فراخواننده یا هنرجوی داخل دامنه (نه برای هر PersonId).
-    var dto = ctx.Arguments.OfType<UploadPersonDocumentRequestDto>().FirstOrDefault();
-    if (dto == null) return await next(ctx);
-    var scope = ctx.HttpContext.RequestServices.GetRequiredService<IAccessScope>();
-    var db = ctx.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-    if (scope.IsAcademyWide || dto.PersonId == scope.PersonId || await scope.CanAccessStudentAsync(db, dto.PersonId))
-        return await next(ctx);
-    return ScopeEndpointFilters.OutOfScope("person.not_found", "شخص یافت نشد");
-});
+    db.PersonDocuments.Add(doc);
+    await db.SaveChangesAsync();
 
-documents.MapPut("/{id:guid}/verify", async (Guid id, VerifyPersonDocumentRequestDto dto, ITenantContext tenant, AppDbContext db, WebhookDispatcherEngine webhooks) =>
-{
-    var doc = PersonDocument.Create(
-        tenant.TenantId,
-        Guid.NewGuid(),
-        DocumentType.MedicalCertificate,
-        "گواهی سلامت پزشکی",
-        "/storage/docs/med-01.pdf",
-        "hash-sha256-abc",
-        DateOnly.FromDateTime(DateTime.UtcNow.AddMonths(6)));
+    return Results.Created($"/api/v1/documents/{doc.Id}", PersonDocumentJson(doc));
+}).RequireAuthorization();
 
+documents.MapGet("/person/{personId:guid}", async (Guid personId, IAccessScope scope, AppDbContext db) =>
+{
+    if (!await CanAccessPersonDocumentsAsync(personId, scope, db))
+        return ScopeEndpointFilters.OutOfScope("person.not_found", "شخص یافت نشد");
+
+    var docs = await db.PersonDocuments.AsNoTracking()
+        .Where(d => d.PersonId == personId)
+        .OrderByDescending(d => d.CreatedAtUtc)
+        .ToListAsync();
+    return Results.Ok(docs.Select(PersonDocumentJson));
+}).RequireAuthorization().DeclaresDataScope("PersonDocument");
+
+documents.MapGet("/{id:guid}", async (Guid id, IAccessScope scope, AppDbContext db) =>
+{
+    var doc = await db.PersonDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id);
+    if (doc == null || !await CanAccessPersonDocumentsAsync(doc.PersonId, scope, db))
+        return ScopeEndpointFilters.OutOfScope("document.not_found", "مدرک یافت نشد");
+    return Results.Ok(PersonDocumentJson(doc));
+}).RequireAuthorization();
+
+documents.MapPut("/{id:guid}/verify", async (Guid id, VerifyPersonDocumentRequestDto dto, ITenantContext tenant, IAccessScope scope, AppDbContext db, WebhookDispatcherEngine webhooks) =>
+{
+    var doc = await db.PersonDocuments.FirstOrDefaultAsync(d => d.Id == id);
+    // Reviewer must be staff whose scope covers the person; never the person/guardian themself.
+    if (doc == null || !FileAccessPolicy.IsStaff(scope) || doc.PersonId == scope.PersonId
+        || !await CanAccessPersonDocumentsAsync(doc.PersonId, scope, db))
+        return ScopeEndpointFilters.OutOfScope("document.not_found", "مدرک یافت نشد");
+
+    var reviewerUserId = scope.UserId; // from the token, never from the body
     if (dto.Status == DocumentVerificationStatus.Approved)
     {
-        doc.Approve(Guid.NewGuid());
+        doc.Approve(reviewerUserId);
     }
     else if (dto.Status == DocumentVerificationStatus.Rejected)
     {
-        var rejectResult = doc.Reject(Guid.NewGuid(), dto.RejectionReason ?? "مدرک ناخوانا است");
+        var rejectResult = doc.Reject(reviewerUserId, dto.RejectionReason ?? string.Empty);
         if (rejectResult.IsFailure)
-            return Results.BadRequest(new { error = rejectResult.Error.Message });
+            return Results.BadRequest(new { error = rejectResult.Error.Code, message = rejectResult.Error.Message });
     }
+    else
+    {
+        return Results.BadRequest(new { error = "document.invalid_status", message = "وضعیت بررسی نامعتبر است" });
+    }
+
+    await db.SaveChangesAsync();
 
     await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "document.verified", new
     {
@@ -9066,7 +9297,7 @@ documents.MapPut("/{id:guid}/verify", async (Guid id, VerifyPersonDocumentReques
         verifiedAtUtc = doc.VerifiedAtUtc,
         rejectionReason = doc.RejectionReason
     });
-}).RequireCapability(AppPermissions.StudentsUpdate); // TODO(authz): documents can belong to any person type, not just students; closest existing permission.
+}).RequireCapability(AppPermissions.StudentsUpdate); // TODO(authz): documents can belong to any person type; closest existing permission. Scope-checked above.
 
 var waitlist = app.MapGroup("/api/v1/waitlist").WithTags("Course Smart Waitlist");
 
@@ -9212,7 +9443,7 @@ exhibition.MapGet("/{tenantSlug}/public-artworks", async (string tenantSlug, Pub
         totalPublicArtworks = artworks.Count,
         artworks
     });
-}).AllowAnonymous();
+}).AllowAnonymous().AllowCrossTenantLookup();
 
 // --- Phase 19: Sayad Cheques, In-App Wallets, Abandoned Registration & Segmentation ---
 var cheques = app.MapGroup("/api/v1/cheques").WithTags("Sayad Cheque Lifecycle");
@@ -9433,6 +9664,9 @@ engagement.MapPost("/segment-audience", (AudienceSegmentFilter filter, Notificat
 }).RequireCapability(AppPermissions.CrmLeadsRead);
 
 // --- Phase 20: Placement Assessment, Digital Contracts, White-Label & Branch Transfers ---
+// Phase 2 (P4): PLACEHOLDER — /api/v1/placement/tests and /submit build an in-memory quiz with sample answers and
+// persist/read no student data (no ids from the caller are used). Real placement data lives under
+// /api/v1/academic/placements (scoped). Any future persisted version must use Phase2ScopeEndpoints.ScopedPlacements.
 var placement = app.MapGroup("/api/v1/placement").WithTags("Placement Assessment");
 
 placement.MapPost("/tests", (CreatePlacementTestRequestDto dto, IValidator<CreatePlacementTestRequestDto> validator, ITenantContext tenant) =>
@@ -9662,7 +9896,7 @@ marketing.MapPost("/landing-leads", async (SubmitLandingLeadRequestDto dto, IVal
         utmSource = lead.UtmSource,
         utmCampaign = lead.UtmCampaign
     });
-}).AllowAnonymous();
+}).AllowAnonymous().AllowCrossTenantLookup();
 
 var hardwareNfc = app.MapGroup("/api/v1/hardware/nfc").WithTags("Hardware NFC & Access").RequireCapability(AppPermissions.AttendanceMark);
 
@@ -10442,11 +10676,13 @@ academic.MapPost("/makeup/requests/{id:guid}/complete", async (Guid id, AppDbCon
 }).RequireCapability(AppPermissions.ClassesManage);
 
 // --- Renewal Engine (ACD-14001..14003) ---
-academic.MapGet("/renewals/upcoming", async (AppDbContext db, ITenantContext tenant) =>
+academic.MapGet("/renewals/upcoming", async (AppDbContext db, ITenantContext tenant, IAccessScope scope) =>
 {
-    var enrollments = await db.Enrollments
-        .Where(e => e.Status == EnrollmentStatus.Confirmed)
-        .ToListAsync();
+    // Phase 2 (P5): enrollments of classes in the caller's scope only (branch staff: their branches).
+    var visibleEnrollments = scope.EnrollmentIds(db);
+    var enrollmentQuery = db.Enrollments.Where(e => e.Status == EnrollmentStatus.Confirmed);
+    if (visibleEnrollments != null) enrollmentQuery = enrollmentQuery.Where(e => visibleEnrollments.Contains(e.Id));
+    var enrollments = await enrollmentQuery.ToListAsync();
 
     var result = enrollments.Select(e => new
     {
@@ -10459,8 +10695,14 @@ academic.MapGet("/renewals/upcoming", async (AppDbContext db, ITenantContext ten
     return Results.Ok(result);
 }).RequireCapability(AppPermissions.CrmLeadsRead);
 
-academic.MapPost("/renewals/offers", async (CreateRenewalOfferDto dto, AppDbContext db, ITenantContext tenant) =>
+academic.MapPost("/renewals/offers", async (CreateRenewalOfferDto dto, AppDbContext db, ITenantContext tenant, IAccessScope scope) =>
 {
+    // Phase 2 (P5): the student and the current class must be in the caller's scope.
+    if (!await scope.CanAccessStudentAsync(db, dto.StudentId) || !await scope.CanAccessClassAsync(db, dto.CurrentClassGroupId))
+        return ScopeEndpointFilters.OutOfScope("student.not_found", "هنرجو یا کلاس یافت نشد");
+    if (dto.TargetClassGroupId is { } targetClass && !await scope.CanAccessClassAsync(db, targetClass))
+        return ScopeEndpointFilters.OutOfScope("class.not_found", "کلاس مقصد یافت نشد");
+
     var offer = RenewalOffer.Create(
         tenant.TenantId,
         dto.StudentId,
@@ -10489,11 +10731,13 @@ academic.MapPost("/renewals/offers", async (CreateRenewalOfferDto dto, AppDbCont
     });
 }).RequireCapability(AppPermissions.CrmLeadsManage);
 
-academic.MapPost("/renewals/offers/{id:guid}/accept", async (Guid id, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
+academic.MapPost("/renewals/offers/{id:guid}/accept", async (Guid id, AppDbContext db, ITenantContext tenant, IAccessScope scope, WebhookDispatcherEngine webhooks) =>
 {
     var offer = await db.RenewalOffers.FirstOrDefaultAsync(o => o.Id == id);
-    if (offer == null)
-        return Results.NotFound(new { error = "پیشنهاد تمدید یافت نشد" });
+    // Phase 2 (P5): previously any logged-in user could accept any family's offer. Now: the student, a guardian with
+    // HasFinancialAccess, or staff with crm.leads.manage whose scope covers the offer.
+    if (offer == null || !await CanActOnRenewalOfferAsync(offer, db, tenant, scope))
+        return Results.NotFound(new { error = "renewal_offer.not_found", message = "پیشنهاد تمدید یافت نشد" });
 
     var acceptRes = offer.Accept(DateTime.UtcNow);
     if (acceptRes.IsFailure)
@@ -10517,16 +10761,26 @@ academic.MapPost("/renewals/offers/{id:guid}/accept", async (Guid id, AppDbConte
 }).RequireAuthorization();
 
 // Renewal Offer: Decline
-academic.MapPost("/renewals/offers/{id:guid}/decline", async (Guid id, DeclineRenewalOfferDto dto, AppDbContext db, ITenantContext tenant) =>
+academic.MapPost("/renewals/offers/{id:guid}/decline", async (Guid id, DeclineRenewalOfferDto dto, AppDbContext db, ITenantContext tenant, IAccessScope scope) =>
 {
     var offer = await db.RenewalOffers.FirstOrDefaultAsync(o => o.Id == id && o.TenantId == tenant.TenantId);
-    if (offer == null)
+    if (offer == null || !await CanActOnRenewalOfferAsync(offer, db, tenant, scope))
         return Results.NotFound(new { error = "renewal_offer.not_found", message = "پیشنهاد تمدید یافت نشد" });
 
     offer.Decline(dto.Reason);
     await db.SaveChangesAsync();
     return Results.Ok(new { status = offer.Status.ToString(), message = "پیشنهاد تمدید رد شد" });
 }).RequireAuthorization();
+
+static async Task<bool> CanActOnRenewalOfferAsync(RenewalOffer offer, AppDbContext db, ITenantContext tenant, IAccessScope scope)
+{
+    if (scope.IsStudent || scope.IsGuardian)
+        return await scope.CanAccessStudentAsync(db, offer.StudentId, GuardianAccess.Financial);
+    if (!tenant.HasPermission(AppPermissions.CrmLeadsManage))
+        return false;
+    var scoped = Phase2ScopeEndpoints.ScopedRenewalOffers(db, scope);
+    return scoped == null || await scoped.AnyAsync(o => o.Id == offer.Id);
+}
 
 // --- Renewal Recommendation Engine (AI Phase 7: rule-based, no LLM) ---
 // برای یک ثبت‌نام مشخص، کاندیدهای واقعی تمدید را از دیتابیس می‌خواند (ادامه همان دوره در ترم بعد،
@@ -10636,13 +10890,17 @@ academic.MapGet("/renewals/recommendations/{enrollmentId:guid}",
 }).RequireCapability(AppPermissions.CrmLeadsRead).RequireEnrollmentScope("enrollmentId");
 
 academic.MapGet("/renewals/due-for-outreach",
-    async (AppDbContext db, RenewalRecommendationEngine engine, IClock clock, ITenantContext tenant, int? withinDays) =>
+    async (AppDbContext db, RenewalRecommendationEngine engine, IClock clock, ITenantContext tenant, IAccessScope scope, int? withinDays) =>
 {
     var horizon = withinDays.HasValue && withinDays.Value > 0 ? withinDays.Value : 30;
     var now = clock.UtcNow;
     var horizonEnd = now.AddDays(horizon);
 
-    var confirmedEnrollments = await db.Enrollments.Where(e => e.Status == EnrollmentStatus.Confirmed).ToListAsync();
+    // Phase 2 (P5): outreach list limited to enrollments of classes in the caller's scope.
+    var visibleEnrollments = scope.EnrollmentIds(db);
+    var confirmedQuery = db.Enrollments.Where(e => e.Status == EnrollmentStatus.Confirmed);
+    if (visibleEnrollments != null) confirmedQuery = confirmedQuery.Where(e => visibleEnrollments.Contains(e.Id));
+    var confirmedEnrollments = await confirmedQuery.ToListAsync();
     var classGroupIds = confirmedEnrollments.Select(e => e.ClassGroupId).Distinct().ToList();
     var dueClassGroups = await db.ClassGroups
         .Where(g => classGroupIds.Contains(g.Id) && g.EndDateUtc != null
@@ -10781,9 +11039,13 @@ marketingGroup.MapPost("/nps", async (SubmitNpsSurveyDto dto, AppDbContext db, I
 
 // این متد مشترک هم توسط /api/v1/analytics/nps-summary و هم /api/v1/feedback/nps-report استفاده
 // می‌شود تا تجمیع واقعی روی CourseNpsSurvey تکرار نشود.
-async Task<object> BuildNpsSummaryAsync(AppDbContext db, Guid? courseId)
+async Task<object> BuildNpsSummaryAsync(AppDbContext db, Guid? courseId, IAccessScope scope)
 {
     var query = db.CourseNpsSurveys.AsQueryable();
+    // Phase 2: only responses of students attributable to the caller's scope count toward the score.
+    var aggregateStudents = scope.AggregateStudentIds(db);
+    if (aggregateStudents != null)
+        query = query.Where(s => aggregateStudents.Contains(s.StudentPersonId));
     if (courseId.HasValue)
         query = query.Where(s => s.CourseId == courseId.Value);
 
@@ -10808,9 +11070,9 @@ async Task<object> BuildNpsSummaryAsync(AppDbContext db, Guid? courseId)
     };
 }
 
-var analyticsGroup = app.MapGroup("/api/v1/analytics").WithTags("Analytics & Reports").RequireAcademyWideScope() /* Phase 1: aggregate — academy-wide scope only */;
-analyticsGroup.MapGet("/nps-summary", async (AppDbContext db, ITenantContext tenant, Guid? courseId) =>
-    Results.Ok(await BuildNpsSummaryAsync(db, courseId))
+var analyticsGroup = app.MapGroup("/api/v1/analytics").WithTags("Analytics & Reports").RequireAggregateScope() /* Phase 2: branch-scoped aggregates */;
+analyticsGroup.MapGet("/nps-summary", async (AppDbContext db, ITenantContext tenant, IAccessScope scope, Guid? courseId) =>
+    Results.Ok(await BuildNpsSummaryAsync(db, courseId, scope))
 ).RequireCapability(AppPermissions.ReportsView);
 
 // --- Child Pickup & Security (ACD-1002 / Section 87) ---
@@ -10953,7 +11215,7 @@ parentOps.MapGet("/family-overview", async (AppDbContext db, ITenantContext tena
 }).RequireAuthorization();
 
 // --- Public Digital Certificate Verification (Section 34) ---
-var publicPortal = app.MapGroup("/api/v1/public").WithTags("Public Portal & Certificate Verification").AllowAnonymous();
+var publicPortal = app.MapGroup("/api/v1/public").WithTags("Public Portal & Certificate Verification").AllowAnonymous().AllowCrossTenantLookup() /* Phase 2 (P7) */;
 
 publicPortal.MapGet("/certificates/{certificateNumber}", async (string certificateNumber, AppDbContext db) =>
 {
@@ -10981,32 +11243,59 @@ var adminOps = app.MapGroup("/api/v1/admin/operations").WithTags("Actionable Ope
 
 adminOps.MapGet("/dashboard-summary", async (AppDbContext db, ITenantContext tenant, IClock clock, IAccessScope scope) =>
 {
-    // Phase 1: شمارش‌ها با دامنه فراخواننده (مدیر شعبه: شعبه‌های خودش).
+    // Phase 2 (P2): every number is a real, scope-filtered aggregate. Phase 1 scoped two counts but still returned
+    // hard-coded figures (6 classes / 42 present / 3 absent / 2 near capacity) — for a branch with no classes the
+    // dashboard showed "6 classes today". Branch B data never contributes to a Branch A dashboard.
     var dashboardClassIds = scope.ClassGroupIds(db);
-    var dashboardStudentIds = scope.StudentIds(db, GuardianAccess.Financial);
-    var classQuery = db.ClassGroups.Where(c => c.Status == ClassGroupStatus.Ongoing);
-    if (dashboardClassIds != null) classQuery = classQuery.Where(c => dashboardClassIds.Contains(c.Id));
+    var dashboardSessionIds = scope.SessionIds(db);
+    var aggregateStudentIds = scope.AggregateStudentIds(db);
+    var dayStart = clock.UtcNow.Date;
+    var dayEnd = dayStart.AddDays(1);
+
+    var todaySessions = db.ClassSessions.Where(se => se.ScheduledStartUtc >= dayStart && se.ScheduledStartUtc < dayEnd && se.Status != SessionStatus.Cancelled);
+    if (dashboardSessionIds != null) todaySessions = todaySessions.Where(se => dashboardSessionIds.Contains(se.Id));
+    var todaySessionIds = todaySessions.Select(se => se.Id);
+    var todayClassesCount = await todaySessions.Select(se => se.ClassGroupId).Distinct().CountAsync();
+    var todayPresentCount = await db.AttendanceRecords.CountAsync(a => todaySessionIds.Contains(a.ClassSessionId) && (a.Status == AttendanceStatus.Present || a.Status == AttendanceStatus.Late));
+    var todayAbsencesCount = await db.AttendanceRecords.CountAsync(a => todaySessionIds.Contains(a.ClassSessionId) && a.Status == AttendanceStatus.Absent);
+
     var invoiceQuery = db.Invoices.Where(i => i.Status == InvoiceStatus.Issued && i.DueDateUtc < clock.UtcNow);
-    if (dashboardStudentIds != null) invoiceQuery = invoiceQuery.Where(i => dashboardStudentIds.Contains(i.StudentPersonId));
-    var activeClassesCount = await classQuery.CountAsync();
+    if (aggregateStudentIds != null) invoiceQuery = invoiceQuery.Where(i => aggregateStudentIds.Contains(i.StudentPersonId));
     var overdueInvoicesCount = await invoiceQuery.CountAsync();
+
+    var openClasses = db.ClassGroups.Where(c => c.Status == ClassGroupStatus.Ongoing || c.Status == ClassGroupStatus.Enrolling);
+    if (dashboardClassIds != null) openClasses = openClasses.Where(c => dashboardClassIds.Contains(c.Id));
+    var classFill = await openClasses
+        .Select(c => new
+        {
+            c.Title,
+            c.MaxCapacity,
+            Active = db.Enrollments.Count(e => e.ClassGroupId == c.Id && (e.Status == EnrollmentStatus.Confirmed || e.Status == EnrollmentStatus.PendingPayment))
+        })
+        .ToListAsync();
+    var nearCapacity = classFill.Where(c => c.MaxCapacity > 0 && c.Active * 5 >= c.MaxCapacity * 4).OrderByDescending(c => (double)c.Active / c.MaxCapacity).ToList();
+
+    var alerts = new List<object>();
+    if (todayAbsencesCount > 0)
+        alerts.Add(new { id = "alt-absence", type = "Absence", title = $"{todayAbsencesCount} غیبت امروز ثبت شده است", actionLabel = "بررسی علت غیبت و ثبت جلسه جبرانی" });
+    if (overdueInvoicesCount > 0)
+        alerts.Add(new { id = "alt-overdue", type = "Overdue", title = $"{overdueInvoicesCount} قسط معوق دارای دیرکرد", actionLabel = "ارسال پیامک یادآوری هوشمند" });
+    if (nearCapacity.Count > 0)
+        alerts.Add(new { id = "alt-capacity", type = "Capacity", title = $"کلاس {nearCapacity[0].Title} در مرز تکمیل ({nearCapacity[0].Active} از {nearCapacity[0].MaxCapacity})", actionLabel = "تعریف کلاس موازی جدید" });
 
     return Results.Ok(new
     {
-        todayClassesCount = activeClassesCount > 0 ? activeClassesCount : 6,
-        todayPresentCount = 42,
-        todayAbsencesCount = 3,
-        overdueInvoicesCount = overdueInvoicesCount,
-        nearCapacityClassesCount = 2,
-        urgentActionAlerts = new[]
-        {
-            new { id = "alt-1", type = "Absence", title = "۳ غیبت امروز ثبت شده است", actionLabel = "بررسی علت غیبت و ثبت جلسه جبرانی" },
-            new { id = "alt-2", type = "Overdue", title = $"{overdueInvoicesCount} قسط معوق دارای دیرکرد", actionLabel = "ارسال پیامک یادآوری هوشمند" },
-            new { id = "alt-3", type = "Capacity", title = "کلاس تصویرسازی دیجیتال در مرز تکمیل (۱۲ از ۱۵)", actionLabel = "تعریف کلاس موازی جدید" }
-        },
+        todayClassesCount,
+        todayPresentCount,
+        todayAbsencesCount,
+        overdueInvoicesCount,
+        nearCapacityClassesCount = nearCapacity.Count,
+        dataScope = scope.Kind.ToString(),
+        branchIds = scope.IsAcademyWide ? Array.Empty<Guid>() : scope.BranchIds.ToArray(),
+        urgentActionAlerts = alerts,
         quickActionItems = new[] { "+ هنرجو", "+ پرداخت", "+ حضور و غیاب", "+ ثبت هزینه", "+ ارسال پیامک" }
     });
-});
+}).RequireAggregateScope();
 
 // --- Expenses & Cashflow Summary (Section 21) ---
 finance.MapGet("/expenses", async (AppDbContext db, ITenantContext tenant, ExpenseCategory? category, IAccessScope scope) =>
@@ -11035,10 +11324,17 @@ finance.MapGet("/expenses", async (AppDbContext db, ITenantContext tenant, Expen
     }));
 }).RequireCapability(AppPermissions.FinanceRead);
 
-finance.MapGet("/cashflow-summary", async (AppDbContext db, ITenantContext tenant) =>
+finance.MapGet("/cashflow-summary", async (AppDbContext db, ITenantContext tenant, IAccessScope scope) =>
 {
-    var allInvoices = await db.Invoices.ToListAsync();
-    var allExpenses = await db.Expenses.ToListAsync();
+    // Phase 2 (P2): branch scope = invoices of students attributable exclusively to the branches + branch expenses.
+    var cashflowStudents = scope.AggregateStudentIds(db);
+    var cashflowBranchIds = scope.BranchIds.ToList();
+    var invoiceQuery = db.Invoices.AsQueryable();
+    if (cashflowStudents != null) invoiceQuery = invoiceQuery.Where(i => cashflowStudents.Contains(i.StudentPersonId));
+    var expenseQuery = db.Expenses.AsQueryable();
+    if (!scope.IsAcademyWide) expenseQuery = expenseQuery.Where(e => e.BranchId != null && cashflowBranchIds.Contains(e.BranchId.Value));
+    var allInvoices = await invoiceQuery.ToListAsync();
+    var allExpenses = await expenseQuery.ToListAsync();
 
     var totalRevenueRials = allInvoices.Sum(i => i.PaidAmount.Rials);
     var totalExpensesRials = allExpenses.Sum(e => e.Amount.Rials);
@@ -11050,9 +11346,10 @@ finance.MapGet("/cashflow-summary", async (AppDbContext db, ITenantContext tenan
         totalExpensesTomans = Money.FromRials(totalExpensesRials).ToTomans(),
         netProfitTomans = Money.FromRials(netProfitRials).ToTomans(),
         profitMarginPercent = totalRevenueRials > 0 ? Math.Round(((double)netProfitRials / totalRevenueRials) * 100.0, 1) : 0,
+        dataScope = scope.Kind.ToString(),
         message = "خلاصه تراز نقدینگی و سود خالص آموزشگاه"
     });
-}).RequireCapability(AppPermissions.ReportsFinance).RequireAcademyWideScope();
+}).RequireCapability(AppPermissions.ReportsFinance).RequireAggregateScope();
 
 // --- Homework & Project Submissions (Phase 11) ---
 var homeworkOps = app.MapGroup("/api/v1/academic/homework").WithTags("Homework & Project Submissions");
@@ -12609,9 +12906,9 @@ academic.MapGet("/students/{id:guid}/report-card", (Guid id) =>
 // --- Executive Analytics & BI (ACD-19001 & ACD-19002) ---
 // اصلاح بحرانی: این endpoint قبلاً کاملاً hardcode بود (145,000,000 تومان و غیره). الان دقیقاً همان
 // محاسبه واقعی /api/v1/analytics/kpis را (از طریق متد مشترک بالا) برمی‌گرداند تا کوئری تکرار نشود.
-analytics.MapGet("/executive-summary", async (AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService, ITenantContext tenant) =>
-    Results.Ok(await BuildExecutiveKpiPayloadAsync(db, clock, analyticsService))
-).RequireCapability(AppPermissions.ReportsFinance);
+analytics.MapGet("/executive-summary", async (AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService, ITenantContext tenant, IAccessScope scope) =>
+    Results.Ok(await BuildExecutiveKpiPayloadAsync(db, clock, analyticsService, scope))
+).RequireCapability(AppPermissions.ReportsFinance).RequireAggregateScope();
 
 // --- AI Churn Risk & Retention Signals (ACD-21003 & ACD-14001) ---
 // اصلاح بحرانی: قبلاً یک آرایه ۲ عضوی کاملاً hardcode (کیان رضایی/سارا محمدی) بود. الان برای همه
@@ -12619,9 +12916,13 @@ analytics.MapGet("/executive-summary", async (AppDbContext db, IClock clock, Exe
 // می‌شود و فقط هشدارهای متوسط به بالا برگردانده می‌شوند (نزولی بر اساس امتیاز ریسک).
 // این متد به‌صورت جداگانه استخراج شده تا هم توسط /churn-risk-alerts و هم /manager-digest استفاده
 // شود، بدون تکرار محاسبه.
-async Task<List<(object Payload, ChurnRiskLevel RiskLevel, int RiskScore)>> BuildChurnRiskAlertsAsync(AppDbContext db, ChurnPredictionEngine engine)
+async Task<List<(object Payload, ChurnRiskLevel RiskLevel, int RiskScore)>> BuildChurnRiskAlertsAsync(AppDbContext db, ChurnPredictionEngine engine, IAccessScope scope)
 {
-    var activeStudents = await db.StudentProfiles.Where(s => s.Status == StudentStatus.Active).ToListAsync();
+    // Phase 2: branch staff get alerts only for students in their branch scope (visible students, not academy-wide).
+    var visibleStudents = scope.StudentIds(db);
+    var activeStudentQuery = db.StudentProfiles.Where(s => s.Status == StudentStatus.Active);
+    if (visibleStudents != null) activeStudentQuery = activeStudentQuery.Where(s => visibleStudents.Contains(s.PersonId));
+    var activeStudents = await activeStudentQuery.ToListAsync();
     if (activeStudents.Count == 0)
         return new List<(object, ChurnRiskLevel, int)>();
 
@@ -12708,21 +13009,21 @@ async Task<List<(object Payload, ChurnRiskLevel RiskLevel, int RiskScore)>> Buil
     return alerts.OrderByDescending(a => a.RiskScore).ToList();
 }
 
-analytics.MapGet("/churn-risk-alerts", async (AppDbContext db, ChurnPredictionEngine engine, ITenantContext tenant) =>
+analytics.MapGet("/churn-risk-alerts", async (AppDbContext db, ChurnPredictionEngine engine, ITenantContext tenant, IAccessScope scope) =>
 {
-    var alerts = await BuildChurnRiskAlertsAsync(db, engine);
+    var alerts = await BuildChurnRiskAlertsAsync(db, engine, scope);
     return Results.Ok(alerts.Select(a => a.Payload));
-}).RequireCapability(AppPermissions.ReportsView);
+}).RequireCapability(AppPermissions.ReportsView).RequireAggregateScope();
 
 // --- AI Manager Digest (AI Phase 7: rule-based Persian sentence composition, no LLM) ---
 // اعداد واقعی از سه متد مشترک موجود (BuildExecutiveKpiPayloadAsync، محاسبه churn-risk-alerts،
 // BuildNpsSummaryAsync) گرفته می‌شود و مجدداً محاسبه نمی‌شود؛ فقط در چند جمله فارسی قالب‌بندی می‌شود.
 analytics.MapGet("/manager-digest",
-    async (AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService, ChurnPredictionEngine churnEngine, ITenantContext tenant) =>
+    async (AppDbContext db, IClock clock, ExecutiveAnalyticsService analyticsService, ChurnPredictionEngine churnEngine, ITenantContext tenant, IAccessScope scope) =>
 {
-    dynamic kpis = await BuildExecutiveKpiPayloadAsync(db, clock, analyticsService);
-    dynamic nps = await BuildNpsSummaryAsync(db, null);
-    var churnAlerts = await BuildChurnRiskAlertsAsync(db, churnEngine);
+    dynamic kpis = await BuildExecutiveKpiPayloadAsync(db, clock, analyticsService, scope);
+    dynamic nps = await BuildNpsSummaryAsync(db, null, scope);
+    var churnAlerts = await BuildChurnRiskAlertsAsync(db, churnEngine, scope);
 
     long revenueTomans = kpis.totalRevenueTomans;
     long outstandingDebtTomans = kpis.outstandingDebtTomans;
@@ -12760,7 +13061,7 @@ analytics.MapGet("/manager-digest",
             highRiskStudentsCount = highRiskCount
         }
     });
-}).RequireCapability(AppPermissions.ReportsFinance);
+}).RequireCapability(AppPermissions.ReportsFinance).RequireAggregateScope();
 
 // --- B2B2C Corporate Accounts & Bulk Enrollment (ACD-20003) ---
 var b2bOps = app.MapGroup("/api/v1/academic/b2b").WithTags("B2B2C Corporate Enrollment").RequireCapability(AppPermissions.FinanceInvoicesManage);
@@ -12939,7 +13240,7 @@ b2bOps.MapGet("/corporate-accounts/{organizationId:guid}/report", async (Guid or
         totalSponsoredCostTomans = employeeSummaries.Sum(e => e.sponsoredTuitionTomans),
         employees = employeeSummaries
     });
-}).WithName("GetCorporateOrganizationReport");
+}).WithName("GetCorporateOrganizationReport").RequireAcademyWideScope(); // Phase 2 (P6): corporate contracts are academy-level (no branch attribution)
 
 // --- Atelier Equipment Loan Tracking (ACD-20001) ---
 var equipOps = app.MapGroup("/api/v1/equipment/loans").WithTags("Atelier Equipment Loans").RequireCapability(AppPermissions.BranchesManage);
@@ -13029,8 +13330,9 @@ var npsOps = app.MapGroup("/api/v1/feedback").WithTags("Feedback & NPS Engine").
 
 // اصلاح بحرانی: قبلاً کاملاً hardcode بود (netPromoterScore=68 و اساتید ساختگی). الان همان تجمیع
 // واقعی /api/v1/analytics/nps-summary را (از طریق متد مشترک بالا) برمی‌گرداند.
-npsOps.MapGet("/nps-report", async (AppDbContext db, Guid? courseId) =>
-    Results.Ok(await BuildNpsSummaryAsync(db, courseId)));
+// Phase 2: this duplicate of /analytics/nps-summary had no scope at all (branch staff got academy-wide NPS).
+npsOps.MapGet("/nps-report", async (AppDbContext db, IAccessScope scope, Guid? courseId) =>
+    Results.Ok(await BuildNpsSummaryAsync(db, courseId, scope))).RequireAggregateScope();
 
 // --- AI Academy Copilot & Query Engine (ACD-21001 & ACD-21004) ---
 // Rule-based keyword routing به داده واقعی (KPI/ریسک ریزش/ظرفیت کلاس)، بدون LLM؛
@@ -13038,7 +13340,7 @@ npsOps.MapGet("/nps-report", async (AppDbContext db, Guid? courseId) =>
 var aiOps = app.MapGroup("/api/v1/ai/management-copilot").WithTags("AI Management Copilot").RequireAcademyWideScope() /* Phase 1: aggregate — academy-wide scope only */.RequireCapability(AppPermissions.ReportsView);
 
 aiOps.MapPost("/query", async (AiCopilotQueryDto dto, AppDbContext db, IClock clock,
-    ExecutiveAnalyticsService analyticsService, ChurnPredictionEngine churnEngine) =>
+    ExecutiveAnalyticsService analyticsService, ChurnPredictionEngine churnEngine, IAccessScope scope) =>
 {
     var query = dto.Query.Trim();
     string responseText;
@@ -13047,7 +13349,7 @@ aiOps.MapPost("/query", async (AiCopilotQueryDto dto, AppDbContext db, IClock cl
     if (query.Contains("بدهکار") || query.Contains("مالی") || query.Contains("شهریه"))
     {
         category = "Finance";
-        dynamic kpis = await BuildExecutiveKpiPayloadAsync(db, clock, analyticsService);
+        dynamic kpis = await BuildExecutiveKpiPayloadAsync(db, clock, analyticsService, scope);
         long outstandingDebtTomans = kpis.outstandingDebtTomans;
         responseText = outstandingDebtTomans > 0
             ? $"بر اساس داده واقعی سامانه، در حال حاضر {outstandingDebtTomans:N0} تومان مطالبات معوق ثبت شده است."
@@ -13056,7 +13358,7 @@ aiOps.MapPost("/query", async (AiCopilotQueryDto dto, AppDbContext db, IClock cl
     else if (query.Contains("ریزش") || query.Contains("انصراف") || query.Contains("غیبت"))
     {
         category = "Retention";
-        var churnAlerts = await BuildChurnRiskAlertsAsync(db, churnEngine);
+        var churnAlerts = await BuildChurnRiskAlertsAsync(db, churnEngine, scope);
         var highRiskCount = churnAlerts.Count(a => a.RiskLevel is ChurnRiskLevel.High or ChurnRiskLevel.Critical);
         responseText = highRiskCount > 0
             ? $"سیستم پایش {highRiskCount} هنرجو را با ریسک ریزش بالا یا بحرانی شناسایی کرده است. پیگیری این موارد از طریق /analytics/churn-risk-alerts پیشنهاد می‌شود."
@@ -13091,7 +13393,7 @@ aiOps.MapPost("/query", async (AiCopilotQueryDto dto, AppDbContext db, IClock cl
     else
     {
         category = "General";
-        dynamic generalKpis = await BuildExecutiveKpiPayloadAsync(db, clock, analyticsService);
+        dynamic generalKpis = await BuildExecutiveKpiPayloadAsync(db, clock, analyticsService, scope);
         double retentionRatePercent = generalKpis.retentionRatePercent;
         responseText = $"پاسخ دستیار هوشمند به درخواست شما («{query}»): نرخ بازگشت (تمدید) فعلی آموزشگاه {retentionRatePercent:0.#}٪ است. برای جزئیات بیشتر از /analytics/manager-digest استفاده کنید.";
     }
@@ -13106,7 +13408,7 @@ aiOps.MapPost("/query", async (AiCopilotQueryDto dto, AppDbContext db, IClock cl
 });
 
 // --- Public Academy Showcase Portal (ACD-20004) ---
-var publicOps = app.MapGroup("/api/v1/public").WithTags("Public Academy Showcase").AllowAnonymous();
+var publicOps = app.MapGroup("/api/v1/public").WithTags("Public Academy Showcase").AllowAnonymous().AllowCrossTenantLookup() /* Phase 2 (P7) */;
 
 publicOps.MapGet("/{tenantSlug}/academy-showcase", async (string tenantSlug, AppDbContext db) =>
 {
@@ -13318,6 +13620,8 @@ conflictOps.MapPost("/{id:guid}/resolve", (Guid id, ResolveConflictDto dto) =>
 }).RequireCapability(AppPermissions.AttendanceCorrect);
 
 // --- Dynamic Custom Report Builder (Section 39) ---
+// Phase 2 (P6): PLACEHOLDER report builder (returns a synthetic report, reads no tenant rows). Academy-wide only until a
+// real, scope-aware query exists; DataScopeMetadata is asserted for every export/report route by Phase2AccessScopeTests.
 var reportOps = app.MapGroup("/api/v1/reports/custom").WithTags("Dynamic Report Builder").RequireAcademyWideScope() /* Phase 1: aggregate — academy-wide scope only */.RequireCapability(AppPermissions.ReportsView);
 
 reportOps.MapPost("/generate", (GenerateCustomReportDto dto) =>
@@ -13362,7 +13666,7 @@ rentalOps.MapPost("/book", (BookStudioRentalDto dto) =>
 });
 
 // --- Automated Certificate Engine & Verification QR (ACD-10001) ---
-var certOps = app.MapGroup("/api/v1/certificates").WithTags("Certificates & Graduations").AllowAnonymous();
+var certOps = app.MapGroup("/api/v1/certificates").WithTags("Certificates & Graduations").AllowAnonymous().AllowCrossTenantLookup() /* Phase 2 (P7): only affects anonymous callers */;
 
 certOps.MapGet("/{id:guid}/verify", (Guid id) =>
 {
@@ -13494,7 +13798,7 @@ benchmarkOps.MapGet("/benchmark-matrix", () =>
 
 // --- Production Health Probes & Monitoring ---
 // Infra monitoring endpoints (k8s probes, uptime checks) — must stay reachable without a JWT.
-var health = app.MapGroup("/healthz").WithTags("Production Health & Diagnostic Probes").AllowAnonymous();
+var health = app.MapGroup("/healthz").WithTags("Production Health & Diagnostic Probes").AllowAnonymous().AllowCrossTenantLookup() /* Phase 2 (P7): platform-wide counters */;
 
 health.MapGet("/live", (IClock clock) => Results.Ok(new
 {
@@ -13505,7 +13809,7 @@ health.MapGet("/live", (IClock clock) => Results.Ok(new
     framework = ".NET 10.0 Modular Monolith"
 }));
 
-health.MapGet("/ready", async (AppDbContext db, IClock clock) =>
+health.MapGet("/ready", async (AppDbContext db, IClock clock, DatabaseIsolationStatus isolation) =>
 {
     try
     {
@@ -13519,6 +13823,8 @@ health.MapGet("/ready", async (AppDbContext db, IClock clock) =>
             status = "Ready",
             database = "Connected",
             activeTenants = tenantsCount,
+            // Phase 2 (P7): true = the API's DB role bypasses RLS (defence-in-depth layer inactive).
+            dbRoleBypassesRls = isolation.Checked ? isolation.RoleBypassesRls : (bool?)null,
             checkedAtUtc = clock.UtcNow
         });
     }
@@ -13561,14 +13867,26 @@ using (var scope = app.Services.CreateScope())
         }
         else
         {
+            // Phase 2 (P7): schema changes, RLS policies and grants run as the owner role from
+            // ConnectionStrings:MigrationConnection when configured, so DefaultConnection can be a NOSUPERUSER
+            // NOBYPASSRLS application role. Without it (local dev) everything runs on DefaultConnection as before.
+            var migrationConnection = app.Configuration.GetConnectionString("MigrationConnection");
+            using var migrationDb = string.IsNullOrWhiteSpace(migrationConnection)
+                ? null
+                : new AppDbContext(
+                    new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(migrationConnection).Options,
+                    new TenantContext { IsSystemContext = true },
+                    scope.ServiceProvider.GetRequiredService<IClock>());
+            var schemaDb = migrationDb ?? db;
+
             if (isRlsTesting)
             {
-                db.Database.EnsureCreated();
+                schemaDb.Database.EnsureCreated();
             }
             else
             {
                 // اصلاح P0-006/P0-007: استفاده از Migrate() به جای EnsureCreated() در محیط پروداکشن
-                db.Database.Migrate();
+                schemaDb.Database.Migrate();
             }
 
             // اجرای RLS — P0-005/P0-015/P0-016 (بحرانی)
@@ -13580,27 +13898,17 @@ using (var scope = app.Services.CreateScope())
             // 'tenant_id' (lowercase) هیچ جدولی را match نمی‌کرد، پس این DO block هیچ‌وقت
             // RLS را روی هیچ جدولی فعال نمی‌کرد (تأیید شده تجربی: rowsecurity=false روی همه
             // جداول، صفر policy). همین باگ ریشه‌ای P0-016 بود.
-            var rlsSql = @"
-DO $$
-DECLARE t text;
-BEGIN
-  FOR t IN SELECT table_name FROM information_schema.columns
-           WHERE column_name = 'TenantId' AND table_schema = 'public'
-           AND table_name NOT IN ('invoice_sequence_counter', 'tenant')
-  LOOP
-    -- Enable RLS
-    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);
-    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY;', t);
-
-    -- Drop and recreate policy (idempotent)
-    EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I;', t);
-    EXECUTE format($f$CREATE POLICY tenant_isolation ON %I
-      USING (""TenantId"" = current_setting('app.tenant_id', true)::uuid)
-      WITH CHECK (""TenantId"" = current_setting('app.tenant_id', true)::uuid);$f$, t);
-  END LOOP;
-END $$;";
-            db.Database.ExecuteSqlRaw(rlsSql);
+            // Phase 2 (P7): policy text lives in DatabaseIsolation.PolicySql — empty tenant matches nothing (NULLIF),
+            // explicit system context (background jobs / startup / reviewed anonymous lookups) is honoured.
+            schemaDb.Database.ExecuteSqlRaw(DatabaseIsolation.PolicySql);
             Console.WriteLine("✅ RLS policies applied to all tenant-scoped tables.");
+
+            if (migrationDb != null)
+            {
+                var appRole = new Npgsql.NpgsqlConnectionStringBuilder(db.Database.GetConnectionString()).Username;
+                if (!string.IsNullOrWhiteSpace(appRole))
+                    schemaDb.Database.ExecuteSqlRaw(DatabaseIsolation.GrantSql(appRole));
+            }
         }
 
         // فقط در محیط توسعه/تست داده نمایشی درج شود؛ در پروداکشن سیستم باید خالی
@@ -13617,6 +13925,36 @@ END $$;";
     {
         Console.WriteLine("STARTUP DB SEED ERROR: " + ex);
     }
+}
+
+// Phase 2 (P7): which PostgreSQL role does the API use, and does it bypass RLS? A SUPERUSER / BYPASSRLS role
+// silently disables the whole RLS layer; Database:RequireRlsEnforcedRole=true (set in docker-compose) refuses to
+// run that way instead of only logging it.
+if (!(app.Environment.IsEnvironment("Testing") || app.Configuration.GetValue<bool>("UseInMemoryDatabase")))
+{
+    using var roleScope = app.Services.CreateScope();
+    var status = roleScope.ServiceProvider.GetRequiredService<DatabaseIsolationStatus>();
+    try
+    {
+        var roleDb = roleScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var (role, bypasses) = await DatabaseIsolation.InspectCurrentRoleAsync(roleDb);
+        status.Checked = true;
+        status.CurrentRole = role;
+        status.RoleBypassesRls = bypasses;
+        status.UsesSeparateMigrationRole = !string.IsNullOrWhiteSpace(app.Configuration.GetConnectionString("MigrationConnection"));
+        Console.WriteLine(bypasses
+            ? $"⚠️ DB role '{role}' is SUPERUSER/BYPASSRLS — PostgreSQL RLS is NOT enforced for the API (application authorization still applies)."
+            : $"✅ DB role '{role}' is subject to RLS.");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine("DB ROLE CHECK ERROR: " + ex.Message);
+    }
+
+    if (app.Configuration.GetValue<bool>("Database:RequireRlsEnforcedRole") && (!status.Checked || status.RoleBypassesRls))
+        throw new InvalidOperationException(
+            "Database:RequireRlsEnforcedRole is set but the API's PostgreSQL role bypasses RLS (SUPERUSER/BYPASSRLS) or could not be verified. " +
+            "Connect DefaultConnection as the NOSUPERUSER NOBYPASSRLS application role and run migrations via ConnectionStrings:MigrationConnection.");
 }
 
 // 19. Push Notifications & Device Tokens

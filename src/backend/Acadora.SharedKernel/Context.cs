@@ -17,6 +17,14 @@ public interface ITenantContext
     /// (BackgroundServiceها، Seed هنگام Startup) این پرچم را روشن می‌کند تا Query Filterها دور زده شوند.
     /// </summary>
     bool IsSystemContext { get; }
+    /// <summary>
+    /// Phase 2 (P7): PostgreSQL RLS only — lets a reviewed anonymous endpoint (login, OTP, token refresh, onboarding,
+    /// public certificate verification / showcase, payment callback, health) read across tenants at the database
+    /// level, because it must find the tenant first. EF query filters are NOT affected (those handlers already use
+    /// IgnoreQueryFilters with explicit predicates). Set per request by <c>AllowCrossTenantLookup()</c>; never for
+    /// authenticated routes.
+    /// </summary>
+    bool AllowCrossTenantDbLookup { get; }
     Guid TenantId { get; }
     /// <summary>شخص (Person) کاربر احراز هویت‌شده — از دیتابیس/Claim، هرگز از بدنه درخواست.</summary>
     Guid? PersonId { get; }
@@ -33,6 +41,7 @@ public interface ITenantContext
 public class TenantContext : ITenantContext
 {
     public bool IsSystemContext { get; set; }
+    public bool AllowCrossTenantDbLookup { get; set; }
     public Guid TenantId { get; set; }
     public Guid? PersonId { get; set; }
     /// <summary>

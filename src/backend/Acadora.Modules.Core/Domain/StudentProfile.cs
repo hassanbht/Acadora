@@ -44,8 +44,23 @@ public sealed class StudentProfile : AggregateRoot<Guid>
     public string? EmergencyContactPhone { get; private set; }
     public string? EmergencyContactRelationship { get; private set; }
     public string? InternalNotes { get; private set; }
+    /// <summary>
+    /// Phase 2 (P3): explicit branch attribution for a student who has no enrollment yet ("unassigned intake").
+    /// Set only by authorized staff through the audited assign-branch workflow; branch-scoped staff see a student
+    /// when they have an enrollment in one of the staff's branches OR this home branch is one of them.
+    /// </summary>
+    public Guid? HomeBranchId { get; private set; }
 
     private StudentProfile() { }
+
+    public Result AssignHomeBranch(Guid branchId)
+    {
+        if (branchId == Guid.Empty)
+            return Error.Validation("student.branch_required", "شعبه الزامی است");
+        HomeBranchId = branchId;
+        UpdatedAtUtc = DateTime.UtcNow;
+        return Result.Success();
+    }
 
     public static Result<StudentProfile> Create(
         Guid tenantId,

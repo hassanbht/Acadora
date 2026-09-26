@@ -234,6 +234,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<EquipmentAsset> EquipmentAssets => Set<EquipmentAsset>();
     public DbSet<EquipmentLoanRecord> EquipmentLoanRecords => Set<EquipmentLoanRecord>();
     public DbSet<PersonDocument> PersonDocuments => Set<PersonDocument>();
+    public DbSet<StoredFileRecord> StoredFiles => Set<StoredFileRecord>();
     public DbSet<PkiSignedDocumentToken> PkiSignedDocumentTokens => Set<PkiSignedDocumentToken>();
     public DbSet<WebhookSubscription> WebhookSubscriptions => Set<WebhookSubscription>();
 
@@ -401,6 +402,7 @@ public sealed class AppDbContext : DbContext
             b.ToTable("student_profile");
             b.HasKey(x => x.Id);
             b.HasIndex(x => new { x.TenantId, x.PersonId }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.HomeBranchId });
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -1229,6 +1231,20 @@ public sealed class AppDbContext : DbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.DepositAmount).HasConversion(moneyConverter);
             b.Property(x => x.OverdueFinePaid).HasConversion(moneyConverter);
+            b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
+        });
+
+        // Phase 2 (P0): file ownership record — every download/delete authorizes against this row.
+        modelBuilder.Entity<StoredFileRecord>(b =>
+        {
+            b.ToTable("stored_file");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Category).HasMaxLength(64);
+            b.Property(x => x.OriginalFileName).HasMaxLength(260);
+            b.Property(x => x.ContentType).HasMaxLength(128);
+            b.Property(x => x.StorageKey).HasMaxLength(512);
+            b.HasIndex(x => new { x.TenantId, x.OwnerPersonId });
+            b.HasIndex(x => new { x.TenantId, x.ClassGroupId });
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 

@@ -36,6 +36,34 @@ public class OfflineSyncIntegrationTests : IClassFixture<AcadoraApiTestFactory>
     {
         await AuthenticateAsync();
 
+        // Phase 2 (P1): this test used to push "attendance.record" for a random, non-existent session and expected
+        // "Applied" — the server answered Applied for every command without writing anything. Commands are now really
+        // applied and validated, so the command targets a real session with an enrolled student. The idempotency
+        // assertions (second push = Duplicate, one log row) are unchanged.
+        Guid sessionId, studentId;
+        using (var seedScope = _factory.Services.CreateScope())
+        {
+            var seedDb = seedScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var branch = await seedDb.Branches.FirstAsync();
+            var classGroup = Acadora.Modules.Academic.Domain.ClassGroup.Create(
+                branch.TenantId, branch.Id, Guid.NewGuid(), Guid.NewGuid(), "کلاس همگام‌سازی", "SYNC-" + Guid.NewGuid().ToString("N")[..4],
+                1, 10, DateTime.UtcNow.AddDays(-7)).Value;
+            seedDb.ClassGroups.Add(classGroup);
+            var session = Acadora.Modules.Academic.Domain.ClassSession.Create(
+                classGroup.TenantId, classGroup.Id, new Random().Next(100000, 999999),
+                DateTime.UtcNow.AddMinutes(5), DateTime.UtcNow.AddHours(1), classGroup.TeacherPersonId).Value;
+            seedDb.ClassSessions.Add(session);
+            var student = Acadora.Modules.Core.Domain.Person.Create(
+                classGroup.TenantId, "همگام", "آزمون", Acadora.Modules.Core.Domain.PersonType.Student).Value;
+            seedDb.Persons.Add(student);
+            seedDb.Enrollments.Add(Acadora.Modules.Academic.Domain.Enrollment.Create(
+                classGroup.TenantId, student.Id, classGroup.Id, Acadora.Modules.Academic.Domain.EnrollmentType.FullCourse,
+                Acadora.SharedKernel.Money.FromTomans(100_000), 10).Value);
+            await seedDb.SaveChangesAsync();
+            sessionId = session.Id;
+            studentId = student.Id;
+        }
+
         var commandId = Guid.NewGuid();
         var payload = new
         {
@@ -46,8 +74,8 @@ public class OfflineSyncIntegrationTests : IClassFixture<AcadoraApiTestFactory>
                 {
                     CommandId = commandId,
                     CommandType = "attendance.record",
-                    AggregateId = (Guid?)Guid.NewGuid(),
-                    PayloadJson = "{\"status\":\"Present\"}",
+                    AggregateId = (Guid?)sessionId,
+                    PayloadJson = "{\"studentPersonId\":\"" + studentId + "\",\"status\":\"Present\"}",
                     ClientCreatedAtUtc = DateTime.UtcNow,
                     DeviceId = "tablet-teacher-201",
                     BaseVersion = 1,

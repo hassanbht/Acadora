@@ -65,6 +65,8 @@ public interface IAccessScope
     IQueryable<Guid>? SessionIds(AppDbContext db);
     /// <summary>Enrollment ids the caller may see; <c>null</c> = unrestricted within the tenant.</summary>
     IQueryable<Guid>? EnrollmentIds(AppDbContext db);
+    /// <summary>Phase 2: students allowed to contribute to aggregates (branch-exclusive); <c>null</c> = unrestricted.</summary>
+    IQueryable<Guid>? AggregateStudentIds(AppDbContext db);
 
     Task<bool> CanAccessStudentAsync(AppDbContext db, Guid studentPersonId, GuardianAccess need = GuardianAccess.Any, CancellationToken ct = default);
     Task<bool> CanAccessClassAsync(AppDbContext db, Guid classGroupId, CancellationToken ct = default);
@@ -163,12 +165,12 @@ public sealed class AccessScope : IAccessScope
                 var branchIds = _branchIds.ToList();
                 var branchClassIds = db.ClassGroups.Where(c => branchIds.Contains(c.BranchId)).Select(c => c.Id);
                 var inBranch = db.Enrollments.Where(e => branchClassIds.Contains(e.ClassGroupId)).Select(e => e.StudentPersonId);
-                var enrolledAnywhere = db.Enrollments.Select(e => e.StudentPersonId);
-                // A student has no branch column; branch membership = an enrollment in a class of that branch.
-                // Students with no enrollment at all (fresh intake) have no branch yet and stay visible to
-                // branch staff so they can be enrolled — documented limitation until Registration (Phase 5).
+                // Phase 2 (P3): branch membership = an enrollment in a class of the branch OR an explicit home branch
+                // (StudentProfile.HomeBranchId, set through the audited assign-branch workflow). A student with
+                // neither is "unassigned" and is NOT visible through normal branch endpoints any more — only through
+                // GET /api/v1/people/students/unassigned (minimal fields) until staff assign a branch.
                 return db.StudentProfiles
-                    .Where(s => inBranch.Contains(s.PersonId) || !enrolledAnywhere.Contains(s.PersonId))
+                    .Where(s => inBranch.Contains(s.PersonId) || (s.HomeBranchId != null && branchIds.Contains(s.HomeBranchId.Value)))
                     .Select(s => s.PersonId);
             }
             case DataScopeKind.Teacher:
@@ -263,6 +265,41 @@ public sealed class AccessScope : IAccessScope
         }
     }
 
+    /// <summary>
+    /// Phase 2 (P2): students whose data may contribute to an AGGREGATE for this caller. For branch scope a student
+    /// counts only when every non-cancelled enrollment is in an allowed branch (or, with no enrollment, the home
+    /// branch is allowed) — so a student also enrolled in another branch never adds that branch's money/attendance
+    /// to this branch's totals. Invoices have no branch/enrollment column, so this exclusive rule is what keeps
+    /// Branch B revenue out of Branch A totals. <c>null</c> = unrestricted (academy-wide).
+    /// </summary>
+    public IQueryable<Guid>? AggregateStudentIds(AppDbContext db)
+    {
+        if (Kind == DataScopeKind.AcademyWide) return null;
+        if (Kind != DataScopeKind.Branch) return StudentIds(db, GuardianAccess.Financial) ?? Empty(db);
+
+        var branchIds = _branchIds.ToList();
+        var outsideClassIds = db.ClassGroups.Where(c => !branchIds.Contains(c.BranchId)).Select(c => c.Id);
+        var insideClassIds = db.ClassGroups.Where(c => branchIds.Contains(c.BranchId)).Select(c => c.Id);
+        var liveEnrollments = db.Enrollments.Where(e => e.Status != EnrollmentStatus.Cancelled);
+        var enrolledOutside = liveEnrollments.Where(e => outsideClassIds.Contains(e.ClassGroupId)).Select(e => e.StudentPersonId);
+        var enrolledInside = liveEnrollments.Where(e => insideClassIds.Contains(e.ClassGroupId)).Select(e => e.StudentPersonId);
+        var enrolledAnywhere = liveEnrollments.Select(e => e.StudentPersonId);
+        return db.StudentProfiles
+            .Where(s => !enrolledOutside.Contains(s.PersonId) &&
+                        (enrolledInside.Contains(s.PersonId) ||
+                         (!enrolledAnywhere.Contains(s.PersonId) && s.HomeBranchId != null && branchIds.Contains(s.HomeBranchId.Value))))
+            .Select(s => s.PersonId);
+    }
+
+    /// <summary>Phase 2 (P3): students with no enrollment and no home branch — not attributable to any branch.</summary>
+    public static IQueryable<Guid> UnassignedStudentIds(AppDbContext db)
+    {
+        var enrolledAnywhere = db.Enrollments.Select(e => e.StudentPersonId);
+        return db.StudentProfiles
+            .Where(s => s.HomeBranchId == null && !enrolledAnywhere.Contains(s.PersonId))
+            .Select(s => s.PersonId);
+    }
+
     public async Task<bool> CanAccessEnrollmentAsync(AppDbContext db, Guid enrollmentId, CancellationToken ct = default)
     {
         var ids = EnrollmentIds(db);
@@ -350,18 +387,25 @@ public sealed class AccessScopeMiddleware
 
         if (personId is { } pid)
         {
-            personType = await db.Persons.IgnoreQueryFilters().AsNoTracking()
+            // Phase 2 (§31): person type + teacher-profile existence in ONE round trip (was two). Still per request —
+            // nothing is cached across requests, so role/branch/deactivation changes apply on the next call.
+            var personRow = await db.Persons.IgnoreQueryFilters().AsNoTracking()
                 .Where(p => p.Id == pid && p.TenantId == tenantId && p.DeletedAtUtc == null)
-                .Select(p => (PersonType?)p.Type)
+                .Select(p => new
+                {
+                    p.Type,
+                    HasTeacherProfile = db.TeacherProfiles.IgnoreQueryFilters()
+                        .Any(t => t.PersonId == pid && t.TenantId == tenantId && t.DeletedAtUtc == null)
+                })
                 .FirstOrDefaultAsync(context.RequestAborted);
-            if (personType == null)
+            personType = personRow?.Type;
+            if (personRow == null)
             {
                 personId = null; // person row missing / other tenant — treat as unlinked, never trust it
             }
             else
             {
-                hasTeacherProfile = await db.TeacherProfiles.IgnoreQueryFilters()
-                    .AnyAsync(t => t.PersonId == pid && t.TenantId == tenantId && t.DeletedAtUtc == null, context.RequestAborted);
+                hasTeacherProfile = personRow.HasTeacherProfile;
                 // Branch assignment is canonical on AppUser.AssignedBranchIds; the staff screen writes to
                 // StaffProfile.AssignedBranchIds, so both are honoured.
                 var staffProfile = await db.StaffProfiles.IgnoreQueryFilters().AsNoTracking()

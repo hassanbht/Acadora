@@ -4906,6 +4906,84 @@ namespace Acadora.Infrastructure.Migrations
                     b.ToTable("staff_time_log", (string)null);
                 });
 
+            modelBuilder.Entity("Acadora.Modules.Core.Domain.StoredFileRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("ClassGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)");
+
+                    b.Property<Guid?>("OwnerPersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Sha256Hash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UploadedByPersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UploadedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Visibility")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ClassGroupId");
+
+                    b.HasIndex("TenantId", "OwnerPersonId");
+
+                    b.ToTable("stored_file", (string)null);
+                });
+
             modelBuilder.Entity("Acadora.Modules.Core.Domain.StudentAccessEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5034,6 +5112,9 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<string>("GradeLevel")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("HomeBranchId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("InternalNotes")
                         .HasColumnType("text");
 
@@ -5062,6 +5143,8 @@ namespace Acadora.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "HomeBranchId");
 
                     b.HasIndex("TenantId", "PersonId")
                         .IsUnique();

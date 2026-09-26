@@ -433,6 +433,13 @@ class AppDatabase extends _$AppDatabase {
     await delete(localAttendanceRecords).go();
     await delete(localKeyValueCache).go();
   }
+
+  /// Phase 2 (§30): everything cached for the signed-in user, but NOT the owner-tagged outbox.
+  Future<void> clearUserScopedCache() async {
+    await delete(localClassSessions).go();
+    await delete(localAttendanceRecords).go();
+    await delete(localKeyValueCache).go();
+  }
 }
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {

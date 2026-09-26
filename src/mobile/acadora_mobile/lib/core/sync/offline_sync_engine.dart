@@ -5,6 +5,7 @@ import '../database/local_database.dart';
 import '../device/device_identity.dart';
 import '../network/api_client.dart';
 import '../result.dart';
+import 'sync_ownership.dart';
 
 final offlineSyncEngineProvider = Provider<OfflineSyncEngine>((ref) {
   final apiClient = ref.watch(apiClientProvider);
@@ -82,8 +83,18 @@ class OfflineSyncEngine {
   OfflineSyncEngine(this._apiClient, this._database);
 
   /// ارسال تمام دستورات معلق در صف Outbox محلی به سرور
+  /// Phase 2: only commands recorded by the currently signed-in user are replayed (never another user's command
+  /// under this user's token). Commands with a pre-Phase-2 id (not a GUID) were never accepted by the server and
+  /// have no recorded owner; they are marked failed with an actionable message instead of blocking the queue.
   Future<Result<OfflineSyncResult>> pushPendingCommands() async {
-    final pendingCommands = await _database.getPendingCommands();
+    final allPending = await _database.getPendingCommands();
+    for (final legacy in allPending.where((c) => !SyncOwnership.isGuid(c.commandId))) {
+      await _database.markCommandFailed(legacy.commandId,
+          'این رکورد با نسخه قدیمی برنامه ثبت شده و قابل ارسال نیست؛ لطفاً حضور و غیاب این جلسه را دوباره ثبت کنید');
+    }
+    final pendingCommands = allPending
+        .where((c) => SyncOwnership.isGuid(c.commandId) && c.ownerUserId == SyncOwnership.currentUserId)
+        .toList();
     if (pendingCommands.isEmpty) {
       return Result.success(const OfflineSyncResult(
         totalCommands: 0,
@@ -144,6 +155,51 @@ class OfflineSyncEngine {
     }
   }
 
+  /// Phase 2: sends ONE just-recorded command through the same idempotent /sync/commands path and returns the
+  /// server's verdict (`Applied`, `Duplicate`, `Rejected`, `Conflict`), updating the local outbox row. A network
+  /// failure is returned as a failure and the command stays queued for the next sync.
+  Future<Result<({String status, String? message})>> pushCommand(LocalSyncCommand command) async {
+    final deviceId = await DeviceIdentity.instance.getOrCreateDeviceId();
+    final result = await _apiClient.post<Map<String, dynamic>>(
+      '/api/v1/sync/commands',
+      data: {
+        'deviceId': deviceId,
+        'commands': [command.toServerEnvelope(deviceId)],
+      },
+      fromJson: (json) => json as Map<String, dynamic>,
+    );
+    if (result.isFailure) return Result.failure(result.error);
+
+    final results = (result.value['results'] as List<dynamic>?) ?? const [];
+    final match = results.cast<Map<String, dynamic>>().firstWhere(
+          (r) => r['commandId'] == command.commandId,
+          orElse: () => const {'status': 'Rejected', 'errorMessage': 'پاسخ سرور برای این دستور یافت نشد'},
+        );
+    final status = match['status'] as String? ?? 'Rejected';
+    final message = match['errorMessage'] as String?;
+    if (status == 'Applied' || status == 'Duplicate') {
+      await _database.markCommandSynced(command.commandId);
+    } else if (status == 'Conflict') {
+      await _database.markCommandConflict(command.commandId, message ?? 'تعارض داده با سرور');
+    } else {
+      await _database.markCommandFailed(command.commandId, message ?? 'دستور توسط سرور رد شد');
+    }
+    return Result.success((status: status, message: message));
+  }
+
+  /// Builds an owner-tagged command with a GUID idempotency key (generated once, reused on every retry).
+  static LocalSyncCommand newCommand(String commandType, String aggregateId, Map<String, dynamic> payload) =>
+      LocalSyncCommand(
+        commandId: SyncOwnership.newCommandId(),
+        commandType: commandType,
+        aggregateId: aggregateId,
+        payload: {
+          ...payload,
+          if (SyncOwnership.currentUserId != null) SyncOwnership.ownerPayloadKey: SyncOwnership.currentUserId,
+        },
+        createdAtUtc: DateTime.now().toUtc(),
+      );
+
   /// دریافت آخرین تغییرات ثبت‌شده روی سرور (Delta Sync with Cursor)
   Future<Result<PullChangesResult>> pullServerChanges(
       {int? cursor, int limit = 50}) async {
@@ -203,30 +259,19 @@ class OfflineSyncEngine {
   /// ثبت دستور حضور و غیاب در صف محلی (اصلاح تایپو UtcNow)
   Future<void> enqueueAttendanceCommand(
       String sessionId, dynamic attendancePayload) async {
-    final command = LocalSyncCommand(
-      commandId: 'att-${DateTime.now().millisecondsSinceEpoch}',
-      commandType: 'MarkAttendance',
-      aggregateId: sessionId,
-      payload: {'sessionId': sessionId, 'attendance': attendancePayload},
-      createdAtUtc: DateTime.now().toUtc(),
-    );
+    final command = newCommand('MarkAttendance', sessionId,
+        {'sessionId': sessionId, 'attendance': attendancePayload});
     await _database.enqueueCommand(command);
   }
 
   /// ثبت دستور تأیید ژورنال کلاسی در صف محلی (اصلاح تایپو UtcNow)
   Future<void> enqueueJournalConfirmationCommand(
       String sessionId, String topics, String homework) async {
-    final command = LocalSyncCommand(
-      commandId: 'cnf-${DateTime.now().millisecondsSinceEpoch}',
-      commandType: 'ConfirmSessionJournal',
-      aggregateId: sessionId,
-      payload: {
-        'sessionId': sessionId,
-        'topicsCovered': topics,
-        'homeworkAssigned': homework,
-      },
-      createdAtUtc: DateTime.now().toUtc(),
-    );
+    final command = newCommand('ConfirmSessionJournal', sessionId, {
+      'sessionId': sessionId,
+      'topicsCovered': topics,
+      'homeworkAssigned': homework,
+    });
     await _database.enqueueCommand(command);
   }
 }

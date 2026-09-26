@@ -32,6 +32,7 @@ public sealed class AppDbContextDesignTimeFactory : IDesignTimeDbContextFactory<
 internal sealed class DesignTimeTenantContext : ITenantContext
 {
     public bool IsSystemContext => true;
+    public bool AllowCrossTenantDbLookup => true;
     public Guid TenantId => Guid.Empty;
     public Guid? PersonId => null;
     public Guid? BranchId => null;

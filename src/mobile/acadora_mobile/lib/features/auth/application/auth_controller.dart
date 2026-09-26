@@ -3,6 +3,7 @@ import '../data/auth_repository.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/result.dart';
 import '../../../core/session/user_session_reset.dart';
+import '../../../core/sync/sync_ownership.dart';
 
 class AuthState {
   final bool isLoading;
@@ -128,6 +129,7 @@ class AuthController extends StateNotifier<AuthState> {
       final session = result.value;
       final initialExp = _resolveInitialExperience(session);
 
+      SyncOwnership.currentUserId = session.user.userId;
       state = state.copyWith(
         isLoading: false,
         session: session,
@@ -186,6 +188,7 @@ class AuthController extends StateNotifier<AuthState> {
 
   Future<Result<AuthSessionResult>> verifyOtp(
       String phoneNumber, String otpCode) async {
+    onSessionReset?.call(); // Phase 2: every sign-in path starts from a clean, user-free state
     state = state.copyWith(isLoading: true, errorMessage: null);
     final result = await _repository.verifyOtp(phoneNumber, otpCode);
 
@@ -193,6 +196,7 @@ class AuthController extends StateNotifier<AuthState> {
       final session = result.value;
       final initialExp = _resolveInitialExperience(session);
 
+      SyncOwnership.currentUserId = session.user.userId;
       state = state.copyWith(
         isLoading: false,
         session: session,
@@ -209,6 +213,7 @@ class AuthController extends StateNotifier<AuthState> {
 
   Future<Result<AuthSessionResult>> register(String phoneNumber,
       String password, String confirmPassword, String? fullName) async {
+    onSessionReset?.call();
     state = state.copyWith(isLoading: true, errorMessage: null);
     final result = await _repository.register(
       phoneNumber: phoneNumber,
@@ -221,6 +226,7 @@ class AuthController extends StateNotifier<AuthState> {
       final session = result.value;
       final initialExp = _resolveInitialExperience(session);
 
+      SyncOwnership.currentUserId = session.user.userId;
       state = state.copyWith(
         isLoading: false,
         session: session,
@@ -266,6 +272,7 @@ class AuthController extends StateNotifier<AuthState> {
   List<String> get allowedExperiences => state.allowedExperiences;
 
   void logout() {
+    SyncOwnership.currentUserId = null;
     state = const AuthState();
     onSessionReset?.call();
     _repository.logout().catchError((_) {});
