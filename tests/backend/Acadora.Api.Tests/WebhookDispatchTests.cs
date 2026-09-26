@@ -190,34 +190,56 @@ public class WebhookDispatchTests : IClassFixture<WebhookCapturingApiTestFactory
         Assert.Equal(200_000, payload.GetProperty("paidAmountTomans").GetInt64());
     }
 
+    /// <summary>
+    /// Phase 4 (P10): migrated from the retired <c>POST /academic/enrollments</c> (410 since Phase 3) to the canonical
+    /// flow. The behaviour still exists: an Enrollment created by an approved Registration emits <c>enrollment.created</c>
+    /// through the transactional outbox, and the outbox processor delivers it to the tenant's webhook subscription. The old
+    /// test also relied on a seeded class that the seeder never creates (it failed with "Sequence contains no elements"),
+    /// so the catalog is seeded here explicitly.
+    /// </summary>
     [Fact]
     public async Task CreatingEnrollment_DeliversEnrollmentCreatedWebhook()
     {
         var token = await AuthenticateAsync();
-
-        using (var scope = _factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            db.WebhookSubscriptions.Add(WebhookSubscription.Create(DbSeeder.DemoTenantId, "https://partner.example.test/enroll-hook", "enrollment.created", "secret-enroll"));
-            await db.SaveChangesAsync();
-        }
-
         Guid classGroupId, studentPersonId;
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var classGroup = await db.ClassGroups.FirstAsync();
-            classGroupId = classGroup.Id;
-            var student = Person.Create(classGroup.TenantId, "ثبت‌نام", "تست‌وبهوک", PersonType.Student,
-                PhoneNumber.Create("09121112299").Value).Value;
-            db.Persons.Add(student);
+            db.WebhookSubscriptions.Add(WebhookSubscription.Create(DbSeeder.DemoTenantId, "https://partner.example.test/enroll-hook", "enrollment.created", "secret-enroll"));
+            var t = DbSeeder.DemoTenantId;
+            var branch = Branch.Create(t, "شعبه وبهوک", "BR-WH", "آدرس", "02100000061").Value;
+            var teacher = Person.Create(t, "مدرس", "وبهوک", PersonType.Teacher, PhoneNumber.Create("09121112298").Value).Value;
+            var course = Course.Create(t, "دوره وبهوک", "CRS-WH").Value;
+            var level = CourseLevel.Create(t, course.Id, "سطح وبهوک", "LVL-WH", 1, 10, Money.FromTomans(1_000_000)).Value;
+            var classGroup = ClassGroup.Create(t, branch.Id, level.Id, teacher.Id, "کلاس وبهوک", "CLS-WH", 1, 10, DateTime.UtcNow.AddDays(5)).Value;
+            var student = Person.Create(t, "ثبت‌نام", "تست‌وبهوک", PersonType.Student, PhoneNumber.Create("09121112299").Value, birthDateUtc: DateTime.UtcNow.AddYears(-25)).Value;
+            var profile = StudentProfile.Create(t, student.Id, StudentStatus.Active).Value;
+            profile.AssignHomeBranch(branch.Id);
+            db.AddRange(branch, teacher, course, level, classGroup, student, profile);
             await db.SaveChangesAsync();
+            classGroupId = classGroup.Id;
             studentPersonId = student.Id;
         }
 
-        var enrollRes = await _client.PostAsJsonAsync("/api/v1/academic/enrollments/",
-            new { studentPersonId, classGroupId, studentAgeYears = 12 });
-        Assert.Equal(HttpStatusCode.Created, enrollRes.StatusCode);
+        // Canonical registration (owner: staff with finance.invoices.manage → PayLater exception approves at once).
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/registrations/")
+        {
+            Content = JsonContent.Create(new { studentPersonId, classGroupId, paymentPlan = "PayLater" })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add("Idempotency-Key", "wh-enroll-" + Guid.NewGuid());
+        var registerRes = await _client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Created, registerRes.StatusCode);
+        var registration = JsonSerializer.Deserialize<JsonElement>(await registerRes.Content.ReadAsStringAsync());
+        Assert.Equal("Approved", registration.GetProperty("status").GetString());
+
+        // Deliver the outbox exactly as the background processor does.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<TenantContext>().IsSystemContext = true;
+            await Acadora.Infrastructure.BackgroundJobs.OutboxProcessorBackgroundService.ProcessPendingMessagesAsync(
+                scope.ServiceProvider.GetRequiredService<AppDbContext>(), scope.ServiceProvider.GetRequiredService<WebhookDispatcherEngine>());
+        }
 
         var delivered = _factory.Handler.CapturedRequests.LastOrDefault(r =>
             r.Request.RequestUri!.ToString() == "https://partner.example.test/enroll-hook" &&
@@ -225,6 +247,7 @@ public class WebhookDispatchTests : IClassFixture<WebhookCapturingApiTestFactory
         Assert.NotNull(delivered.Request);
         var payload = JsonSerializer.Deserialize<JsonElement>(delivered.Body);
         Assert.Equal(studentPersonId, payload.GetProperty("studentPersonId").GetGuid());
+        Assert.Equal(registration.GetProperty("enrollment").GetProperty("id").GetGuid(), payload.GetProperty("enrollmentId").GetGuid());
     }
 
     [Fact]

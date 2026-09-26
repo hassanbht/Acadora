@@ -702,7 +702,10 @@ public class Phase3RegistrationTests : IClassFixture<Phase3RegistrationFixture>
 
         var after = await Phase3Api.JsonAsync(await Api.GetAsync($"/api/v1/registrations/{Id(reg, "id")}", "p3_guardian_a"));
         Assert.Equal("Approved", after.GetProperty("status").GetString());
-        Assert.Equal(Phase3Data.OfferingARials, after.GetProperty("invoice").GetProperty("paidRials").GetInt64()); // paid once, not twice
+        // Phase 4: StudentKid's sibling (StudentA, same guardian) may already be enrolled, so the automatic sibling discount can
+        // lower the invoice below the list price — "paid once, not twice" is therefore checked against the invoice total.
+        var invoiceTotal = after.GetProperty("invoice").GetProperty("totalRials").GetInt64();
+        Assert.Equal(invoiceTotal, after.GetProperty("invoice").GetProperty("paidRials").GetInt64()); // paid once, not twice
         using var scope = _f.Factory.Services.CreateScope();
         Assert.Equal(1, await _f.Db(scope).Enrollments.CountAsync(e => e.StudentPersonId == D.StudentKid && e.ClassGroupId == D.ClassA2));
     }
@@ -840,7 +843,7 @@ public class Phase3RegistrationTests : IClassFixture<Phase3RegistrationFixture>
         Assert.Equal("OfferedSeat", offered.GetProperty("waitlist").GetProperty("status").GetString());
         Assert.NotEqual(JsonValueKind.Null, offered.GetProperty("waitlist").GetProperty("offerExpiresAtUtc").ValueKind);
         using (var scope = _f.Factory.Services.CreateScope())
-            Assert.True(await _f.Db(scope).NotificationMessages.AnyAsync(n => n.RecipientPersonId == student && n.TemplateKey == "registration.waitlist_offer"));
+            Assert.True(await _f.Db(scope).NotificationMessages.AnyAsync(n => n.RecipientPersonId == student && n.TemplateKey!.StartsWith("registration.waitlist_offer:"))); // Phase 4: key = offer + entry id (dedup)
 
         // Another student cannot take the held seat.
         await Phase3Api.AssertErrorAsync(await Api.RegisterAsync("p3_recep_a", Phase3Api.Existing(await NewStudentAsync("مزاحم"), D.ClassWaitlist)), HttpStatusCode.Conflict, "registration.class_full");

@@ -5,6 +5,7 @@ namespace Acadora.Modules.Finance.Domain.Gateways;
 public sealed class PayPingSandboxGateway : IPaymentGateway
 {
     public string ProviderName => "PayPingSandbox";
+    public const string DeclinedReference = "SANDBOX-DECLINED";
 
     public Task<Result<PaymentIntentResult>> CreatePaymentIntentAsync(
         Money amount,
@@ -36,6 +37,11 @@ public sealed class PayPingSandboxGateway : IPaymentGateway
     {
         if (string.IsNullOrWhiteSpace(authority))
             return Task.FromResult(Result<PaymentVerificationResult>.Failure(Error.Validation("sandbox.authority_empty", "شناسه تراکنش الزامی است")));
+
+        // Local sandbox only (Development/Testing): the reference "SANDBOX-DECLINED" simulates a gateway that did not
+        // confirm the payment, so failure paths can be exercised without a real bank.
+        if (string.Equals(refId, DeclinedReference, StringComparison.OrdinalIgnoreCase))
+            return Task.FromResult(Result<PaymentVerificationResult>.Success(new PaymentVerificationResult(false, string.Empty, refId, Money.Zero, "sandbox_declined")));
 
         var tracking = $"SB-TRK-{Guid.NewGuid():N}"[..16].ToUpperInvariant();
         var referenceId = !string.IsNullOrWhiteSpace(refId) ? refId : $"SB-REF-{Guid.NewGuid():N}"[..16].ToUpperInvariant();

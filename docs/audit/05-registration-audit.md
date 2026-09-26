@@ -16,6 +16,19 @@ Paths are shortened as follows:
 
 ---
 
+> **Status (2026-09-26) — Phase 4 implemented** (`docs/registration-domain-decision.md` §16–§28, `docs/BUILD-CHECKLIST.md` → "Remediation Roadmap — Phase 4"):
+> - **R-19:** registration contracts are versioned snapshots, linked to the registration and signed before approval.
+> - **R-26:** a payer or family billing account can be set on the registration.
+> - **R-28:** the legacy local edit is replaced by server edit (`PUT /registrations/{id}`, immutable financial fields).
+> - **Refund 500:** fixed; refunds are append-only accounting.
+> - **B2C:** online checkout through SizPay/PayPing via one server pipeline. The fake client-side payment success is removed.
+> - **Discounts:** sibling and referral discounts are server-side.
+> - **Waitlist:** offer expiry now runs as a job.
+> - **Student Number:** added.
+> - **Catalog:** the N+1 is fixed.
+> - **`b2b/bulk-enroll`:** retired.
+> - **Still open:** R-24 (bigint money), per-tenant gateway credentials, the consolidated multi-child invoice, R-27 for legacy screens outside the new flow.
+
 > **Status (2026-09-26) — Phase 3 implemented** (`docs/registration-domain-decision.md`, `docs/BUILD-CHECKLIST.md` → "Remediation Roadmap — Phase 3"):
 > - Fixed: R-01 (server price), R-02 (no placeholder ids — legacy paths return 410), R-03 (one atomic idempotent command; Flutter no longer fakes success), R-07 (national-code/name+mobile duplicate check on quick create), R-08 (row-locked capacity), R-09 (partial unique index, created only when data is clean), R-10 (Registration persisted, Enrollment on approval), R-11 (placement/approval/installment/discount/online flags enforced), R-12 (payment approves the registration; invoice ↔ registration ↔ enrollment linked), R-13 (single waitlist, no invoice while waitlisted), R-14 (Idempotency-Key), R-15/R-16/R-17/R-18 (minimal new-student fields, guardian only for minors, birth date kept, no fabricated values in the new flow), R-21 (offering/level only; no hardcoded prices), R-22 (coupon validated/locked server-side; manual discount needs `finance.invoices.manage` + reason), R-23 (registration invoices use the locked counter), R-25 (class/course/offering/branch/term window checked; gender still missing), R-29 (scoped student search), R-06 for the registration path (no login provisioning).
 > - Still open: R-04/R-05 were handled in Phase 0/1; R-19 (contract snapshot — the new flow issues no contract), R-20 partially (breakdown now on the registration), R-24 (bigint money), R-26 (Family billing), R-27 for the legacy screen (the new wizard is fully localized), R-28 (legacy edit path), `b2b/bulk-enroll`.

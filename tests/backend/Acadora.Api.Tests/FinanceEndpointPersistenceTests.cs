@@ -202,64 +202,65 @@ public class FinanceEndpointPersistenceTests : IClassFixture<AcadoraApiTestFacto
         Assert.Contains(title, listJson);
     }
 
+    /// <summary>A real issued invoice with a recorded payment (+ ledger credit) — refunds now require one (Phase 4).</summary>
+    private async Task<(Guid InvoiceId, Guid AccountId)> SeedPaidInvoiceAsync(long invoiceTomans, long paidTomans)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var account = BillingAccount.Create(DbSeeder.DemoTenantId, BillingAccountOwnerType.Student, Guid.NewGuid(), "Refund Test Account").Value;
+        var invoice = Invoice.Create(DbSeeder.DemoTenantId, account.Id, account.OwnerPersonId, "INV-RF-" + Guid.NewGuid().ToString("N")[..8]).Value;
+        invoice.AddItem("شهریه", Money.FromTomans(invoiceTomans));
+        invoice.Issue(DateTime.UtcNow.AddDays(7));
+        invoice.RecordPayment(Money.FromTomans(paidTomans), DateTime.UtcNow);
+        account.RecordTransaction(LedgerEntryType.Credit, Money.FromTomans(paidTomans), LedgerCategory.Payment, "پرداخت برای تست استرداد");
+        db.BillingAccounts.Add(account);
+        db.Invoices.Add(invoice);
+        await db.SaveChangesAsync();
+        return (invoice.Id, account.Id);
+    }
+
+    // Phase 4: modified — the old version refunded a random, non-existent invoice id (which "worked" only because the
+    // negative-payment line was skipped for a null invoice and crashed with HTTP 500 for every real one). A refund now
+    // needs a real paid invoice, an Idempotency-Key, and reduces the invoice's net paid amount.
     [Fact]
     public async Task CreateRefund_PersistsRecordAndDebitsLedger()
     {
         var token = await GetAdminTokenAsync();
-        var billingAccountId = await CreateBillingAccountAsync();
-        var invoiceId = Guid.NewGuid();
+        var (invoiceId, billingAccountId) = await SeedPaidInvoiceAsync(8_000_000, 8_000_000);
 
-        using (var seedScope = _factory.Services.CreateScope())
-        {
-            var db = seedScope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var account = await db.BillingAccounts.FirstAsync(a => a.Id == billingAccountId);
-            account.RecordTransaction(LedgerEntryType.Credit, Money.FromTomans(8_000_000), LedgerCategory.Payment, "شارژ اولیه برای تست استرداد");
-            await db.SaveChangesAsync();
-        }
-
-        var refundRes = await _client.SendAsync(Authorized(HttpMethod.Post, "/api/v1/finance/refunds", token,
-            new
-            {
-                invoiceId,
-                billingAccountId,
-                studentPersonId = Guid.NewGuid(),
-                amountRials = 50_000_000L, // 5,000,000 تومان — کمتر از موجودی ۸,۰۰۰,۰۰۰ فعلی
-                reason = "انصراف از دوره",
-                approvedByStaffPersonId = Guid.NewGuid()
-            }));
+        var request = Authorized(HttpMethod.Post, "/api/v1/finance/refunds", token,
+            new { invoiceId, amountRials = 50_000_000L, reason = "انصراف از دوره" }); // 5,000,000 تومان از ۸,۰۰۰,۰۰۰ پرداختی
+        request.Headers.Add("Idempotency-Key", "refund-" + Guid.NewGuid());
+        var refundRes = await _client.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, refundRes.StatusCode);
         var refundId = (await refundRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
 
         using var scope = _factory.Services.CreateScope();
         var db2 = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-        var refund = await db2.RefundRecords.FirstOrDefaultAsync(r => r.Id == refundId);
-        Assert.NotNull(refund);
-
+        Assert.NotNull(await db2.RefundRecords.FirstOrDefaultAsync(r => r.Id == refundId));
         var ledgerEntries = await db2.AccountLedgerEntries.Where(e => e.BillingAccountId == billingAccountId).ToListAsync();
         Assert.Contains(ledgerEntries, e => e.Category == LedgerCategory.Refund && e.EntryType == LedgerEntryType.Debit);
-
         var finalAccount = await db2.BillingAccounts.FirstAsync(a => a.Id == billingAccountId);
-        Assert.Equal(3_000_000, finalAccount.Balance.ToTomans()); // 8,000,000 شارژ - 5,000,000 استرداد
+        Assert.Equal(3_000_000, finalAccount.Balance.ToTomans()); // 8,000,000 پرداخت - 5,000,000 استرداد
+        var invoice = await db2.Invoices.FirstAsync(i => i.Id == invoiceId);
+        Assert.Equal(3_000_000, invoice.PaidAmount.ToTomans());     // net paid
+        Assert.Equal(5_000_000, invoice.RefundedAmount.ToTomans());
+        Assert.Equal(InvoiceStatus.PartiallyPaid, invoice.Status);
     }
 
+    // Phase 4: modified — "exceeding" is now judged against what was actually paid on the invoice (not a random account).
     [Fact]
     public async Task CreateRefund_ExceedingBalance_ReturnsConflict_NotServerError()
     {
         var token = await GetAdminTokenAsync();
-        var billingAccountId = await CreateBillingAccountAsync(); // موجودی صفر
+        var (invoiceId, _) = await SeedPaidInvoiceAsync(2_000_000, 500_000);
 
-        var refundRes = await _client.SendAsync(Authorized(HttpMethod.Post, "/api/v1/finance/refunds", token,
-            new
-            {
-                invoiceId = Guid.NewGuid(),
-                billingAccountId,
-                studentPersonId = Guid.NewGuid(),
-                amountRials = 10_000_000L,
-                reason = "استرداد بیش از موجودی",
-                approvedByStaffPersonId = Guid.NewGuid()
-            }));
+        var request = Authorized(HttpMethod.Post, "/api/v1/finance/refunds", token,
+            new { invoiceId, amountRials = 10_000_000L, reason = "استرداد بیش از پرداخت" });
+        request.Headers.Add("Idempotency-Key", "refund-" + Guid.NewGuid());
+        var refundRes = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Conflict, refundRes.StatusCode);
+        Assert.Equal("refund.limit_exceeded", (await refundRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
     }
 }

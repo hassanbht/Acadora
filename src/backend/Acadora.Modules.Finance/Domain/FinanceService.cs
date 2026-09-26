@@ -45,16 +45,22 @@ public sealed class FinanceService
         return installments;
     }
 
+    /// <summary>
+    /// Sibling rule (single source, also used by registration pricing): the family's 2nd active child 10%, 3rd and
+    /// later 15% of tuition. <paramref name="activeSiblingCount"/> counts the children including the one being billed.
+    /// </summary>
+    public static decimal SiblingDiscountPercent(int activeSiblingCount) => activeSiblingCount switch
+    {
+        <= 1 => 0m,
+        2 => 10m, // فرزند دوم: ۱۰٪ تخفیف
+        _ => 15m  // فرزند سوم و بیشتر: ۱۵٪ تخفیف
+    };
+
     public Money CalculateSiblingDiscount(int activeSiblingCount, Money tuitionAmount)
     {
-        if (activeSiblingCount <= 1 || tuitionAmount.Rials <= 0)
+        var discountPercentage = SiblingDiscountPercent(activeSiblingCount);
+        if (discountPercentage == 0m || tuitionAmount.Rials <= 0)
             return Money.Zero;
-
-        decimal discountPercentage = activeSiblingCount switch
-        {
-            2 => 10m, // فرزند دوم: ۱۰٪ تخفیف
-            _ => 15m  // فرزند سوم و بیشتر: ۱۵٪ تخفیف
-        };
 
         var discountRials = (long)Math.Round(tuitionAmount.Rials * (discountPercentage / 100m));
         return Money.FromRials(discountRials);

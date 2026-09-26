@@ -280,6 +280,13 @@ public sealed class RefundRecord : AggregateRoot<Guid>
     public Guid CorrelationId { get; private set; }
     public Guid ApprovedByStaffPersonId { get; private set; }
     public RefundStatus Status { get; private set; } = RefundStatus.Completed;
+    /// <summary>Phase 4: the captured payment being refunded (optional; when set, the refund is capped by that payment).</summary>
+    public Guid? PaymentTransactionId { get; private set; }
+    /// <summary>Phase 4: Idempotency-Key of the refund command (unique per tenant) and the hash of its body.</summary>
+    public string? IdempotencyKey { get; private set; }
+    public string? RequestHash { get; private set; }
+    /// <summary>Phase 4: the authenticated user who executed the refund (from the token, never the request body).</summary>
+    public Guid? CreatedByUserId { get; private set; }
 
     private RefundRecord() { }
 
@@ -291,7 +298,11 @@ public sealed class RefundRecord : AggregateRoot<Guid>
         Money amount,
         string reason,
         Guid approvedByStaffPersonId,
-        Guid correlationId)
+        Guid correlationId,
+        Guid? paymentTransactionId = null,
+        string? idempotencyKey = null,
+        string? requestHash = null,
+        Guid? createdByUserId = null)
     {
         if (amount.Rials <= 0)
             return Error.Validation("refund.invalid_amount", "مبلغ استرداد باید بیشتر از صفر باشد");
@@ -310,6 +321,10 @@ public sealed class RefundRecord : AggregateRoot<Guid>
             CorrelationId = correlationId,
             ApprovedByStaffPersonId = approvedByStaffPersonId,
             Status = RefundStatus.Completed,
+            PaymentTransactionId = paymentTransactionId,
+            IdempotencyKey = idempotencyKey?.Trim(),
+            RequestHash = requestHash,
+            CreatedByUserId = createdByUserId,
             CreatedAtUtc = DateTime.UtcNow
         };
     }

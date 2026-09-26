@@ -174,6 +174,19 @@ public sealed class RegistrationApplication : AggregateRoot<Guid>
     public Guid? DiscountAuthorizedByUserId { get; private set; }
     public RegistrationPaymentPlan PaymentPlan { get; private set; } = RegistrationPaymentPlan.Full;
     public int InstallmentCount { get; private set; } = 1;
+    /// <summary>Phase 4 discount snapshot: the rule value used (e.g. 10 for a 10% sibling rule) and its source
+    /// (sibling person ids, referral code id, …) — later rule changes never rewrite this.</summary>
+    public decimal? DiscountPercent { get; private set; }
+    public string? DiscountSource { get; private set; }
+
+    /// <summary>
+    /// Phase 4 (family billing): the person financially responsible for this registration's invoice. <c>null</c> =
+    /// the student pays (individual billing). Set once at submit from the caller/scope, never changed afterwards;
+    /// the invoice's BillingAccount is the payer's account, so historical payer information stays stable.
+    /// </summary>
+    public Guid? PayerPersonId { get; private set; }
+    /// <summary>Phase 4: the digital contract generated for this registration (null when no contract is required).</summary>
+    public Guid? ContractId { get; private set; }
 
     public RegistrationApplicationStatus Status { get; private set; } = RegistrationApplicationStatus.Draft;
     public Guid? InvoiceId { get; private set; }
@@ -214,7 +227,8 @@ public sealed class RegistrationApplication : AggregateRoot<Guid>
         string idempotencyKey,
         string requestHash,
         DateTime utcNow,
-        string? notes = null)
+        string? notes = null,
+        Guid? payerPersonId = null)
     {
         if (string.IsNullOrWhiteSpace(applicationNumber))
             return Error.Validation("registration.number_empty", "شماره ثبت‌نام الزامی است");
@@ -259,6 +273,9 @@ public sealed class RegistrationApplication : AggregateRoot<Guid>
             CouponCode = price.CouponCode,
             DiscountReason = price.DiscountReason?.Trim(),
             DiscountAuthorizedByUserId = price.DiscountAuthorizedByUserId,
+            DiscountPercent = price.DiscountPercent,
+            DiscountSource = price.DiscountSource,
+            PayerPersonId = payerPersonId == studentPersonId ? null : payerPersonId,
             PaymentPlan = price.Plan,
             InstallmentCount = price.Plan == RegistrationPaymentPlan.Installments ? price.InstallmentCount : 1,
             Status = RegistrationApplicationStatus.Draft,
@@ -293,6 +310,13 @@ public sealed class RegistrationApplication : AggregateRoot<Guid>
         InvoiceId = invoiceId;
         return Result.Success();
     }
+
+    /// <summary>
+    /// Phase 4: nothing is due (free, or already covered) but the registration's contract is not signed yet — the
+    /// registration waits in PendingPayment ("pending completion") without an invoice until the signature arrives.
+    /// </summary>
+    public Result AwaitContract(Guid actorUserId, DateTime utcNow) =>
+        Move(RegistrationApplicationStatus.PendingPayment, actorUserId, utcNow, "contract_signature_required");
 
     /// <summary>Records the reviewer of a PendingApproval registration (the next state is set by the workflow).</summary>
     public void RecordReview(Guid reviewerUserId, DateTime utcNow)
@@ -336,6 +360,65 @@ public sealed class RegistrationApplication : AggregateRoot<Guid>
         return Result.Success();
     }
 
+    public Result LinkContract(Guid contractId)
+    {
+        if (contractId == Guid.Empty)
+            return Error.Validation("registration.contract_required", "قرارداد الزامی است");
+        if (ContractId.HasValue && ContractId != contractId)
+            return Error.Conflict("registration.contract_already_linked", "برای این ثبت‌نام قبلاً قرارداد صادر شده است");
+        ContractId = contractId;
+        return Result.Success();
+    }
+
+    public bool IsTerminal => Status is RegistrationApplicationStatus.Cancelled or RegistrationApplicationStatus.Rejected;
+
+    /// <summary>Phase 4 (edit): administrative notes may change in any non-terminal state; audited in the history.</summary>
+    public Result UpdateNotes(string? notes, Guid actorUserId, DateTime utcNow)
+    {
+        if (IsTerminal)
+            return Error.Conflict("registration.not_editable", "ثبت‌نام لغو یا ردشده قابل ویرایش نیست");
+        var next = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+        if (next is { Length: > 2000 })
+            return Error.Validation("registration.notes_too_long", "توضیحات حداکثر ۲۰۰۰ نویسه است");
+        if (next == Notes) return Result.Success();
+        Notes = next;
+        UpdatedAtUtc = utcNow;
+        AppendHistory(utcNow, actorUserId, Status, Status, "notes_updated");
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Phase 4 (edit): the payment plan (and therefore the server-recalculated price snapshot) may change only while
+    /// no invoice exists (Waitlisted / PendingApproval). After an invoice is issued, price, discount and plan are
+    /// immutable — a correction is a cancellation and a new registration.
+    /// </summary>
+    public Result ChangePricing(RegistrationPriceSnapshot price, Guid actorUserId, DateTime utcNow)
+    {
+        if (InvoiceId.HasValue || Status is not (RegistrationApplicationStatus.PendingApproval or RegistrationApplicationStatus.Waitlisted))
+            return Error.Conflict("registration.not_editable", "پس از صدور فاکتور، قیمت و روش پرداخت ثبت‌نام قابل تغییر نیست");
+        if (price.Discount > price.Subtotal)
+            return Error.Validation("registration.discount_exceeds_total", "تخفیف نمی‌تواند از مبلغ کل بیشتر باشد");
+        var before = $"{PaymentPlan}/{InstallmentCount}/{FinalAmount.Rials}";
+        BasePrice = price.BasePrice;
+        RegistrationFee = price.RegistrationFee;
+        MaterialFee = price.MaterialFee;
+        TotalAmount = price.Subtotal;
+        DiscountAmount = price.Discount;
+        FinalAmount = price.Subtotal - price.Discount;
+        DiscountKind = price.DiscountKind;
+        CouponId = price.CouponId;
+        CouponCode = price.CouponCode;
+        DiscountReason = price.DiscountReason?.Trim();
+        DiscountAuthorizedByUserId = price.DiscountAuthorizedByUserId;
+        DiscountPercent = price.DiscountPercent;
+        DiscountSource = price.DiscountSource;
+        PaymentPlan = price.Plan;
+        InstallmentCount = price.Plan == RegistrationPaymentPlan.Installments ? price.InstallmentCount : 1;
+        UpdatedAtUtc = utcNow;
+        AppendHistory(utcNow, actorUserId, Status, Status, $"pricing_changed:{before}->{PaymentPlan}/{InstallmentCount}/{FinalAmount.Rials}");
+        return Result.Success();
+    }
+
     /// <summary>Appends a non-transition event (e.g. "payment_linked") to the history.</summary>
     public void RecordEvent(Guid? actorUserId, DateTime utcNow, string note) =>
         AppendHistory(utcNow, actorUserId, Status, Status, note);
@@ -373,7 +456,11 @@ public enum RegistrationDiscountKind
 {
     None = 0,
     Coupon = 1,
-    Manual = 2
+    Manual = 2,
+    /// <summary>Phase 4: automatic sibling discount (siblings = students sharing a financially linked guardian).</summary>
+    Sibling = 3,
+    /// <summary>Phase 4: referral code of an existing family, validated and usage-locked on the server.</summary>
+    Referral = 4
 }
 
 public enum RegistrationPaymentPlan
@@ -408,7 +495,9 @@ public sealed record RegistrationPriceSnapshot(
     string? DiscountReason,
     Guid? DiscountAuthorizedByUserId,
     RegistrationPaymentPlan Plan,
-    int InstallmentCount)
+    int InstallmentCount,
+    decimal? DiscountPercent = null,
+    string? DiscountSource = null)
 {
     public Money Subtotal => BasePrice + RegistrationFee + MaterialFee;
 }

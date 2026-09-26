@@ -155,6 +155,15 @@ builder.Services.AddScoped<Acadora.Modules.Finance.Domain.Gateways.IPaymentGatew
 builder.Services.AddScoped<PayPingPaymentGateway>();
 builder.Services.AddScoped<PayPingGateway>();
 builder.Services.AddScoped<PayPingSandboxGateway>();
+// Phase 4: SizPay IPG — credentials only from configuration (PaymentGateway:SizPay:* via env vars / user-secrets).
+builder.Services.AddSingleton(sp =>
+{
+    var options = new SizPayOptions();
+    builder.Configuration.GetSection(SizPayOptions.Section).Bind(options);
+    return options;
+});
+builder.Services.AddHttpClient<SizPayPaymentGateway>(c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddScoped<Acadora.Api.Payments.PaymentGatewayRegistry>();
 builder.Services.AddScoped<ISmsProvider, SandboxSmsProvider>();
 builder.Services.AddSingleton<SandboxFileStorage>();
 builder.Services.AddSingleton(new LocalStorageOptions
@@ -235,6 +244,8 @@ if (!builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddHostedService<OutboxProcessorBackgroundService>();
     builder.Services.AddHostedService<ScheduledReminderBackgroundService>();
+    // Phase 4 (P7): waitlist offers expire on time even when no other seat event happens.
+    builder.Services.AddHostedService<Acadora.Api.Registration.WaitlistOfferExpirationBackgroundService>();
 }
 
 var app = builder.Build();
@@ -278,7 +289,8 @@ app.MapGet("/health", () => Results.Ok(new
 app.MapStorageEndpoints();
 app.MapMeEndpoints(); // Phase 1: /api/v1/me/* (self-service with server-side identity)
 app.MapPhase2ScopeEndpoints(); // Phase 2: unassigned-student intake, scoped placement / renewal-offer reads
-app.MapRegistrationEndpoints(); // Phase 3: single Registration → Enrollment workflow (docs/registration-domain-decision.md)
+app.MapRegistrationEndpoints();
+app.MapEnrollmentViewEndpoints(); // Phase 3: single Registration → Enrollment workflow (docs/registration-domain-decision.md)
 
 // Management, Finance, Coupons, Assignments, Certificates & Reconciliation Extensions
 app.MapManagementAndFinanceExtensions();
@@ -411,6 +423,25 @@ static async Task RevokeAllRefreshTokensAsync(AppDbContext db, Guid userId, Date
 // (موتور واقعی با HMAC signing و HTTP POST) از هیچ‌جای Program.cs صدا زده نمی‌شد — یعنی اشتراک ثبت
 // می‌شد ولی هیچ رویدادی هرگز واقعاً ارسال نمی‌شد. این helper به تدریج در نقاط رویداد واقعی صدا زده می‌شود.
 // خطای تحویل یک اشتراک هرگز نباید عملیات اصلی کاربر را fail کند — best-effort، لاگ نمی‌شود مسدودکننده نیست.
+// Phase 4: gateway return page. Shows only what the server decided ("succeeded" after a server-side verification,
+// "failed", "pending", "invalid", or "check" = go back to the app, which verifies). All values are HTML/URL-encoded (H-11).
+static string PaymentResultPage(string outcome, string? paymentCode, string? refId = null)
+{
+    var (icon, color, title, text) = outcome switch
+    {
+        "succeeded" => ("✓", "#16a34a", "پرداخت تأیید شد", "پرداخت شما توسط سرور تأیید و ثبت شد. به اپلیکیشن بازگردید."),
+        "failed" => ("✕", "#dc2626", "پرداخت ناموفق", "پرداخت انجام یا تأیید نشد. در صورت کسر وجه، مبلغ طبق قوانین شاپرک بازگردانده می‌شود."),
+        "pending" => ("…", "#d97706", "در حال بررسی پرداخت", "نتیجه پرداخت هنوز قطعی نشده است؛ در اپلیکیشن وضعیت را بررسی کنید."),
+        "invalid" => ("!", "#dc2626", "درخواست نامعتبر", "این درخواست با هیچ تراکنش در جریانی مطابقت ندارد."),
+        _ => ("…", "#0d9488", "بازگشت از درگاه", "برای مشاهده نتیجه قطعی پرداخت به اپلیکیشن بازگردید.")
+    };
+    var code = System.Net.WebUtility.HtmlEncode(paymentCode ?? "—");
+    var link = $"acadora://payment/result?paymentCode={Uri.EscapeDataString(paymentCode ?? string.Empty)}&amp;refId={Uri.EscapeDataString(refId ?? string.Empty)}&amp;outcome={Uri.EscapeDataString(outcome)}";
+    return $@"<!DOCTYPE html><html lang=""fa"" dir=""rtl""><head><meta charset=""utf-8""><meta name=""viewport"" content=""width=device-width, initial-scale=1""><title>نتیجه پرداخت</title>
+<style>body{{font-family:Tahoma,Vazirmatn,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#f3f4f6}}.card{{background:#fff;padding:2rem;border-radius:1.25rem;text-align:center;max-width:420px;width:90%}}.icon{{font-size:40px;color:{color}}}.code{{background:#f9fafb;border:1px dashed #d1d5db;padding:.6rem;border-radius:.6rem;margin:1rem 0;font-family:monospace}}.btn{{display:inline-block;background:#0d9488;color:#fff;text-decoration:none;padding:.7rem 1.4rem;border-radius:.7rem}}</style></head>
+<body><div class=""card""><div class=""icon"">{icon}</div><h2>{title}</h2><p>{text}</p><div class=""code"">کد پرداخت: {code}</div><a class=""btn"" href=""{link}"">بازگشت به اپلیکیشن</a></div></body></html>";
+}
+
 static async Task DispatchWebhookEventAsync(AppDbContext db, WebhookDispatcherEngine dispatcher, Guid tenantId, string eventName, object payload, CancellationToken ct = default)
 {
     var subscriptions = await db.WebhookSubscriptions
@@ -1666,7 +1697,7 @@ audit.MapGet("/", (ITenantContext tenant) =>
 var people = app.MapGroup("/api/v1/people").WithTags("People Management");
 
 // Students (ACD-2001)
-people.MapGet("/students", async (AppDbContext db, ITenantContext tenant, ITenantCacheService cache, IAccessScope scope) =>
+people.MapGet("/students", async (AppDbContext db, ITenantContext tenant, ITenantCacheService cache, IAccessScope scope, string? q) =>
 {
     // Phase 1: فهرست فقط هنرجویان داخل دامنه فراخواننده (شعبه/کلاس/...). Cache فقط برای دامنه کل آموزشگاه
     // استفاده می‌شود؛ کلید cache در سطح tenant است و نباید نتیجه محدود یک کاربر را به کاربر دیگری بدهد.
@@ -1675,6 +1706,12 @@ people.MapGet("/students", async (AppDbContext db, ITenantContext tenant, ITenan
     {
         var studentQuery = db.StudentProfiles.AsNoTracking().Where(s => s.DeletedAtUtc == null);
         if (visibleStudentIds != null) studentQuery = studentQuery.Where(s => visibleStudentIds.Contains(s.PersonId));
+        // Phase 4 (P8): search by the server-generated Student Number (exact or partial, e.g. "S-000123" or "123").
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var term = PersianTextNormalizer.ToEnglishDigits(q.Trim()).ToUpperInvariant();
+            studentQuery = studentQuery.Where(s => s.StudentNumber != null && s.StudentNumber.Contains(term));
+        }
         var students = await studentQuery.ToListAsync();
 
         var personIds = students.Select(s => s.PersonId).ToList();
@@ -1693,12 +1730,12 @@ people.MapGet("/students", async (AppDbContext db, ITenantContext tenant, ITenan
                 fullName = person != null ? $"{person.FirstName} {person.LastName}" : "هنرجوی",
                 mobile = person?.MobilePhone?.Value ?? "09120000000",
                 status = "Active",
-                studentNumber = $"STU-{s.Id.ToString()[..4].ToUpper()}",
+                studentNumber = s.StudentNumber, // Phase 4: real server-generated number (was a GUID-derived placeholder)
                 emergencyContact = person?.EmergencyContact ?? "نامشخص"
             };
         }).ToList();
     };
-    var result = visibleStudentIds == null
+    var result = visibleStudentIds == null && string.IsNullOrWhiteSpace(q)
         ? await cache.GetOrCreateAsync("people:students:list", build, TimeSpan.FromMinutes(10))
         : await build();
 
@@ -1813,7 +1850,8 @@ people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStuden
 
     await db.SaveChangesAsync();
 
-    var studentNumber = $"STU-{personResult.Value.Id.ToString()[..4].ToUpper()}";
+    // Phase 4 (P8): the real, server-generated number (assigned by AppDbContext on save).
+    var studentNumber = profile.IsSuccess ? profile.Value.StudentNumber : null;
 
     await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "student.created", new
     {
@@ -5447,6 +5485,9 @@ finance.MapPost("/invoices/{id:guid}/payments", async (Guid id, RecordPaymentDto
 
     if (payment.IsSuccess)
     {
+        // Phase 4: a payment recorded at the counter is captured money — the attempt is settled (Verified), not left
+        // Pending forever (which blocked online payment of the same invoice and made the payment unrefundable by id).
+        payment.Value.Verify($"CNT-{clock.UtcNow:yyyyMMddHHmmss}", null);
         db.PaymentTransactions.Add(payment.Value);
     }
 
@@ -5574,52 +5615,12 @@ parentPortal.MapGet("/installments", async (Guid? studentPersonId, AppDbContext 
     }));
 }).RequireAnyCapability(AppPermissions.FinanceRead, AppPermissions.FinancePayOnline).RequireStudentScope("studentPersonId", GuardianAccess.Financial);
 
-parentPortal.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallmentDto dto, AppDbContext db, IClock clock, ITenantContext tenant, IAccessScope scope) =>
-{
-    var installment = await db.Installments.FirstOrDefaultAsync(inst => inst.Id == id);
-    if (installment == null || !await scope.CanAccessInvoiceAsync(db, installment.InvoiceId))
-        return Results.NotFound(new { message = "قسط مورد نظر یافت نشد" });
-
-    if (installment.Status == InstallmentStatus.Paid)
-        return Results.Conflict(new { error = "این قسط قبلاً تسویه شده است" });
-
-    var remaining = installment.Amount - installment.PaidAmount;
-    var amount = Money.FromRials(dto.AmountRials > 0 ? dto.AmountRials : remaining.Rials);
-    installment.RecordPayment(amount, clock.UtcNow);
-
-    var invoice = await db.Invoices.FirstOrDefaultAsync(inv => inv.Id == installment.InvoiceId);
-    if (invoice != null)
-    {
-        invoice.RecordPayment(amount, clock.UtcNow);
-        var account = await db.BillingAccounts.FirstOrDefaultAsync(a => a.Id == invoice.BillingAccountId);
-        account?.RecordTransaction(LedgerEntryType.Credit, amount, LedgerCategory.Payment, $"پرداخت قسط شماره {installment.InstallmentNumber} فاکتور {invoice.InvoiceNumber}");
-        await RegistrationWorkflow.OnInvoicePaymentRecordedAsync(db, invoice, tenant.UserId, clock.UtcNow);
-    }
-
-    var paymentTx = PaymentTransaction.Initiate(
-        tenant.TenantId,
-        installment.InvoiceId,
-        amount,
-        dto.IdempotencyKey ?? Guid.NewGuid().ToString(),
-        dto.Gateway ?? "ShetabOnline");
-
-    if (paymentTx.IsSuccess)
-    {
-        db.PaymentTransactions.Add(paymentTx.Value);
-    }
-
-    await db.SaveChangesAsync();
-
-    return Results.Ok(new
-    {
-        installmentId = installment.Id,
-        installmentStatus = installment.Status.ToString(),
-        paidAmountTomans = installment.PaidAmount.ToTomans(),
-        remainingAmountTomans = (installment.Amount - installment.PaidAmount).ToTomans(),
-        invoiceStatus = invoice?.Status.ToString() ?? "Unknown",
-        message = "قسط با موفقیت پرداخت و در دفترکل تسویه شد"
-    });
-}).RequireCapability(AppPermissions.FinanceCollect);
+// Phase 4: shared counter installment payment (idempotent, row-locked, no overpayment, ledger credited) — Payments/CounterInstallmentPayment.
+parentPortal.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallmentDto dto, [Microsoft.AspNetCore.Mvc.FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        AppDbContext db, IClock clock, ITenantContext tenant, IAccessScope scope, WebhookDispatcherEngine webhooks) =>
+    await Acadora.Api.Payments.CounterInstallmentPayment.PayAsync(db, scope, tenant, clock, id, dto.AmountRials, idempotencyKey ?? dto.IdempotencyKey,
+        (tenantId, eventName, payload) => DispatchWebhookEventAsync(db, webhooks, tenantId, eventName, payload)))
+    .RequireCapability(AppPermissions.FinanceCollect);
 
 parentPortal.MapGet("/invoices/{id:guid}/receipt", async (Guid id, AppDbContext db, ITenantContext tenant) =>
 {
@@ -5682,336 +5683,61 @@ finance.MapPost("/gateways/test", async (PayPingGateway payping, PayPingSandboxG
     });
 }).RequireCapability(AppPermissions.AcademySettings);
 
-// --- PayPing API v3: Online Payment Initiation ---
-finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, AppDbContext db, PayPingPaymentGateway paypingGateway, PayPingSandboxGateway sandboxGateway, IConfiguration config, ITenantContext tenant, IAccessScope scope) =>
+// --- Phase 4: online payment (SizPay / PayPing / local sandbox) — one pipeline, see Payments/OnlinePaymentService ---
+finance.MapPost("/payments/initiate", async (InitiateOnlinePaymentDto dto, [Microsoft.AspNetCore.Mvc.FromHeader(Name = "Idempotency-Key")] string? idempotencyHeader,
+        AppDbContext db, Acadora.Api.Payments.PaymentGatewayRegistry gateways, ITenantContext tenant, IAccessScope scope, IClock clock, ClaimsPrincipal user) =>
+    // SEC-08 + Phase 4: invoice (scoped), amount, gateway and return URL are decided by the server; dto.ApiKey/CallbackUrl are ignored.
+    await Acadora.Api.Payments.OnlinePaymentService.InitiateAsync(db, scope, user, tenant, clock, gateways, paymentSandboxAllowed,
+        new Acadora.Api.Payments.InitiatePaymentCommand(dto.InvoiceId, dto.AmountRials > 0 ? dto.AmountRials : dto.AmountTomans * 10, dto.Gateway, dto.PayerMobile,
+            idempotencyHeader ?? dto.IdempotencyKey)))
+    .RequireAnyCapability(AppPermissions.FinancePayOnline, AppPermissions.FinanceCollect);
+
+finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbContext db, Acadora.Api.Payments.PaymentGatewayRegistry gateways, IClock clock,
+        ITenantContext tenant, WebhookDispatcherEngine webhooks, IAccessScope scope) =>
+    // The expected amount always comes from the stored attempt (dto amounts are ignored); settlement happens once.
+    await Acadora.Api.Payments.OnlinePaymentService.VerifyAsync(db, scope, tenant, clock, gateways, paymentSandboxAllowed, dto.PaymentCode, dto.RefId, dto.IdempotencyKey,
+        (tenantId, eventName, payload) => DispatchWebhookEventAsync(db, webhooks, tenantId, eventName, payload)))
+    .RequireAnyCapability(AppPermissions.FinancePayOnline, AppPermissions.FinanceCollect);
+
+// SizPay needs a browser POST (MerchantID, TerminalID, Token) to its /Route/Payment page: this page does it. Only an
+// attempt this server created (Pending, SizPay) can be started; nothing is settled here.
+finance.MapGet("/payments/sizpay/start", async (string? token, AppDbContext db, Acadora.Api.Payments.PaymentGatewayRegistry gateways) =>
 {
-    // Invariant Rule #8: Idempotency check
-    if (string.IsNullOrWhiteSpace(dto.IdempotencyKey))
-    {
-        return Results.BadRequest(new { error = "payment.idempotency_required", message = "ارسال کلید یکتایی (Idempotency-Key) برای تراکنش‌های مالی الزامی است" });
-    }
+    var attempt = string.IsNullOrWhiteSpace(token) ? null : await db.PaymentTransactions.IgnoreQueryFilters().AsNoTracking()
+        .FirstOrDefaultAsync(t => t.PaymentCode == token && t.DeletedAtUtc == null && t.GatewayProvider == SizPayPaymentGateway.Provider && t.Status == PaymentStatus.Pending);
+    var credentials = gateways.SizPay.Credentials;
+    if (attempt == null || credentials == null)
+        return Results.Content(PaymentResultPage("invalid", null), "text/html; charset=utf-8");
+    static string E(string v) => System.Net.WebUtility.HtmlEncode(v);
+    var html = $@"<!DOCTYPE html><html lang=""fa"" dir=""rtl""><head><meta charset=""utf-8""><meta name=""viewport"" content=""width=device-width, initial-scale=1""><title>اتصال به درگاه</title></head>
+<body style=""font-family:Tahoma,sans-serif;text-align:center;padding-top:3rem"">
+<form id=""f"" method=""POST"" action=""{E(gateways.SizPay.PaymentRouteUrl)}"">
+<input type=""hidden"" name=""MerchantID"" value=""{E(credentials.MerchantId)}""><input type=""hidden"" name=""TerminalID"" value=""{E(credentials.TerminalId)}""><input type=""hidden"" name=""Token"" value=""{E(attempt.PaymentCode!)}"">
+<p>در حال انتقال به درگاه پرداخت…</p><noscript><button type=""submit"">ادامه</button></noscript></form>
+<script>document.getElementById('f').submit();</script></body></html>";
+    return Results.Content(html, "text/html; charset=utf-8");
+}).AllowAnonymous().AllowCrossTenantLookup();
 
-    var existingRecord = await db.IdempotencyRecords
-        .FirstOrDefaultAsync(r => r.TenantId == tenant.TenantId && r.IdempotencyKey == dto.IdempotencyKey);
-    if (existingRecord != null)
-    {
-        return Results.Content(existingRecord.ResponseBody, "application/json", statusCode: existingRecord.StatusCode);
-    }
-
-    // SEC-08: پرداخت آنلاین فقط برای یک فاکتور واقعیِ قابل پرداخت؛ مبلغ از سرور (حداکثر مانده فاکتور).
-    if (!dto.InvoiceId.HasValue || dto.InvoiceId.Value == Guid.Empty)
-    {
-        return Results.BadRequest(new { error = "payment.invoice_required", message = "شناسه فاکتور برای پرداخت آنلاین الزامی است" });
-    }
-
-    var invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == dto.InvoiceId.Value && i.TenantId == tenant.TenantId);
-    // Phase 1: ولی/هنرجو فقط فاکتور خود/فرزند دارای دسترسی مالی را پرداخت می‌کند (نه فاکتور خانواده دیگر).
-    if (invoice == null || !await scope.CanAccessInvoiceAsync(db, invoice.Id))
-    {
-        return Results.NotFound(new { error = "payment.invoice_not_found", message = "فاکتور یافت نشد" });
-    }
-    if (invoice.Status == InvoiceStatus.Cancelled || invoice.Status == InvoiceStatus.Paid || invoice.RemainingAmount.Rials <= 0)
-    {
-        return Results.Conflict(new { error = "payment.invoice_not_payable", message = "این فاکتور قابل پرداخت نیست" });
-    }
-
-    var requestedRials = dto.AmountRials > 0 ? dto.AmountRials : (dto.AmountTomans > 0 ? dto.AmountTomans * 10 : 0);
-    var amountRials = requestedRials > 0 && requestedRials <= invoice.RemainingAmount.Rials
-        ? requestedRials
-        : invoice.RemainingAmount.Rials;
-
-    var amount = Money.FromRials(amountRials);
-
-    // کلید API و حالت Sandbox فقط از Configuration سرور؛ dto.ApiKey و dto.Gateway نادیده گرفته می‌شوند
-    // مگر در محیط توسعه/تست.
-    var configApiKey = config["PayPing:ApiKey"] ?? config["PaymentGateway:PayPing:ApiKey"];
-    var configIsSandbox = config.GetValue<bool?>("PayPing:IsSandbox") ?? config.GetValue<bool?>("PaymentGateway:PayPing:IsSandbox") ?? false;
-    var effectiveApiKey = configApiKey;
-
-    var isSandbox = paymentSandboxAllowed && (
-                    string.Equals(dto.Gateway, "SANDBOX", StringComparison.OrdinalIgnoreCase) ||
-                    configIsSandbox ||
-                    string.IsNullOrWhiteSpace(effectiveApiKey));
-
-    if (!isSandbox && string.IsNullOrWhiteSpace(effectiveApiKey))
-    {
-        return Results.Json(new { error = "payment.gateway_not_configured", message = "درگاه پرداخت آنلاین پیکربندی نشده است" }, statusCode: 503);
-    }
-
-    // آدرس بازگشت از Configuration سرور (نه از کلاینت) — جلوگیری از Open Redirect.
-    var callback = config["PaymentGateway:CallbackUrl"] ?? "/api/v1/finance/payments/callback";
-
-    var meta = new PaymentMetadata(
-        invoice.Id,
-        invoice.StudentPersonId,
-        dto.PayerMobile,
-        $"پرداخت فاکتور {invoice.InvoiceNumber}",
-        dto.IdempotencyKey);
-
-    string paymentCode;
-    string redirectUrl;
-
-    if (isSandbox)
-    {
-        var sandboxRes = await sandboxGateway.CreatePaymentIntentAsync(amount, callback, meta, effectiveApiKey ?? "SANDBOX", isSandbox: true);
-        if (sandboxRes.IsFailure)
-        {
-            return Results.BadRequest(new { error = sandboxRes.Error.Code, message = sandboxRes.Error.Message });
-        }
-        paymentCode = sandboxRes.Value.Authority;
-        redirectUrl = sandboxRes.Value.RedirectUrl;
-    }
-    else
-    {
-        var intentRes = await paypingGateway.CreatePaymentIntentAsync(amount, callback, meta, effectiveApiKey!, isSandbox: false);
-        if (intentRes.IsFailure)
-        {
-            return Results.BadRequest(new { error = intentRes.Error.Code, message = intentRes.Error.Message });
-        }
-        paymentCode = intentRes.Value.PaymentCode ?? intentRes.Value.Authority;
-        redirectUrl = intentRes.Value.RedirectUrl;
-    }
-
-    var paymentTx = PaymentTransaction.Initiate(
-        tenant.TenantId,
-        invoice.Id,
-        amount,
-        dto.IdempotencyKey,
-        gateway: isSandbox ? "PayPingSandbox" : "PayPing",
-        authority: paymentCode,
-        paymentCode: paymentCode);
-
-    if (paymentTx.IsSuccess)
-    {
-        db.PaymentTransactions.Add(paymentTx.Value);
-        await db.SaveChangesAsync();
-    }
-
-    var resObj = new
-    {
-        paymentCode = paymentCode,
-        authority = paymentCode,
-        redirectUrl = redirectUrl,
-        amountTomans = amount.ToTomans(),
-        amountRials = amount.Rials,
-        gateway = isSandbox ? "PayPingSandbox" : "PayPing",
-        idempotencyKey = dto.IdempotencyKey,
-        message = "شناسه پرداخت PayPing v3 با موفقیت ایجاد شد"
-    };
-
-    var jsonRes = JsonSerializer.Serialize(resObj);
-    db.IdempotencyRecords.Add(new IdempotencyRecord
-    {
-        TenantId = tenant.TenantId,
-        IdempotencyKey = dto.IdempotencyKey,
-        RequestPath = "/api/v1/finance/payments/initiate",
-        StatusCode = 200,
-        ResponseBody = jsonRes,
-        CreatedAtUtc = DateTime.UtcNow
-    });
-    await db.SaveChangesAsync();
-
-    return Results.Ok(resObj);
-}).RequireAnyCapability(AppPermissions.FinancePayOnline, AppPermissions.FinanceCollect);
-
-// --- PayPing API v3: Payment Verification & Settlement ---
-finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbContext db, PayPingPaymentGateway paypingGateway, PayPingSandboxGateway sandboxGateway, IConfiguration config, IClock clock, ITenantContext tenant, WebhookDispatcherEngine webhooks, IAccessScope scope) =>
+// SizPay return (browser POST from the gateway). Token + OrderID must match our attempt; the payment is then confirmed
+// server-to-server (Confirm) and settled once. Repeated posts are harmless. The page only reports the server result.
+finance.MapPost("/payments/sizpay/callback", async (HttpContext http, AppDbContext db, TenantContext tenantContext, IClock clock,
+    Acadora.Api.Payments.PaymentGatewayRegistry gateways, WebhookDispatcherEngine webhooks) =>
 {
-    if (string.IsNullOrWhiteSpace(dto.PaymentCode))
-    {
-        return Results.BadRequest(new { error = "payment.missing_code", message = "شناسه یا کد پرداخت PayPing الزامی است" });
-    }
+    var form = http.Request.HasFormContentType ? await http.Request.ReadFormAsync() : null;
+    int? resCod = int.TryParse(form?["ResCod"].ToString(), out var rc) ? rc : null;
+    var (attempt, outcome) = await Acadora.Api.Payments.OnlinePaymentService.HandleSizPayCallbackAsync(db, tenantContext, clock, gateways,
+        form?["Token"].ToString(), form?["OrderID"].ToString(), resCod,
+        (tenantId, eventName, payload) => DispatchWebhookEventAsync(db, webhooks, tenantId, eventName, payload));
+    return Results.Content(PaymentResultPage(outcome, attempt?.PaymentCode), "text/html; charset=utf-8");
+}).AllowAnonymous().AllowCrossTenantLookup().DisableAntiforgery();
 
-    if (!string.IsNullOrWhiteSpace(dto.IdempotencyKey))
-    {
-        var existingRecord = await db.IdempotencyRecords
-            .FirstOrDefaultAsync(r => r.TenantId == tenant.TenantId && r.IdempotencyKey == dto.IdempotencyKey);
-        if (existingRecord != null)
-        {
-            return Results.Content(existingRecord.ResponseBody, "application/json", statusCode: existingRecord.StatusCode);
-        }
-    }
-
-    var tx = await db.PaymentTransactions
-        .FirstOrDefaultAsync(t => t.TenantId == tenant.TenantId && (t.PaymentCode == dto.PaymentCode || t.Authority == dto.PaymentCode));
-
-    // SEC-08: فقط تراکنشی که خود سرور ایجاد کرده قابل تأیید است؛ مبلغ مورد انتظار همیشه از همان تراکنش.
-    // Phase 1: و فقط اگر فاکتور آن تراکنش داخل دامنه مالی فراخواننده باشد.
-    if (tx == null || !await scope.CanAccessInvoiceAsync(db, tx.InvoiceId))
-    {
-        return Results.NotFound(new { isSuccess = false, error = "payment.transaction_not_found", message = "تراکنش پرداخت یافت نشد" });
-    }
-
-    if (tx.Status == PaymentStatus.Verified)
-    {
-        return Results.Ok(new
-        {
-            isSuccess = true,
-            trackingCode = tx.TrackingCode ?? "",
-            referenceId = tx.ReferenceId,
-            cardNumberMasked = tx.CardNumberMasked,
-            paidAmountTomans = tx.Amount.ToTomans(),
-            status = "Verified",
-            message = "این تراکنش قبلاً با موفقیت تایید و تسویه شده است"
-        });
-    }
-
-    var expectedAmount = tx.Amount;
-
-    var configApiKey = config["PayPing:ApiKey"] ?? config["PaymentGateway:PayPing:ApiKey"];
-    var effectiveApiKey = configApiKey;
-
-    // تراکنش Sandbox خارج از محیط توسعه/تست هرگز تسویه نمی‌شود.
-    var isSandbox = tx.GatewayProvider == "PayPingSandbox";
-    if (isSandbox && !paymentSandboxAllowed)
-    {
-        return Results.BadRequest(new { isSuccess = false, error = "payment.sandbox_not_allowed", message = "تراکنش آزمایشی در این محیط قابل تأیید نیست" });
-    }
-    if (!isSandbox && string.IsNullOrWhiteSpace(effectiveApiKey))
-    {
-        return Results.Json(new { isSuccess = false, error = "payment.gateway_not_configured", message = "درگاه پرداخت آنلاین پیکربندی نشده است" }, statusCode: 503);
-    }
-
-    Result<Acadora.Modules.Finance.Domain.Gateways.PaymentVerificationResult> verifyResult;
-    if (isSandbox)
-    {
-        verifyResult = await sandboxGateway.VerifyPaymentAsync(dto.PaymentCode, expectedAmount, effectiveApiKey ?? "SANDBOX", refId: dto.RefId, isSandbox: true);
-    }
-    else
-    {
-        verifyResult = await paypingGateway.VerifyPaymentAsync(dto.PaymentCode, expectedAmount, effectiveApiKey!, refId: dto.RefId, isSandbox: false);
-    }
-
-    if (verifyResult.IsFailure || !verifyResult.Value.IsSuccess)
-    {
-        tx.MarkFailed(verifyResult.Error?.Message ?? verifyResult.Value?.ErrorMessage ?? "پرداخت تایید نشد");
-        await db.SaveChangesAsync();
-        return Results.BadRequest(new
-        {
-            isSuccess = false,
-            error = verifyResult.Error?.Code ?? "payment.verification_failed",
-            message = verifyResult.Error?.Message ?? verifyResult.Value?.ErrorMessage ?? "تأییدیه تراکنش توسط پی‌پینگ صادر نگردید"
-        });
-    }
-
-    var trackingCode = verifyResult.Value.TrackingCode;
-    var refId = verifyResult.Value.ReferenceId;
-    var cardMasked = verifyResult.Value.CardNumberMasked;
-
-    Invoice? invoice = null;
-    // Phase 3: a replayed or concurrent verify settles exactly once — the transaction row is locked and re-read, and
-    // only the first verifier records the payment (and, through it, may approve the linked registration).
-    await using (var settleTx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync() : null)
-    {
-        await RegistrationWorkflow.LockRowAsync(db, "payment_transaction", tx.Id, CancellationToken.None);
-        await db.Entry(tx).ReloadAsync();
-        if (tx.Status == PaymentStatus.Verified)
-        {
-            return Results.Ok(new
-            {
-                isSuccess = true,
-                trackingCode = tx.TrackingCode ?? "",
-                referenceId = tx.ReferenceId,
-                cardNumberMasked = tx.CardNumberMasked,
-                paidAmountTomans = tx.Amount.ToTomans(),
-                status = "Verified",
-                message = "این تراکنش قبلاً با موفقیت تایید و تسویه شده است"
-            });
-        }
-        tx.Verify(trackingCode, refId, cardMasked);
-        if (tx.InvoiceId != Guid.Empty)
-        {
-            invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == tx.InvoiceId);
-            if (invoice != null)
-            {
-                invoice.RecordPayment(tx.Amount, clock.UtcNow);
-                var account = await db.BillingAccounts.FirstOrDefaultAsync(a => a.Id == invoice.BillingAccountId);
-                account?.RecordTransaction(LedgerEntryType.Credit, tx.Amount, LedgerCategory.Payment, $"پرداخت آنلاین درگاه PayPing (کد رهگیری: {trackingCode})");
-                await RegistrationWorkflow.OnInvoicePaymentRecordedAsync(db, invoice, tenant.UserId, clock.UtcNow);
-            }
-        }
-        await db.SaveChangesAsync();
-        if (settleTx != null) await settleTx.CommitAsync();
-
-        if (invoice != null && invoice.Status == InvoiceStatus.Paid)
-        {
-            await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "invoice.paid", new
-            {
-                invoiceId = invoice.Id,
-                paidAmountTomans = tx.Amount.ToTomans(),
-                trackingCode,
-                gateway = "PayPing",
-                paidAtUtc = clock.UtcNow
-            });
-        }
-    }
-
-    var resObj = new
-    {
-        isSuccess = true,
-        trackingCode = trackingCode,
-        referenceId = refId,
-        cardNumberMasked = cardMasked,
-        paidAmountTomans = expectedAmount.ToTomans(),
-        status = "Verified",
-        invoiceStatus = invoice?.Status.ToString() ?? "Settled",
-        message = "تراکنش پی‌پینگ با موفقیت تأیید گردید و در حسابداری تسویه شد"
-    };
-
-    if (!string.IsNullOrWhiteSpace(dto.IdempotencyKey))
-    {
-        var jsonRes = JsonSerializer.Serialize(resObj);
-        db.IdempotencyRecords.Add(new IdempotencyRecord
-        {
-            TenantId = tenant.TenantId,
-            IdempotencyKey = dto.IdempotencyKey,
-            RequestPath = "/api/v1/finance/payments/verify",
-            StatusCode = 200,
-            ResponseBody = jsonRes,
-            CreatedAtUtc = DateTime.UtcNow
-        });
-        await db.SaveChangesAsync();
-    }
-
-    return Results.Ok(resObj);
-}).RequireAnyCapability(AppPermissions.FinancePayOnline, AppPermissions.FinanceCollect);
-
-// --- PayPing API v3: Web Callback Landing ---
+// --- PayPing return page (anonymous). It never settles or approves anything and no longer claims success: the app
+// verifies the payment with the authenticated /payments/verify call and shows the server's result.
 finance.MapGet("/payments/callback", (string? code, string? paymentCode, string? refId, string? clientRefId) =>
 {
-    // H-11: پارامترهای بازگشت درگاه قبل از درج در HTML کدگذاری می‌شوند (جلوگیری از XSS بازتابی).
     var rawCode = !string.IsNullOrWhiteSpace(paymentCode) ? paymentCode : code;
-    var resolvedCode = rawCode == null ? null : System.Net.WebUtility.HtmlEncode(rawCode);
-    var encodedLinkCode = Uri.EscapeDataString(rawCode ?? string.Empty);
-    var encodedRefId = Uri.EscapeDataString(refId ?? string.Empty);
-    var html = $@"<!DOCTYPE html>
-<html lang=""fa"" dir=""rtl"">
-<head>
-    <meta charset=""utf-8"">
-    <title>نتیجه پرداخت /title>
-    <meta name=""viewport"" content=""width=device-width, initial-scale=1"">
-    <style>
-        body {{ font-family: Tahoma, Vazirmatn, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #f3f4f6; }}
-        .card {{ background: #fff; padding: 2.5rem; border-radius: 1.5rem; box-shadow: 0 10px 25px rgba(0,0,0,0.05); text-align: center; max-width: 420px; width: 90%; }}
-        .icon {{ width: 64px; height: 64px; border-radius: 50%; background: #dcfce7; color: #16a34a; display: inline-flex; align-items: center; justify-content: center; font-size: 32px; margin-bottom: 1rem; }}
-        h2 {{ color: #1f2937; margin-bottom: 0.5rem; }}
-        p {{ color: #4b5563; font-size: 14px; margin: 0.25rem 0; }}
-        .code-box {{ background: #f9fafb; border: 1px dashed #d1d5db; padding: 0.75rem; border-radius: 0.75rem; margin: 1.25rem 0; font-family: monospace; font-size: 15px; color: #111827; }}
-        .btn {{ display: inline-block; background: #0d9488; color: #fff; text-decoration: none; padding: 0.75rem 1.5rem; border-radius: 0.75rem; font-weight: bold; margin-top: 1rem; }}
-    </style>
-</head>
-<body>
-    <div class=""card"">
-        <div class=""icon"">✓</div>
-        <h2>تراکنش درگاه پی‌پینگ انجام شد</h2>
-        <p>عملیات پرداخت با موفقیت ثبت گردید. لطفاً به اپلیکیشن بازگردید.</p>
-        <div class=""code-box"">کد پرداخت: {resolvedCode ?? "—"}</div>
-        <a class=""btn"" href=""acadora://payment/result?paymentCode={encodedLinkCode}&amp;refId={encodedRefId}"">بازگشت به اپلیکیشن</a>
-    </div>
-</body>
-</html>";
-    return Results.Content(html, "text/html; charset=utf-8");
-}).AllowAnonymous().AllowCrossTenantLookup(); // بازگشت درگاه — عمداً بدون احراز هویت (کاربر مستقیماً از درگاه پرداخت PayPing ریدایرکت می‌شود)
+    return Results.Content(PaymentResultPage("check", rawCode, refId), "text/html; charset=utf-8");
+}).AllowAnonymous().AllowCrossTenantLookup();
 
 finance.MapPost("/payments/receipts", async (SubmitManualReceiptDto dto, IValidator<SubmitManualReceiptDto> validator, AppDbContext db, ITenantContext tenant, IAccessScope scope) =>
 {
@@ -6182,71 +5908,28 @@ finance.MapPost("/expenses/{id:guid}/cancel", async (Guid id, AppDbContext db, I
     return Results.Ok(new { status = expense.Status.ToString(), message = "هزینه لغو شد" });
 }).RequireCapability(AppPermissions.FinanceInvoicesManage);
 
-finance.MapPost("/refunds", async (CreateRefundDto dto, IValidator<CreateRefundDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks) =>
+// Phase 4 (P0): refunds no longer record a negative payment (which threw → HTTP 500 for every existing invoice). A refund
+// is its own append-only event (RefundRecord + ledger debit) that reduces the invoice's net paid amount; validated under an
+// invoice row lock, idempotent, approver = caller (never the body). See Payments/RefundService.
+finance.MapPost("/refunds", async (Acadora.Api.Payments.CreateRefundRequestDto dto, [Microsoft.AspNetCore.Mvc.FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        HttpContext http, AppDbContext db, ITenantContext tenant, IAccessScope scope, IClock clock, WebhookDispatcherEngine webhooks) =>
+    await Acadora.Api.Payments.RefundService.CreateAsync(db, scope, tenant, clock, await ResolveCallerPersonIdAsync(http, db), idempotencyKey, dto,
+        (tenantId, eventName, payload) => DispatchWebhookEventAsync(db, webhooks, tenantId, eventName, payload)))
+    .RequireCapability(AppPermissions.FinanceRefund).DeclaresDataScope("IAccessScope.CanAccessInvoiceAsync");
+
+// Phase 4 (Refund.View): refund history of one invoice for finance staff in scope (families see their own payment
+// history through /me/*/invoices; they cannot create refunds).
+finance.MapGet("/invoices/{id:guid}/refunds", async (Guid id, AppDbContext db, IAccessScope scope) =>
 {
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    var amount = Money.FromRials(dto.AmountRials);
-    var correlationId = Guid.NewGuid();
-    var refund = RefundRecord.Create(
-        tenant.TenantId,
-        dto.InvoiceId,
-        dto.BillingAccountId,
-        dto.StudentPersonId,
-        amount,
-        dto.Reason,
-        dto.ApprovedByStaffPersonId,
-        correlationId);
-
-    if (refund.IsFailure)
-        return Results.BadRequest(new { error = refund.Error });
-
-    // اصلاح بحرانی: قبلاً پیام موفقیت می‌گفت «سند معکوس در دفتر کل اعمال گردید» بدون اینکه
-    // هیچ ledger entry واقعی ساخته شود یا حتی خود RefundRecord ذخیره شود.
-    var account = await db.BillingAccounts.FirstOrDefaultAsync(a => a.Id == dto.BillingAccountId);
-    if (account == null)
-        return Results.NotFound(new { error = "حساب مالی مورد نظر یافت نشد" });
-
-    try
+    if (!await scope.CanAccessInvoiceAsync(db, id))
+        return Results.NotFound(new { error = "refund.invoice_not_found", message = "فاکتور یافت نشد" });
+    var rows = await db.RefundRecords.AsNoTracking().Where(r => r.InvoiceId == id).OrderBy(r => r.CreatedAtUtc).ToListAsync();
+    return Results.Ok(rows.Select(r => new
     {
-        var ledgerResult = account.RecordTransaction(LedgerEntryType.Debit, amount, LedgerCategory.Refund,
-            $"استرداد وجه فاکتور {dto.InvoiceId} — {dto.Reason}", "RefundRecord", refund.Value.Id, correlationId);
-        if (ledgerResult.IsFailure)
-            return Results.Conflict(new { error = ledgerResult.Error });
-    }
-    catch (InvalidOperationException)
-    {
-        // Money عملگر تفریق روی مانده منفی Exception می‌دهد، نه Result.Failure —
-        // اینجا آن را به یک خطای تجاری معمولی تبدیل می‌کنیم.
-        return Results.Conflict(new { error = "موجودی حساب برای این مبلغ استرداد کافی نیست" });
-    }
-
-    var invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == dto.InvoiceId);
-    invoice?.RecordPayment(Money.FromRials(-dto.AmountRials), DateTime.UtcNow);
-
-    db.RefundRecords.Add(refund.Value);
-    await db.SaveChangesAsync();
-
-    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "refund.issued", new
-    {
-        refundId = refund.Value.Id,
-        invoiceId = dto.InvoiceId,
-        studentPersonId = dto.StudentPersonId,
-        amountTomans = amount.ToTomans(),
-        reason = dto.Reason
-    });
-
-    return Results.Ok(new
-    {
-        id = refund.Value.Id,
-        amountTomans = amount.ToTomans(),
-        correlationId = refund.Value.CorrelationId,
-        status = refund.Value.Status.ToString(),
-        message = "استرداد وجه با موفقیت ثبت و سند معکوس در دفتر کل اعمال گردید"
-    });
-}).RequireCapability(AppPermissions.FinanceRefund);
+        id = r.Id, amountRials = r.Amount.Rials, reason = r.Reason, status = r.Status.ToString(), paymentTransactionId = r.PaymentTransactionId,
+        approvedByPersonId = r.ApprovedByStaffPersonId, createdAtUtc = r.CreatedAtUtc
+    }));
+}).RequireCapability(AppPermissions.FinanceRead).DeclaresDataScope("IAccessScope.CanAccessInvoiceAsync");
 
 finance.MapPost("/payroll/contracts", async (CreateTeacherContractDto dto, IValidator<CreateTeacherContractDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
@@ -10173,38 +9856,12 @@ finance.MapGet("/invoices/{id:guid}/installments", async (Guid id, AppDbContext 
     }));
 }).RequireCapability(AppPermissions.FinanceRead).RequireInvoiceScope("id");
 
-finance.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallmentDto dto, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks, IAccessScope scope, IClock clock) =>
-{
-    var inst = await db.Installments.FirstOrDefaultAsync(i => i.Id == id);
-    if (inst == null || !await scope.CanAccessInvoiceAsync(db, inst.InvoiceId))
-        return Results.NotFound(new { error = "قسط یافت نشد" });
-
-    inst.RecordPayment(inst.Amount, DateTime.UtcNow);
-
-    var invoice = await db.Invoices.FirstOrDefaultAsync(i => i.Id == inst.InvoiceId);
-    if (invoice != null)
-    {
-        invoice.RecordPayment(inst.Amount, DateTime.UtcNow);
-        await RegistrationWorkflow.OnInvoicePaymentRecordedAsync(db, invoice, tenant.UserId, clock.UtcNow);
-    }
-
-    await db.SaveChangesAsync();
-
-    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "installment.paid", new
-    {
-        installmentId = id,
-        invoiceId = inst.InvoiceId,
-        paidAmountTomans = inst.Amount.ToTomans()
-    });
-
-    return Results.Ok(new
-    {
-        installmentId = id,
-        status = "Paid",
-        paidAmountTomans = inst.Amount.ToTomans(),
-        message = "قسط با موفقیت تسویه گردید"
-    });
-}).RequireCapability(AppPermissions.FinanceCollect);
+// Phase 4: shared counter installment payment (previously re-paid a paid installment and skipped the ledger).
+finance.MapPost("/installments/{id:guid}/pay", async (Guid id, PayInstallmentDto dto, [Microsoft.AspNetCore.Mvc.FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks, IAccessScope scope, IClock clock) =>
+    await Acadora.Api.Payments.CounterInstallmentPayment.PayAsync(db, scope, tenant, clock, id, dto.AmountRials, idempotencyKey ?? dto.IdempotencyKey,
+        (tenantId, eventName, payload) => DispatchWebhookEventAsync(db, webhooks, tenantId, eventName, payload)))
+    .RequireCapability(AppPermissions.FinanceCollect);
 
 // --- Make-up Sessions (ACD-8001..8002) ---
 academic.MapGet("/makeup/eligible-classes", async (AppDbContext db, ITenantContext tenant, Guid? courseLevelId) =>
@@ -12590,106 +12247,14 @@ b2bOps.MapPost("/corporate-accounts", async (CreateCorporateOrganizationRequestD
     });
 });
 
-b2bOps.MapPost("/bulk-enroll", async (BulkCorporateEnrollmentDto dto, AppDbContext db, ITenantContext tenant, IClock clock, WebhookDispatcherEngine webhooks) =>
-{
-    if (dto.EmployeeNames.Count == 0)
-        return Results.BadRequest(new { error = "bulk_enroll.no_employees", message = "حداقل یک نفر پرسنل باید معرفی شود" });
-
-    var contract = await db.CorporateContracts.FirstOrDefaultAsync(c => c.Id == dto.CorporateContractId && c.IsActive);
-    if (contract == null)
-        return Results.NotFound(new { error = "corporate_contract.not_found", message = "قرارداد سازمانی یافت نشد" });
-
-    var classGroup = await db.ClassGroups.FirstOrDefaultAsync(c => c.Id == dto.ClassGroupId);
-    if (classGroup == null)
-        return Results.NotFound(new { error = "class_group.not_found", message = "کلاس آموزشی یافت نشد" });
-
-    var perEmployeeTuition = Money.FromTomans(dto.TotalAmountTomans / dto.EmployeeNames.Count);
-    var jalaliYear = JalaliDate.FromDateTimeUtc(clock.UtcNow).Year;
-    var enrolledEmployees = new List<object>();
-
-    foreach (var employeeName in dto.EmployeeNames)
-    {
-        var trimmedName = employeeName.Trim();
-        if (trimmedName.Length == 0)
-            continue;
-
-        var nameParts = trimmedName.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
-        var firstName = nameParts.Length > 0 ? nameParts[0] : trimmedName;
-        var lastName = nameParts.Length > 1 ? nameParts[1] : "-";
-
-        var personResult = Person.Create(tenant.TenantId, firstName, lastName, PersonType.Student);
-        if (personResult.IsFailure)
-            continue;
-        var person = personResult.Value;
-        db.Persons.Add(person);
-
-        var profileResult = StudentProfile.Create(tenant.TenantId, person.Id, StudentStatus.Active);
-        if (profileResult.IsSuccess)
-            db.StudentProfiles.Add(profileResult.Value);
-
-        var enrollmentResult = Enrollment.Create(
-            tenant.TenantId,
-            person.Id,
-            classGroup.Id,
-            EnrollmentType.FullCourse,
-            perEmployeeTuition,
-            classGroup.TotalPlannedSessions);
-        if (enrollmentResult.IsFailure)
-            continue;
-        var enrollment = enrollmentResult.Value;
-        enrollment.Confirm();
-        db.Enrollments.Add(enrollment);
-
-        var billingAccountResult = BillingAccount.Create(tenant.TenantId, BillingAccountOwnerType.Student, person.Id, $"حساب مالی {person.FullName}");
-        if (billingAccountResult.IsFailure)
-            continue;
-        var billingAccount = billingAccountResult.Value;
-        db.BillingAccounts.Add(billingAccount);
-
-        var invoiceCount = await db.Invoices.CountAsync() + enrolledEmployees.Count + 1;
-        var invoiceNumber = Invoice.FormatInvoiceNumber(jalaliYear, invoiceCount);
-        var invoiceResult = Invoice.Create(tenant.TenantId, billingAccount.Id, person.Id, invoiceNumber);
-        if (invoiceResult.IsFailure)
-            continue;
-        var invoice = invoiceResult.Value;
-        invoice.AddItem($"شهریه سازمانی - {contract.ContractTitle}", perEmployeeTuition, 1, InvoiceItemType.Tuition);
-        db.Invoices.Add(invoice);
-
-        var corporateEmployeeResult = CorporateEmployee.Create(
-            tenant.TenantId, contract.OrganizationId, contract.Id, person.Id, enrollment.Id, trimmedName);
-        if (corporateEmployeeResult.IsSuccess)
-            db.CorporateEmployees.Add(corporateEmployeeResult.Value);
-
-        enrolledEmployees.Add(new
-        {
-            personId = person.Id,
-            employeeName = trimmedName,
-            enrollmentId = enrollment.Id,
-            invoiceNumber = invoice.InvoiceNumber
-        });
-    }
-
-    await db.SaveChangesAsync();
-
-    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "b2b.bulk_enrolled", new
-    {
-        corporateContractId = contract.Id,
-        classGroupId = classGroup.Id,
-        enrolledCount = enrolledEmployees.Count,
-        totalSponsorshipTomans = dto.TotalAmountTomans
-    });
-
-    return Results.Ok(new
-    {
-        corporateContractId = contract.Id,
-        classGroupId = classGroup.Id,
-        enrolledCount = enrolledEmployees.Count,
-        totalSponsorshipTomans = dto.TotalAmountTomans,
-        employees = enrolledEmployees,
-        status = "Enrolled",
-        message = $"{enrolledEmployees.Count} نفر از پرسنل سازمان با موفقیت در دوره‌های منتخب ثبت‌نام شدند و صورت‌حساب تجمیعی صادر گردید."
-    });
-});
+// Phase 4 (§55, security check): retired. It took the per-employee price from the client (TotalAmountTomans),
+// confirmed enrollments immediately without payment, capacity, class scope or idempotency, and numbered invoices with
+// a COUNT(*) race — reachable by any holder of finance.invoices.manage (incl. receptionists). A full B2B flow is out of
+// Phase 4 scope (deferred; see docs/registration-domain-decision.md §22). Corporate accounts/contracts/reports remain.
+b2bOps.MapPost("/bulk-enroll", () =>
+    Results.Json(new { error = "b2b.bulk_enroll_retired", message = "ثبت‌نام گروهی سازمانی موقتاً غیرفعال است؛ ثبت‌نام هر نفر از مسیر /api/v1/registrations انجام شود" },
+        statusCode: StatusCodes.Status410Gone))
+    .ExcludeFromDescription();
 
 b2bOps.MapGet("/corporate-accounts/{organizationId:guid}/report", async (Guid organizationId, AppDbContext db) =>
 {

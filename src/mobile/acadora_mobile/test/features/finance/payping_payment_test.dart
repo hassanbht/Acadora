@@ -1,224 +1,116 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:acadora_mobile/core/result.dart';
+import 'package:acadora_mobile/core/jalali_utils.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
+import 'package:acadora_mobile/core/result.dart';
 import 'package:acadora_mobile/features/finance/application/payment_controller.dart';
 import 'package:acadora_mobile/features/finance/data/payment_repository.dart';
 import 'package:acadora_mobile/features/finance/presentation/widgets/payping_payment_sheet.dart';
+import 'package:acadora_mobile/features/registration/application/checkout_controller.dart';
+import 'package:acadora_mobile/l10n/app_localizations.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
 
-class MockPaymentRepository extends PaymentRepository {
-  MockPaymentRepository() : super(ApiClient());
+/// Payment server double: initiate returns a real-looking attempt; verify answers pending until the gateway "paid".
+class _FakePaymentServer extends ApiClient {
+  bool gatewayPaid = false;
+  final List<String> paths = [];
 
   @override
-  Future<Result<PaymentInitiationModel>> initiateOnlinePayment({
-    required int amountTomans,
-    String? invoiceId,
-    String? payerMobile,
-    String? description,
-    String gateway = 'PayPing',
-    String? callbackUrl,
-    String? apiKey,
-    String? idempotencyKey,
-  }) async {
-    return Result.success(PaymentInitiationModel(
-      paymentCode: '01K2YQYESEQGNMCVFPQ9VC96YF',
-      authority: '01K2YQYESEQGNMCVFPQ9VC96YF',
-      redirectUrl: 'https://api.payping.ir/v3/pay/start/01K2YQYESEQGNMCVFPQ9VC96YF',
-      amountTomans: amountTomans,
-      amountRials: amountTomans * 10,
-      gateway: gateway,
-      idempotencyKey: idempotencyKey ?? 'TEST-KEY',
-      message: 'موفق',
-    ));
+  Future<Result<T>> postWithHeaders<T>(String path, {dynamic data, required Map<String, String> headers, required T Function(dynamic json) fromJson}) async {
+    paths.add(path);
+    return Result.success(fromJson({
+      'transactionId': 't-1', 'paymentCode': 'TK-1', 'redirectUrl': 'https://api.test/api/v1/finance/payments/sizpay/start?token=TK-1',
+      'amountRials': 5000000, 'gateway': 'SizPay', 'paymentState': 'PaymentPending',
+    }));
   }
 
   @override
-  Future<Result<PaymentVerificationModel>> verifyOnlinePayment({
-    required String paymentCode,
-    required String refId,
-    required int amountTomans,
-    String? apiKey,
-    String? idempotencyKey,
-  }) async {
-    return Result.success(PaymentVerificationModel(
-      isSuccess: true,
-      trackingCode: 'TRK-987654',
-      referenceId: paymentCode,
-      cardNumberMasked: '۶۰۳۷-۹۹**-****-۱۲۳۴',
-      paidAmountTomans: amountTomans,
-      status: 'Verified',
-      message: 'موفق',
-    ));
+  Future<Result<T>> post<T>(String path, {dynamic data, required T Function(dynamic json) fromJson}) async {
+    paths.add(path);
+    return Result.success(fromJson({
+      'paymentState': gatewayPaid ? 'PaymentSucceeded' : 'PaymentPending', 'amountRials': 5000000,
+      'trackingCode': gatewayPaid ? 'TR-TK-1' : null, 'registrationStatus': gatewayPaid ? 'Approved' : 'PendingPayment',
+    }));
   }
 }
 
 void main() {
-  group('PayPing v3 Mobile Feature Tests', () {
-    test('PaymentInitiationModel deserializes correctly from PayPing v3 format', () {
-      final json = {
-        'paymentCode': '01K2YQYESEQGNMCVFPQ9VC96YF',
-        'authority': '01K2YQYESEQGNMCVFPQ9VC96YF',
-        'url': 'https://api.payping.ir/v3/pay/start/01K2YQYESEQGNMCVFPQ9VC96YF',
-        'amountTomans': 250000,
-        'amountRials': 2500000,
-        'gateway': 'PayPing',
-        'idempotencyKey': 'IDEMP-12345',
-        'message': 'دستور پرداخت با موفقیت ایجاد شد',
-      };
-
-      final model = PaymentInitiationModel.fromJson(json);
-
-      expect(model.paymentCode, '01K2YQYESEQGNMCVFPQ9VC96YF');
-      expect(model.authority, '01K2YQYESEQGNMCVFPQ9VC96YF');
-      expect(model.amountTomans, 250000);
+  // Phase 4: rewritten. The previous tests asserted the insecure behaviour this phase removes — the repository
+  // returned a locally simulated "initiated/verified" payment when the server call failed, and the sheet showed a
+  // success receipt ~800 ms after initiation without ever opening the gateway (a fabricated reference was "verified").
+  group('Online payment — server is the only source of payment success (Phase 4)', () {
+    test('model parsing still works for the server contract', () {
+      final model = PaymentInitiationModel.fromJson({
+        'paymentCode': 'PC-1', 'authority': 'PC-1', 'url': 'https://gw/start/PC-1', 'amountTomans': 250000, 'amountRials': 2500000,
+        'gateway': 'PayPing', 'idempotencyKey': 'IDEMP-1', 'message': 'ok',
+      });
+      expect(model.paymentCode, 'PC-1');
       expect(model.amountRials, 2500000);
-      expect(model.gateway, 'PayPing');
+      final verification = PaymentVerificationModel.fromJson({'isSuccess': true, 'trackingCode': 'TRK', 'paidAmountTomans': 250000, 'status': 'Verified'});
+      expect(verification.isSuccess, isTrue);
     });
 
-    test('PaymentVerificationModel deserializes correctly from PayPing v3 verify format', () {
-      final json = {
-        'isSuccess': true,
-        'trackingCode': 'TRK-987654',
-        'referenceId': 'REF-112233',
-        'cardNumberMasked': '۶۰۳۷-۹۹**-****-۱۲۳۴',
-        'paidAmountTomans': 250000,
-        'status': 'Verified',
-        'message': 'تراکنش با موفقیت تأیید شد',
-      };
+    test('a failed server call is a failure — no simulated initiation or verification', () async {
+      final repository = PaymentRepository(ApiClient()); // test_offline: every call fails
+      final init = await repository.initiateOnlinePayment(amountTomans: 150000, invoiceId: 'inv-1');
+      expect(init.isFailure, isTrue);
+      final verify = await repository.verifyOnlinePayment(paymentCode: 'PC-1', refId: 'TRK-FAKE', amountTomans: 150000);
+      expect(verify.isFailure, isTrue);
 
-      final model = PaymentVerificationModel.fromJson(json);
-
-      expect(model.isSuccess, true);
-      expect(model.trackingCode, 'TRK-987654');
-      expect(model.cardNumberMasked, '۶۰۳۷-۹۹**-****-۱۲۳۴');
-      expect(model.paidAmountTomans, 250000);
-      expect(model.status, 'Verified');
-    });
-
-    test('PaymentRepository initiate and verify online payment executes successfully', () async {
-      final apiClient = ApiClient();
-      final repository = PaymentRepository(apiClient);
-
-      // Initiate
-      final initResult = await repository.initiateOnlinePayment(
-        amountTomans: 150000,
-        invoiceId: 'inv-test-01',
-        description: 'شهریه نقاشی پاییز',
-      );
-
-      expect(initResult.isSuccess, true);
-      expect(initResult.value.amountTomans, 150000);
-      expect(initResult.value.paymentCode.isNotEmpty, true);
-      expect(initResult.value.redirectUrl.contains(initResult.value.paymentCode), true);
-
-      // Verify
-      final verifyResult = await repository.verifyOnlinePayment(
-        paymentCode: initResult.value.paymentCode,
-        refId: 'TRK-001122',
-        amountTomans: 150000,
-      );
-
-      expect(verifyResult.isSuccess, true);
-      expect(verifyResult.value.isSuccess, true);
-      expect(verifyResult.value.trackingCode, 'TRK-001122');
-      expect(verifyResult.value.paidAmountTomans, 150000);
-    });
-
-    test('PaymentController state transitions correctly during full payment lifecycle', () async {
-      final apiClient = ApiClient();
-      final repository = PaymentRepository(apiClient);
       final controller = PaymentController(repository);
-
-      expect(controller.state.status, PaymentProcessStatus.idle);
-
-      // 1. Initiate
-      final initData = await controller.initiateOnlinePayment(
-        amountTomans: 300000,
-        description: 'شهریه ترم تابستان',
-      );
-
-      expect(initData, isNotNull);
-      expect(controller.state.status, PaymentProcessStatus.redirecting);
-      expect(controller.state.initiation, isNotNull);
-
-      // 2. Verify
-      final verifData = await controller.verifyPayment(
-        paymentCode: initData!.paymentCode,
-        refId: 'TRK-SIM-8877',
-        amountTomans: 300000,
-      );
-
-      expect(verifData, isNotNull);
-      expect(controller.state.status, PaymentProcessStatus.success);
-      expect(controller.state.isSuccess, true);
-      expect(controller.state.verification?.trackingCode, 'TRK-SIM-8877');
-
-      // 3. Reset
-      controller.reset();
-      expect(controller.state.status, PaymentProcessStatus.idle);
-      expect(controller.state.initiation, isNull);
+      expect(await controller.initiateOnlinePayment(amountTomans: 300000, invoiceId: 'inv-1'), isNull);
+      expect(controller.state.isSuccess, isFalse);
     });
 
-    testWidgets('PayPingPaymentSheet renders UI and transitions to success receipt', (tester) async {
-      bool successCallbackCalled = false;
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            paymentRepositoryProvider.overrideWithValue(MockPaymentRepository()),
-          ],
-          child: MaterialApp(
-            home: Scaffold(
-              body: Builder(
-                builder: (context) => ElevatedButton(
-                  onPressed: () {
-                    PayPingPaymentSheet.show(
-                      context,
-                      amountTomans: 500000,
-                      title: 'شهریه کلاس انیمیشن سه‌بعدی',
-                      studentName: 'کیان محمدی',
-                      invoiceId: 'INV-9090',
-                      onPaymentSuccess: () {
-                        successCallbackCalled = true;
-                      },
-                    );
-                  },
-                  child: const Text('پرداخت'),
-                ),
+    testWidgets('the sheet opens the gateway and shows success only after the server verified it', (tester) async {
+      final api = _FakePaymentServer();
+      final launched = <Uri>[];
+      var finished = false;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          paymentUrlLauncherProvider.overrideWithValue((uri) async {
+            launched.add(uri);
+            return true;
+          }),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => PayPingPaymentSheet.show(context, amountTomans: 1, title: 'شهریه', invoiceId: 'inv-1', onPaymentSuccess: () => finished = true),
+                child: const Text('pay'),
               ),
             ),
           ),
         ),
-      );
-
-      // Open sheet
-      await tester.tap(find.text('پرداخت'));
+      ));
+      await tester.tap(find.text('pay'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('checkout-start')));
       await tester.pumpAndSettle();
 
-      // Assert Review Screen contents
-      expect(find.text('درگاه پرداخت اینترنتی پی‌پینگ'), findsOneWidget);
-      expect(find.text('نسخه پروتکل امن PayPing API v3'), findsOneWidget);
-      expect(find.text('شاپرک'), findsOneWidget);
-      expect(find.text('شهریه کلاس انیمیشن سه‌بعدی'), findsOneWidget);
-      expect(find.text('کیان محمدی'), findsOneWidget);
-      expect(find.text('INV-9090'), findsOneWidget);
-      expect(find.text('انتقال به درگاه پرداخت پی‌پینگ'), findsOneWidget);
+      expect(launched.single.toString(), contains('sizpay/start?token=TK-1'));
+      expect(find.text('${JalaliUtils.formatNumber(500000)} toman'), findsOneWidget); // server amount (the client asked for 1 toman)
+      expect(find.byKey(const Key('checkout-succeeded')), findsNothing);
 
-      // Tap pay button
-      await tester.tap(find.text('انتقال به درگاه پرداخت پی‌پینگ'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 900));
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pump(const Duration(milliseconds: 500));
+      // Not paid yet at the gateway → still pending, never "success".
+      await tester.tap(find.byKey(const Key('checkout-check')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('checkout-succeeded')), findsNothing);
 
-      // Assert Success Receipt Screen
-      expect(find.text('پرداخت با موفقیت انجام شد'), findsOneWidget);
-      expect(find.text('رسید پرداخت الکترونیک از طریق درگاه پی‌پینگ'), findsOneWidget);
-      expect(find.text('کد رهگیری پی‌پینگ:'), findsOneWidget);
-      expect(find.text('کارت پرداخت‌کننده:'), findsOneWidget);
-      expect(find.text('تکمیل فرآیند و بازگشت'), findsOneWidget);
-      expect(successCallbackCalled, true);
+      api.gatewayPaid = true;
+      await tester.tap(find.byKey(const Key('checkout-check')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('checkout-succeeded')), findsOneWidget);
+      expect(find.text('Tracking code: TR-TK-1'), findsOneWidget);
+
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(finished, isTrue);
     });
   });
 }

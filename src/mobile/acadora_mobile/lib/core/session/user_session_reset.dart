@@ -11,6 +11,10 @@ import '../../features/staff/data/staff_repository.dart';
 import '../../features/staff/application/staff_controller.dart';
 import '../../features/staff/application/enrollment_form_controller.dart';
 import '../../features/registration/application/registration_wizard_controller.dart';
+import '../../features/finance/application/payment_controller.dart';
+import '../../features/registration/application/checkout_controller.dart';
+import '../../features/registration/application/registration_detail_controller.dart';
+import '../../features/registration/application/registration_list_controller.dart';
 
 /// Phase 1 (§52 — logout / user switch): clears every in-memory, user-specific cache so the next account
 /// never sees the previous account's data (children, invoices, classes, registration forms, debug logs).
@@ -38,4 +42,12 @@ void resetUserScopedState(Ref ref) {
   ref.invalidate(registrationWizardControllerProvider);
   ref.invalidate(enrollmentFormControllerProvider);
   ref.invalidate(staffControllerProvider);
+  // Phase 4 (§58): registration detail, enrollment views, checkout/payment and the staff registrations list never keep
+  // another user's child, invoice, registration or payment after logout / 401 / user switch.
+  ref.invalidate(registrationDetailControllerProvider);
+  ref.invalidate(enrollmentViewProvider);
+  ref.invalidate(studentEnrollmentsProvider);
+  ref.invalidate(checkoutControllerProvider);
+  ref.invalidate(registrationListControllerProvider);
+  ref.invalidate(paymentControllerProvider);
 }

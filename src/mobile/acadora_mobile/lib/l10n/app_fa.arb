@@ -319,5 +319,220 @@
   "reg_err_class_required": "یک کلاس انتخاب کنید.",
   "reg_err_student_exists": "هنرجویی با این مشخصات وجود دارد؛ از جست‌وجو استفاده کنید.",
   "reg_err_payment_pending": "پرداخت در انتظار است.",
-  "reg_err_cancel_has_payment": "برای این ثبت‌نام پرداخت ثبت شده؛ ابتدا بازپرداخت انجام شود."
+  "reg_err_cancel_has_payment": "برای این ثبت‌نام پرداخت ثبت شده؛ ابتدا بازپرداخت انجام شود.",
+  "reg_detail_title": "جزئیات ثبت‌نام",
+  "reg_registered_at": "تاریخ ثبت: {date}",
+  "@reg_registered_at": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "reg_student_number": "شماره هنرجو: {number}",
+  "@reg_student_number": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "reg_section_catalog": "دوره و کلاس",
+  "reg_department": "دپارتمان",
+  "reg_section_pricing": "مبالغ (محاسبه سرور)",
+  "reg_discount_kind_None": "بدون تخفیف",
+  "reg_discount_kind_Coupon": "کد تخفیف",
+  "reg_discount_kind_Manual": "تخفیف دستی",
+  "reg_discount_kind_Sibling": "تخفیف خواهر/برادر",
+  "reg_discount_kind_Referral": "تخفیف معرفی",
+  "reg_discount_percent": "{percent}٪",
+  "@reg_discount_percent": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "reg_section_payment": "پرداخت و فاکتور",
+  "reg_payment_state_NotRequired": "پرداختی لازم نیست",
+  "reg_payment_state_NotIssued": "فاکتور هنوز صادر نشده",
+  "reg_payment_state_Draft": "پیش‌نویس",
+  "reg_payment_state_Issued": "در انتظار پرداخت",
+  "reg_payment_state_PartiallyPaid": "بخشی پرداخت شده",
+  "reg_payment_state_Paid": "پرداخت‌شده",
+  "reg_payment_state_Overdue": "سررسید گذشته",
+  "reg_payment_state_Cancelled": "لغوشده",
+  "reg_payment_state_Refunded": "مستردشده",
+  "reg_paid": "پرداخت‌شده",
+  "reg_refunded": "مستردشده",
+  "reg_billed_to_family": "صورت‌حساب به نام ولی/خانواده: {name}",
+  "@reg_billed_to_family": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reg_billed_to_student": "صورت‌حساب به نام خود هنرجو",
+  "reg_section_enrollment": "ثبت‌نام قطعی",
+  "reg_no_enrollment_yet": "هنوز ثبت‌نام قطعی ایجاد نشده است.",
+  "reg_view_enrollment": "مشاهده ثبت‌نام قطعی",
+  "reg_view_invoice": "مشاهده فاکتور",
+  "reg_section_contract": "قرارداد",
+  "reg_contract_status_PendingSignature": "در انتظار امضا",
+  "reg_contract_status_Signed": "امضا شد",
+  "reg_contract_status_Declined": "رد شد",
+  "reg_contract_status_Cancelled": "لغو شد",
+  "reg_contract_version": "نسخه قالب: {version}",
+  "@reg_contract_version": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "reg_sign_contract": "مطالعه و امضای قرارداد",
+  "reg_decline_contract": "رد قرارداد",
+  "reg_contract_accept": "متن قرارداد را خواندم و می‌پذیرم",
+  "reg_signature_hint": "در کادر زیر امضا کنید",
+  "reg_signature_clear": "پاک کردن",
+  "reg_signature_confirm": "ثبت امضا",
+  "reg_signature_required": "امضا الزامی است",
+  "reg_section_history": "تاریخچه",
+  "reg_history_line": "{note} — {date}",
+  "@reg_history_line": {
+    "placeholders": {
+      "note": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "reg_action_pay": "پرداخت آنلاین",
+  "reg_action_pay_remaining": "پرداخت مانده",
+  "reg_action_approve": "تأیید",
+  "reg_action_reject": "رد درخواست",
+  "reg_action_edit": "ویرایش",
+  "reg_action_accept_offer": "پذیرش صندلی پیشنهادی",
+  "reg_reject_reason": "دلیل رد",
+  "reg_edit_title": "ویرایش ثبت‌نام",
+  "reg_edit_notes": "توضیحات اداری",
+  "reg_edit_saved": "تغییرات در سرور ذخیره شد",
+  "reg_edit_plan_locked": "پس از صدور فاکتور، قیمت، تخفیف و روش پرداخت قابل تغییر نیست.",
+  "reg_save": "ذخیره",
+  "reg_dialog_cancel": "انصراف",
+  "reg_refresh": "به‌روزرسانی",
+  "reg_open_details": "مشاهده جزئیات ثبت‌نام",
+  "reg_waitlist_offer_until": "مهلت پذیرش تا {date}",
+  "@reg_waitlist_offer_until": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "reg_referral_code": "کد معرف",
+  "reg_err_referral_invalid": "کد معرف معتبر نیست یا سقف استفاده آن تکمیل شده است.",
+  "reg_err_referral_used": "این هنرجو قبلاً از کد معرف استفاده کرده است.",
+  "reg_err_referral_self": "کد معرفِ خانواده خودتان قابل استفاده نیست.",
+  "reg_err_referral_not_new": "کد معرف فقط برای هنرجوی جدید است.",
+  "reg_err_not_editable": "این مورد قابل ویرایش نیست.",
+  "reg_err_contract_required": "ابتدا قرارداد ثبت‌نام را امضا کنید.",
+  "reg_err_unauthorized_payer": "پرداخت‌کننده انتخاب‌شده مجاز نیست.",
+  "reg_err_waitlist_expired": "مهلت پذیرش صندلی پیشنهادی تمام شده است.",
+  "reg_err_invalid_transition": "این عملیات در وضعیت فعلی ثبت‌نام ممکن نیست.",
+  "pay_title": "پرداخت آنلاین",
+  "pay_amount_from_server": "مبلغ قابل پرداخت (تعیین‌شده توسط سرور)",
+  "pay_start": "انتقال به درگاه پرداخت",
+  "pay_initiating": "در حال آماده‌سازی پرداخت…",
+  "pay_pending": "پرداخت در درگاه در جریان است. پس از پایان پرداخت به برنامه بازگردید؛ نتیجه را سرور تأیید می‌کند.",
+  "pay_check_status": "بررسی نتیجه پرداخت",
+  "pay_reopen": "بازکردن دوباره درگاه",
+  "pay_succeeded": "پرداخت توسط سرور تأیید شد.",
+  "pay_enrolled": "ثبت‌نام قطعی شد.",
+  "pay_failed": "پرداخت ناموفق بود یا تأیید نشد.",
+  "pay_expired": "مهلت این تلاش پرداخت تمام شد.",
+  "pay_already_paid": "این فاکتور قبلاً پرداخت شده است.",
+  "pay_retry": "پرداخت دوباره",
+  "pay_tracking": "کد رهگیری: {code}",
+  "@pay_tracking": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pay_close": "بستن",
+  "pay_error": "پرداخت آغاز نشد: {message}",
+  "@pay_error": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "enr_title": "جزئیات ثبت‌نام قطعی",
+  "enr_start": "شروع: {date}",
+  "@enr_start": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "enr_attendance": "حضور و غیاب",
+  "enr_attendance_summary": "حاضر {present} • تأخیر {late} • غایب {absent} (از {recorded} جلسه ثبت‌شده)",
+  "@enr_attendance_summary": {
+    "placeholders": {
+      "present": {
+        "type": "int"
+      },
+      "late": {
+        "type": "int"
+      },
+      "absent": {
+        "type": "int"
+      },
+      "recorded": {
+        "type": "int"
+      }
+    }
+  },
+  "enr_sessions": "جلسات برگزارشده: {held} از {planned}",
+  "@enr_sessions": {
+    "placeholders": {
+      "held": {
+        "type": "int"
+      },
+      "planned": {
+        "type": "int"
+      }
+    }
+  },
+  "enr_financial": "وضعیت مالی",
+  "enr_financial_hidden": "اطلاعات مالی برای شما قابل مشاهده نیست.",
+  "enr_registration_ref": "شماره ثبت‌نام: {number}",
+  "@enr_registration_ref": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "enr_current": "ثبت‌نام‌های فعلی",
+  "enr_none": "ثبت‌نام فعالی وجود ندارد.",
+  "enr_status_PendingPayment": "در انتظار پرداخت",
+  "enr_status_Confirmed": "قطعی",
+  "enr_status_Waitlisted": "لیست انتظار",
+  "enr_status_Cancelled": "لغوشده",
+  "enr_status_Transferred": "منتقل‌شده",
+  "enr_status_Dropped": "انصراف",
+  "enr_status_Completed": "پایان‌یافته",
+  "reglist_title": "ثبت‌نام‌ها",
+  "reglist_all": "همه",
+  "reglist_load_more": "نمایش بیشتر",
+  "reglist_empty": "ثبت‌نامی یافت نشد.",
+  "reg_confirm_action": "تأیید"
 }
