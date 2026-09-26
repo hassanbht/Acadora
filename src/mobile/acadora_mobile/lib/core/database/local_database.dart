@@ -185,63 +185,6 @@ class LocalAppDatabase {
     await _driftDb.setCacheValue('sync_cursor', cursor.toString(), DateTime.now().toUtc());
   }
 
-  // ─── User Authentication & Management Operations ────────────────────────
-  Future<void> seedInitialUsersIfNeeded() async {
-    await _driftDb.seedInitialUsersIfNeeded();
-  }
-
-  Future<LocalUserData?> getUserByUsername(String username) async {
-    return _driftDb.getUserByUsername(username);
-  }
-
-  Future<LocalUserData?> getUserById(String userId) async {
-    return _driftDb.getUserById(userId);
-  }
-
-  Future<List<LocalUserData>> getAllUsers({String? role}) async {
-    return _driftDb.getAllUsers(role: role);
-  }
-
-  Future<void> upsertUser(LocalUsersCompanion user) async {
-    await _driftDb.upsertUser(user);
-  }
-
-  Future<bool> updateUserPassword(String userId, String newPassword, {bool isInitial = false}) async {
-    return _driftDb.updateUserPassword(userId, newPassword, isInitial: isInitial);
-  }
-
-  Future<bool> resetUserPassword(String userId, String newInitialPassword) async {
-    return _driftDb.resetUserPassword(userId, newInitialPassword);
-  }
-
-  Future<bool> updateUser({
-    required String userId,
-    required String fullName,
-    required String phoneNumber,
-    required String role,
-    required String username,
-    required String capabilitiesJson,
-    required DateTime updatedAtUtc,
-  }) async {
-    return _driftDb.updateUser(
-      userId: userId,
-      fullName: fullName,
-      phoneNumber: phoneNumber,
-      role: role,
-      username: username,
-      capabilitiesJson: capabilitiesJson,
-      updatedAtUtc: updatedAtUtc,
-    );
-  }
-
-  Future<bool> isUserInUse(String userId) async {
-    return _driftDb.isUserInUse(userId);
-  }
-
-  Future<bool> deleteUser(String userId) async {
-    return _driftDb.deleteUser(userId);
-  }
-
   // ─── Equipment Operations ────────────────────────────────────────────────
   Future<List<LocalEquipmentAssetData>> getAllEquipment() async {
     return _driftDb.getAllEquipment();

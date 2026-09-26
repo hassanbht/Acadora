@@ -150,26 +150,42 @@ class DiscountsRepository extends ChangeNotifier {
   void reset() => resetForTesting();
   void seed(List<DiscountCouponModel> coupons) => seedForTesting(coupons);
 
-  Future<void> fetchDiscounts() async {
-    if (_apiClient == null) return;
-    try {
-      final res = await _apiClient.get<List<DiscountCouponModel>>(
-        ApiEndpoints.coupons,
-        fromJson: (json) {
-          if (json is List) {
-            return json
-                .map((e) => DiscountCouponModel.fromJson(e as Map<String, dynamic>))
-                .toList();
-          }
-          return [];
-        },
-      );
-      if (res.isSuccess && res.value.isNotEmpty) {
-        _discounts.clear();
-        _discounts.addAll(res.value);
-        notifyListeners();
-      }
-    } catch (_) {}
+  String? _loadError;
+
+  /// Phase 6: last server read error (null when the list is the server's).
+  String? get loadError => _loadError;
+
+  static const AppError _noServer = AppError(
+      code: 'feature.unavailable',
+      message: 'Discount repository has no server connection');
+
+  /// Phase 6: the list always mirrors the server. A failed read is surfaced through [loadError]
+  /// instead of silently keeping (or faking) a list.
+  Future<Result<List<DiscountCouponModel>>> fetchDiscounts() async {
+    final api = _apiClient;
+    if (api == null) return Result.failure(_noServer);
+    final res = await api.get<List<DiscountCouponModel>>(
+      ApiEndpoints.coupons,
+      fromJson: (json) {
+        if (json is List) {
+          return json
+              .whereType<Map<String, dynamic>>()
+              .map(DiscountCouponModel.fromJson)
+              .toList();
+        }
+        return <DiscountCouponModel>[];
+      },
+    );
+    if (res.isSuccess) {
+      _discounts
+        ..clear()
+        ..addAll(res.value);
+      _loadError = null;
+    } else {
+      _loadError = res.error.message;
+    }
+    notifyListeners();
+    return res;
   }
 
   DiscountCouponModel? findByCode(String code) {
@@ -191,96 +207,87 @@ class DiscountsRepository extends ChangeNotifier {
     return null;
   }
 
+  /// Phase 6: the server is the only authority for coupon validity and discount amount; a server
+  /// rejection or an unreachable server is returned as failure, never replaced by a local calculation.
   Future<Result<Map<String, dynamic>>> validateCouponOnline(
       String code, int tuitionAmountTomans) async {
-    if (_apiClient != null) {
-      try {
-        final res = await _apiClient.post<Map<String, dynamic>>(
-          ApiEndpoints.validateCoupon,
-          data: {
-            'code': code.trim().toUpperCase(),
-            'tuitionAmountTomans': tuitionAmountTomans,
-          },
-          fromJson: (json) => json is Map<String, dynamic> ? json : {},
-        );
-        if (res.isSuccess) {
-          return res;
-        }
-      } catch (_) {}
-    }
+    final api = _apiClient;
+    if (api == null) return Result.failure(_noServer);
+    return api.post<Map<String, dynamic>>(
+      ApiEndpoints.validateCoupon,
+      data: {
+        'code': code.trim().toUpperCase(),
+        'tuitionAmountTomans': tuitionAmountTomans,
+      },
+      fromJson: (json) => json is Map<String, dynamic> ? json : <String, dynamic>{},
+    );
+  }
 
-    // Fallback locally
-    final coupon = findActiveCoupon(code);
-    if (coupon == null) {
+  /// Phase 6: server-authoritative create — the coupon enters the list only with the server's id.
+  Future<Result<DiscountCouponModel>> addDiscount(DiscountCouponModel discount) async {
+    final api = _apiClient;
+    if (api == null) return Result.failure(_noServer);
+    final res = await api.post<DiscountCouponModel>(
+      ApiEndpoints.coupons,
+      data: discount.toJson(),
+      fromJson: (json) =>
+          DiscountCouponModel.fromJson(json as Map<String, dynamic>),
+    );
+    if (res.isFailure) return res;
+    if (res.value.id.isEmpty) {
       return Result.failure(const AppError(
-          code: 'coupon.invalid', message: 'کد تخفیف معتبر نمی‌باشد'));
+          code: 'server_error', message: 'Server returned a coupon without id'));
     }
-
-    final discountAmount = coupon.calculateDiscount(tuitionAmountTomans);
-    return Result.success({
-      'isValid': true,
-      'couponId': coupon.id,
-      'code': coupon.code,
-      'title': coupon.title,
-      'discountTomans': discountAmount,
-      'payableTomans': tuitionAmountTomans - discountAmount,
-      'message': 'کد تخفیف با موفقیت اعمال شد',
-    });
-  }
-
-  Future<void> addDiscount(DiscountCouponModel discount) async {
-    _discounts.insert(0, discount);
+    _discounts.insert(0, res.value);
     notifyListeners();
-
-    if (_apiClient != null) {
-      try {
-        await _apiClient.post<Map<String, dynamic>>(
-          ApiEndpoints.coupons,
-          data: discount.toJson(),
-          fromJson: (json) => json is Map<String, dynamic> ? json : {},
-        );
-      } catch (_) {}
-    }
+    return res;
   }
 
-  void updateDiscount(DiscountCouponModel updated) {
-    final index = _discounts.indexWhere((d) => d.id == updated.id);
-    if (index != -1) {
-      _discounts[index] = updated;
-      notifyListeners();
-    }
+  /// Phase 6: the backend has no coupon edit endpoint (only create / toggle-active / delete), so an
+  /// edit is never applied locally.
+  Future<Result<DiscountCouponModel>> updateDiscount(DiscountCouponModel updated) async {
+    return Result.failure(const AppError(
+        code: 'feature.unavailable',
+        message: 'Coupon edit endpoint does not exist on the server'));
   }
 
-  Future<void> deleteDiscount(String id) async {
+  /// Phase 6: removed from the list only after the server confirmed the delete.
+  Future<Result<bool>> deleteDiscount(String id) async {
+    final api = _apiClient;
+    if (api == null) return Result.failure(_noServer);
+    final res = await api.delete<bool>(
+      ApiEndpoints.couponDetail(id),
+      fromJson: (_) => true,
+    );
+    if (res.isFailure) return res;
     _discounts.removeWhere((d) => d.id == id);
     notifyListeners();
-
-    if (_apiClient != null) {
-      try {
-        await _apiClient.delete<bool>(
-          ApiEndpoints.couponDetail(id),
-          fromJson: (_) => true,
-        );
-      } catch (_) {}
-    }
+    return res;
   }
 
-  Future<void> toggleStatus(String id) async {
+  /// Phase 6: the new active flag is the one returned by the server.
+  Future<Result<bool>> toggleStatus(String id) async {
+    final api = _apiClient;
+    if (api == null) return Result.failure(_noServer);
     final index = _discounts.indexWhere((d) => d.id == id);
-    if (index != -1) {
-      final current = _discounts[index];
-      _discounts[index] = current.copyWith(isActive: !current.isActive);
-      notifyListeners();
-
-      if (_apiClient != null) {
-        try {
-          await _apiClient.put<bool>(
-            ApiEndpoints.toggleCouponActive(id),
-            fromJson: (_) => true,
-          );
-        } catch (_) {}
-      }
+    if (index == -1) {
+      return Result.failure(
+          const AppError(code: 'not_found', message: 'Coupon not found'));
     }
+    final expected = !_discounts[index].isActive;
+    final res = await api.put<bool>(
+      ApiEndpoints.toggleCouponActive(id),
+      fromJson: (json) => json is Map && json['isActive'] is bool
+          ? json['isActive'] as bool
+          : expected,
+    );
+    if (res.isFailure) return res;
+    final i = _discounts.indexWhere((d) => d.id == id);
+    if (i != -1) {
+      _discounts[i] = _discounts[i].copyWith(isActive: res.value);
+      notifyListeners();
+    }
+    return res;
   }
 }
 

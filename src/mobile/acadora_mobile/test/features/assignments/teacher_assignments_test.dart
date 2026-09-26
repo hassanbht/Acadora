@@ -13,6 +13,7 @@ import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
 import 'package:acadora_mobile/data/models/api_response.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 import 'package:acadora_mobile/core/database/local_database.dart';
+import '../finance/fake_api_client.dart';
 
 Widget _wrapWithApp(Widget child, [List<Override> overrides = const []]) {
   return ProviderScope(
@@ -59,17 +60,53 @@ class _MockTeacherAuthController extends AuthController {
 }
 
 AssignmentsRepository _createSeededRepo() {
-  final repo = AssignmentsRepository(ApiClient());
-  repo.createAssignment(
-    classId: 'cls-101',
-    courseTitle: 'دوره جامع تصویرسازی دیجیتال و نقاشی',
-    instructorName: 'استاد علیرضا کاظمی',
-    sessionNumber: 5,
-    title: 'طراحی کاراکتر فانتزی با سایه‌زنی ملایم',
-    description: 'یک کاراکتر فانتزی طراحی نمایید',
-    dueDateJalali: '۱۴۰۵/۰۶/۲۵',
-    totalStudentsCount: 12,
-  );
+  final seededAsg = {
+    'id': 'asg-101',
+    'classId': 'cls-101',
+    'courseTitle': 'دوره جامع تصویرسازی دیجیتال و نقاشی',
+    'instructorName': 'استاد علیرضا کاظمی',
+    'sessionNumber': 5,
+    'title': 'طراحی کاراکتر فانتزی با سایه‌زنی ملایم',
+    'description': 'یک کاراکتر فانتزی طراحی نمایید',
+    'dueDateJalali': '۱۴۰۵/۰۶/۲۵',
+    'dueDate': '2026-09-15T00:00:00.000Z',
+    'dueDateUtc': '2026-09-15T00:00:00.000Z',
+    'dueTime': '۲۳:۵۹',
+    'maxScore': 100,
+    'submissionsCount': 2,
+    'totalStudentsCount': 12,
+    'isClosed': false,
+    'createdAt': '2026-09-01T00:00:00.000Z',
+    'updatedAt': '2026-09-01T00:00:00.000Z',
+  };
+  final api = FakeApiClient((method, path, data) {
+    if (method == 'GET') {
+      return [seededAsg];
+    }
+    if (method == 'POST') {
+      if (path.contains('/submit')) {
+        return {
+          'id': 'sub-srv-1',
+          'assignmentId': data is Map ? data['assignmentId'] : 'asg-101',
+          'studentId': data is Map ? data['studentId'] : 'std-101',
+        };
+      }
+      return {
+        'id': 'asg-srv-1',
+        'title': (data is Map ? data['title'] : null) ?? 'طراحی کاراکتر فانتزی با سایه‌زنی ملایم',
+      };
+    }
+    if (method == 'PUT') {
+      final id = (data is Map ? data['id']?.toString() : null) ?? path.split('/').last;
+      return {'id': id, 'title': (data is Map ? data['title'] : null) ?? 'ویرایش شده'};
+    }
+    if (method == 'DELETE') return {'status': 'ok'};
+    return fakeServerRejection;
+  });
+  final repo = AssignmentsRepository(api);
+  repo.seedForTesting(assignments: [
+    AssignmentModel.fromJson(seededAsg),
+  ]);
   return repo;
 }
 
@@ -116,6 +153,8 @@ void main() {
           [
             authControllerProvider
                 .overrideWith((ref) => _MockTeacherAuthController()),
+            assignmentsRepositoryProvider
+                .overrideWithValue(_createSeededRepo()),
           ],
         ),
       );
@@ -230,17 +269,30 @@ void main() {
 
       final submissionsRepo = _createSeededRepo();
       final asgId = submissionsRepo.getAssignments().first.id;
-      submissionsRepo.submitStudentHomework(
-        assignmentId: asgId,
-        studentId: 'std-101',
-        studentName: 'آوا کاظمی',
-        submittedFileName: 'character_fantasy.png',
-      );
-      submissionsRepo.submitStudentHomework(
-        assignmentId: asgId,
-        studentId: 'std-102',
-        studentName: 'پرهام رضایی',
-        submittedFileName: 'character_sketch.jpg',
+      submissionsRepo.seedForTesting(
+        assignments: submissionsRepo.getAssignments(),
+        submissions: {
+          asgId: [
+            AssignmentSubmissionModel(
+              submissionId: 'sub-101',
+              assignmentId: asgId,
+              studentId: 'std-101',
+              studentName: 'آوا کاظمی',
+              submittedAtJalali: '۱۴۰۵/۰۶/۲۴ ساعت ۱۰:۰۰',
+              submittedFileName: 'character_fantasy.png',
+              status: SubmissionStatus.submitted,
+            ),
+            AssignmentSubmissionModel(
+              submissionId: 'sub-102',
+              assignmentId: asgId,
+              studentId: 'std-102',
+              studentName: 'پرهام رضایی',
+              submittedAtJalali: '۱۴۰۵/۰۶/۲۴ ساعت ۱۱:۰۰',
+              submittedFileName: 'character_sketch.jpg',
+              status: SubmissionStatus.submitted,
+            ),
+          ],
+        },
       );
 
       await tester.pumpWidget(
@@ -283,8 +335,7 @@ void main() {
     });
 
     test('AssignmentsController full CRUD and grading test', () async {
-      final client = ApiClient();
-      final repository = AssignmentsRepository(client);
+      final repository = _createSeededRepo();
       final controller = AssignmentsController(repository);
 
       controller.loadAssignments();

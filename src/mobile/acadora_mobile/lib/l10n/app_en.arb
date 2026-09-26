@@ -258,5 +258,10 @@
   "reglist_all": "All",
   "reglist_load_more": "Load more",
   "reglist_empty": "No registrations found.",
-  "reg_confirm_action": "Confirm"
+  "reg_confirm_action": "Confirm",
+  "common_not_saved_server": "The change was not saved on the server. Please try again.",
+  "common_feature_unavailable": "This action is not connected to the server yet and is disabled.",
+  "common_saved_server": "Saved on the server.",
+  "attendance_queued_offline": "Saved on this device; it will be sent when the connection returns.",
+  "attendance_sync_conflict": "The server already has a different result for this session. Review it before correcting."
 }

@@ -26,7 +26,8 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
     final nameCtrl = TextEditingController();
     final userCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
-    final passCtrl = TextEditingController(text: '123456');
+    // Phase 6: no prefilled weak default password (the server enforces its own policy).
+    final passCtrl = TextEditingController();
     String selectedRole = 'staff';
 
     showDialog(
@@ -169,7 +170,8 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
   }
 
   void _showResetPasswordDialog(UserModel user) {
-    final passCtrl = TextEditingController(text: '123456');
+    // Phase 6: no prefilled weak default password (the server enforces its own policy).
+    final passCtrl = TextEditingController();
 
     showDialog(
       context: context,

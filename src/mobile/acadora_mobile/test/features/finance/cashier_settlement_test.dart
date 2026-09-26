@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:acadora_mobile/features/finance/data/cashier_settlement_repository.dart';
 import 'package:acadora_mobile/features/finance/presentation/cashier_settlement_report_screen.dart';
+import 'fake_api_client.dart';
 
 void main() {
   group('CashierSettlementModel & Repository Tests', () {
@@ -35,13 +36,29 @@ void main() {
       expect(outputJson['cashAmountRials'], equals(10000000));
     });
 
-    test('CashierSettlementRepository local operations', () async {
-      final repo = CashierSettlementRepository(null);
+    test('CashierSettlementRepository operations are server-authoritative', () async {
+      CashierSettlementModel? current;
+      final api = FakeApiClient((method, path, data) {
+        if (method == 'GET') return <dynamic>[];
+        if (method == 'POST') {
+          final map = Map<String, dynamic>.from(data as Map);
+          map['id'] = 'srv-set-1';
+          current = CashierSettlementModel.fromJson(map);
+          return {'id': 'srv-set-1', ...current!.toJson(), 'status': 'pending'};
+        }
+        if (method == 'PUT') {
+          final note = data is Map ? data['managerNote']?.toString() : null;
+          current = current?.copyWith(status: SettlementStatus.approved, managerNote: note);
+          return {'id': current?.id ?? 'srv-set-1', ...(current?.toJson() ?? {}), 'status': 'approved', 'managerNote': note};
+        }
+        return fakeServerRejection;
+      });
+      final repo = CashierSettlementRepository(api);
 
       expect(repo.settlements, isEmpty);
 
       const newSettlement = CashierSettlementModel(
-        id: 'local-test-1',
+        id: '',
         cashierName: 'رضا کریمی',
         branchId: 'br-01',
         branchName: 'شعبه مرکزی',
@@ -55,17 +72,42 @@ void main() {
         status: SettlementStatus.pending,
       );
 
-      await repo.addSettlement(newSettlement);
+      final addResult = await repo.addSettlement(newSettlement);
+      expect(addResult.isSuccess, isTrue);
       expect(repo.settlements.length, equals(1));
       expect(repo.settlements.first.cashierName, equals('رضا کریمی'));
 
-      await repo.approveSettlement('local-test-1', 'تایید نهایی مدیریت');
+      final approveResult = await repo.approveSettlement('srv-set-1', 'تایید نهایی مدیریت');
+      expect(approveResult.isSuccess, isTrue);
       expect(repo.settlements.first.status, equals(SettlementStatus.approved));
       expect(repo.settlements.first.managerNote, equals('تایید نهایی مدیریت'));
     });
 
     testWidgets('CashierSettlementReportScreen renders settlements and dialog', (tester) async {
-      final repo = CashierSettlementRepository(null);
+      const existing = CashierSettlementModel(
+        id: 'test-set-1',
+        cashierName: 'مریم حسینی',
+        branchId: 'br-01',
+        branchName: 'شعبه مرکزی',
+        jalaliDate: '۱۴۰۵/۰۶/۲۹',
+        cashAmountRials: 10000000,
+        posAmountRials: 40000000,
+        cardToCardAmountRials: 0,
+        expectedTotalRials: 50000000,
+        actualSubmittedRials: 50000000,
+        discrepancyRials: 0,
+        status: SettlementStatus.pending,
+      );
+      final api = FakeApiClient((method, path, data) {
+        if (method == 'GET') return <dynamic>[];
+        if (method == 'POST') {
+          final map = Map<String, dynamic>.from(data as Map);
+          map['id'] = 'test-set-1';
+          return map;
+        }
+        return fakeServerRejection;
+      });
+      final repo = CashierSettlementRepository(api);
       await repo.addSettlement(const CashierSettlementModel(
         id: 'test-set-1',
         cashierName: 'مریم حسینی',

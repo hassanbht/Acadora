@@ -1,9 +1,6 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:acadora_mobile/core/database/app_database.dart';
-import 'package:acadora_mobile/core/database/local_database.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
 import 'package:acadora_mobile/features/auth/application/auth_controller.dart';
@@ -12,11 +9,107 @@ import 'package:acadora_mobile/features/users/data/users_repository.dart';
 import 'package:acadora_mobile/features/users/application/user_management_controller.dart';
 import 'package:acadora_mobile/features/users/presentation/user_management_screen.dart';
 import 'package:acadora_mobile/core/result.dart';
-import 'package:drift/native.dart';
-import 'package:drift/drift.dart' hide isNotNull, isNull;
+
+// Phase 6: these tests previously exercised an offline login against a seeded local Drift admin
+// (admin/admin), local plaintext passwords and local user CRUD that reported success even when the
+// server rejected the call. That behaviour was removed (security + AGENTS.md rule 11). The tests now
+// assert the honest, server-authoritative behaviour against a fake server.
+
+const _offline = AppError(code: 'test_offline', message: 'Test offline environment');
+
+class _FakeServer extends ApiClient {
+  /// When false every call fails as if the network were down.
+  bool online = true;
+
+  /// When set, mutating calls are rejected with this error (server-side validation failure).
+  AppError? rejectMutationsWith;
+
+  final Map<String, Map<String, dynamic>> users = {};
+  final Map<String, String> passwords = {};
+  final List<({String method, String path, dynamic data})> calls = [];
+  int _nextId = 1;
+
+  _FakeServer() {
+    users['srv-admin'] = {
+      'userId': 'srv-admin',
+      'username': 'admin',
+      'fullName': 'مدیر',
+      'phoneNumber': '09120000000',
+      'role': 'admin',
+      'capabilities': ['*'],
+      'isInitialPassword': true,
+    };
+    passwords['admin'] = 'ServerAdmin#2026';
+  }
+
+  Map<String, dynamic> _session(Map<String, dynamic> u) => {
+        'accessToken': 'server-access-${u['userId']}',
+        'refreshToken': '',
+        'isInitialPassword': u['isInitialPassword'],
+        'user': u,
+        'tenant': {'tenantId': 'server-tenant', 'brandName': ''},
+      };
+
+  @override
+  Future<Result<T>> get<T>(String path,
+      {Map<String, dynamic>? queryParameters, required T Function(dynamic json) fromJson}) async {
+    calls.add((method: 'GET', path: path, data: queryParameters));
+    if (!online) return Result.failure(_offline);
+    if (path == '/api/v1/users') {
+      return Result.success(fromJson(users.values.toList()));
+    }
+    return Result.failure(const AppError(code: 'not_found', message: 'not found'));
+  }
+
+  @override
+  Future<Result<T>> post<T>(String path, {dynamic data, required T Function(dynamic json) fromJson}) async {
+    calls.add((method: 'POST', path: path, data: data));
+    if (!online) return Result.failure(_offline);
+    final body = (data as Map?)?.cast<String, dynamic>() ?? {};
+    if (path == '/api/v1/auth/login') {
+      final u = users.values.where((u) => u['username'] == body['username']).firstOrNull;
+      if (u == null || passwords[u['username']] != body['password']) {
+        return Result.failure(const AppError(code: 'auth.invalid_credentials', message: 'invalid'));
+      }
+      return Result.success(fromJson(_session(u)));
+    }
+    if (rejectMutationsWith != null) return Result.failure(rejectMutationsWith!);
+    if (path == '/api/v1/users') {
+      final id = 'srv-${_nextId++}';
+      final u = {
+        'userId': id,
+        'username': body['username'],
+        'fullName': body['fullName'],
+        'phoneNumber': body['phoneNumber'],
+        'role': (body['role'] as String).toLowerCase(),
+        'capabilities': body['capabilities'],
+        'isInitialPassword': true,
+      };
+      users[id] = u;
+      passwords[body['username'] as String] = body['initialPassword'] as String;
+      return Result.success(fromJson(u));
+    }
+    if (path.endsWith('/reset-password')) {
+      return Result.success(fromJson({'success': true}));
+    }
+    if (path == '/api/v1/auth/change-password') {
+      return Result.success(fromJson({'success': true}));
+    }
+    return Result.failure(const AppError(code: 'not_found', message: 'not found'));
+  }
+
+  @override
+  Future<Result<T>> delete<T>(String path, {required T Function(dynamic json) fromJson}) async {
+    calls.add((method: 'DELETE', path: path, data: null));
+    if (!online) return Result.failure(_offline);
+    if (rejectMutationsWith != null) return Result.failure(rejectMutationsWith!);
+    users.remove(path.split('/').last);
+    return Result.success(fromJson({'success': true}));
+  }
+}
 
 class _TestAuthRepository extends AuthRepository {
-  _TestAuthRepository(super.apiClient, super.database);
+  _TestAuthRepository(super.apiClient);
 
   @override
   Future<Result<KioskQrModel>> getMyKioskQr() async {
@@ -28,191 +121,108 @@ class _TestAuthRepository extends AuthRepository {
   }
 }
 
-class _TestUsersRepository extends UsersRepository {
-  final LocalAppDatabase _localDb;
-  // ignore: use_super_parameters
-  _TestUsersRepository(ApiClient apiClient, LocalAppDatabase database)
-      : _localDb = database,
-        super(apiClient, database);
-
-  @override
-  Future<Result<List<UserModel>>> getUsers({String? role}) async {
-    await _localDb.seedInitialUsersIfNeeded();
-    final localRows = await _localDb.getAllUsers(role: role);
-    final users = localRows.map((r) => UserModel.fromLocalData(r)).toList();
-    return Result.success(users);
-  }
-
-  @override
-  Future<Result<UserModel>> createUser({
-    required String username,
-    required String fullName,
-    required String phoneNumber,
-    required String role,
-    required String initialPassword,
-    List<String>? capabilities,
-  }) async {
-    final cleanUsername = username.trim().toLowerCase();
-    final cleanFullName = fullName.trim();
-    final cleanPhone = phoneNumber.trim();
-    final cleanPassword = initialPassword.trim();
-
-    final existingUser = await _localDb.getUserByUsername(cleanUsername);
-    if (existingUser != null) {
-      return Result.failure(const AppError(
-        code: 'users.duplicate_username',
-        message: 'این نام کاربری یا شماره همراه قبلاً ثبت شده است',
-      ));
-    }
-
-    final now = DateTime.now().toUtc();
-    final newUserId = 'usr-${DateTime.now().millisecondsSinceEpoch}';
-    final resolvedCapabilities = capabilities ?? ['read'];
-
-    await _localDb.upsertUser(
-      LocalUsersCompanion.insert(
-        userId: newUserId,
-        username: cleanUsername,
-        password: cleanPassword,
-        fullName: cleanFullName,
-        phoneNumber: cleanPhone,
-        role: Value(role),
-        capabilitiesJson: Value(jsonEncode(resolvedCapabilities)),
-        isInitialPassword: const Value(true),
-        createdAtUtc: now,
-        updatedAtUtc: now,
-      ),
-    );
-
-    return Result.success(UserModel(
-      userId: newUserId,
-      username: cleanUsername,
-      fullName: cleanFullName,
-      phoneNumber: cleanPhone,
-      role: role,
-      capabilities: resolvedCapabilities,
-      isInitialPassword: true,
-      createdAtUtc: now,
-      updatedAtUtc: now,
-    ));
-  }
-
-  @override
-  Future<Result<bool>> resetPassword(String userId, String newInitialPassword) async {
-    final cleanPassword = newInitialPassword.trim();
-    await _localDb.resetUserPassword(userId, cleanPassword);
-    return Result.success(true);
-  }
-}
-
 void main() {
-  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-
-  group('Admin Authentication & User Management Flow Tests', () {
-    late AppDatabase appDb;
-    late LocalAppDatabase database;
-    late ApiClient apiClient;
+  group('Admin Authentication & User Management Flow Tests (server-authoritative)', () {
+    late _FakeServer server;
     late AuthRepository authRepository;
     late AuthController authController;
     late UsersRepository usersRepository;
     late UserManagementController userManagementController;
 
     setUp(() async {
-      appDb = AppDatabase(NativeDatabase.memory());
-      database = LocalAppDatabase(appDb);
-      await database.seedInitialUsersIfNeeded();
-
-      apiClient = ApiClient();
-      authRepository = _TestAuthRepository(apiClient, database);
+      server = _FakeServer();
+      authRepository = _TestAuthRepository(server);
       authController = AuthController(authRepository);
-      usersRepository = _TestUsersRepository(apiClient, database);
+      usersRepository = UsersRepository(server);
       userManagementController = UserManagementController(usersRepository);
+      await userManagementController.loadUsers();
     });
 
-    tearDown(() async {
-      await appDb.close();
+    test('Phase 6: offline login is rejected — no seeded local admin/admin bypass', () async {
+      server.online = false;
+      for (final pass in ['admin', 'Admin@123456', '123456']) {
+        final result = await authController.loginWithPassword('admin', pass);
+        expect(result.isFailure, true);
+        expect(result.error.isConnectivityFailure, true);
+      }
+      expect(authController.state.isAuthenticated, false);
     });
 
-    test('Default admin user can log in with admin/admin credentials and receives admin capabilities', () async {
-      final result = await authController.loginWithPassword('admin', 'admin');
-
+    test('Login succeeds only with credentials accepted by the server', () async {
+      final result = await authController.loginWithPassword('admin', 'ServerAdmin#2026');
       expect(result.isSuccess, true);
       expect(authController.state.isAuthenticated, true);
-      expect(authController.state.session?.user.role, 'admin');
-      expect(authController.state.session?.user.fullName, 'مدیر کل سامانه (Admin)');
-      expect(authController.state.isInitialPassword, true);
+      expect(authController.state.session?.tenant.tenantId, 'server-tenant');
+      expect(authController.state.session?.accessToken.startsWith('local-'), false);
       expect(authController.state.isAdmin, true);
-      expect(authController.state.allowedExperiences, contains('staff'));
-      expect(authController.state.allowedExperiences, contains('manager'));
-      expect(authController.state.allowedExperiences, contains('kiosk'));
-      expect(authController.state.allowedExperiences, isNot(contains('teacher')));
-      expect(authController.state.allowedExperiences, isNot(contains('student')));
     });
 
     test('Login fails with incorrect password', () async {
       final result = await authController.loginWithPassword('admin', 'wrong_password_123');
-
       expect(result.isFailure, true);
       expect(authController.state.isAuthenticated, false);
       expect(result.error.code, 'auth.invalid_credentials');
     });
 
-    test('User can change password from initial password to a new password', () async {
-      // 1. Login with initial password
-      final loginRes = await authController.loginWithPassword('admin', 'admin');
-      expect(loginRes.isSuccess, true);
-      expect(authController.state.isInitialPassword, true);
-
-      // 2. Change password
-      final changeRes = await authController.changePassword('admin', 'newSecretAdmin@2026');
-      expect(changeRes.isSuccess, true);
+    test('Change password succeeds only when the server accepts it', () async {
+      await authController.loginWithPassword('admin', 'ServerAdmin#2026');
+      final ok = await authController.changePassword('ServerAdmin#2026', 'newSecretAdmin@2026');
+      expect(ok.isSuccess, true);
       expect(authController.state.isInitialPassword, false);
 
-      // 3. Old password should now fail
-      final oldPassLogin = await authRepository.loginWithPassword('admin', 'admin');
-      expect(oldPassLogin.isFailure, true);
-
-      // 4. New password should succeed
-      final newPassLogin = await authRepository.loginWithPassword('admin', 'newSecretAdmin@2026');
-      expect(newPassLogin.isSuccess, true);
-      expect(newPassLogin.value.isInitialPassword, false);
+      server.online = false;
+      final failed = await authController.changePassword('newSecretAdmin@2026', 'another@2026');
+      expect(failed.isFailure, true);
     });
 
-    test('Admin can create new staff, teacher, student, and parent users with initial passwords', () async {
-      // 1. Create a new teacher
+    test('Admin creates users on the server; the list uses the server-assigned id', () async {
       final teacherRes = await userManagementController.createUser(
         username: 'm_rahimi',
-        fullName: 'مریم رحیمی (مربی انیمیشن)',
+        fullName: 'مریم رحیمی',
         phoneNumber: '09129998877',
         role: 'teacher',
         initialPassword: 'teacher@pass1',
       );
       expect(teacherRes.isSuccess, true);
+      expect(teacherRes.value.userId, startsWith('srv-'));
+      expect(userManagementController.state.users.any((u) => u.userId == teacherRes.value.userId), true);
 
-      // 2. Create a new student
-      final studentRes = await userManagementController.createUser(
-        username: 'ali_rezaei',
-        fullName: 'علی رضایی (هنرجو)',
-        phoneNumber: '09124443322',
-        role: 'student',
-        initialPassword: 'student@pass1',
-      );
-      expect(studentRes.isSuccess, true);
-
-      // 3. New teacher can log in with initial password
       final teacherLogin = await authRepository.loginWithPassword('m_rahimi', 'teacher@pass1');
       expect(teacherLogin.isSuccess, true);
       expect(teacherLogin.value.user.role, 'teacher');
-      expect(teacherLogin.value.isInitialPassword, true);
-
-      // 4. New student can log in with initial password
-      final studentLogin = await authRepository.loginWithPassword('ali_rezaei', 'student@pass1');
-      expect(studentLogin.isSuccess, true);
-      expect(studentLogin.value.user.role, 'student');
     });
 
-    test('Admin can reset a user password to a new temporary initial password', () async {
-      // 1. Create student
+    test('Phase 6: create user rejected by the server is NOT added locally', () async {
+      server.rejectMutationsWith =
+          const AppError(code: 'users.duplicate_username', message: 'duplicate');
+      final before = userManagementController.state.users.length;
+      final res = await userManagementController.createUser(
+        username: 'dup',
+        fullName: 'تکراری',
+        phoneNumber: '09120001122',
+        role: 'student',
+        initialPassword: 'origPass123',
+      );
+      expect(res.isFailure, true);
+      expect(res.error.code, 'users.duplicate_username');
+      expect(userManagementController.state.users.length, before);
+      expect(userManagementController.state.successMessage, isNull);
+    });
+
+    test('Phase 6: create user while offline fails instead of saving locally', () async {
+      server.online = false;
+      final res = await userManagementController.createUser(
+        username: 'offline_user',
+        fullName: 'آفلاین',
+        phoneNumber: '09120001123',
+        role: 'student',
+        initialPassword: 'origPass123',
+      );
+      expect(res.isFailure, true);
+      expect(userManagementController.state.users.any((u) => u.username == 'offline_user'), false);
+    });
+
+    test('Phase 6: reset password reports failure when the server rejects it', () async {
       final createRes = await userManagementController.createUser(
         username: 'test_student',
         fullName: 'دانش‌آموز آزمایشی',
@@ -220,44 +230,25 @@ void main() {
         role: 'student',
         initialPassword: 'origPass123',
       );
-      expect(createRes.isSuccess, true);
-      final studentId = createRes.value.userId;
+      final id = createRes.value.userId;
 
-      // 2. Reset password for student
-      final resetRes = await userManagementController.resetPassword(studentId, 'newTempPass999');
-      expect(resetRes.isSuccess, true);
+      final ok = await userManagementController.resetPassword(id, 'newTempPass999');
+      expect(ok.isSuccess, true);
 
-      // 3. Student logs in with the reset password
-      final studentLogin = await authRepository.loginWithPassword('test_student', 'newTempPass999');
-      expect(studentLogin.isSuccess, true);
-      expect(studentLogin.value.isInitialPassword, true);
+      server.rejectMutationsWith = const AppError(code: 'password_too_short', message: 'short');
+      final failed = await userManagementController.resetPassword(id, '123');
+      expect(failed.isFailure, true);
+      expect(userManagementController.state.successMessage, isNull);
     });
 
-    test('Admin user is permanently protected and cannot be deleted', () async {
-      // 1. Controller rejects deletion by userId
-      final ctrlResultById = await userManagementController.deleteUser('usr-admin-01');
-      expect(ctrlResultById.isFailure, true);
-      expect(ctrlResultById.error.code, 'users.admin_protected');
-
-      // 2. Controller rejects deletion by username
-      final ctrlResultByUname = await userManagementController.deleteUser('admin');
-      expect(ctrlResultByUname.isFailure, true);
-      expect(ctrlResultByUname.error.code, 'users.admin_protected');
-
-      // 3. Database operation also rejects deletion
-      final dbResult = await database.deleteUser('usr-admin-01');
-      expect(dbResult, false);
-
-      final dbResultByName = await database.deleteUser('admin');
-      expect(dbResultByName, false);
-
-      // Verify admin still exists in database
-      final adminUser = await database.getUserByUsername('admin');
-      expect(adminUser, isNotNull);
-      expect(adminUser?.username, 'admin');
+    test('Admin user is protected and cannot be deleted', () async {
+      final byName = await userManagementController.deleteUser('admin');
+      expect(byName.isFailure, true);
+      expect(byName.error.code, 'users.admin_protected');
+      expect(server.calls.where((c) => c.method == 'DELETE'), isEmpty);
     });
 
-    test('Non-admin user can be deleted and stays deleted upon re-fetch', () async {
+    test('Non-admin user deletion goes to the server; a rejected delete keeps the user', () async {
       final createRes = await userManagementController.createUser(
         username: 'temporary_user',
         fullName: 'کاربر موقت',
@@ -265,16 +256,18 @@ void main() {
         role: 'staff',
         initialPassword: 'Password123',
       );
-      expect(createRes.isSuccess, true);
+      final id = createRes.value.userId;
 
-      expect(userManagementController.state.users.any((u) => u.username == 'temporary_user'), true);
+      server.rejectMutationsWith = const AppError(code: 'user.target_privileged', message: 'forbidden');
+      final rejected = await userManagementController.deleteUser(id);
+      expect(rejected.isFailure, true);
+      expect(userManagementController.state.users.any((u) => u.userId == id), true);
 
-      final deleteRes = await userManagementController.deleteUser(createRes.value.userId);
-      expect(deleteRes.isSuccess, true);
-
-      expect(userManagementController.state.users.any((u) => u.username == 'temporary_user'), false);
-      final inDb = await database.getUserByUsername('temporary_user');
-      expect(inDb, isNull);
+      server.rejectMutationsWith = null;
+      final deleted = await userManagementController.deleteUser(id);
+      expect(deleted.isSuccess, true);
+      expect(userManagementController.state.users.any((u) => u.userId == id), false);
+      expect(server.users.containsKey(id), false);
     });
 
     testWidgets('ChangePasswordScreen renders inputs and validation properly', (tester) async {
@@ -326,4 +319,3 @@ void main() {
     });
   });
 }
-

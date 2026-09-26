@@ -46,7 +46,8 @@ public class NotificationTriggersTests : IClassFixture<AcadoraApiTestFactory>
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var classGroup = await db.ClassGroups.FirstAsync();
+            // Phase 6 (§50): explicit class instead of "the first class in the database" (none is seeded — SEC-01).
+            var classGroup = (await TestAcademicSeed.NewClassAsync(db, DbSeeder.DemoTenantId)).ClassGroup;
 
             var session = ClassSession.Create(classGroup.TenantId, classGroup.Id, new Random().Next(10000, 99999),
                 DateTime.UtcNow, DateTime.UtcNow.AddHours(2), classGroup.TeacherPersonId).Value;
@@ -68,6 +69,15 @@ public class NotificationTriggersTests : IClassFixture<AcadoraApiTestFactory>
             guardianOfAbsentId = guardian.Id;
 
             db.GuardianStudentLinks.Add(GuardianStudentLink.Create(classGroup.TenantId, guardian.Id, absent.Id));
+            // Phase 6: attendance is taken for the class roster (Class → Session → Enrollment → Attendance); the
+            // students must be enrolled — the removed demo seed used to provide an enrolled roster.
+            foreach (var s in new[] { present, absent, late })
+            {
+                var enrollment = Enrollment.Create(classGroup.TenantId, s.Id, classGroup.Id,
+                    EnrollmentType.FullCourse, Money.FromTomans(1_000_000), 10).Value;
+                enrollment.Confirm();
+                db.Enrollments.Add(enrollment);
+            }
             await db.SaveChangesAsync();
         }
 
@@ -112,7 +122,8 @@ public class NotificationTriggersTests : IClassFixture<AcadoraApiTestFactory>
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var classGroup = await db.ClassGroups.FirstAsync();
+            // Phase 6 (§50): explicit class instead of "the first class in the database" (none is seeded — SEC-01).
+            var classGroup = (await TestAcademicSeed.NewClassAsync(db, DbSeeder.DemoTenantId)).ClassGroup;
 
             var session = ClassSession.Create(classGroup.TenantId, classGroup.Id, new Random().Next(10000, 99999),
                 DateTime.UtcNow.AddDays(1), DateTime.UtcNow.AddDays(1).AddHours(2), classGroup.TeacherPersonId).Value;

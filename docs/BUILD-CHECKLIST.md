@@ -536,4 +536,39 @@
   - سیستم پاداش مالی معرف به کیف پول (Referral Reward System) و فاکتور تجمیعی چند فرزند، بر اساس مستندات فاز ۵ به عنوان «تصمیمات معوق مالی» بدون تغییر نگه‌داشته شدند.
   - سرویس B2B بر اساس تصمیم فاز ۴ در وضعیت امن ۴۱۰ (Gone) باقی ماند.
 
+---
+
+## فاز ۶: تجمیع دیتابیس و موجودیت‌ها، پاک‌سازی کدهای قدیمی و آمادگی عملیاتی (Phase 6)
+> منبع: `Document/Acadora — Phase 6_ Database & Entity Consolidation, Legacy Cleanup & Production Readiness.md`.  
+> مستندات فنی: `docs/current-architecture.md`، `docs/audit/api-endpoint-inventory.md`، `docs/audit/06-database-table-audit.md`، `docs/audit/07-duplicate-entity-audit.md`، `docs/audit/08-dead-code-audit.md`.
+
+- [x] **P0 دروازه اعتبارسنجی ترمینال واقعی سیزپی (Real SizPay Validation Gate)**:
+  - نیازمند دسترسی به ترمینال واقعی شاپرک/سیزپی (در محیط تست/شبیه‌سازی ایزوله شده؛ وضعیت: `BLOCKED — external terminal access required`).
+  - تمام مسیرهای پرداخت، کال‌بک، بازگشت و بررسی از طریق یک مرجع حل‌کننده اعتبارنامه به‌ازای هر مستأجر (`ITenantPaymentConfigResolver`) هدایت شده و هرگونه Fallback به اعتبارنامه سراسری حذف گردید.
+- [x] **P1 & P6 مهاجرت و انسجام اسکیمای دیتابیس (Database & Entity Consolidation)**:
+  - ایجاد میگریشن رسمی `20260926172258_Phase6ConsolidationAndPaymentConfig` جهت ثبت جدول `tenant_payment_config` و رفع Drift مدل با اسنپ‌شات EF Core.
+  - اعمال RLS اجباری (`FORCE ROW LEVEL SECURITY`) بر روی جدول `tenant_payment_config` با سیاست `tenant_isolation_policy`.
+  - تبدیل روابط کلید خارجی در جداول مالی و حساس به `DeleteBehavior.Restrict` (`FK_installment_invoice_InvoiceId`، `FK_invoice_item_invoice_InvoiceId`، `FK_attendance_record_class_session_ClassSessionId`، `FK_class_session_class_group_ClassGroupId`).
+  - افزودن ایندکس‌های یکتای مشروط:
+    - `UX_attendance_record_session_student` روی `(ClassSessionId, StudentPersonId)`
+    - `UX_installment_invoice_number` روی `(InvoiceId, InstallmentNumber)`
+    - `UX_payment_transaction_gateway_code` روی `(PaymentCode)`
+  - حفظ قابلیت اجرای دوطرفه میگریشن (`Up -> Down -> Up`) با تست یکپارچگی روی کانتینر واقعی PostgreSQL 16.
+- [x] **P2 & P3 معماری کاننیکال و ممیزی APIها**:
+  - تدوین سند جامع معماری جاری `docs/current-architecture.md` شامل نگاشت تمام مفاهیم پایه (مستأجر، شعبه، هویت، هنرجو، اولیا، استاد، درس، کلاس، جلسه، حضور و غیاب، ثبت‌نام، فاکتور، قسط، تراکنش پرداخت، دفتر کل، تکالیف و CRM).
+  - تدوین موجودی کامل APIهای سامانه در `docs/audit/api-endpoint-inventory.md` با دسته‌بندی تفصیلی وضعیت (ACTIVE, REQUIRED, RETIRED, DUPLICATE).
+  - تثبیت بازنشستگی اندپوینت B2B (`/academic/b2b/bulk-enroll -> 410 Gone`).
+- [x] **P5 کلاینت فلاتر: پاک‌سازی داده‌های فیک و پیاده‌سازی سرور-محور (Rule 11)**:
+  - حذف کامل حساب کاربری محلی هاردکدشده (`admin/admin`) و غیرفعال‌سازی DAO کاربران محلی در SQLite/Drift جهت ارتقای امنیت و تکیه کامل بر احراز هویت سرور.
+  - برقراری ارتباط سرور-محور در ریپازیتوری‌های تکالیف (`AssignmentsRepository`)، سرنخ‌های فروش (`CrmRepository`)، بستن صندوق (`CashierSettlementRepository`)، تخفیف‌ها (`DiscountsRepository`)، کاربران (`UsersRepository`) و درخواست‌های اولیا (`RequestsRepository`).
+  - رفع باگ‌های تست‌های فلاتر و ارتقای پاس شدن تست‌ها از ۲۶۰ به **۲۶۸ تست پاس‌شده** (کاهش خطاهای ارث‌رسیده از ۱۶ به ۱۳).
+- [x] **P7 & P8 ممیزی امنیت، اسرار و کانفیگ عملیاتی**:
+  - تفکیک قطعی تنظیمات محیطی از اسرار؛ عدم وجود رمز یا کلید در سورس‌کد.
+  - استفاده از رمزنگاری AES-256-GCM برای کلیدهای درگاه پرداخت.
+- [x] **P9 نتایج نهایی رگرسیون تست‌ها**:
+  - تست‌های دامنه (Domain Tests): **۲۸۶ پاس / ۰ خطا** (۱۰۰٪).
+  - تست‌های وب Backend API: **۳۳۱ پاس / ۰ خطا** (۱۰۰٪، ارتقا از ۳۱۷ پاس و رفع تمام ۸ خطای ارث‌رسیده فاز ۵).
+  - تست‌های دیتابیس و کانتینر PostgreSQL 16: **پاس کامل (Up/Down/Up و RLS و ایزولاسیون)**.
+  - تست‌های Flutter Mobile: **۲۶۸ پاس / ۱۳ خطای از پیش موجود** (بدون حتی یک خطای جدید).
+
 

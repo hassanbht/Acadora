@@ -17,8 +17,10 @@ namespace Acadora.Api.Payments;
 /// <summary>The gateways the online payment flow can use; resolved per request from server configuration only.</summary>
 public sealed class PaymentGatewayRegistry
 {
-    public PaymentGatewayRegistry(PayPingPaymentGateway payPing, PayPingSandboxGateway sandbox, SizPayPaymentGateway sizPay, IConfiguration config, IPaymentCredentialProtector protector)
+    public PaymentGatewayRegistry(PayPingPaymentGateway payPing, PayPingSandboxGateway sandbox, SizPayPaymentGateway sizPay, IConfiguration config, IPaymentCredentialProtector protector,
+        IHostEnvironment environment)
     {
+        LocalEnvironment = SecretsConfiguration.IsLocalEnvironment(environment);
         PayPing = payPing;
         Sandbox = sandbox;
         SizPay = sizPay;
@@ -31,6 +33,8 @@ public sealed class PaymentGatewayRegistry
     public SizPayPaymentGateway SizPay { get; }
     public IConfiguration Config { get; }
     public IPaymentCredentialProtector Protector { get; }
+    /// <summary>Development / Testing: the local sandbox and the demo tenant's server-wide credentials are allowed.</summary>
+    public bool LocalEnvironment { get; }
 
     public string? PayPingApiKey => Config["PayPing:ApiKey"] ?? Config["PaymentGateway:PayPing:ApiKey"];
 
@@ -61,6 +65,29 @@ public sealed class PaymentGatewayRegistry
 
     public const string PayPingProvider = "PayPing";
     public const string PayPingSandbox = "PayPingSandbox";
+
+    /// <summary>
+    /// Phase 6 (§32) — server-wide credentials (appsettings / user-secrets) are a local-development convenience for the
+    /// seeded demo tenant only. Every other tenant, and every tenant outside Development/Testing, uses exclusively its own
+    /// <see cref="TenantPaymentConfig"/> row — there is no platform-wide fallback.
+    /// </summary>
+    public static bool AllowsServerCredentials(Guid tenantId, bool localEnvironment) =>
+        localEnvironment && tenantId == DbSeeder.DemoTenantId;
+
+    /// <summary>The tenant's active configuration for exactly this provider (never another provider's row).</summary>
+    public static Task<TenantPaymentConfig?> ActiveConfigAsync(AppDbContext db, Guid tenantId, PaymentGatewayProvider provider, CancellationToken ct = default) =>
+        db.TenantPaymentConfigs.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(c => c.TenantId == tenantId && c.Provider == provider && c.IsActive && c.DeletedAtUtc == null, ct);
+
+    public ResolvedSizPayCredentials? SizPayCredentialsFor(TenantPaymentConfig? config, Guid tenantId, bool localEnvironment) =>
+        config is { Provider: PaymentGatewayProvider.SizPay } && config.TenantId == tenantId
+            ? config.GetSizPayCredentials(Protector)
+            : AllowsServerCredentials(tenantId, localEnvironment) ? SizPay.Credentials : null;
+
+    public string? PayPingApiKeyFor(TenantPaymentConfig? config, Guid tenantId, bool localEnvironment) =>
+        config is { Provider: PaymentGatewayProvider.PayPing } && config.TenantId == tenantId
+            ? config.GetPayPingApiKey(Protector)
+            : AllowsServerCredentials(tenantId, localEnvironment) ? PayPingApiKey : null;
 }
 
 public sealed record InitiatePaymentCommand(Guid? InvoiceId, long AmountRials, string? Gateway, string? PayerMobile, string? IdempotencyKey);
@@ -129,9 +156,10 @@ public static class OnlinePaymentService
                 provider = activeConfig.Provider.ToString();
             }
         }
-        else if (tenant.TenantId == DbSeeder.DemoTenantId || sandboxAllowed)
+        else if (sandboxAllowed)
         {
-            // Dev/Testing fallback for DemoTenantId/sandbox when no explicit row was configured
+            // Development/Testing only: no tenant row → local sandbox, or the server-wide gateway for the demo tenant
+            // (credentials below). Production never gets here: a tenant without its own configuration gets 503.
             provider = gateways.ResolveProvider(sandboxAllowed, dto.Gateway);
         }
 
@@ -196,8 +224,7 @@ public static class OnlinePaymentService
         Result<PaymentIntentResult> intent;
         if (provider == SizPayPaymentGateway.Provider)
         {
-            var credentials = activeConfig?.GetSizPayCredentials(gateways.Protector)
-                ?? (tenant.TenantId == DbSeeder.DemoTenantId ? gateways.SizPay.Credentials : null);
+            var credentials = gateways.SizPayCredentialsFor(activeConfig, tenant.TenantId, sandboxAllowed);
 
             if (credentials == null)
             {
@@ -211,8 +238,7 @@ public static class OnlinePaymentService
         }
         else if (provider == PaymentGatewayRegistry.PayPingProvider)
         {
-            var apiKey = activeConfig?.GetPayPingApiKey(gateways.Protector)
-                ?? (tenant.TenantId == DbSeeder.DemoTenantId ? gateways.PayPingApiKey : null);
+            var apiKey = gateways.PayPingApiKeyFor(activeConfig, tenant.TenantId, sandboxAllowed);
 
             if (string.IsNullOrWhiteSpace(apiKey))
             {
@@ -458,24 +484,28 @@ public static class OnlinePaymentService
         var code = attempt.PaymentCode ?? attempt.Authority ?? string.Empty;
         var tenantId = attempt.TenantId;
 
-        var tenantConfig = await db.TenantPaymentConfigs.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(c => c.TenantId == tenantId && c.IsActive && c.DeletedAtUtc == null, ct);
-
+        // Phase 6 (§32): verify with the attempt tenant's own configuration for the attempt's provider — never another
+        // provider's row and never the server-wide credentials (except the demo tenant in Development/Testing).
         if (attempt.GatewayProvider == SizPayPaymentGateway.Provider)
         {
-            var resolvedSizPay = tenantConfig?.GetSizPayCredentials(gateways.Protector);
+            var sizPayConfig = await PaymentGatewayRegistry.ActiveConfigAsync(db, tenantId, PaymentGatewayProvider.SizPay, ct);
+            var resolvedSizPay = gateways.SizPayCredentialsFor(sizPayConfig, tenantId, gateways.LocalEnvironment);
             return await gateways.SizPay.VerifyPaymentAsync(code, attempt.Amount, resolvedSizPay, attempt.Id.ToString(), ct);
         }
 
         if (attempt.GatewayProvider == PaymentGatewayRegistry.PayPingSandbox)
         {
+            if (!gateways.LocalEnvironment)
+                return Error.Failure("payment.sandbox_not_allowed", "تراکنش آزمایشی در این محیط قابل تأیید نیست");
             return await gateways.Sandbox.VerifyPaymentAsync(code, attempt.Amount, "SANDBOX", refId, true, ct);
         }
 
-        var apiKey = tenantConfig?.GetPayPingApiKey(gateways.Protector) ?? gateways.PayPingApiKey;
+        var payPingConfig = await PaymentGatewayRegistry.ActiveConfigAsync(db, tenantId, PaymentGatewayProvider.PayPing, ct);
+        var apiKey = gateways.PayPingApiKeyFor(payPingConfig, tenantId, gateways.LocalEnvironment);
         if (string.IsNullOrWhiteSpace(apiKey))
             return Error.Failure("payment.gateway_not_configured", "درگاه پرداخت آنلاین پیکربندی نشده است");
-        return await gateways.PayPing.VerifyPaymentAsync(code, attempt.Amount, apiKey, refId, false, ct);
+        // Same environment as the initiation (the tenant's own sandbox flag), not a hard-coded production call.
+        return await gateways.PayPing.VerifyPaymentAsync(code, attempt.Amount, apiKey, refId, payPingConfig?.IsSandbox ?? false, ct);
     }
 
     /// <summary>

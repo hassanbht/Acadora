@@ -826,4 +826,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reg_confirm_action => 'Confirm';
+
+  @override
+  String get common_not_saved_server =>
+      'The change was not saved on the server. Please try again.';
+
+  @override
+  String get common_feature_unavailable =>
+      'This action is not connected to the server yet and is disabled.';
+
+  @override
+  String get common_saved_server => 'Saved on the server.';
+
+  @override
+  String get attendance_queued_offline =>
+      'Saved on this device; it will be sent when the connection returns.';
+
+  @override
+  String get attendance_sync_conflict =>
+      'The server already has a different result for this session. Review it before correcting.';
 }

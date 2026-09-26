@@ -3,7 +3,6 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../jalali_utils.dart';
 
 part 'app_database.g.dart';
 
@@ -63,7 +62,8 @@ class LocalAttendanceRecords extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// جدول کاربران محلی و اطلاعات احراز هویت (Drift SQLite)
+/// Phase 6: legacy table — no longer read or written (kept only to avoid a schema migration).
+/// Rows from older builds (which held plaintext passwords) are purged on open.
 @DataClassName('LocalUserData')
 class LocalUsers extends Table {
   TextColumn get userId => text()();
@@ -162,6 +162,12 @@ class AppDatabase extends _$AppDatabase {
           } catch (_) {
             // Table already exists or created by migrator
           }
+          // Phase 6 (security): wipe credentials that older builds stored in plaintext.
+          try {
+            await delete(localUsers).go();
+          } catch (_) {
+            // Table may not exist on a brand-new database; nothing to purge.
+          }
         },
       );
 
@@ -190,149 +196,9 @@ class AppDatabase extends _$AppDatabase {
     return asset.status == 'loaned';
   }
 
-  // ─── User Management & Authentication DAO ──────────────────────────────────
-  Future<void> seedInitialUsersIfNeeded() async {
-    final existingAdmin = await (select(localUsers)..where((tbl) => tbl.username.equals('admin'))).getSingleOrNull();
-    if (existingAdmin != null) return;
-
-    final now = DateTime.now().toUtc();
-
-    // Only the primary administrator is seeded so the academy owner can log in initially.
-    // All other users (teachers, staff, students, parents) must be defined by the user.
-    final adminUser = LocalUsersCompanion.insert(
-      userId: 'usr-admin-01',
-      username: 'admin',
-      password: 'admin',
-      fullName: 'مدیر کل سامانه (Admin)',
-      phoneNumber: '09120000000',
-      role: const Value('admin'),
-      capabilitiesJson: Value(jsonEncode([
-        'academy.manage',
-        'academy.settings',
-        'report.view',
-        'finance.view',
-        'finance.collect',
-        'student.manage',
-        'teacher.manage',
-        'course.manage',
-        'attendance.mark',
-        'attendance.finalize',
-        'kiosk.access',
-        'kiosk.checkin',
-        'users.manage',
-        'roles.manage',
-        'events.manage',
-        '*',
-      ])),
-      isInitialPassword: const Value(true),
-      createdAtUtc: now,
-      updatedAtUtc: now,
-    );
-
-    await into(localUsers).insertOnConflictUpdate(adminUser);
-  }
-
-  Future<LocalUserData?> getUserByUsername(String username) async {
-    await seedInitialUsersIfNeeded();
-    final normalized = JalaliUtils.toEnglishDigits(username.trim().toLowerCase());
-    return (select(localUsers)
-          ..where((tbl) => tbl.username.equals(normalized) | tbl.phoneNumber.equals(normalized)))
-        .getSingleOrNull();
-  }
-
-  Future<LocalUserData?> getUserById(String userId) async {
-    return (select(localUsers)..where((tbl) => tbl.userId.equals(userId))).getSingleOrNull();
-  }
-
-  Future<List<LocalUserData>> getAllUsers({String? role}) async {
-    await seedInitialUsersIfNeeded();
-    if (role != null && role.isNotEmpty && role != 'all') {
-      return (select(localUsers)
-            ..where((tbl) => tbl.role.equals(role))
-            ..orderBy([(tbl) => OrderingTerm.desc(tbl.createdAtUtc)]))
-          .get();
-    }
-    return (select(localUsers)..orderBy([(tbl) => OrderingTerm.desc(tbl.createdAtUtc)])).get();
-  }
-
-  Future<void> upsertUser(LocalUsersCompanion user) async {
-    await transaction(() async {
-      // If a row with the same username but different user_id exists
-      // (e.g. seed data re-generated with a new ID), remove the stale row first.
-      if (user.userId.present && user.username.present) {
-        await (delete(localUsers)
-              ..where((tbl) =>
-                  tbl.username.equals(user.username.value) &
-                  tbl.userId.equals(user.userId.value).not()))
-            .go();
-      }
-      await into(localUsers).insertOnConflictUpdate(user);
-    });
-  }
-
-  Future<bool> updateUserPassword(String userId, String newPassword, {bool isInitial = false}) async {
-    final rowsAffected = await (update(localUsers)..where((tbl) => tbl.userId.equals(userId))).write(
-      LocalUsersCompanion(
-        password: Value(newPassword),
-        isInitialPassword: Value(isInitial),
-        updatedAtUtc: Value(DateTime.now().toUtc()),
-      ),
-    );
-    return rowsAffected > 0;
-  }
-
-  Future<bool> resetUserPassword(String userId, String newInitialPassword) async {
-    return updateUserPassword(userId, newInitialPassword, isInitial: true);
-  }
-
-  Future<bool> updateUser({
-    required String userId,
-    required String fullName,
-    required String phoneNumber,
-    required String role,
-    required String username,
-    required String capabilitiesJson,
-    required DateTime updatedAtUtc,
-  }) async {
-    final rowsAffected = await (update(localUsers)..where((tbl) => tbl.userId.equals(userId))).write(
-      LocalUsersCompanion(
-        fullName: Value(fullName),
-        phoneNumber: Value(phoneNumber),
-        role: Value(role),
-        username: Value(username),
-        capabilitiesJson: Value(capabilitiesJson),
-        updatedAtUtc: Value(updatedAtUtc),
-      ),
-    );
-    return rowsAffected > 0;
-  }
-
-  Future<bool> isUserInUse(String userId) async {
-    // 1. Check attendance records for student
-    final attendance = await (select(localAttendanceRecords)..where((tbl) => tbl.studentId.equals(userId))).get();
-    if (attendance.isNotEmpty) return true;
-
-    // 2. Protect initial system seed users
-    if (userId == 'usr-admin-01') {
-      return true;
-    }
-
-    // 3. Check outbox commands referencing this user
-    final outbox = await (select(localSyncOutbox)..where((tbl) => tbl.aggregateId.equals(userId))).get();
-    if (outbox.isNotEmpty) return true;
-
-    return false;
-  }
-
-  Future<bool> deleteUser(String userId) async {
-    final user = await getUserById(userId);
-    if (user != null && (user.username.toLowerCase() == 'admin' || user.userId == 'usr-admin-01' || user.role.toLowerCase() == 'admin')) {
-      return false; // مدیر ارشد سیستم غیرقابل حذف است
-    }
-    final rowsAffected = await (delete(localUsers)..where((tbl) => tbl.userId.equals(userId))).go();
-    return rowsAffected > 0;
-  }
-
+  // Phase 6 (security): the local user DAO (seeded admin/admin account, plaintext passwords, offline
+  // login lookups) was removed. The LocalUsers table definition is kept only to avoid a schema migration;
+  // it is never written to, and any rows left by older builds are purged in `beforeOpen`.
 
   // ─── Outbox Operations ───────────────────────────────────────────────────
   Future<void> enqueueOutboxCommand({

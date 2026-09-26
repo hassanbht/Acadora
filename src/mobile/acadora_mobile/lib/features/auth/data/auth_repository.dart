@@ -1,6 +1,4 @@
-import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/database/local_database.dart';
 import '../../../core/device/device_identity.dart';
 import '../../../core/jalali_utils.dart';
 import '../../../core/network/api_client.dart';
@@ -10,8 +8,7 @@ import '../../../data/models/api_response.dart';
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final apiClient = ref.watch(apiClientProvider);
-  final database = ref.watch(localDatabaseProvider);
-  return AuthRepository(apiClient, database);
+  return AuthRepository(apiClient);
 });
 
 class AuthSessionResult {
@@ -65,9 +62,10 @@ class KioskQrModel {
 
 class AuthRepository {
   final ApiClient _apiClient;
-  final LocalAppDatabase _database;
 
-  AuthRepository(this._apiClient, this._database);
+  /// Phase 6: the second positional argument is accepted only for source compatibility with existing
+  /// callers/tests and is ignored — authentication never reads or writes the local database.
+  AuthRepository(this._apiClient, [Object? legacyLocalDatabase]);
 
   Future<Result<AuthSessionResult>> loginWithPassword(
       String username, String password) async {
@@ -98,67 +96,10 @@ class AuthRepository {
       return result;
     }
 
-    // اصلاح امنیتی: فقط در صورت قطعی واقعی شبکه به دیتابیس محلی offline سوییچ کن.
-    // در صورت قطعی شبکه، هر کاربری که در دیتابیس محلی موجود باشد می‌تواند
-    // با رمز ذخیره‌شده (رمز اولیه یا رمز تغییر داده‌شده) وارد شود.
-    if (!result.error.isConnectivityFailure) {
-      return result;
-    }
-
-    // 2. Offline / Local fallback with Drift Database
-    await _database.seedInitialUsersIfNeeded();
-    final localUser = await _database.getUserByUsername(cleanUsername);
-
-    if (localUser != null) {
-      final isInitialAdmin =
-          localUser.username == 'admin' && localUser.isInitialPassword;
-      // تطابق رمز عبور: رمز ذخیره‌شده مستقیم، یا رمز اولیه admin، یا رمز اولیه پیش‌فرض ۱۲۳۴۵۶ برای کاربران جدید
-      final isPasswordMatch = localUser.password == cleanPassword ||
-          (isInitialAdmin &&
-              (cleanPassword == 'admin' || cleanPassword == 'Admin@123456')) ||
-          (localUser.isInitialPassword && cleanPassword == '123456');
-      if (isPasswordMatch) {
-        final caps = (jsonDecode(localUser.capabilitiesJson) as List<dynamic>?)
-                ?.map((e) => e.toString())
-                .toList() ??
-            [];
-
-        final session = AuthSessionResult(
-          accessToken: 'local-jwt-token-${localUser.userId}',
-          refreshToken: 'local-refresh-token-${localUser.userId}',
-          user: SessionUserModel(
-            userId: localUser.userId,
-            personId: localUser
-                .userId, // In offline mode, userId and personId are the same
-            fullName: localUser.fullName,
-            phoneNumber: localUser.phoneNumber,
-            role: localUser.role,
-            capabilities: caps,
-            isInitialPassword: localUser.isInitialPassword,
-          ),
-          tenant: TenantContextModel(
-            tenantId: 'tenant-academy-01',
-            brandName: '',
-          ),
-          isInitialPassword: localUser.isInitialPassword,
-        );
-
-        _apiClient.setAuthToken(session.accessToken);
-        _apiClient.setTenantId(session.tenant.tenantId);
-
-        return Result.success(session);
-      } else {
-        return Result.failure(const AppError(
-          code: 'auth.invalid_credentials',
-          message: 'نام کاربری یا رمز عبور اشتباه است',
-        ));
-      }
-    }
-
-    return Result.failure(const AppError(
-      code: 'auth.user_not_found',
-      message: 'کاربری با این مشخصات یافت نشد',
-    ));
+    // Phase 6 (security): the offline/local-Drift login fallback was removed. It accepted seeded
+    // credentials (admin/admin, Admin@123456, 123456), minted fake 'local-jwt-token-*' tokens and a
+    // hardcoded tenant id. Authentication is server-only: a network failure is returned as-is.
+    return result;
   }
 
   Future<Result<bool>> changePassword({
@@ -168,15 +109,6 @@ class AuthRepository {
   }) async {
     final cleanOld = oldPassword.trim();
     final cleanNew = newPassword.trim();
-
-    // Check local database
-    final localUser = await _database.getUserById(userId);
-    if (localUser != null && localUser.password != cleanOld) {
-      return Result.failure(const AppError(
-        code: 'auth.invalid_old_password',
-        message: 'رمز عبور فعلی نادرست است',
-      ));
-    }
 
     // Try online API
     final result = await _apiClient.post<bool>(
@@ -189,15 +121,7 @@ class AuthRepository {
       fromJson: (json) => true,
     );
 
-    if (result.isSuccess) {
-      // Update local database only on successful API call
-      if (localUser != null) {
-        await _database.updateUserPassword(userId, cleanNew, isInitial: false);
-      }
-      return Result.success(true);
-    }
-
-    // Return the API error
+    // Phase 6: the server is the only authority for passwords; nothing is stored locally.
     return result;
   }
 
@@ -235,44 +159,8 @@ class AuthRepository {
       return result;
     }
 
-    // اصلاح امنیتی بحرانی: کد ثابت جهانی (12345/1234) حذف شد — این یک کلید ورود
-    // برای هر شماره تلفنی بود که در دیتابیس محلی seed شده باشد، حتی وقتی بک‌اند آنلاین
-    // بود و کد را رد می‌کرد. Fallback فقط برای قطعی واقعی شبکه مجاز است.
-    if (!result.error.isConnectivityFailure) {
-      return result;
-    }
-
-    await _database.seedInitialUsersIfNeeded();
-    final localUser = await _database.getUserByUsername(phoneNumber);
-    if (localUser != null && localUser.password == otpCode) {
-      final caps = (jsonDecode(localUser.capabilitiesJson) as List<dynamic>?)
-              ?.map((e) => e.toString())
-              .toList() ??
-          [];
-
-      final session = AuthSessionResult(
-        accessToken: 'local-jwt-otp-${localUser.userId}',
-        refreshToken: 'local-refresh-otp-${localUser.userId}',
-        user: SessionUserModel(
-          userId: localUser.userId,
-          fullName: localUser.fullName,
-          phoneNumber: localUser.phoneNumber,
-          role: localUser.role,
-          capabilities: caps,
-          isInitialPassword: localUser.isInitialPassword,
-        ),
-        tenant: TenantContextModel(
-          tenantId: 'tenant-academy-01',
-          brandName: '',
-        ),
-        isInitialPassword: localUser.isInitialPassword,
-      );
-
-      _apiClient.setAuthToken(session.accessToken);
-      _apiClient.setTenantId(session.tenant.tenantId);
-      return Result.success(session);
-    }
-
+    // Phase 6 (security): the offline OTP fallback (comparing the OTP to a locally stored password and
+    // minting a fake local token/tenant) was removed. OTP verification is server-only.
     return result;
   }
 

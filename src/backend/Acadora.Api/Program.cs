@@ -1743,16 +1743,17 @@ people.MapGet("/students", async (AppDbContext db, ITenantContext tenant, ITenan
                 id = s.Id,
                 personId = s.PersonId,
                 fullName = person != null ? $"{person.FirstName} {person.LastName}" : "هنرجوی",
-                mobile = person?.MobilePhone?.Value ?? "09120000000",
-                status = "Active",
+                // Phase 6: no fabricated values — a missing mobile / emergency contact is null, not a placeholder number.
+                mobile = person?.MobilePhone?.Value,
+                status = s.Status.ToString(),
                 studentNumber = s.StudentNumber, // Phase 4: real server-generated number (was a GUID-derived placeholder)
-                emergencyContact = person?.EmergencyContact ?? "نامشخص"
+                emergencyContact = person?.EmergencyContact
             };
         }).ToList();
     };
-    var result = visibleStudentIds == null && string.IsNullOrWhiteSpace(q)
-        ? await cache.GetOrCreateAsync("people:students:list", build, TimeSpan.FromMinutes(10))
-        : await build();
+    // Phase 6: the tenant-wide list was cached for 10 minutes but nothing ever invalidated it, so a newly created or
+    // edited student stayed invisible (and tests depended on execution order). Always read the current state.
+    var result = await build();
 
     return Results.Ok(result);
 }).RequireCapability(AppPermissions.StudentsRead);
@@ -5813,26 +5814,30 @@ finance.MapPost("/gateways/test", async (PaymentGatewayProvider? provider, AppDb
     Acadora.Api.Payments.PaymentGatewayRegistry gateways, IPaymentCredentialProtector protector) =>
 {
     var prov = provider ?? PaymentGatewayProvider.PayPing;
-    var config = await db.TenantPaymentConfigs.AsNoTracking()
-        .FirstOrDefaultAsync(c => c.TenantId == tenant.TenantId && c.Provider == prov && c.IsActive && c.DeletedAtUtc == null);
+    // Phase 6 (§32): only this tenant's own row is tested — never the server-wide credentials.
+    var config = await Acadora.Api.Payments.PaymentGatewayRegistry.ActiveConfigAsync(db, tenant.TenantId, prov);
 
     if (prov == PaymentGatewayProvider.SizPay)
     {
-        var sizpayCreds = config?.GetSizPayCredentials(protector) ?? gateways.SizPay.Credentials;
+        var sizpayCreds = gateways.SizPayCredentialsFor(config, tenant.TenantId, gateways.LocalEnvironment);
         var testResult = await gateways.SizPay.TestConnectionAsync(sizpayCreds);
         if (testResult.IsFailure)
             return Results.BadRequest(new { error = testResult.Error.Code, message = testResult.Error.Message });
+        // SizPay has no side-effect-free "ping": this checks the stored credentials are complete and decryptable. The
+        // terminal itself is proven only by a real GetToken/Confirm (see docs/payment-gateway-architecture.md).
         return Results.Ok(new
         {
             isSuccess = true,
             provider = "SizPay",
-            verifiedAtUtc = DateTime.UtcNow,
-            message = "ارتباط با سرور درگاه سیزپی با موفقیت برقرار و تأیید گردید"
+            credentialsComplete = true,
+            connectionVerified = false,
+            checkedAtUtc = DateTime.UtcNow,
+            message = "اطلاعات درگاه سیزپی کامل است؛ اتصال واقعی با نخستین تراکنش آزمایشی تأیید می‌شود"
         });
     }
     else
     {
-        var apiKey = config?.GetPayPingApiKey(protector) ?? gateways.PayPingApiKey;
+        var apiKey = gateways.PayPingApiKeyFor(config, tenant.TenantId, gateways.LocalEnvironment);
         var isSandbox = config?.IsSandbox ?? false;
         var testResult = isSandbox
             ? await gateways.Sandbox.TestConnectionAsync(apiKey ?? "SANDBOX", isSandbox: true)
@@ -5846,8 +5851,11 @@ finance.MapPost("/gateways/test", async (PaymentGatewayProvider? provider, AppDb
         {
             isSuccess = true,
             provider = "PayPing",
-            verifiedAtUtc = DateTime.UtcNow,
-            message = "ارتباط با سرور درگاه پی‌پینگ با موفقیت برقرار و تأیید گردید"
+            // The adapter only checks that a key is stored (no remote call): report exactly that.
+            credentialsComplete = true,
+            connectionVerified = false,
+            checkedAtUtc = DateTime.UtcNow,
+            message = "کلید درگاه پی‌پینگ ثبت شده است؛ اتصال واقعی با نخستین تراکنش آزمایشی تأیید می‌شود"
         });
     }
 }).RequireCapability(AppPermissions.AcademySettings);
@@ -5898,9 +5906,9 @@ finance.MapGet("/payments/sizpay/start", async (string? token, AppDbContext db, 
     if (attempt == null)
         return Results.Content(PaymentResultPage("invalid", null), "text/html; charset=utf-8");
 
-    var tenantConfig = await db.TenantPaymentConfigs.IgnoreQueryFilters().AsNoTracking()
-        .FirstOrDefaultAsync(c => c.TenantId == attempt.TenantId && c.IsActive && c.DeletedAtUtc == null);
-    var credentials = tenantConfig?.GetSizPayCredentials(gateways.Protector) ?? gateways.SizPay.Credentials;
+    // Phase 6 (§32): the attempt tenant's own SizPay row only — no other provider's row, no server-wide credentials.
+    var tenantConfig = await Acadora.Api.Payments.PaymentGatewayRegistry.ActiveConfigAsync(db, attempt.TenantId, PaymentGatewayProvider.SizPay);
+    var credentials = gateways.SizPayCredentialsFor(tenantConfig, attempt.TenantId, gateways.LocalEnvironment);
 
     if (credentials == null)
         return Results.Content(PaymentResultPage("invalid", null), "text/html; charset=utf-8");

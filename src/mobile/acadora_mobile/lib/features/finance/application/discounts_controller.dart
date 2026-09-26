@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/result.dart';
 import '../data/discounts_repository.dart';
 
 class DiscountsState {
@@ -6,21 +7,27 @@ class DiscountsState {
   final bool isLoading;
   final String? searchQuery;
 
+  /// Phase 6: last failed server read (null when [discounts] is the server's list).
+  final String? loadError;
+
   const DiscountsState({
     required this.discounts,
     this.isLoading = false,
     this.searchQuery,
+    this.loadError,
   });
 
   DiscountsState copyWith({
     List<DiscountCouponModel>? discounts,
     bool? isLoading,
     String? searchQuery,
+    String? Function()? loadError,
   }) {
     return DiscountsState(
       discounts: discounts ?? this.discounts,
       isLoading: isLoading ?? this.isLoading,
       searchQuery: searchQuery ?? this.searchQuery,
+      loadError: loadError != null ? loadError() : this.loadError,
     );
   }
 }
@@ -29,12 +36,16 @@ class DiscountsController extends StateNotifier<DiscountsState> {
   final DiscountsRepository _repository;
 
   DiscountsController(this._repository)
-      : super(DiscountsState(discounts: _repository.discounts)) {
+      : super(DiscountsState(
+            discounts: _repository.discounts,
+            loadError: _repository.loadError)) {
     _repository.addListener(_onRepoChanged);
   }
 
   void _onRepoChanged() {
-    state = state.copyWith(discounts: _repository.discounts);
+    state = state.copyWith(
+        discounts: _repository.discounts,
+        loadError: () => _repository.loadError);
   }
 
   @override
@@ -51,7 +62,9 @@ class DiscountsController extends StateNotifier<DiscountsState> {
     return _repository.findActiveCoupon(code);
   }
 
-  void addDiscount({
+  /// Phase 6: server-authoritative — no client id is invented; the caller must check the result
+  /// before telling the user the coupon was created.
+  Future<Result<DiscountCouponModel>> addDiscount({
     required String code,
     required String title,
     required String discountType,
@@ -64,7 +77,7 @@ class DiscountsController extends StateNotifier<DiscountsState> {
     String? description,
   }) {
     final newDiscount = DiscountCouponModel(
-      id: 'dsc-${DateTime.now().millisecondsSinceEpoch}',
+      id: '',
       code: code.trim().toUpperCase(),
       title: title.trim(),
       discountType: discountType,
@@ -76,19 +89,19 @@ class DiscountsController extends StateNotifier<DiscountsState> {
       applicableCourseId: applicableCourseId,
       description: description?.trim(),
     );
-    _repository.addDiscount(newDiscount);
+    return _repository.addDiscount(newDiscount);
   }
 
-  void updateDiscount(DiscountCouponModel updated) {
-    _repository.updateDiscount(updated);
+  Future<Result<DiscountCouponModel>> updateDiscount(DiscountCouponModel updated) {
+    return _repository.updateDiscount(updated);
   }
 
-  void deleteDiscount(String id) {
-    _repository.deleteDiscount(id);
+  Future<Result<bool>> deleteDiscount(String id) {
+    return _repository.deleteDiscount(id);
   }
 
-  void toggleStatus(String id) {
-    _repository.toggleStatus(id);
+  Future<Result<bool>> toggleStatus(String id) {
+    return _repository.toggleStatus(id);
   }
 }
 

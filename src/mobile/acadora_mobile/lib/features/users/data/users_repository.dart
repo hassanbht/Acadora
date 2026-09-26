@@ -1,8 +1,4 @@
-import 'dart:convert';
-import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/database/app_database.dart';
-import '../../../core/database/local_database.dart';
 import '../../../core/jalali_utils.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
@@ -10,8 +6,7 @@ import '../../../core/result.dart';
 
 final usersRepositoryProvider = Provider<UsersRepository>((ref) {
   final apiClient = ref.watch(apiClientProvider);
-  final database = ref.watch(localDatabaseProvider);
-  return UsersRepository(apiClient, database);
+  return UsersRepository(apiClient);
 });
 
 class UserModel {
@@ -36,28 +31,6 @@ class UserModel {
     required this.createdAtUtc,
     required this.updatedAtUtc,
   });
-
-  factory UserModel.fromLocalData(LocalUserData data) {
-    List<String> caps = [];
-    try {
-      caps = (jsonDecode(data.capabilitiesJson) as List<dynamic>?)
-              ?.map((e) => e.toString())
-              .toList() ??
-          [];
-    } catch (_) {}
-
-    return UserModel(
-      userId: data.userId,
-      username: data.username,
-      fullName: data.fullName,
-      phoneNumber: data.phoneNumber,
-      role: (data.role.toLowerCase() == 'guardian') ? 'parent' : data.role,
-      capabilities: caps,
-      isInitialPassword: data.isInitialPassword,
-      createdAtUtc: data.createdAtUtc,
-      updatedAtUtc: data.updatedAtUtc,
-    );
-  }
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     final rawRole = json['role'] as String? ?? 'student';
@@ -94,18 +67,19 @@ class UserModel {
       };
 }
 
+/// Phase 6 (AGENTS.md rule 11): user management is server-only. The previous implementation wrote users
+/// (including plaintext initial passwords) to the local Drift DB and reported success even when the API
+/// rejected the request; that local fallback was removed. Every method now returns the server's Result.
 class UsersRepository {
   final ApiClient _apiClient;
-  final LocalAppDatabase _database;
 
-  UsersRepository(this._apiClient, this._database);
+  /// The second positional argument is accepted only for source compatibility and is ignored.
+  UsersRepository(this._apiClient, [Object? legacyLocalDatabase]);
 
-  /// دریافت لیست تمام کاربران به تفکیک یا فیلتر نقش (ارتباط زنده با API سرور)
+  /// دریافت لیست تمام کاربران به تفکیک یا فیلتر نقش (فقط از سرور)
   Future<Result<List<UserModel>>> getUsers({String? role}) async {
     final queryParams = role != null && role != 'all' ? {'role': role} : null;
-
-    // 1. Try online API /api/v1/users
-    final result = await _apiClient.get<List<UserModel>>(
+    return _apiClient.get<List<UserModel>>(
       ApiEndpoints.users,
       queryParameters: queryParams,
       fromJson: (json) {
@@ -113,66 +87,6 @@ class UsersRepository {
         return list.map((item) => UserModel.fromJson(item as Map<String, dynamic>)).toList();
       },
     );
-
-    if (result.isSuccess) {
-      await _syncLocalUsersWithServer(result.value);
-      return result;
-    }
-
-    // 2. Try online fallback /api/v1/admin/users
-    try {
-      final adminResult = await _apiClient.get<List<UserModel>>(
-        '/api/v1/admin/users',
-        queryParameters: queryParams,
-        fromJson: (json) {
-          final list = (json as List<dynamic>?) ?? [];
-          return list.map((item) => UserModel.fromJson(item as Map<String, dynamic>)).toList();
-        },
-      );
-      if (adminResult.isSuccess) {
-        await _syncLocalUsersWithServer(adminResult.value);
-        return adminResult;
-      }
-    } catch (_) {}
-
-    // 3. Offline / Local fallback with Drift Database (تنها در شرایط قطعی کامل شبکه)
-    await _database.seedInitialUsersIfNeeded();
-    final localRows = await _database.getAllUsers(role: role);
-    final users = localRows.map((r) => UserModel.fromLocalData(r)).toList();
-    return Result.success(users);
-  }
-
-  Future<void> _syncLocalUsersWithServer(List<UserModel> serverUsers) async {
-    final serverUserIds = serverUsers.map((u) => u.userId).toSet();
-    final serverUsernames = serverUsers.map((u) => u.username.toLowerCase()).toSet();
-
-    for (final u in serverUsers) {
-      await _database.upsertUser(LocalUsersCompanion.insert(
-        userId: u.userId,
-        username: u.username,
-        password: '••••••',
-        fullName: u.fullName,
-        phoneNumber: u.phoneNumber,
-        role: Value(u.role),
-        capabilitiesJson: Value(jsonEncode(u.capabilities)),
-        isInitialPassword: Value(u.isInitialPassword),
-        createdAtUtc: u.createdAtUtc,
-        updatedAtUtc: u.updatedAtUtc,
-      ));
-    }
-
-    // حذف کاربرانی که روی سرور حذف شده‌اند از حافظه محلی
-    try {
-      final allLocal = await _database.getAllUsers();
-      for (final local in allLocal) {
-        if (local.username.toLowerCase() == 'admin' || local.userId == 'usr-admin-01') {
-          continue;
-        }
-        if (!serverUserIds.contains(local.userId) && !serverUsernames.contains(local.username.toLowerCase())) {
-          await _database.deleteUser(local.userId);
-        }
-      }
-    } catch (_) {}
   }
 
   /// تعریف کاربر جدید توسط Admin (کارمند، استاد، اولیا، هنرجو) با رمز اولیه
@@ -188,18 +102,6 @@ class UsersRepository {
     final cleanFullName = fullName.trim();
     final cleanPhone = JalaliUtils.toEnglishDigits(phoneNumber.trim()).replaceAll(' ', '').replaceAll('-', '');
     final cleanPassword = JalaliUtils.toEnglishDigits(initialPassword.trim());
-
-    // Check duplicate username locally
-    final existingUser = await _database.getUserByUsername(cleanUsername);
-    if (existingUser != null) {
-      return Result.failure(const AppError(
-        code: 'users.duplicate_username',
-        message: 'این نام کاربری یا شماره همراه قبلاً ثبت شده است',
-      ));
-    }
-
-    final now = DateTime.now().toUtc();
-    final newUserId = 'usr-${DateTime.now().millisecondsSinceEpoch}';
     final resolvedCapabilities = capabilities ?? _getDefaultCapabilitiesForRole(role);
 
     final String serverRole = switch (role.toLowerCase()) {
@@ -212,11 +114,11 @@ class UsersRepository {
       _ => role,
     };
 
-    // 1. Try online API
-    final apiResult = await _apiClient.post<UserModel>(
+    // The server assigns the user id (no client-generated ids) and hashes the password; duplicate
+    // usernames are rejected server-side.
+    return _apiClient.post<UserModel>(
       ApiEndpoints.users,
       data: {
-        'userId': newUserId,
         'username': cleanUsername,
         'fullName': cleanFullName,
         'phoneNumber': cleanPhone,
@@ -226,55 +128,15 @@ class UsersRepository {
       },
       fromJson: (json) => UserModel.fromJson(json as Map<String, dynamic>),
     );
-
-    // 2. Save into Drift local database
-    await _database.upsertUser(
-      LocalUsersCompanion.insert(
-        userId: newUserId,
-        username: cleanUsername,
-        password: cleanPassword,
-        fullName: cleanFullName,
-        phoneNumber: cleanPhone,
-        role: Value(role),
-        capabilitiesJson: Value(jsonEncode(resolvedCapabilities)),
-        isInitialPassword: const Value(true),
-        createdAtUtc: now,
-        updatedAtUtc: now,
-      ),
-    );
-
-    if (apiResult.isSuccess) {
-      return apiResult;
-    }
-
-    final localModel = UserModel(
-      userId: newUserId,
-      username: cleanUsername,
-      fullName: cleanFullName,
-      phoneNumber: cleanPhone,
-      role: role,
-      capabilities: resolvedCapabilities,
-      isInitialPassword: true,
-      createdAtUtc: now,
-      updatedAtUtc: now,
-    );
-
-    return Result.success(localModel);
   }
 
   /// ریست کردن پسورد کاربر توسط مدیر به یک پسورد اولیه جدید
   Future<Result<bool>> resetPassword(String userId, String newInitialPassword) async {
-    final cleanPass = newInitialPassword.trim();
-
-    final result = await _apiClient.post<bool>(
+    return _apiClient.post<bool>(
       ApiEndpoints.resetPassword(userId),
-      data: {'newInitialPassword': cleanPass},
+      data: {'newInitialPassword': newInitialPassword.trim()},
       fromJson: (_) => true,
     );
-
-    await _database.resetUserPassword(userId, cleanPass);
-
-    return Result.success(true);
   }
 
   /// ویرایش اطلاعات کاربر (نام، نام کاربری، شماره همراه، نقش)
@@ -285,106 +147,34 @@ class UsersRepository {
     required String phoneNumber,
     required String role,
   }) async {
-    final cleanUsername = username.trim().toLowerCase();
-    final cleanFullName = fullName.trim();
-    final cleanPhone = phoneNumber.trim();
-    final now = DateTime.now().toUtc();
-    final resolvedCapabilities = _getDefaultCapabilitiesForRole(role);
-
-    // 1. Try online API
-    final apiResult = await _apiClient.put<UserModel>(
+    return _apiClient.put<UserModel>(
       '${ApiEndpoints.users}/$userId',
       data: {
         'userId': userId,
-        'username': cleanUsername,
-        'fullName': cleanFullName,
-        'phoneNumber': cleanPhone,
+        'username': username.trim().toLowerCase(),
+        'fullName': fullName.trim(),
+        'phoneNumber': phoneNumber.trim(),
         'role': role,
-        'capabilities': resolvedCapabilities,
+        'capabilities': _getDefaultCapabilitiesForRole(role),
       },
       fromJson: (json) => UserModel.fromJson(json as Map<String, dynamic>),
     );
-
-    // 2. Update local Drift database
-    await _database.updateUser(
-      userId: userId,
-      fullName: cleanFullName,
-      phoneNumber: cleanPhone,
-      role: role,
-      username: cleanUsername,
-      capabilitiesJson: jsonEncode(resolvedCapabilities),
-      updatedAtUtc: now,
-    );
-
-    final updatedModel = UserModel(
-      userId: userId,
-      username: cleanUsername,
-      fullName: cleanFullName,
-      phoneNumber: cleanPhone,
-      role: role,
-      capabilities: resolvedCapabilities,
-      isInitialPassword: false,
-      createdAtUtc: now,
-      updatedAtUtc: now,
-    );
-
-    if (apiResult.isSuccess) {
-      return apiResult;
-    }
-    return Result.success(updatedModel);
   }
 
-  /// حذف کاربر با اعتبارسنجی عدم استفاده در سایر جداول سیستم
+  /// حذف (نرم) کاربر؛ حفاظت از حساب مدیر ارشد و بررسی سوابق روی سرور انجام می‌شود.
   Future<Result<bool>> deleteUser(String userId) async {
     final cleanId = userId.trim().toLowerCase();
-    if (cleanId == 'admin' || cleanId == 'usr-admin-01') {
+    if (cleanId == 'admin') {
       return Result.failure(const AppError(
         code: 'users.admin_protected',
         message: 'حساب کاربری مدیر ارشد سیستم (admin) غیرقابل حذف است.',
       ));
     }
-
-    // 0. Protect primary admin account
-    final user = await _database.getUserById(userId) ?? await _database.getUserByUsername(cleanId);
-    if (user != null && (user.username.toLowerCase() == 'admin' || user.role.toLowerCase() == 'admin')) {
-      return Result.failure(const AppError(
-        code: 'users.admin_protected',
-        message: 'حساب کاربری مدیر ارشد سیستم (admin) غیرقابل حذف است.',
-      ));
-    }
-
-    // 1. Check if user is in use in other system tables
-    final inUse = await _database.isUserInUse(userId);
-    if (inUse) {
-      return Result.failure(const AppError(
-        code: 'users.user_in_use',
-        message: 'امکان حذف این کاربر وجود ندارد؛ زیرا در سایر بخش‌های سیستم (نظیر حضور و غیاب، کلاس‌ها یا تراکنش‌ها) دارای سوابق فعال می‌باشد.',
-      ));
-    }
-
-    // 2. Try online API
-    final apiRes = await _apiClient.delete<bool>(
+    return _apiClient.delete<bool>(
       '${ApiEndpoints.users}/$userId',
       fromJson: (_) => true,
     );
-    if (!apiRes.isSuccess) {
-      try {
-        await _apiClient.delete<bool>(
-          '/api/v1/admin/users/$userId',
-          fromJson: (_) => true,
-        );
-      } catch (_) {}
-    }
-
-    // 3. Remove from Drift local DB
-    await _database.deleteUser(userId);
-    if (user != null && user.userId != userId) {
-      await _database.deleteUser(user.userId);
-    }
-
-    return Result.success(true);
   }
-
 
   List<String> _getDefaultCapabilitiesForRole(String role) {
     return switch (role.toLowerCase()) {

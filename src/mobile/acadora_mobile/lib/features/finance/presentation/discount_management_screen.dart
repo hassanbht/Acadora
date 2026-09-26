@@ -4,6 +4,29 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../../../core/jalali_utils.dart';
 import '../data/discounts_repository.dart';
 import '../application/discounts_controller.dart';
+import '../../../core/result.dart';
+import '../../../l10n/app_localizations.dart';
+
+AppLocalizations _l10n(BuildContext context) =>
+    Localizations.of<AppLocalizations>(context, AppLocalizations) ??
+    lookupAppLocalizations(const Locale('fa'));
+
+/// Phase 6: user-facing text for a failed server call (never a fake success).
+String _failureText(BuildContext context, AppError error) {
+  final l = _l10n(context);
+  return error.code == 'feature.unavailable'
+      ? l.common_feature_unavailable
+      : l.common_not_saved_server;
+}
+
+void _showFailure(BuildContext context, AppError error) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(_failureText(context, error)),
+      backgroundColor: Colors.red.shade700,
+    ),
+  );
+}
 
 final discountSearchQueryProvider = StateProvider.autoDispose<String>((ref) => '');
 final discountDialogTypeProvider = StateProvider.autoDispose<String>((ref) => 'percentage');
@@ -129,6 +152,29 @@ class _DiscountManagementScreenState
             ),
           ),
           const SizedBox(height: 10),
+
+          // Phase 6: a failed server read is visible instead of an empty/stale list posing as data.
+          if (state.loadError != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline, color: Colors.red.shade700, size: 18),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _l10n(context).error_server,
+                      style: TextStyle(color: Colors.red.shade700, fontSize: 12),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.refresh, size: 18),
+                    onPressed: () =>
+                        ref.read(discountsRepositoryProvider).fetchDiscounts(),
+                  ),
+                ],
+              ),
+            ),
 
           // 3. Discount List
           Expanded(
@@ -258,10 +304,13 @@ class _DiscountManagementScreenState
                 Switch(
                   value: discount.isActive,
                   activeColor: const Color(0xFF0D9488),
-                  onChanged: (_) {
-                    ref
+                  onChanged: (_) async {
+                    final res = await ref
                         .read(discountsControllerProvider.notifier)
                         .toggleStatus(discount.id);
+                    if (res.isFailure && context.mounted) {
+                      _showFailure(context, res.error);
+                    }
                   },
                 ),
               ],
@@ -322,8 +371,10 @@ class _DiscountManagementScreenState
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                // Phase 6: the backend has no coupon edit endpoint, so editing is disabled
+                // instead of being applied only on this device.
                 TextButton.icon(
-                  onPressed: () => _openCreateEditDialog(context, existing: discount),
+                  onPressed: null,
                   icon: const Icon(Icons.edit_outlined, size: 16),
                   label: const Text('ویرایش'),
                   style: TextButton.styleFrom(
@@ -368,11 +419,16 @@ class _DiscountManagementScreenState
             child: const Text('انصراف'),
           ),
           ElevatedButton(
-            onPressed: () {
-              ref
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final res = await ref
                   .read(discountsControllerProvider.notifier)
                   .deleteDiscount(discount.id);
-              Navigator.pop(ctx);
+              if (!context.mounted) return;
+              if (res.isFailure) {
+                _showFailure(context, res.error);
+                return;
+              }
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('کد تخفیف با موفقیت حذف گردید')),
               );
@@ -711,7 +767,10 @@ class _CreateEditDiscountDialogState
     );
   }
 
-  void _save() {
+  bool _saving = false;
+
+  Future<void> _save() async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
 
     final controller = ref.read(discountsControllerProvider.notifier);
@@ -721,6 +780,8 @@ class _CreateEditDiscountDialogState
     final discountType = ref.read(discountDialogTypeProvider);
     final isActive = ref.read(discountDialogIsActiveProvider);
 
+    setState(() => _saving = true);
+    final Result<DiscountCouponModel> res;
     if (widget.existing != null) {
       final updated = widget.existing!.copyWith(
         code: _codeCtrl.text.trim().toUpperCase(),
@@ -734,9 +795,9 @@ class _CreateEditDiscountDialogState
         description: _descCtrl.text.trim(),
         isActive: isActive,
       );
-      controller.updateDiscount(updated);
+      res = await controller.updateDiscount(updated);
     } else {
-      controller.addDiscount(
+      res = await controller.addDiscount(
         code: _codeCtrl.text.trim().toUpperCase(),
         title: _titleCtrl.text.trim(),
         discountType: discountType,
@@ -748,6 +809,14 @@ class _CreateEditDiscountDialogState
         description: _descCtrl.text.trim(),
         isActive: isActive,
       );
+    }
+    if (!mounted) return;
+    setState(() => _saving = false);
+
+    // Phase 6: success is shown only after the server accepted the coupon.
+    if (res.isFailure) {
+      _showFailure(context, res.error);
+      return;
     }
 
     Navigator.pop(context);

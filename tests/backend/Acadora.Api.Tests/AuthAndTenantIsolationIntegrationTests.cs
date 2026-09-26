@@ -66,6 +66,13 @@ public class AuthAndTenantIsolationIntegrationTests : IClassFixture<AcadoraApiTe
     [Fact]
     public async Task GetStudents_WithValidToken_ReturnsPersistedStudents()
     {
+        // Phase 6 (§50): persist the student this test reads (the demo seeder creates none since SEC-01).
+        using (var seedScope = _factory.Services.CreateScope())
+        {
+            var seedDb = seedScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await TestAcademicSeed.NewStudentAsync(seedDb, DbSeeder.DemoTenantId, "پارسا", "فهرستی");
+        }
+
         // 1. Authenticate
         var loginPayload = new { username = "admin", password = "Admin@123456", role = "AcademyOwner" };
         var loginRes = await _client.PostAsJsonAsync("/api/v1/auth/login", loginPayload);
@@ -82,6 +89,7 @@ public class AuthAndTenantIsolationIntegrationTests : IClassFixture<AcadoraApiTe
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var students = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.True(students.GetArrayLength() > 0);
+        Assert.Contains("فهرستی", students.GetRawText());
     }
 
     [Fact]
@@ -117,6 +125,11 @@ public class AuthAndTenantIsolationIntegrationTests : IClassFixture<AcadoraApiTe
         db.Persons.Add(studentPersonB);
         var studentProfileB = StudentProfile.Create(tenantBId, studentPersonB.Id, StudentStatus.Active, MediaConsentScope.SocialMedia).Value;
         db.StudentProfiles.Add(studentProfileB);
+
+        // Phase 6 (§50): Tenant A's student is seeded here explicitly (it used to come from the removed demo seed).
+        var studentPersonA = Person.Create(DbSeeder.DemoTenantId, "کاوه", "کاظمی", PersonType.Student, PhoneNumber.Create(TestAcademicSeed.UniqueMobile()).Value).Value;
+        db.Persons.Add(studentPersonA);
+        db.StudentProfiles.Add(StudentProfile.Create(DbSeeder.DemoTenantId, studentPersonA.Id, StudentStatus.Active).Value);
 
         await db.SaveChangesAsync();
 

@@ -172,7 +172,8 @@ public sealed class SizPayPaymentGateway : IPaymentGateway
     public async Task<Result<PaymentVerificationResult>> VerifyPaymentAsync(string authority, Money expectedAmount, ResolvedSizPayCredentials? c, string? refId = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(authority)) return Error.Validation("sizpay.missing_token", "توکن پرداخت سیزپی نامعتبر است");
-        var resolved = c ?? _options.Resolve();
+        // Phase 6: no silent fallback to the server-wide options — the caller resolves the tenant's own credentials.
+        var resolved = c;
         if (resolved == null) return Error.Failure("payment.gateway_not_configured", "درگاه سیزپی پیکربندی نشده است");
         var sign = SignData(resolved, string.Join(",", resolved.MerchantId, resolved.TerminalId, authority));
         if (sign.IsFailure) return sign.Error;

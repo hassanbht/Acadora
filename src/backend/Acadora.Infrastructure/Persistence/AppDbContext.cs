@@ -645,6 +645,9 @@ public sealed class AppDbContext : DbContext
             // فقط به لیست خصوصی _schedulePatterns اضافه می‌کرد، EF هرگز خبردار نمی‌شد، پس
             // POST /classes/{id}/patterns با موفقیت ۲۰۰ برمی‌گشت ولی الگو ذخیره نمی‌شد.
             b.HasMany(x => x.SchedulePatterns).WithOne().HasForeignKey(x => x.ClassGroupId).OnDelete(DeleteBehavior.Restrict);
+            // Phase 6 (§29/§37): sessions carry attendance and session-credit history — deleting a class must never
+            // silently erase them (was ON DELETE CASCADE by convention). Classes are soft-deleted.
+            b.HasMany(x => x.Sessions).WithOne().HasForeignKey(x => x.ClassGroupId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ClassSchedulePattern>(b =>
@@ -660,7 +663,8 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("class_session");
             b.HasKey(x => x.Id);
-            b.HasMany(x => x.AttendanceRecords).WithOne().HasForeignKey(x => x.ClassSessionId);
+            // Phase 6: Restrict (was Cascade) — attendance drives the session-credit ledger and payroll source data.
+            b.HasMany(x => x.AttendanceRecords).WithOne().HasForeignKey(x => x.ClassSessionId).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(x => new { x.ClassGroupId, x.SessionNumber }).IsUnique();
             b.HasIndex(x => new { x.TenantId, x.TeacherPersonId, x.ScheduledStartUtc });
             b.HasIndex(x => new { x.TenantId, x.ScheduledStartUtc });
@@ -673,7 +677,10 @@ public sealed class AppDbContext : DbContext
         {
             b.ToTable("attendance_record");
             b.HasKey(x => x.Id);
-            b.HasIndex(x => new { x.TenantId, x.ClassSessionId, x.StudentPersonId });
+            // Phase 6: one live record per (session, student) — every write path upserts, this closes the concurrent-insert
+            // race that would double-count session credit. Created only when existing data has no duplicates (migration).
+            b.HasIndex(x => new { x.TenantId, x.ClassSessionId, x.StudentPersonId }).IsUnique()
+                .HasDatabaseName("UX_attendance_record_session_student").HasFilter("\"DeletedAtUtc\" IS NULL");
             b.HasIndex(x => new { x.TenantId, x.StudentPersonId, x.Status });
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
@@ -820,6 +827,10 @@ public sealed class AppDbContext : DbContext
             b.HasIndex(x => new { x.TenantId, x.CreatedAtUtc });
             // Phase 3: one invoice per registration (retry-safe) and the join used by branch revenue attribution.
             b.HasIndex(x => x.RegistrationId).IsUnique().HasFilter("\"RegistrationId\" IS NOT NULL");
+            // Phase 6 (§29): invoice lines and installments are financial history — never physically deleted with (or
+            // orphaned from) their invoice. Was ON DELETE CASCADE by convention; invoices are cancelled/soft-deleted.
+            b.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+            b.HasMany(x => x.Installments).WithOne().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Restrict);
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -844,7 +855,10 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Amount).HasConversion(moneyConverter);
             b.Property(x => x.PaidAmount).HasConversion(moneyConverter);
             b.Property(x => x.PenaltyAmount).HasConversion(moneyConverter);
-            b.HasIndex(x => new { x.TenantId, x.InvoiceId, x.InstallmentNumber });
+            // Phase 6: one live installment per number per invoice (a second schedule can no longer be added — see the
+            // /invoices/{id}/installments guard). Created only when existing data has no duplicates (migration).
+            b.HasIndex(x => new { x.TenantId, x.InvoiceId, x.InstallmentNumber }).IsUnique()
+                .HasDatabaseName("UX_installment_invoice_number").HasFilter("\"DeletedAtUtc\" IS NULL");
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -872,6 +886,10 @@ public sealed class AppDbContext : DbContext
             // Phase 4: verify/callback look a transaction up by its gateway code (the anonymous gateway return has no tenant).
             b.Property(x => x.FailureReason).HasMaxLength(256);
             b.HasIndex(x => x.PaymentCode);
+            // Phase 6: a gateway code identifies exactly one attempt (the anonymous callback resolves the tenant from it).
+            // Created only when existing data has no duplicates (migration).
+            b.HasIndex(x => new { x.PaymentCode, x.GatewayProvider }).IsUnique()
+                .HasDatabaseName("UX_payment_transaction_gateway_code").HasFilter("\"PaymentCode\" IS NOT NULL");
             b.HasQueryFilter(x => x.DeletedAtUtc == null && (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
@@ -1380,15 +1398,8 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Price).HasConversion(moneyConverter);
         });
 
-        modelBuilder.Entity<Installment>(b =>
-        {
-            b.ToTable("installment");
-            b.HasKey(x => x.Id);
-            b.Property(x => x.Amount).HasConversion(moneyConverter);
-            b.Property(x => x.PaidAmount).HasConversion(moneyConverter);
-            b.Property(x => x.PenaltyAmount).HasConversion(moneyConverter);
-            b.HasQueryFilter(x => (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
-        });
+        // Phase 6: a second Installment configuration block used to live here; being later, its query filter replaced the
+        // one above and dropped the soft-delete condition (soft-deleted installments were visible). Removed.
 
         modelBuilder.Entity<TenantPaymentConfig>(b =>
         {
@@ -1397,7 +1408,9 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Provider).HasConversion<string>();
             b.Property(x => x.MerchantDisplayName).HasMaxLength(200);
             b.Property(x => x.CredentialHint).HasMaxLength(100);
-            b.HasIndex(x => new { x.TenantId, x.Provider }).IsUnique();
+            // One live row per tenant + provider; replaced rows are soft-deleted (history kept), so the uniqueness only
+            // covers live rows — otherwise re-configuring a gateway would violate the index (Phase 6).
+            b.HasIndex(x => new { x.TenantId, x.Provider }).IsUnique().HasFilter("\"DeletedAtUtc\" IS NULL");
             b.HasQueryFilter(x => (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
