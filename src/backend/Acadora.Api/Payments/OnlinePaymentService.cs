@@ -17,18 +17,20 @@ namespace Acadora.Api.Payments;
 /// <summary>The gateways the online payment flow can use; resolved per request from server configuration only.</summary>
 public sealed class PaymentGatewayRegistry
 {
-    public PaymentGatewayRegistry(PayPingPaymentGateway payPing, PayPingSandboxGateway sandbox, SizPayPaymentGateway sizPay, IConfiguration config)
+    public PaymentGatewayRegistry(PayPingPaymentGateway payPing, PayPingSandboxGateway sandbox, SizPayPaymentGateway sizPay, IConfiguration config, IPaymentCredentialProtector protector)
     {
         PayPing = payPing;
         Sandbox = sandbox;
         SizPay = sizPay;
         Config = config;
+        Protector = protector;
     }
 
     public PayPingPaymentGateway PayPing { get; }
     public PayPingSandboxGateway Sandbox { get; }
     public SizPayPaymentGateway SizPay { get; }
     public IConfiguration Config { get; }
+    public IPaymentCredentialProtector Protector { get; }
 
     public string? PayPingApiKey => Config["PayPing:ApiKey"] ?? Config["PaymentGateway:PayPing:ApiKey"];
 
@@ -64,8 +66,8 @@ public sealed class PaymentGatewayRegistry
 public sealed record InitiatePaymentCommand(Guid? InvoiceId, long AmountRials, string? Gateway, string? PayerMobile, string? IdempotencyKey);
 
 /// <summary>
-/// Phase 4 — one online payment pipeline for every channel (admin, reception, student, guardian) and every gateway
-/// (SizPay, PayPing, local sandbox):
+/// Phase 4 & Phase 5 — one online payment pipeline for every channel (admin, reception, student, guardian) and every gateway
+/// (SizPay, PayPing, local sandbox) driven by tenant-owned gateway configuration:
 /// <list type="number">
 /// <item><b>Initiate:</b> the server decides invoice (scoped), amount (families: the amount due now; collectors: a
 /// partial amount up to the remaining balance), gateway and return URL. The attempt row is persisted (Pending) under a
@@ -100,9 +102,41 @@ public static class OnlinePaymentService
         if (!await scope.CanAccessInvoiceAsync(db, invoiceId, ct))
             return Json(404, "payment.invoice_not_found", "فاکتور یافت نشد");
 
-        var provider = gateways.ResolveProvider(sandboxAllowed, dto.Gateway);
+        // P0: Per-Academy Gateway Resolution
+        var tenantConfigs = await db.TenantPaymentConfigs
+            .Where(c => c.TenantId == tenant.TenantId && c.IsActive)
+            .ToListAsync(ct);
+
+        TenantPaymentConfig? activeConfig = null;
+        string? provider = null;
+
+        if (sandboxAllowed && string.Equals(dto.Gateway, "SANDBOX", StringComparison.OrdinalIgnoreCase))
+        {
+            provider = PaymentGatewayRegistry.PayPingSandbox;
+        }
+        else if (tenantConfigs.Count > 0)
+        {
+            if (!string.IsNullOrWhiteSpace(dto.Gateway))
+            {
+                activeConfig = tenantConfigs.FirstOrDefault(c => string.Equals(c.Provider.ToString(), dto.Gateway, StringComparison.OrdinalIgnoreCase));
+            }
+            activeConfig ??= tenantConfigs.FirstOrDefault(c => c.Provider == PaymentGatewayProvider.SizPay)
+                         ?? tenantConfigs.FirstOrDefault(c => c.Provider == PaymentGatewayProvider.PayPing)
+                         ?? tenantConfigs.FirstOrDefault();
+
+            if (activeConfig != null)
+            {
+                provider = activeConfig.Provider.ToString();
+            }
+        }
+        else if (tenant.TenantId == DbSeeder.DemoTenantId || sandboxAllowed)
+        {
+            // Dev/Testing fallback for DemoTenantId/sandbox when no explicit row was configured
+            provider = gateways.ResolveProvider(sandboxAllowed, dto.Gateway);
+        }
+
         if (provider == null)
-            return Json(503, "payment.gateway_not_configured", "درگاه پرداخت آنلاین پیکربندی نشده است");
+            return Json(503, "payment.gateway_not_configured", "درگاه پرداخت آنلاین برای این آموزشگاه پیکربندی نشده است");
         if (provider != PaymentGatewayRegistry.PayPingSandbox && string.IsNullOrWhiteSpace(gateways.PublicBaseUrl))
             return Json(503, "payment.gateway_not_configured", "آدرس عمومی بازگشت از درگاه (PaymentGateway:PublicBaseUrl) پیکربندی نشده است");
 
@@ -158,13 +192,42 @@ public static class OnlinePaymentService
 
         // Gateway call outside the lock; the attempt already exists, so a crash here leaves an expiring Pending row.
         var meta = new PaymentMetadata(invoice.Id, invoice.StudentPersonId, dto.PayerMobile, $"پرداخت فاکتور {invoice.InvoiceNumber}", attempt.Id.ToString());
-        var intent = provider switch
+
+        Result<PaymentIntentResult> intent;
+        if (provider == SizPayPaymentGateway.Provider)
         {
-            SizPayPaymentGateway.Provider => await gateways.SizPay.CreatePaymentIntentAsync(attempt.Amount, gateways.PublicBaseUrl + SizPayCallbackPath, meta, string.Empty, false, ct),
-            PaymentGatewayRegistry.PayPingProvider => await gateways.PayPing.CreatePaymentIntentAsync(attempt.Amount,
-                gateways.Config["PaymentGateway:CallbackUrl"] ?? gateways.PublicBaseUrl + "/api/v1/finance/payments/callback", meta, gateways.PayPingApiKey!, false, ct),
-            _ => await gateways.Sandbox.CreatePaymentIntentAsync(attempt.Amount, "/api/v1/finance/payments/callback", meta, "SANDBOX", true, ct)
-        };
+            var credentials = activeConfig?.GetSizPayCredentials(gateways.Protector)
+                ?? (tenant.TenantId == DbSeeder.DemoTenantId ? gateways.SizPay.Credentials : null);
+
+            if (credentials == null)
+            {
+                attempt.MarkFailed("sizpay.gateway_not_configured");
+                await db.SaveChangesAsync(ct);
+                return Json(503, "payment.gateway_not_configured", "اطلاعات درگاه سیزپی برای این آموزشگاه ناقص یا پیکربندی نشده است");
+            }
+
+            var cb = $"{gateways.PublicBaseUrl}{SizPayCallbackPath}?orderId={attempt.Id}";
+            intent = await gateways.SizPay.CreatePaymentIntentAsync(attempt.Amount, cb, meta, credentials, ct);
+        }
+        else if (provider == PaymentGatewayRegistry.PayPingProvider)
+        {
+            var apiKey = activeConfig?.GetPayPingApiKey(gateways.Protector)
+                ?? (tenant.TenantId == DbSeeder.DemoTenantId ? gateways.PayPingApiKey : null);
+
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                attempt.MarkFailed("payping.gateway_not_configured");
+                await db.SaveChangesAsync(ct);
+                return Json(503, "payment.gateway_not_configured", "کلید درگاه پی‌پینگ برای این آموزشگاه تنظیم نشده است");
+            }
+
+            var cb = gateways.Config["PaymentGateway:CallbackUrl"] ?? $"{gateways.PublicBaseUrl}/api/v1/finance/payments/callback";
+            intent = await gateways.PayPing.CreatePaymentIntentAsync(attempt.Amount, cb, meta, apiKey, activeConfig?.IsSandbox ?? false, ct);
+        }
+        else
+        {
+            intent = await gateways.Sandbox.CreatePaymentIntentAsync(attempt.Amount, "/api/v1/finance/payments/callback", meta, "SANDBOX", true, ct);
+        }
         if (intent.IsFailure)
         {
             attempt.MarkFailed(intent.Error.Code);
@@ -222,7 +285,7 @@ public static class OnlinePaymentService
         if (attempt.Status == PaymentStatus.Failed || attempt.Status == PaymentStatus.Cancelled && attempt.GatewayProvider == SizPayPaymentGateway.Provider)
             return Results.Json(await StatusAsync(db, attempt, "payment.failed", ct), statusCode: StatusCodes.Status402PaymentRequired);
 
-        var verification = await VerifyWithGatewayAsync(gateways, attempt, refId, ct);
+        var verification = await VerifyWithGatewayAsync(db, gateways, attempt, refId, ct);
         if (verification.IsFailure)
             return Json(502, "payment.gateway_unreachable", verification.Error.Message); // stays Pending; retry later
         if (!verification.Value.IsSuccess)
@@ -254,11 +317,26 @@ public static class OnlinePaymentService
     public static async Task<(PaymentTransaction? Attempt, string Outcome)> HandleSizPayCallbackAsync(AppDbContext db, TenantContext tenantContext, IClock clock,
         PaymentGatewayRegistry gateways, string? token, string? orderId, int? resCod, Func<Guid, string, object, Task> dispatchWebhook, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(token) || !Guid.TryParse(orderId, out var attemptId))
+        if (string.IsNullOrWhiteSpace(token))
             return (null, "invalid");
-        var attempt = await db.PaymentTransactions.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(t => t.Id == attemptId && t.PaymentCode == token && t.DeletedAtUtc == null && t.GatewayProvider == SizPayPaymentGateway.Provider, ct);
+
+        PaymentTransaction? attempt = null;
+        if (!string.IsNullOrWhiteSpace(orderId))
+        {
+            if (Guid.TryParse(orderId, out var attemptId))
+            {
+                attempt = await db.PaymentTransactions.IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(t => t.Id == attemptId && t.PaymentCode == token && t.DeletedAtUtc == null && t.GatewayProvider == SizPayPaymentGateway.Provider, ct);
+            }
+            if (attempt == null) return (null, "invalid");
+        }
+        else
+        {
+            attempt = await db.PaymentTransactions.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(t => t.PaymentCode == token && t.DeletedAtUtc == null && t.GatewayProvider == SizPayPaymentGateway.Provider, ct);
+        }
         if (attempt == null) return (null, "invalid");
+
         // From here on the request works inside the attempt's tenant (query filters + RLS tenant).
         tenantContext.TenantId = attempt.TenantId;
         attempt.RecordGatewayCallback(clock.UtcNow);
@@ -274,7 +352,7 @@ public static class OnlinePaymentService
             return (attempt, "failed");
         }
         await db.SaveChangesAsync(ct);
-        var verification = await VerifyWithGatewayAsync(gateways, attempt, null, ct);
+        var verification = await VerifyWithGatewayAsync(db, gateways, attempt, null, ct);
         if (verification.IsFailure) return (attempt, "pending");
         if (!verification.Value.IsSuccess)
         {
@@ -375,17 +453,29 @@ public static class OnlinePaymentService
         };
     }
 
-    private static async Task<Result<PaymentVerificationResult>> VerifyWithGatewayAsync(PaymentGatewayRegistry gateways, PaymentTransaction attempt, string? refId, CancellationToken ct)
+    private static async Task<Result<PaymentVerificationResult>> VerifyWithGatewayAsync(AppDbContext db, PaymentGatewayRegistry gateways, PaymentTransaction attempt, string? refId, CancellationToken ct)
     {
         var code = attempt.PaymentCode ?? attempt.Authority ?? string.Empty;
-        return attempt.GatewayProvider switch
+        var tenantId = attempt.TenantId;
+
+        var tenantConfig = await db.TenantPaymentConfigs.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(c => c.TenantId == tenantId && c.IsActive && c.DeletedAtUtc == null, ct);
+
+        if (attempt.GatewayProvider == SizPayPaymentGateway.Provider)
         {
-            SizPayPaymentGateway.Provider => await gateways.SizPay.VerifyPaymentAsync(code, attempt.Amount, string.Empty, attempt.Id.ToString(), false, ct),
-            PaymentGatewayRegistry.PayPingSandbox => await gateways.Sandbox.VerifyPaymentAsync(code, attempt.Amount, "SANDBOX", refId, true, ct),
-            _ => string.IsNullOrWhiteSpace(gateways.PayPingApiKey)
-                ? Error.Failure("payment.gateway_not_configured", "درگاه پرداخت آنلاین پیکربندی نشده است")
-                : await gateways.PayPing.VerifyPaymentAsync(code, attempt.Amount, gateways.PayPingApiKey!, refId, false, ct)
-        };
+            var resolvedSizPay = tenantConfig?.GetSizPayCredentials(gateways.Protector);
+            return await gateways.SizPay.VerifyPaymentAsync(code, attempt.Amount, resolvedSizPay, attempt.Id.ToString(), ct);
+        }
+
+        if (attempt.GatewayProvider == PaymentGatewayRegistry.PayPingSandbox)
+        {
+            return await gateways.Sandbox.VerifyPaymentAsync(code, attempt.Amount, "SANDBOX", refId, true, ct);
+        }
+
+        var apiKey = tenantConfig?.GetPayPingApiKey(gateways.Protector) ?? gateways.PayPingApiKey;
+        if (string.IsNullOrWhiteSpace(apiKey))
+            return Error.Failure("payment.gateway_not_configured", "درگاه پرداخت آنلاین پیکربندی نشده است");
+        return await gateways.PayPing.VerifyPaymentAsync(code, attempt.Amount, apiKey, refId, false, ct);
     }
 
     /// <summary>

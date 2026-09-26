@@ -50,9 +50,16 @@ public sealed record ApplySiblingDiscountDto(
 // Phase 8 DTOs
 public sealed record ConfigurePaymentGatewayDto(
     PaymentGatewayProvider Provider,
-    string ApiKey,
-    string MerchantDisplayName,
-    bool IsSandbox = false);
+    string? ApiKey = null,
+    string? MerchantDisplayName = null,
+    bool IsSandbox = false,
+    string? MerchantId = null,
+    string? TerminalId = null,
+    string? Key = null,
+    string? IV = null,
+    string? SignKey = null,
+    string? BaseUrl = null,
+    string? KeyData = null);
 
 public sealed record SubmitManualReceiptDto(
     Guid InvoiceId,
@@ -174,8 +181,23 @@ public sealed class ConfigurePaymentGatewayValidator : AbstractValidator<Configu
 {
     public ConfigurePaymentGatewayValidator()
     {
-        RuleFor(x => x.ApiKey).NotEmpty().WithMessage("کلید درگاه پرداخت الزامی است");
-        RuleFor(x => x.MerchantDisplayName).NotEmpty().WithMessage("عنوان پذیرنده الزامی است").MaximumLength(128);
+        When(x => x.Provider == PaymentGatewayProvider.PayPing, () =>
+        {
+            RuleFor(x => x.ApiKey).NotEmpty().WithMessage("کلید درگاه پرداخت (API Key) الزامی است");
+        });
+
+        When(x => x.Provider == PaymentGatewayProvider.SizPay, () =>
+        {
+            RuleFor(x => x)
+                .Must(x => !string.IsNullOrWhiteSpace(x.KeyData) ||
+                           (!string.IsNullOrWhiteSpace(x.MerchantId) &&
+                            !string.IsNullOrWhiteSpace(x.TerminalId) &&
+                            !string.IsNullOrWhiteSpace(x.Key) &&
+                            !string.IsNullOrWhiteSpace(x.IV)))
+                .WithMessage("مشخصات درگاه سیزپی (KeyData یا شناسه پذیرنده، ترمینال، کلید و IV) الزامی است");
+        });
+
+        RuleFor(x => x.MerchantDisplayName).MaximumLength(128);
     }
 }
 

@@ -1,4 +1,4 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -163,6 +163,7 @@ builder.Services.AddSingleton(sp =>
     return options;
 });
 builder.Services.AddHttpClient<SizPayPaymentGateway>(c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<IPaymentCredentialProtector, PaymentCredentialProtector>();
 builder.Services.AddScoped<Acadora.Api.Payments.PaymentGatewayRegistry>();
 builder.Services.AddScoped<ISmsProvider, SandboxSmsProvider>();
 builder.Services.AddSingleton<SandboxFileStorage>();
@@ -1706,11 +1707,25 @@ people.MapGet("/students", async (AppDbContext db, ITenantContext tenant, ITenan
     {
         var studentQuery = db.StudentProfiles.AsNoTracking().Where(s => s.DeletedAtUtc == null);
         if (visibleStudentIds != null) studentQuery = studentQuery.Where(s => visibleStudentIds.Contains(s.PersonId));
-        // Phase 4 (P8): search by the server-generated Student Number (exact or partial, e.g. "S-000123" or "123").
+        // Phase 5 (P3): multi-field student search: Student Number, Full Name, National Code, or Mobile Phone.
         if (!string.IsNullOrWhiteSpace(q))
         {
-            var term = PersianTextNormalizer.ToEnglishDigits(q.Trim()).ToUpperInvariant();
-            studentQuery = studentQuery.Where(s => s.StudentNumber != null && s.StudentNumber.Contains(term));
+            var rawTerm = q.Trim();
+            var termDigits = PersianTextNormalizer.ToEnglishDigits(rawTerm);
+            var termUpper = termDigits.ToUpperInvariant();
+
+            var matchingPersonIds = await db.Persons.AsNoTracking()
+                .Where(p => p.Type == PersonType.Student && p.DeletedAtUtc == null &&
+                            (p.FirstName.Contains(rawTerm) ||
+                             p.LastName.Contains(rawTerm) ||
+                             (p.NationalCode != null && p.NationalCode.Contains(termDigits)) ||
+                             (p.MobilePhone != null && p.MobilePhone.Value.Contains(termDigits))))
+                .Select(p => p.Id)
+                .ToListAsync();
+
+            studentQuery = studentQuery.Where(s =>
+                (s.StudentNumber != null && s.StudentNumber.Contains(termUpper)) ||
+                matchingPersonIds.Contains(s.PersonId));
         }
         var students = await studentQuery.ToListAsync();
 
@@ -5547,6 +5562,44 @@ finance.MapPost("/invoices/{id:guid}/payments", async (Guid id, RecordPaymentDto
     return Results.Ok(responseObj);
 }).RequireCapability(AppPermissions.FinanceCollect).RequireInvoiceScope("id");
 
+finance.MapGet("/invoices/{id:guid}", async (Guid id, AppDbContext db, IAccessScope scope, ITenantContext tenant) =>
+{
+    var invoice = await db.Invoices
+        .Include(i => i.Items)
+        .Include(i => i.Installments)
+        .FirstOrDefaultAsync(i => i.Id == id && i.TenantId == tenant.TenantId);
+
+    if (invoice == null || !await scope.CanAccessInvoiceAsync(db, invoice.Id))
+        return Results.NotFound(new { message = "فاکتور یافت نشد" });
+
+    var student = await db.Persons.FirstOrDefaultAsync(p => p.Id == invoice.StudentPersonId);
+
+    return Results.Ok(new
+    {
+        id = invoice.Id,
+        invoiceNumber = invoice.InvoiceNumber,
+        studentPersonId = invoice.StudentPersonId,
+        studentFullName = student?.FullName ?? "هنرجو",
+        status = invoice.Status.ToString(),
+        totalAmountTomans = invoice.TotalAmount.ToTomans(),
+        paidAmountTomans = invoice.PaidAmount.ToTomans(),
+        remainingAmountTomans = invoice.RemainingAmount.ToTomans(),
+        createdAtUtc = invoice.CreatedAtUtc,
+        installments = invoice.Installments.OrderBy(i => i.InstallmentNumber).Select(inst => new
+        {
+            id = inst.Id,
+            invoiceId = inst.InvoiceId,
+            installmentNumber = inst.InstallmentNumber,
+            totalInstallments = invoice.Installments.Count,
+            amountTomans = inst.Amount.ToTomans(),
+            paidAmountTomans = inst.PaidAmount.ToTomans(),
+            remainingAmountTomans = (inst.Amount - inst.PaidAmount).ToTomans(),
+            dueDateUtc = inst.DueDateUtc,
+            status = inst.Status.ToString()
+        })
+    });
+}).RequireAnyCapability(AppPermissions.FinanceRead, AppPermissions.FinancePayOnline).RequireInvoiceScope("id");
+
 // Invoice: Cancel
 finance.MapPost("/invoices/{id:guid}/cancel", async (Guid id, CancelInvoiceDto dto, AppDbContext db, ITenantContext tenant) =>
 {
@@ -5581,8 +5634,11 @@ finance.MapGet("/accounts/{ownerPersonId:guid}/statement", (Guid ownerPersonId, 
 // --- Parent Portal Live Installment & Receipts ---
 var parentPortal = app.MapGroup("/api/v1/parent").WithTags("Parent Portal Live Billing & Receipts");
 
-parentPortal.MapGet("/installments", async (Guid? studentPersonId, AppDbContext db, ITenantContext tenant, IAccessScope scope) =>
+parentPortal.MapGet("/installments", async (Guid? invoiceId, Guid? studentPersonId, AppDbContext db, ITenantContext tenant, IAccessScope scope) =>
 {
+    if (invoiceId.HasValue && !await scope.CanAccessInvoiceAsync(db, invoiceId.Value))
+        return ScopeEndpointFilters.OutOfScope("invoice.not_found", "فاکتور یافت نشد");
+
     var query = db.Installments.AsQueryable();
     // Phase 1: قبلاً بدون پارامتر همه اقساط tenant و با پارامتر اقساط هر هنرجوی دلخواه برمی‌گشت.
     // اکنون فقط اقساط فاکتورهای هنرجویان داخل دامنه مالی (ولی: فقط فرزندان با HasFinancialAccess).
@@ -5591,6 +5647,10 @@ parentPortal.MapGet("/installments", async (Guid? studentPersonId, AppDbContext 
     {
         var visibleInvoiceIds = db.Invoices.Where(i => visibleStudentIds.Contains(i.StudentPersonId)).Select(i => i.Id);
         query = query.Where(inst => visibleInvoiceIds.Contains(inst.InvoiceId));
+    }
+    if (invoiceId.HasValue)
+    {
+        query = query.Where(inst => inst.InvoiceId == invoiceId.Value);
     }
     if (studentPersonId.HasValue)
     {
@@ -5649,38 +5709,147 @@ parentPortal.MapGet("/invoices/{id:guid}/receipt", async (Guid id, AppDbContext 
     });
 }).RequireAnyCapability(AppPermissions.FinanceRead, AppPermissions.FinancePayOnline).RequireInvoiceScope("id");
 
-// --- Phase 8: Gateways, Manual Receipts, Refunds, Expenses & Teacher Payroll ---
-finance.MapPost("/gateways/config", (ConfigurePaymentGatewayDto dto, IValidator<ConfigurePaymentGatewayDto> validator, ITenantContext tenant) =>
+// --- Phase 8 & Phase 5: Gateways, Manual Receipts, Refunds, Expenses & Teacher Payroll ---
+finance.MapPost("/gateways/config", async (ConfigurePaymentGatewayDto dto, IValidator<ConfigurePaymentGatewayDto> validator, AppDbContext db, ITenantContext tenant, IPaymentCredentialProtector protector) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
-    var config = TenantPaymentConfig.Create(tenant.TenantId, dto.Provider, dto.ApiKey, dto.MerchantDisplayName, dto.IsSandbox);
-    if (config.IsFailure)
-        return Results.BadRequest(new { error = config.Error });
+    Result<TenantPaymentConfig> configResult;
+    if (dto.Provider == PaymentGatewayProvider.PayPing)
+    {
+        configResult = TenantPaymentConfig.CreatePayPing(
+            tenant.TenantId,
+            dto.ApiKey ?? string.Empty,
+            dto.MerchantDisplayName ?? string.Empty,
+            dto.IsSandbox,
+            protector);
+    }
+    else if (dto.Provider == PaymentGatewayProvider.SizPay)
+    {
+        if (!string.IsNullOrWhiteSpace(dto.KeyData))
+        {
+            configResult = TenantPaymentConfig.CreateSizPayFromKeyData(
+                tenant.TenantId,
+                dto.KeyData,
+                dto.MerchantDisplayName ?? string.Empty,
+                dto.IsSandbox,
+                protector);
+        }
+        else
+        {
+            configResult = TenantPaymentConfig.CreateSizPay(
+                tenant.TenantId,
+                dto.MerchantId ?? string.Empty,
+                dto.TerminalId ?? string.Empty,
+                dto.Key ?? string.Empty,
+                dto.IV ?? string.Empty,
+                dto.SignKey,
+                dto.BaseUrl,
+                dto.MerchantDisplayName ?? string.Empty,
+                dto.IsSandbox,
+                protector);
+        }
+    }
+    else
+    {
+        return Results.BadRequest(new { error = "payment_config.unsupported_provider", message = "درگاه پرداخت انتخابی پشتیبانی نمی‌شود" });
+    }
+
+    if (configResult.IsFailure)
+        return Results.BadRequest(new { error = configResult.Error.Code, message = configResult.Error.Message });
+
+    // SEC-08: Deactivate/replace existing configuration for this provider under this tenant
+    var existingList = await db.TenantPaymentConfigs
+        .Where(c => c.TenantId == tenant.TenantId && c.Provider == dto.Provider && c.DeletedAtUtc == null)
+        .ToListAsync();
+    foreach (var existing in existingList)
+    {
+        existing.Disable();
+        existing.SoftDelete(DateTime.UtcNow);
+    }
+
+    db.TenantPaymentConfigs.Add(configResult.Value);
+    await db.SaveChangesAsync();
 
     return Results.Ok(new
     {
-        id = config.Value.Id,
-        provider = config.Value.Provider.ToString(),
-        apiKeyHint = config.Value.ApiKeyHint,
-        merchantDisplayName = config.Value.MerchantDisplayName,
-        isSandbox = config.Value.IsSandbox,
-        isActive = config.Value.IsActive,
-        message = "پیکربندی درگاه پرداخت اختصاصی با موفقیت ذخیره شد"
+        id = configResult.Value.Id,
+        provider = configResult.Value.Provider.ToString(),
+        credentialHint = configResult.Value.CredentialHint,
+        apiKeyHint = configResult.Value.CredentialHint,
+        merchantDisplayName = configResult.Value.MerchantDisplayName,
+        isSandbox = configResult.Value.IsSandbox,
+        isActive = configResult.Value.IsActive,
+        message = "پیکربندی درگاه پرداخت اختصاصی آموزشگاه با موفقیت ذخیره شد"
     });
 }).RequireCapability(AppPermissions.AcademySettings);
 
-finance.MapPost("/gateways/test", async (PayPingGateway payping, PayPingSandboxGateway sandbox, ITenantContext tenant) =>
+finance.MapGet("/gateways/config", async (AppDbContext db, ITenantContext tenant) =>
 {
-    var result = await sandbox.TestConnectionAsync("SAMPLE-KEY", isSandbox: true);
-    return Results.Ok(new
+    var list = await db.TenantPaymentConfigs.AsNoTracking()
+        .Where(c => c.TenantId == tenant.TenantId && c.DeletedAtUtc == null)
+        .OrderByDescending(c => c.CreatedAtUtc)
+        .Select(c => new
+        {
+            id = c.Id,
+            provider = c.Provider.ToString(),
+            credentialHint = c.CredentialHint,
+            apiKeyHint = c.CredentialHint,
+            merchantDisplayName = c.MerchantDisplayName,
+            isSandbox = c.IsSandbox,
+            isActive = c.IsActive,
+            connectedAtUtc = c.ConnectedAtUtc,
+            lastVerifiedAtUtc = c.LastVerifiedAtUtc,
+            lastError = c.LastError
+        })
+        .ToListAsync();
+
+    return Results.Ok(list);
+}).RequireCapability(AppPermissions.AcademySettings);
+
+finance.MapPost("/gateways/test", async (PaymentGatewayProvider? provider, AppDbContext db, ITenantContext tenant,
+    Acadora.Api.Payments.PaymentGatewayRegistry gateways, IPaymentCredentialProtector protector) =>
+{
+    var prov = provider ?? PaymentGatewayProvider.PayPing;
+    var config = await db.TenantPaymentConfigs.AsNoTracking()
+        .FirstOrDefaultAsync(c => c.TenantId == tenant.TenantId && c.Provider == prov && c.IsActive && c.DeletedAtUtc == null);
+
+    if (prov == PaymentGatewayProvider.SizPay)
     {
-        isSuccess = result.IsSuccess,
-        verifiedAtUtc = DateTime.UtcNow,
-        message = "ارتباط با سرور درگاه با موفقیت برقرار و تأیید گردید"
-    });
+        var sizpayCreds = config?.GetSizPayCredentials(protector) ?? gateways.SizPay.Credentials;
+        var testResult = await gateways.SizPay.TestConnectionAsync(sizpayCreds);
+        if (testResult.IsFailure)
+            return Results.BadRequest(new { error = testResult.Error.Code, message = testResult.Error.Message });
+        return Results.Ok(new
+        {
+            isSuccess = true,
+            provider = "SizPay",
+            verifiedAtUtc = DateTime.UtcNow,
+            message = "ارتباط با سرور درگاه سیزپی با موفقیت برقرار و تأیید گردید"
+        });
+    }
+    else
+    {
+        var apiKey = config?.GetPayPingApiKey(protector) ?? gateways.PayPingApiKey;
+        var isSandbox = config?.IsSandbox ?? false;
+        var testResult = isSandbox
+            ? await gateways.Sandbox.TestConnectionAsync(apiKey ?? "SANDBOX", isSandbox: true)
+            : (!string.IsNullOrWhiteSpace(apiKey)
+                ? await gateways.PayPing.TestConnectionAsync(apiKey, isSandbox: false)
+                : Result<bool>.Failure(Error.Failure("payment.gateway_not_configured", "درگاه پی‌پینگ پیکربندی نشده است")));
+
+        if (testResult.IsFailure)
+            return Results.BadRequest(new { error = testResult.Error.Code, message = testResult.Error.Message });
+        return Results.Ok(new
+        {
+            isSuccess = true,
+            provider = "PayPing",
+            verifiedAtUtc = DateTime.UtcNow,
+            message = "ارتباط با سرور درگاه پی‌پینگ با موفقیت برقرار و تأیید گردید"
+        });
+    }
 }).RequireCapability(AppPermissions.AcademySettings);
 
 // --- Phase 4: online payment (SizPay / PayPing / local sandbox) — one pipeline, see Payments/OnlinePaymentService ---
@@ -5699,20 +5868,51 @@ finance.MapPost("/payments/verify", async (VerifyOnlinePaymentDto dto, AppDbCont
         (tenantId, eventName, payload) => DispatchWebhookEventAsync(db, webhooks, tenantId, eventName, payload)))
     .RequireAnyCapability(AppPermissions.FinancePayOnline, AppPermissions.FinanceCollect);
 
+finance.MapGet("/payments/status", async (string? paymentCode, string? trackingCode, Guid? transactionId, AppDbContext db, IAccessScope scope, ITenantContext tenant, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(paymentCode) && string.IsNullOrWhiteSpace(trackingCode) && !transactionId.HasValue)
+        return Results.BadRequest(new { error = "payment.identifier_required", message = "شناسه یا کد رهگیری پرداخت الزامی است" });
+
+    var query = db.PaymentTransactions.AsNoTracking().Where(t => t.DeletedAtUtc == null);
+    PaymentTransaction? attempt = null;
+    if (transactionId.HasValue)
+        attempt = await query.FirstOrDefaultAsync(t => t.Id == transactionId.Value, ct);
+    if (attempt == null && !string.IsNullOrWhiteSpace(paymentCode))
+        attempt = await query.FirstOrDefaultAsync(t => t.PaymentCode == paymentCode || t.Authority == paymentCode, ct);
+    if (attempt == null && !string.IsNullOrWhiteSpace(trackingCode))
+        attempt = await query.FirstOrDefaultAsync(t => t.TrackingCode == trackingCode || t.ReferenceId == trackingCode, ct);
+
+    if (attempt == null || !await scope.CanAccessInvoiceAsync(db, attempt.InvoiceId, ct))
+        return Results.NotFound(new { error = "payment.not_found", message = "تراکنش پرداخت یافت نشد" });
+
+    var status = await Acadora.Api.Payments.OnlinePaymentService.StatusAsync(db, attempt, null, ct);
+    return Results.Ok(status);
+}).RequireAnyCapability(AppPermissions.FinancePayOnline, AppPermissions.FinanceCollect, AppPermissions.FinanceRead);
+
 // SizPay needs a browser POST (MerchantID, TerminalID, Token) to its /Route/Payment page: this page does it. Only an
 // attempt this server created (Pending, SizPay) can be started; nothing is settled here.
 finance.MapGet("/payments/sizpay/start", async (string? token, AppDbContext db, Acadora.Api.Payments.PaymentGatewayRegistry gateways) =>
 {
     var attempt = string.IsNullOrWhiteSpace(token) ? null : await db.PaymentTransactions.IgnoreQueryFilters().AsNoTracking()
         .FirstOrDefaultAsync(t => t.PaymentCode == token && t.DeletedAtUtc == null && t.GatewayProvider == SizPayPaymentGateway.Provider && t.Status == PaymentStatus.Pending);
-    var credentials = gateways.SizPay.Credentials;
-    if (attempt == null || credentials == null)
+    if (attempt == null)
         return Results.Content(PaymentResultPage("invalid", null), "text/html; charset=utf-8");
+
+    var tenantConfig = await db.TenantPaymentConfigs.IgnoreQueryFilters().AsNoTracking()
+        .FirstOrDefaultAsync(c => c.TenantId == attempt.TenantId && c.IsActive && c.DeletedAtUtc == null);
+    var credentials = tenantConfig?.GetSizPayCredentials(gateways.Protector) ?? gateways.SizPay.Credentials;
+
+    if (credentials == null)
+        return Results.Content(PaymentResultPage("invalid", null), "text/html; charset=utf-8");
+
+    var routeUrl = SizPayPaymentGateway.GetRouteUrl(credentials);
+    var signData = SizPayPaymentGateway.SignData(credentials, $"{credentials.MerchantId},{credentials.TerminalId},{attempt.PaymentCode}").Value ?? string.Empty;
+
     static string E(string v) => System.Net.WebUtility.HtmlEncode(v);
     var html = $@"<!DOCTYPE html><html lang=""fa"" dir=""rtl""><head><meta charset=""utf-8""><meta name=""viewport"" content=""width=device-width, initial-scale=1""><title>اتصال به درگاه</title></head>
 <body style=""font-family:Tahoma,sans-serif;text-align:center;padding-top:3rem"">
-<form id=""f"" method=""POST"" action=""{E(gateways.SizPay.PaymentRouteUrl)}"">
-<input type=""hidden"" name=""MerchantID"" value=""{E(credentials.MerchantId)}""><input type=""hidden"" name=""TerminalID"" value=""{E(credentials.TerminalId)}""><input type=""hidden"" name=""Token"" value=""{E(attempt.PaymentCode!)}"">
+<form id=""f"" method=""POST"" action=""{E(routeUrl)}"">
+<input type=""hidden"" name=""MerchantID"" value=""{E(credentials.MerchantId)}""><input type=""hidden"" name=""TerminalID"" value=""{E(credentials.TerminalId)}""><input type=""hidden"" name=""Token"" value=""{E(attempt.PaymentCode!)}"">{(string.IsNullOrWhiteSpace(signData) ? "" : $"<input type=\"hidden\" name=\"SignData\" value=\"{E(signData)}\">")}
 <p>در حال انتقال به درگاه پرداخت…</p><noscript><button type=""submit"">ادامه</button></noscript></form>
 <script>document.getElementById('f').submit();</script></body></html>";
     return Results.Content(html, "text/html; charset=utf-8");

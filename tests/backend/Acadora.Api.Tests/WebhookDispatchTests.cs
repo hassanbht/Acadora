@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -343,7 +343,7 @@ public class WebhookDispatchTests : IClassFixture<WebhookCapturingApiTestFactory
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var classGroup = await db.ClassGroups.FirstAsync();
+            var classGroup = await EnsureClassGroupAsync(db, DbSeeder.DemoTenantId);
             var session = ClassSession.Create(classGroup.TenantId, classGroup.Id, new Random().Next(10000, 99999),
                 DateTime.UtcNow.AddDays(2), DateTime.UtcNow.AddDays(2).AddHours(2), classGroup.TeacherPersonId).Value;
             db.ClassSessions.Add(session);
@@ -404,7 +404,7 @@ public class WebhookDispatchTests : IClassFixture<WebhookCapturingApiTestFactory
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var classGroup = await db.ClassGroups.FirstAsync();
+            var classGroup = await EnsureClassGroupAsync(db, DbSeeder.DemoTenantId);
             var assignment = HomeworkAssignment.Create(
                 DbSeeder.DemoTenantId,
                 classGroup.Id,
@@ -728,4 +728,32 @@ public class WebhookDispatchTests : IClassFixture<WebhookCapturingApiTestFactory
         Assert.Equal(leadId, lostPayload.GetProperty("leadId").GetGuid());
         Assert.Equal(LeadPipelineStage.Lost.ToString(), lostPayload.GetProperty("toStage").GetString());
     }
+
+    private static async Task<ClassGroup> EnsureClassGroupAsync(AppDbContext db, Guid tenantId)
+    {
+        var existing = await db.ClassGroups.FirstOrDefaultAsync(c => c.TenantId == tenantId);
+        if (existing != null) return existing;
+
+        var branch = await db.Branches.FirstOrDefaultAsync(b => b.TenantId == tenantId)
+            ?? Branch.Create(tenantId, "شعبه وبهوک", "BR-WH-TEST", "آدرس", "02100000062").Value;
+        if (!await db.Branches.AnyAsync(b => b.Id == branch.Id)) db.Branches.Add(branch);
+
+        var teacher = await db.Persons.FirstOrDefaultAsync(p => p.TenantId == tenantId && p.Type == PersonType.Teacher)
+            ?? Person.Create(tenantId, "مدرس", "وبهوک", PersonType.Teacher, PhoneNumber.Create("09121112297").Value).Value;
+        if (!await db.Persons.AnyAsync(p => p.Id == teacher.Id)) db.Persons.Add(teacher);
+
+        var course = await db.Courses.FirstOrDefaultAsync(c => c.TenantId == tenantId)
+            ?? Course.Create(tenantId, "دوره وبهوک", "CRS-WH-TEST").Value;
+        if (!await db.Courses.AnyAsync(c => c.Id == course.Id)) db.Courses.Add(course);
+
+        var level = await db.CourseLevels.FirstOrDefaultAsync(l => l.TenantId == tenantId)
+            ?? CourseLevel.Create(tenantId, course.Id, "سطح وبهوک", "LVL-WH-TEST", 1, 10, Money.FromTomans(1_000_000)).Value;
+        if (!await db.CourseLevels.AnyAsync(l => l.Id == level.Id)) db.CourseLevels.Add(level);
+
+        var classGroup = ClassGroup.Create(tenantId, branch.Id, level.Id, teacher.Id, "کلاس وبهوک آزمایشی", "CLS-WH-" + Guid.NewGuid().ToString("N")[..4], 1, 10, DateTime.UtcNow.AddDays(5)).Value;
+        db.ClassGroups.Add(classGroup);
+        await db.SaveChangesAsync();
+        return classGroup;
+    }
 }
+

@@ -181,6 +181,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<ManualPaymentReceipt> ManualPaymentReceipts => Set<ManualPaymentReceipt>();
     public DbSet<RefundRecord> RefundRecords => Set<RefundRecord>();
+    public DbSet<TenantPaymentConfig> TenantPaymentConfigs => Set<TenantPaymentConfig>();
 
     // Forms & Workflow (Phase 8)
     public DbSet<FormTemplate> FormTemplates => Set<FormTemplate>();
@@ -1386,6 +1387,17 @@ public sealed class AppDbContext : DbContext
             b.Property(x => x.Amount).HasConversion(moneyConverter);
             b.Property(x => x.PaidAmount).HasConversion(moneyConverter);
             b.Property(x => x.PenaltyAmount).HasConversion(moneyConverter);
+            b.HasQueryFilter(x => (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
+        });
+
+        modelBuilder.Entity<TenantPaymentConfig>(b =>
+        {
+            b.ToTable("tenant_payment_config");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Provider).HasConversion<string>();
+            b.Property(x => x.MerchantDisplayName).HasMaxLength(200);
+            b.Property(x => x.CredentialHint).HasMaxLength(100);
+            b.HasIndex(x => new { x.TenantId, x.Provider }).IsUnique();
             b.HasQueryFilter(x => (_tenantContext.IsSystemContext || x.TenantId == _tenantContext.TenantId));
         });
 
