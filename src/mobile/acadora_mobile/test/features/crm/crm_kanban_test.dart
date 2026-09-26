@@ -10,6 +10,7 @@ import 'package:acadora_mobile/features/academic/data/academic_repository.dart';
 import 'package:acadora_mobile/features/auth/application/auth_controller.dart';
 import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
 import 'package:acadora_mobile/data/models/api_response.dart';
+import '../finance/fake_api_client.dart';
 
 void main() {
   group('App Phase 11 — Visual CRM Sales Kanban Board & Lead Tests', () {
@@ -165,7 +166,35 @@ void main() {
     });
 
     test('CrmController moves lead across stages and creates new lead', () async {
-      final client = ApiClient();
+      final client = FakeApiClient((method, path, data) {
+        if (method == 'GET') {
+          return [
+            {
+              'id': 'lead-01',
+              'fullName': 'خانم شیدا مرادی',
+              'mobile': '۰۹۱۲۱۱۱۴۴۵۵',
+              'stage': 'New',
+              'source': 1,
+              'interestedCourseTitle': 'دوره تصویرسازی دیجیتال',
+              'assignedStaffName': 'خانم اکبری',
+            }
+          ];
+        }
+        if (method == 'POST') {
+          return {
+            'id': 'lead-srv-99',
+            'fullName': data['fullName'],
+            'mobile': data['mobile'],
+            'stage': 'New',
+            'source': data['source'],
+            'interestedCourseTitle': data['interestedCourseTitle'],
+            'assignedStaffName': data['assignedStaffName'],
+          };
+        }
+        if (method == 'PUT') return {'status': 'ok'};
+        if (method == 'DELETE') return {'status': 'ok'};
+        return fakeServerRejection;
+      });
       final repository = CrmRepository(client, [
         LeadModel(
           leadId: 'lead-01',

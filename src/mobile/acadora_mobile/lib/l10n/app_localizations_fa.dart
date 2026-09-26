@@ -821,4 +821,23 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get reg_confirm_action => 'تأیید';
+
+  @override
+  String get common_not_saved_server =>
+      'تغییر روی سرور ثبت نشد؛ لطفاً دوباره تلاش کنید.';
+
+  @override
+  String get common_feature_unavailable =>
+      'این عملیات هنوز به سرور متصل نیست و غیرفعال است.';
+
+  @override
+  String get common_saved_server => 'روی سرور ثبت شد.';
+
+  @override
+  String get attendance_queued_offline =>
+      'روی دستگاه ذخیره شد؛ پس از برقراری اتصال ارسال می‌شود.';
+
+  @override
+  String get attendance_sync_conflict =>
+      'سرور برای این جلسه نتیجه دیگری ثبت کرده است؛ پیش از اصلاح آن را بررسی کنید.';
 }

@@ -42,8 +42,9 @@ public class AttendanceAndLedgerIntegrationTests : IClassFixture<AcadoraApiTestF
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var classGroup = await db.ClassGroups.FirstOrDefaultAsync();
-        Assert.NotNull(classGroup);
+        // Phase 6 (§50): explicit seed — the demo seeder creates no classes/students (SEC-01), so "the first class in the
+        // database" only existed when another test had created one first (order dependency).
+        var classGroup = (await TestAcademicSeed.NewClassAsync(db, DbSeeder.DemoTenantId)).ClassGroup;
 
         var session = ClassSession.Create(
             classGroup.TenantId,
@@ -55,8 +56,7 @@ public class AttendanceAndLedgerIntegrationTests : IClassFixture<AcadoraApiTestF
         db.ClassSessions.Add(session);
         await db.SaveChangesAsync();
 
-        var student = await db.Persons.FirstOrDefaultAsync(p => p.Type == PersonType.Student);
-        Assert.NotNull(student);
+        var student = await TestAcademicSeed.NewEnrolledStudentAsync(db, classGroup);
 
         // 1. Mark attendance
         var markPayload = new
@@ -115,8 +115,9 @@ public class AttendanceAndLedgerIntegrationTests : IClassFixture<AcadoraApiTestF
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var classGroup = await db.ClassGroups.FirstOrDefaultAsync();
-        Assert.NotNull(classGroup);
+        // Phase 6 (§50): explicit seed — the demo seeder creates no classes/students (SEC-01), so "the first class in the
+        // database" only existed when another test had created one first (order dependency).
+        var classGroup = (await TestAcademicSeed.NewClassAsync(db, DbSeeder.DemoTenantId)).ClassGroup;
 
         var session = ClassSession.Create(
             classGroup.TenantId,
@@ -128,8 +129,7 @@ public class AttendanceAndLedgerIntegrationTests : IClassFixture<AcadoraApiTestF
         db.ClassSessions.Add(session);
         await db.SaveChangesAsync();
 
-        var student = await db.Persons.FirstOrDefaultAsync(p => p.Type == PersonType.Student);
-        Assert.NotNull(student);
+        var student = await TestAcademicSeed.NewEnrolledStudentAsync(db, classGroup);
 
         // Ensure session is marked and confirmed
         var markPayload = new

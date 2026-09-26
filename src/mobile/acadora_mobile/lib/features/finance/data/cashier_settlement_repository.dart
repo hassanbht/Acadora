@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/jalali_utils.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/result.dart';
 import 'pos_terminal_repository.dart';
 
 // ---------------------------------------------------------------------------
@@ -219,88 +220,81 @@ class CashierSettlementRepository extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> addSettlement(CashierSettlementModel settlement) async {
-    if (_apiClient == null) {
-      _settlements.insert(0, settlement);
-      notifyListeners();
-      return;
-    }
-    try {
-      final res = await _apiClient.post<CashierSettlementModel>(
-        ApiEndpoints.cashierSettlements,
-        data: settlement.toJson(),
-        fromJson: (json) =>
-            CashierSettlementModel.fromJson(json as Map<String, dynamic>),
-      );
-      if (res.isSuccess) {
-        _settlements.insert(0, res.value);
-      } else {
-        _settlements.insert(
-          0,
-          settlement.copyWith(
-              id: 'local-${DateTime.now().millisecondsSinceEpoch}'),
-        );
-      }
-      notifyListeners();
-    } catch (_) {}
-  }
+  static const AppError _noServer = AppError(
+      code: 'feature.unavailable',
+      message: 'Cashier settlement repository has no server connection');
 
-  Future<void> approveSettlement(String id, String? note) async {
-    final index = _settlements.indexWhere((s) => s.id == id);
-    if (index == -1) return;
-    _settlements[index] = _settlements[index].copyWith(
-      status: SettlementStatus.approved,
-      managerNote: note,
+  /// Phase 6: server-authoritative create — the row is added only with the server's record (id,
+  /// status and discrepancy are computed by the server); a rejection adds nothing.
+  Future<Result<CashierSettlementModel>> addSettlement(
+      CashierSettlementModel settlement) async {
+    final api = _apiClient;
+    if (api == null) return Result.failure(_noServer);
+    final res = await api.post<CashierSettlementModel>(
+      ApiEndpoints.cashierSettlements,
+      data: settlement.toJson(),
+      fromJson: (json) =>
+          CashierSettlementModel.fromJson(json as Map<String, dynamic>),
     );
-    notifyListeners();
-
-    if (_apiClient == null) return;
-    try {
-      await _apiClient.put<bool>(
-        ApiEndpoints.approveCashierSettlement(id),
-        data: {'managerNote': note},
-        fromJson: (_) => true,
-      );
-    } catch (_) {}
-  }
-
-  /// ویرایش تسویه صندوق (فقط برای تسویه‌های در وضعیت pending)
-  Future<void> updateSettlement(
-      String id, CashierSettlementModel updated) async {
-    final index = _settlements.indexWhere((s) => s.id == id);
-    if (index == -1) return;
-    _settlements[index] = updated;
-    notifyListeners();
-
-    if (_apiClient == null) return;
-    try {
-      await _apiClient.put<bool>(
-        ApiEndpoints.cashierSettlementById(id),
-        data: updated.toJson(),
-        fromJson: (_) => true,
-      );
-    } catch (_) {}
-  }
-
-  /// حذف تسویه صندوق (فقط برای تسویه‌های در وضعیت pending)
-  Future<bool> deleteSettlement(String id) async {
-    final index = _settlements.indexWhere((s) => s.id == id);
-    if (index == -1) return false;
-    if (_settlements[index].status == SettlementStatus.approved) return false;
-
-    _settlements.removeAt(index);
-    notifyListeners();
-
-    if (_apiClient == null) return true;
-    try {
-      await _apiClient.delete<bool>(
-        ApiEndpoints.cashierSettlementById(id),
-        fromJson: (_) => true,
-      );
-      return true;
-    } catch (_) {
-      return true; // Optimistic delete
+    if (res.isFailure) return res;
+    if (res.value.id.isEmpty) {
+      return Result.failure(const AppError(
+          code: 'server_error', message: 'Server returned a settlement without id'));
     }
+    _settlements.insert(0, res.value);
+    notifyListeners();
+    return res;
+  }
+
+  /// Phase 6: the settlement becomes "approved" only when the server approved it; the local row is
+  /// replaced with the server's record.
+  Future<Result<CashierSettlementModel>> approveSettlement(
+      String id, String? note) async {
+    final api = _apiClient;
+    if (api == null) return Result.failure(_noServer);
+    final index = _settlements.indexWhere((s) => s.id == id);
+    if (index == -1) {
+      return Result.failure(
+          const AppError(code: 'not_found', message: 'Settlement not found'));
+    }
+    final current = _settlements[index];
+    final res = await api.put<CashierSettlementModel>(
+      ApiEndpoints.approveCashierSettlement(id),
+      data: {'managerNote': note},
+      fromJson: (json) {
+        final body = json is Map<String, dynamic> ? json : <String, dynamic>{};
+        final record = body['settlement'];
+        if (record is Map<String, dynamic>) {
+          return CashierSettlementModel.fromJson(record);
+        }
+        return current.copyWith(
+            status: SettlementStatus.approved, managerNote: note);
+      },
+    );
+    if (res.isFailure) return res;
+    final i = _settlements.indexWhere((s) => s.id == id);
+    if (i != -1) {
+      _settlements[i] = res.value;
+      notifyListeners();
+    }
+    return res;
+  }
+
+  /// Phase 6: the backend exposes no edit endpoint for cashier settlements (only list / create /
+  /// approve / get), so an edit is never applied on this device only.
+  Future<Result<CashierSettlementModel>> updateSettlement(
+      String id, CashierSettlementModel updated) async {
+    return Result.failure(const AppError(
+        code: 'feature.unavailable',
+        message: 'Cashier settlement edit endpoint does not exist on the server'));
+  }
+
+  /// Phase 6: the backend exposes no delete endpoint for cashier settlements; nothing is removed
+  /// locally and the caller gets a failure (the old code reported success even on error).
+  Future<Result<bool>> deleteSettlement(String id) async {
+    return Result.failure(const AppError(
+        code: 'feature.unavailable',
+        message: 'Cashier settlement delete endpoint does not exist on the server'));
   }
 }
 

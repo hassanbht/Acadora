@@ -58,6 +58,9 @@ class CrmController extends StateNotifier<CrmState> {
     final result = await _repository.getLeads();
     if (result.isSuccess) {
       state = state.copyWith(leads: result.value);
+    } else {
+      // Phase 6: خطای سرور به UI گزارش می‌شود؛ لیست کش‌شده به‌عنوان داده تازه جا زده نمی‌شود.
+      state = state.copyWith(errorMessage: result.error.message);
     }
   }
 

@@ -258,6 +258,21 @@ class AssignmentsRepository extends ChangeNotifier {
   AssignmentsRepository(this._apiClient, [FileStorageRepository? fileStorage])
       : _fileStorage = fileStorage ?? FileStorageRepository(_apiClient);
 
+  /// Phase 6: seeds the server-mirror cache in tests only (production data comes from the API).
+  @visibleForTesting
+  void seedForTesting({
+    List<AssignmentModel> assignments = const [],
+    Map<String, List<AssignmentSubmissionModel>> submissions = const {},
+  }) {
+    _assignments
+      ..clear()
+      ..addAll(assignments);
+    _submissionsByAssignment
+      ..clear()
+      ..addAll(submissions.map((k, v) => MapEntry(k, List.of(v))));
+    notifyListeners();
+  }
+
   List<AssignmentModel> getAssignments({String? classId, String? teacherName}) {
     return _assignments.where((a) {
       if (classId != null && a.classId != classId) return false;
@@ -266,35 +281,34 @@ class AssignmentsRepository extends ChangeNotifier {
     }).toList();
   }
 
+  /// Phase 6: a server failure is surfaced as a failure (the cached list is not re-presented as fresh server data).
   Future<Result<List<AssignmentModel>>> fetchAssignments({String? classId, String? teacherName}) async {
-    try {
-      final res = await _apiClient.get<List<AssignmentModel>>(
-        ApiEndpoints.assignments,
-        queryParameters: {
-          if (classId != null) 'classId': classId,
-          if (teacherName != null) 'teacherName': teacherName,
-        },
-        fromJson: (json) {
-          if (json is List) {
-            return json.map((e) => AssignmentModel.fromJson(e as Map<String, dynamic>)).toList();
-          }
-          return [];
-        },
-      );
-      if (res.isSuccess) {
-        _assignments.clear();
-        _assignments.addAll(res.value);
-        notifyListeners();
-        return res;
-      }
-    } catch (_) {}
-    return Result.success(getAssignments(classId: classId, teacherName: teacherName));
+    final res = await _apiClient.get<List<AssignmentModel>>(
+      ApiEndpoints.assignments,
+      queryParameters: {
+        if (classId != null) 'classId': classId,
+        if (teacherName != null) 'teacherName': teacherName,
+      },
+      fromJson: (json) {
+        if (json is List) {
+          return json.map((e) => AssignmentModel.fromJson(e as Map<String, dynamic>)).toList();
+        }
+        return <AssignmentModel>[];
+      },
+    );
+    if (res.isFailure) return Result.failure(res.error);
+    _assignments
+      ..clear()
+      ..addAll(res.value);
+    notifyListeners();
+    return res;
   }
 
   List<AssignmentSubmissionModel> getSubmissionsForAssignment(String assignmentId) {
     return _submissionsByAssignment[assignmentId] ?? [];
   }
 
+  /// Phase 6: the assignment only enters the cache after the server accepted it, with the server id.
   Future<Result<AssignmentModel>> createAssignment({
     required String classId,
     required String courseTitle,
@@ -311,9 +325,9 @@ class AssignmentsRepository extends ChangeNotifier {
     int? attachmentSizeBytes,
     int totalStudentsCount = 0,
   }) async {
-    final tempId = 'asg-${DateTime.now().millisecondsSinceEpoch}';
-    final newAssignment = AssignmentModel(
-      id: tempId,
+    final hasStoredAttachment = attachmentUrl != null && attachmentUrl.isNotEmpty;
+    final draft = AssignmentModel(
+      id: '',
       classId: classId,
       courseTitle: courseTitle,
       instructorName: instructorName,
@@ -324,90 +338,76 @@ class AssignmentsRepository extends ChangeNotifier {
       dueTime: dueTime,
       dueDate: dueDate,
       maxScore: maxScore,
-      attachmentFileName: attachmentFileName,
-      attachmentUrl: attachmentUrl ??
-          (attachmentFileName != null ? 'https://storage.acadora.ir/assignments/$attachmentFileName' : null),
-      attachmentSizeBytes: attachmentSizeBytes ?? (attachmentFileName != null ? 3145728 : null),
+      attachmentFileName: hasStoredAttachment ? attachmentFileName : null,
+      attachmentUrl: hasStoredAttachment ? attachmentUrl : null,
+      attachmentSizeBytes: hasStoredAttachment ? attachmentSizeBytes : null,
       submissionsCount: 0,
       totalStudentsCount: totalStudentsCount,
       isClosed: false,
     );
 
-    _assignments.insert(0, newAssignment);
-    _submissionsByAssignment[newAssignment.id] = [];
+    final payload = draft.toJson()..remove('id');
+    final res = await _apiClient.post<Map<String, dynamic>>(
+      ApiEndpoints.assignments,
+      data: payload,
+      fromJson: (json) => json is Map<String, dynamic> ? json : <String, dynamic>{},
+    );
+    if (res.isFailure) return Result.failure(res.error);
+    final serverId = res.value['id']?.toString();
+    if (serverId == null || serverId.isEmpty) {
+      return Result.failure(const AppError(code: 'invalid_response', message: 'invalid_response'));
+    }
+
+    final created = draft.copyWith(id: serverId);
+    _assignments.insert(0, created);
+    _submissionsByAssignment[serverId] = [];
     notifyListeners();
-
-    try {
-      final res = await _apiClient.post<Map<String, dynamic>>(
-        ApiEndpoints.assignments,
-        data: newAssignment.toJson(),
-        fromJson: (json) => json as Map<String, dynamic>,
-      );
-      if (res.isSuccess && res.value['id'] != null) {
-        final serverId = res.value['id'].toString();
-        final serverAssignment = newAssignment.copyWith(id: serverId);
-        final idx = _assignments.indexWhere((a) => a.id == tempId);
-        if (idx != -1) {
-          _assignments[idx] = serverAssignment;
-          final subs = _submissionsByAssignment.remove(tempId) ?? [];
-          _submissionsByAssignment[serverId] = subs;
-          notifyListeners();
-        }
-        return Result.success(serverAssignment);
-      }
-    } catch (_) {}
-
-    return Result.success(newAssignment);
+    return Result.success(created);
   }
 
-  /// آپلود فایل پیوست تکلیف با بازگرداندن متادیتای ذخیره‌شده
+  /// آپلود فایل پیوست تکلیف با بازگرداندن متادیتای ذخیره‌شده در سرور.
+  /// Phase 6: no invented storage URL — without bytes or on upload failure a failure is returned.
   Future<Result<Map<String, dynamic>>> uploadAssignmentAttachment({
     required String fileName,
     required int fileSizeBytes,
     List<int>? bytes,
     void Function(int sent, int total)? onProgress,
   }) async {
-    if (bytes != null && bytes.isNotEmpty) {
-      final uploadRes = await _fileStorage.uploadBytes(
-        bytes: bytes,
-        fileName: fileName,
-        category: 'assignments',
-        onProgress: onProgress,
-      );
-      if (uploadRes.isSuccess) {
-        final stored = uploadRes.value;
-        return Result.success({
-          'fileId': stored.fileId,
-          'fileName': stored.fileName,
-          'fileUrl': stored.downloadUrl,
-          'fileSizeBytes': stored.sizeBytes,
-          'uploadedAt': stored.createdAtUtc.toIso8601String(),
-        });
-      }
+    if (bytes == null || bytes.isEmpty) {
+      return Result.failure(const AppError(code: 'no_file_bytes', message: 'no_file_bytes'));
     }
-
-    final fileUrl = 'https://storage.acadora.ir/assignments/$fileName';
+    final uploadRes = await _fileStorage.uploadBytes(
+      bytes: bytes,
+      fileName: fileName,
+      category: 'assignments',
+      onProgress: onProgress,
+    );
+    if (uploadRes.isFailure) return Result.failure(uploadRes.error);
+    final stored = uploadRes.value;
     return Result.success({
-      'fileName': fileName,
-      'fileUrl': fileUrl,
-      'fileSizeBytes': fileSizeBytes,
-      'uploadedAt': DateTime.now().toIso8601String(),
+      'fileId': stored.fileId,
+      'fileName': stored.fileName,
+      'fileUrl': stored.downloadUrl,
+      'fileSizeBytes': stored.sizeBytes,
+      'uploadedAt': stored.createdAtUtc.toIso8601String(),
     });
   }
 
-  /// دانلود فایل پیوست تکلیف
+  /// دانلود فایل پیوست تکلیف — only the URL the server stored.
   Future<Result<String>> downloadAssignmentAttachment(String assignmentId) async {
-    final asg = _assignments.firstWhere(
-      (a) => a.id == assignmentId,
-      orElse: () => throw Exception('Assignment not found'),
-    );
-    if (asg.attachmentFileName == null) {
+    final idx = _assignments.indexWhere((a) => a.id == assignmentId);
+    if (idx == -1) {
+      return Result.failure(const AppError(code: 'not_found', message: 'تکلیف کلاسی مورد نظر یافت نشد'));
+    }
+    final url = _assignments[idx].attachmentUrl;
+    if (url == null || url.isEmpty) {
       return Result.failure(const AppError(code: 'no_attachment', message: 'این تکلیف فایل پیوست ندارد'));
     }
-    return Result.success(asg.attachmentUrl ?? 'https://storage.acadora.ir/assignments/${asg.attachmentFileName}');
+    return Result.success(url);
   }
 
-  /// ثبت و ارسال فایل تمرین توسط دانش‌آموز
+  /// ثبت و ارسال فایل تمرین توسط دانش‌آموز.
+  /// Phase 6: cached only after the server accepted it (server id); no invented file URL/size.
   Future<Result<AssignmentSubmissionModel>> submitStudentHomework({
     required String assignmentId,
     required String studentId,
@@ -417,61 +417,78 @@ class AssignmentsRepository extends ChangeNotifier {
     int? submittedFileSizeBytes,
     String? studentNotes,
   }) async {
-    final list = _submissionsByAssignment.putIfAbsent(assignmentId, () => []);
-    final existingIdx = list.indexWhere((s) => s.studentId == studentId);
+    final now = DateTime.now();
+    final submittedAtJalali =
+        '${JalaliUtils.formatJalali(now)} ساعت ${now.hour}:${now.minute.toString().padLeft(2, '0')}';
+    final payload = <String, dynamic>{
+      'assignmentId': assignmentId,
+      'studentId': studentId,
+      'studentPersonId': studentId,
+      'studentName': studentName,
+      'submittedFileName': submittedFileName,
+      'submittedFileUrl': submittedFileUrl,
+      'fileAttachmentUrl': submittedFileUrl,
+      'submittedFileSizeBytes': submittedFileSizeBytes,
+      'studentNotes': studentNotes,
+    };
+    final res = await _apiClient.post<Map<String, dynamic>>(
+      ApiEndpoints.submitHomework(assignmentId),
+      data: payload,
+      fromJson: (json) => json is Map<String, dynamic> ? json : <String, dynamic>{},
+    );
+    if (res.isFailure) return Result.failure(res.error);
+    final serverId = res.value['id']?.toString();
+    if (serverId == null || serverId.isEmpty) {
+      return Result.failure(const AppError(code: 'invalid_response', message: 'invalid_response'));
+    }
 
     final submission = AssignmentSubmissionModel(
-      submissionId: 'sub-${DateTime.now().millisecondsSinceEpoch}',
+      submissionId: serverId,
       assignmentId: assignmentId,
       studentId: studentId,
       studentName: studentName,
-      submittedAtJalali:
-          '${JalaliUtils.formatJalali(DateTime.now())} ساعت ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')}',
+      submittedAtJalali: submittedAtJalali,
       submittedFileName: submittedFileName,
-      submittedFileUrl: submittedFileUrl ?? 'https://storage.acadora.ir/submissions/$submittedFileName',
-      submittedFileSizeBytes: submittedFileSizeBytes ?? 2097152,
+      submittedFileUrl: submittedFileUrl,
+      submittedFileSizeBytes: submittedFileSizeBytes,
       studentNotes: studentNotes,
       status: SubmissionStatus.submitted,
     );
 
+    final list = _submissionsByAssignment.putIfAbsent(assignmentId, () => []);
+    final existingIdx = list.indexWhere((s) => s.studentId == studentId);
     if (existingIdx != -1) {
       list[existingIdx] = submission;
     } else {
       list.insert(0, submission);
     }
 
-    try {
-      await _apiClient.post(
-        ApiEndpoints.submitHomework(assignmentId),
-        data: submission.toJson(),
-        fromJson: (json) => json,
-      );
-    } catch (_) {}
-
-    // به‌روزرسانی تعداد ارسال‌ها در تکلیف
     final asgIdx = _assignments.indexWhere((a) => a.id == assignmentId);
     if (asgIdx != -1) {
-      _assignments[asgIdx] = _assignments[asgIdx].copyWith(
-        submissionsCount: list.length,
-      );
+      _assignments[asgIdx] = _assignments[asgIdx].copyWith(submissionsCount: list.length);
     }
 
     notifyListeners();
     return Result.success(submission);
   }
 
-  /// دانلود فایل تمرین ارسالی هنرجو
+  /// دانلود فایل تمرین ارسالی هنرجو — only the URL the server stored.
   Future<Result<String>> downloadSubmissionFile(String submissionId) async {
     for (final submissions in _submissionsByAssignment.values) {
       for (final sub in submissions) {
         if (sub.submissionId == submissionId) {
-          return Result.success(sub.submittedFileUrl ?? 'https://storage.acadora.ir/submissions/${sub.submittedFileName}');
+          final url = sub.submittedFileUrl;
+          if (url == null || url.isEmpty) {
+            return Result.failure(const AppError(code: 'no_attachment', message: 'فایل تمرین ارسالی یافت نشد'));
+          }
+          return Result.success(url);
         }
       }
     }
     return Result.failure(const AppError(code: 'not_found', message: 'فایل تمرین ارسالی یافت نشد'));
   }
 
+  /// Phase 6: the cache is only changed after the server accepted the update.
   Future<Result<AssignmentModel>> updateAssignment(AssignmentModel updatedAssignment) async {
     final idx = _assignments.indexWhere((a) => a.id == updatedAssignment.id);
     if (idx == -1) {
@@ -479,49 +496,45 @@ class AssignmentsRepository extends ChangeNotifier {
     }
 
     final modified = updatedAssignment.copyWith(updatedAt: DateTime.now());
-    _assignments[idx] = modified;
+    final res = await _apiClient.put<Map<String, dynamic>>(
+      ApiEndpoints.assignmentDetail(updatedAssignment.id),
+      data: modified.toJson(),
+      fromJson: (json) => json is Map<String, dynamic> ? json : <String, dynamic>{},
+    );
+    if (res.isFailure) return Result.failure(res.error);
 
-    try {
-      final res = await _apiClient.put<Map<String, dynamic>>(
-        ApiEndpoints.assignmentDetail(updatedAssignment.id),
-        data: modified.toJson(),
-        fromJson: (json) => json as Map<String, dynamic>,
-      );
-      if (res.isSuccess && res.value['id'] != null) {
-        final serverId = res.value['id'].toString();
-        if (serverId != modified.id) {
-          final serverAssignment = modified.copyWith(id: serverId);
-          _assignments[idx] = serverAssignment;
-          notifyListeners();
-          return Result.success(serverAssignment);
-        }
-      }
-    } catch (_) {}
-
+    final serverId = res.value['id']?.toString();
+    final saved = (serverId != null && serverId.isNotEmpty && serverId != modified.id)
+        ? modified.copyWith(id: serverId)
+        : modified;
+    final currentIdx = _assignments.indexWhere((a) => a.id == updatedAssignment.id);
+    if (currentIdx != -1) {
+      _assignments[currentIdx] = saved;
+    }
     notifyListeners();
-    return Result.success(modified);
+    return Result.success(saved);
   }
 
+  /// Phase 6: removed from the cache only after the server confirmed the delete.
   Future<Result<bool>> deleteAssignment(String assignmentId) async {
     final idx = _assignments.indexWhere((a) => a.id == assignmentId);
     if (idx == -1) {
       return Result.failure(const AppError(code: 'not_found', message: 'تکلیف کلاسی مورد نظر یافت نشد'));
     }
 
-    _assignments.removeAt(idx);
+    final res = await _apiClient.delete<dynamic>(
+      ApiEndpoints.assignmentDetail(assignmentId),
+      fromJson: (json) => json,
+    );
+    if (res.isFailure) return Result.failure(res.error);
+
+    _assignments.removeWhere((a) => a.id == assignmentId);
     _submissionsByAssignment.remove(assignmentId);
-
-    try {
-      await _apiClient.delete(
-        ApiEndpoints.assignmentDetail(assignmentId),
-        fromJson: (json) => json,
-      );
-    } catch (_) {}
-
     notifyListeners();
     return Result.success(true);
   }
 
+  /// Phase 6: the grade is only cached after the server accepted it.
   Future<Result<AssignmentSubmissionModel>> gradeSubmission({
     required String assignmentId,
     required String submissionId,
@@ -545,18 +558,16 @@ class AssignmentsRepository extends ChangeNotifier {
       status: SubmissionStatus.graded,
     );
 
-    list[idx] = updated;
+    final res = await _apiClient.post<dynamic>(
+      ApiEndpoints.gradeSubmission(assignmentId, submissionId),
+      data: updated.toJson(),
+      fromJson: (json) => json,
+    );
+    if (res.isFailure) return Result.failure(res.error);
 
-    try {
-      await _apiClient.post(
-        ApiEndpoints.gradeSubmission(assignmentId, submissionId),
-        data: updated.toJson(),
-        fromJson: (json) => json,
-      );
-    } catch (_) {}
-
+    final currentIdx = list.indexWhere((s) => s.submissionId == submissionId);
+    if (currentIdx != -1) list[currentIdx] = updated;
     notifyListeners();
     return Result.success(updated);
   }
 }
-

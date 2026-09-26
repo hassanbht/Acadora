@@ -1586,6 +1586,36 @@ abstract class AppLocalizations {
   /// In fa, this message translates to:
   /// **'تأیید'**
   String get reg_confirm_action;
+
+  /// Phase 6 — honest server-save feedback
+  ///
+  /// In fa, this message translates to:
+  /// **'تغییر روی سرور ثبت نشد؛ لطفاً دوباره تلاش کنید.'**
+  String get common_not_saved_server;
+
+  /// Phase 6 — honest server-save feedback
+  ///
+  /// In fa, this message translates to:
+  /// **'این عملیات هنوز به سرور متصل نیست و غیرفعال است.'**
+  String get common_feature_unavailable;
+
+  /// Phase 6 — honest server-save feedback
+  ///
+  /// In fa, this message translates to:
+  /// **'روی سرور ثبت شد.'**
+  String get common_saved_server;
+
+  /// Phase 6 — honest server-save feedback
+  ///
+  /// In fa, this message translates to:
+  /// **'روی دستگاه ذخیره شد؛ پس از برقراری اتصال ارسال می‌شود.'**
+  String get attendance_queued_offline;
+
+  /// Phase 6 — honest server-save feedback
+  ///
+  /// In fa, this message translates to:
+  /// **'سرور برای این جلسه نتیجه دیگری ثبت کرده است؛ پیش از اصلاح آن را بررسی کنید.'**
+  String get attendance_sync_conflict;
 }
 
 class _AppLocalizationsDelegate

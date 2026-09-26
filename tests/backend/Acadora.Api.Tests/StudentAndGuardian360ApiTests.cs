@@ -60,7 +60,8 @@ public class StudentAndGuardian360ApiTests : IClassFixture<AcadoraApiTestFactory
         Assert.Equal(HttpStatusCode.OK, checkRes.StatusCode);
         var checkData = await checkRes.Content.ReadFromJsonAsync<JsonElement>();
         Assert.True(checkData.GetProperty("hasPotentialDuplicate").GetBoolean());
-        Assert.Equal(4, checkData.GetProperty("highestRiskLevel").GetInt32()); // ExactMatch = 4
+        // Phase 6: the API serialises every enum as its name (global JsonStringEnumConverter); this test predates that.
+        Assert.Equal("ExactMatch", checkData.GetProperty("highestRiskLevel").GetString());
 
         // 3. Check duplicate with excludePersonId -> should not flag self
         var checkSelfRes = await _client.PostAsJsonAsync("/api/v1/people/students/duplicate-check", new

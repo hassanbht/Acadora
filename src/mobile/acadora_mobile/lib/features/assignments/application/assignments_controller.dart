@@ -63,11 +63,14 @@ class AssignmentsController extends StateNotifier<AssignmentsState> {
 
   Future<void> loadAssignments({String? classId, String? teacherName}) async {
     state = state.copyWith(isLoading: true, selectedClassId: classId);
-    await _repository.fetchAssignments(classId: classId, teacherName: teacherName);
+    final res = await _repository.fetchAssignments(classId: classId, teacherName: teacherName);
+    if (!mounted) return;
     final list = _repository.getAssignments(classId: classId, teacherName: teacherName);
+    // Phase 6: a server failure is surfaced through errorMessage instead of silently showing the cache as fresh.
     state = state.copyWith(
       isLoading: false,
       assignments: list,
+      errorMessage: res.isFailure ? res.error.message : null,
     );
   }
 

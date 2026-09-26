@@ -534,5 +534,25 @@
   "reglist_all": "همه",
   "reglist_load_more": "نمایش بیشتر",
   "reglist_empty": "ثبت‌نامی یافت نشد.",
-  "reg_confirm_action": "تأیید"
+  "reg_confirm_action": "تأیید",
+  "common_not_saved_server": "تغییر روی سرور ثبت نشد؛ لطفاً دوباره تلاش کنید.",
+  "@common_not_saved_server": {
+    "description": "Phase 6 — honest server-save feedback"
+  },
+  "common_feature_unavailable": "این عملیات هنوز به سرور متصل نیست و غیرفعال است.",
+  "@common_feature_unavailable": {
+    "description": "Phase 6 — honest server-save feedback"
+  },
+  "common_saved_server": "روی سرور ثبت شد.",
+  "@common_saved_server": {
+    "description": "Phase 6 — honest server-save feedback"
+  },
+  "attendance_queued_offline": "روی دستگاه ذخیره شد؛ پس از برقراری اتصال ارسال می‌شود.",
+  "@attendance_queued_offline": {
+    "description": "Phase 6 — honest server-save feedback"
+  },
+  "attendance_sync_conflict": "سرور برای این جلسه نتیجه دیگری ثبت کرده است؛ پیش از اصلاح آن را بررسی کنید.",
+  "@attendance_sync_conflict": {
+    "description": "Phase 6 — honest server-save feedback"
+  }
 }

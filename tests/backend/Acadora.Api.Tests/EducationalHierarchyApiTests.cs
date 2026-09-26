@@ -110,11 +110,12 @@ public class EducationalHierarchyApiTests : IClassFixture<AcadoraApiTestFactory>
     {
         var adminToken = await LoginAsync("admin", "Admin@123456");
 
-        // Obtain an existing course and branch from seeded database
+        // Phase 6 (§50): create the course and branch explicitly — the demo seeder no longer seeds catalog data (SEC-01).
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var course = await db.Courses.IgnoreQueryFilters().FirstAsync(c => c.TenantId == DbSeeder.DemoTenantId);
-        var branch = await db.Branches.IgnoreQueryFilters().FirstAsync(b => b.TenantId == DbSeeder.DemoTenantId);
+        var seeded = await TestAcademicSeed.NewClassAsync(db, DbSeeder.DemoTenantId);
+        var course = seeded.Course;
+        var branch = seeded.Branch;
 
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 

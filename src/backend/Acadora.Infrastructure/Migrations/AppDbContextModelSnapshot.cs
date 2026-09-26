@@ -421,7 +421,10 @@ namespace Acadora.Infrastructure.Migrations
 
                     b.HasIndex("ClassSessionId");
 
-                    b.HasIndex("TenantId", "ClassSessionId", "StudentPersonId");
+                    b.HasIndex("TenantId", "ClassSessionId", "StudentPersonId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_attendance_record_session_student")
+                        .HasFilter("\"DeletedAtUtc\" IS NULL");
 
                     b.HasIndex("TenantId", "StudentPersonId", "Status");
 
@@ -6305,7 +6308,10 @@ namespace Acadora.Infrastructure.Migrations
 
                     b.HasIndex("InvoiceId");
 
-                    b.HasIndex("TenantId", "InvoiceId", "InstallmentNumber");
+                    b.HasIndex("TenantId", "InvoiceId", "InstallmentNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_installment_invoice_number")
+                        .HasFilter("\"DeletedAtUtc\" IS NULL");
 
                     b.ToTable("installment", (string)null);
                 });
@@ -6568,6 +6574,11 @@ namespace Acadora.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PaymentCode");
+
+                    b.HasIndex("PaymentCode", "GatewayProvider")
+                        .IsUnique()
+                        .HasDatabaseName("UX_payment_transaction_gateway_code")
+                        .HasFilter("\"PaymentCode\" IS NOT NULL");
 
                     b.HasIndex("TenantId", "CreatedAtUtc");
 
@@ -6936,6 +6947,69 @@ namespace Acadora.Infrastructure.Migrations
                     b.ToTable("teacher_payslip", (string)null);
                 });
 
+            modelBuilder.Entity("Acadora.Modules.Finance.Domain.TenantPaymentConfig", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ConnectedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CredentialHint")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EncryptedCredentials")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSandbox")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("LastVerifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MerchantDisplayName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Provider")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAtUtc\" IS NULL");
+
+                    b.ToTable("tenant_payment_config", (string)null);
+                });
+
             modelBuilder.Entity("Acadora.Modules.Finance.Domain.WalletTransaction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6988,7 +7062,7 @@ namespace Acadora.Infrastructure.Migrations
                     b.HasOne("Acadora.Modules.Academic.Domain.ClassSession", null)
                         .WithMany("AttendanceRecords")
                         .HasForeignKey("ClassSessionId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -7006,7 +7080,7 @@ namespace Acadora.Infrastructure.Migrations
                     b.HasOne("Acadora.Modules.Academic.Domain.ClassGroup", null)
                         .WithMany("Sessions")
                         .HasForeignKey("ClassGroupId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -7123,7 +7197,7 @@ namespace Acadora.Infrastructure.Migrations
                     b.HasOne("Acadora.Modules.Finance.Domain.Invoice", null)
                         .WithMany("Installments")
                         .HasForeignKey("InvoiceId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -7132,7 +7206,7 @@ namespace Acadora.Infrastructure.Migrations
                     b.HasOne("Acadora.Modules.Finance.Domain.Invoice", null)
                         .WithMany("Items")
                         .HasForeignKey("InvoiceId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

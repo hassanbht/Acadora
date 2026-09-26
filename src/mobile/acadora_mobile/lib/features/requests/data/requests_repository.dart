@@ -109,7 +109,7 @@ class LeaveRequestModel {
     required this.studentName,
     required this.parentId,
     required this.parentName,
-    this.parentPhone = '۰۹۱۲۱۱۱۰۰۰۱',
+    this.parentPhone = '',
     required this.classId,
     this.teacherPersonId = '',
     required this.courseTitle,
@@ -203,7 +203,7 @@ class MakeupBookingModel {
     required this.studentName,
     required this.parentId,
     required this.parentName,
-    this.parentPhone = '۰۹۱۲۱۱۱۰۰۰۱',
+    this.parentPhone = '',
     required this.sourceLeaveId,
     required this.sourceCourseTitle,
     required this.sourceMissedDateJalali,
@@ -305,64 +305,120 @@ class RequestsRepository extends ChangeNotifier {
     _apiClient = client;
   }
 
-  static String _ensureValidGuid(String? val) {
-    if (val == null || val.isEmpty) return '00000000-0000-0000-0000-000000000000';
-    final uuidRegex = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
-    if (uuidRegex.hasMatch(val)) return val;
-    return '11111111-1111-1111-1111-111111111111';
+  static final RegExp _uuidRegex = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+
+  /// Phase 6: قبلاً شناسه‌های نامعتبر با GUIDهای ساختگی (1111…/0000…) جایگزین می‌شدند و درخواست به نام
+  /// شخص/کلاس دیگری ثبت می‌شد. اکنون فقط شناسه معتبر ارسال می‌شود؛ در غیر این صورت null.
+  static String? _guidOrNull(String? val) {
+    if (val == null || val.isEmpty) return null;
+    return _uuidRegex.hasMatch(val) ? val : null;
   }
 
-  Future<void> fetchRequestsFromApi() async {
-    if (_apiClient == null) return;
-    try {
-      final res = await _apiClient!.get<dynamic>(
-        '/api/v1/forms/requests/my-requests',
-        fromJson: (json) => json,
-      );
-      if (res.isSuccess && res.value != null) {
-        final rawList = res.value is List ? (res.value as List) : [];
-        if (rawList.isNotEmpty) {
-          _leaveRequests.clear();
-          for (final item in rawList) {
-            final id = item['id']?.toString() ?? '';
-            final reqType = item['requestType']?.toString() ?? 'درخواست';
-            final reason = item['reason']?.toString() ?? '';
-            final statusStr = item['status']?.toString() ?? 'Pending';
-            final decNotes = item['decisionNotes']?.toString();
-            final createdStr = item['createdAtUtc']?.toString();
-            final created = createdStr != null ? DateTime.tryParse(createdStr) ?? DateTime.now() : DateTime.now();
+  static String? _ensureValidGuid(String? val) => _guidOrNull(val);
 
-            RequestStatus status = RequestStatus.pending;
-            if (statusStr.toLowerCase() == 'approved') status = RequestStatus.approved;
-            if (statusStr.toLowerCase() == 'rejected') status = RequestStatus.rejected;
-            if (statusStr.toLowerCase() == 'cancelled') status = RequestStatus.cancelled;
+  static const AppError _notConnected =
+      AppError(code: 'not_initialized', message: 'اتصال به سرور برقرار نیست');
 
-            final jalali = '${created.year}/${created.month}/${created.day}';
+  static const AppError _featureUnavailable = AppError(
+      code: 'feature_unavailable',
+      message: 'این عملیات هنوز به سرور متصل نیست');
 
-            _leaveRequests.add(LeaveRequestModel(
-              id: id,
-              studentId: item['studentPersonId']?.toString() ?? '',
-              studentName: 'هنرجو',
-              parentId: item['guardianPersonId']?.toString() ?? '',
-              parentName: 'اولیا',
-              classId: item['classGroupId']?.toString() ?? '',
-              courseTitle: reqType,
-              teacherName: 'آموزشگاه',
-              sessionDateJalali: jalali,
-              sessionTime: 'مشخص‌شده در سامانه',
-              sessionNumber: 1,
-              reasonCategory: reqType,
-              description: reason,
-              status: status,
-              reviewerNotes: decNotes,
-              createdAt: created,
-              updatedAt: created,
-            ));
-          }
-          notifyListeners();
-        }
+  static RequestStatus _parseStatus(String? raw) {
+    switch ((raw ?? '').toLowerCase()) {
+      case 'approved':
+        return RequestStatus.approved;
+      case 'rejected':
+        return RequestStatus.rejected;
+      case 'cancelled':
+        return RequestStatus.cancelled;
+      default:
+        return RequestStatus.pending;
+    }
+  }
+
+  /// Phase 6: واکشی درخواست‌های مرخصی/جبرانی اولیا از سرور. در صورت خطا Result.failure برمی‌گرداند
+  /// (دیگر خطا بلعیده نمی‌شود)، فهرست خالی سرور هم جایگزین کش می‌شود (قبلاً کش کهنه باقی می‌ماند) و
+  /// درخواست‌های نوع MakeupBooking در فهرست جبرانی قرار می‌گیرند (قبلاً همه در مرخصی‌ها ریخته می‌شدند).
+  Future<Result<bool>> fetchRequestsFromApi() async {
+    if (_apiClient == null) return Result.failure(_notConnected);
+    final res = await _apiClient!.get<dynamic>(
+      '/api/v1/forms/requests/my-requests',
+      fromJson: (json) => json,
+    );
+    if (res.isFailure) return Result.failure(res.error);
+
+    final rawList = res.value is List ? (res.value as List) : const [];
+    final leaves = <LeaveRequestModel>[];
+    final makeups = <MakeupBookingModel>[];
+    for (final item in rawList) {
+      if (item is! Map) continue;
+      final id = item['id']?.toString() ?? '';
+      final reqType = item['requestType']?.toString() ?? '';
+      final reason = item['reason']?.toString() ?? '';
+      final status = _parseStatus(item['status']?.toString());
+      final decNotes = item['decisionNotes']?.toString();
+      final created =
+          DateTime.tryParse(item['createdAtUtc']?.toString() ?? '') ??
+              DateTime.now();
+      final jalali = JalaliUtils.formatJalali(created.toLocal());
+      final studentId = item['studentPersonId']?.toString() ?? '';
+      final guardianId = item['guardianPersonId']?.toString() ?? '';
+      final classId = item['classGroupId']?.toString() ?? '';
+
+      if (reqType == 'MakeupBooking') {
+        makeups.add(MakeupBookingModel(
+          id: id,
+          studentId: studentId,
+          studentName: '',
+          parentId: guardianId,
+          parentName: '',
+          sourceLeaveId: '',
+          sourceCourseTitle: '',
+          sourceMissedDateJalali: '',
+          targetClassId: classId,
+          targetCourseTitle: reqType,
+          targetTeacherName: '',
+          targetRoomName: '',
+          targetDateJalali: jalali,
+          targetTime: '',
+          notes: reason,
+          status: status,
+          rejectionReason: status == RequestStatus.rejected ? decNotes : null,
+          createdAt: created,
+          updatedAt: created,
+        ));
+      } else {
+        leaves.add(LeaveRequestModel(
+          id: id,
+          studentId: studentId,
+          studentName: '',
+          parentId: guardianId,
+          parentName: '',
+          classId: classId,
+          courseTitle: reqType,
+          teacherName: '',
+          sessionDateJalali: jalali,
+          sessionTime: '',
+          sessionNumber: 1,
+          reasonCategory: reqType,
+          description: reason,
+          status: status,
+          rejectionReason: status == RequestStatus.rejected ? decNotes : null,
+          reviewerNotes: decNotes,
+          createdAt: created,
+          updatedAt: created,
+        ));
       }
-    } catch (_) {}
+    }
+    _leaveRequests
+      ..clear()
+      ..addAll(leaves);
+    _makeupBookings
+      ..clear()
+      ..addAll(makeups);
+    notifyListeners();
+    return Result.success(true);
   }
 
   void resetForTesting() {
