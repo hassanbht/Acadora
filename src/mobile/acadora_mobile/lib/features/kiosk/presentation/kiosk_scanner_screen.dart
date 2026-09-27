@@ -14,27 +14,56 @@ class KioskScannerScreen extends ConsumerWidget {
     final qrPayload = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => const QrCameraScannerPage()),
     );
-    if (qrPayload == null || qrPayload.isEmpty) return;
+    if (qrPayload == null || qrPayload.trim().isEmpty) return;
 
-    await ref.read(kioskControllerProvider.notifier).scanUserQrCode(qrPayload);
-    if (!context.mounted) return;
+    final cleanPayload = qrPayload.trim();
+    if (cleanPayload.startsWith('acad://kiosk')) {
+      await ref
+          .read(kioskControllerProvider.notifier)
+          .scanUserQrCode(cleanPayload);
+      if (!context.mounted) return;
 
-    final state = ref.read(kioskControllerProvider);
-    if (state.lastUserScanResult != null && state.errorMessage == null) {
-      final result = state.lastUserScanResult!;
-      final label = result.eventType == AccessEventType.entry ? 'ورود' : 'خروج';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${result.displayName}: $label با موفقیت ثبت شد'),
-          backgroundColor: const Color(0xFF0D9488),
-        ),
-      );
-    } else if (state.errorMessage != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(state.errorMessage!),
-            backgroundColor: Colors.red.shade700),
-      );
+      final state = ref.read(kioskControllerProvider);
+      if (state.lastUserScanResult != null && state.errorMessage == null) {
+        final result = state.lastUserScanResult!;
+        final label =
+            result.eventType == AccessEventType.entry ? 'ورود' : 'خروج';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${result.displayName}: $label با موفقیت ثبت شد'),
+            backgroundColor: const Color(0xFF0D9488),
+          ),
+        );
+      } else if (state.errorMessage != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(state.errorMessage!),
+              backgroundColor: Colors.red.shade700),
+        );
+      }
+    } else {
+      await ref.read(kioskControllerProvider.notifier).scanQrCode(cleanPayload);
+      if (!context.mounted) return;
+
+      final state = ref.read(kioskControllerProvider);
+      if (state.lastScanResult != null && state.errorMessage == null) {
+        final result = state.lastScanResult!;
+        final label =
+            result.eventType == AccessEventType.entry ? 'ورود' : 'خروج';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                '${result.studentName}: $label (${result.courseTitle}) با موفقیت ثبت شد'),
+            backgroundColor: const Color(0xFF0D9488),
+          ),
+        );
+      } else if (state.errorMessage != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(state.errorMessage!),
+              backgroundColor: Colors.red.shade700),
+        );
+      }
     }
   }
 
@@ -164,7 +193,7 @@ class KioskScannerScreen extends ConsumerWidget {
                       ElevatedButton.icon(
                         onPressed: () => _openScannerAndProcess(context, ref),
                         icon: const Icon(Icons.qr_code_scanner),
-                        label: const Text('اسکن QR کیوسک (دوربین)'),
+                        label: const Text('اسکن QR کد پویا (ورود)'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF0D9488),
                           foregroundColor: Colors.white,
