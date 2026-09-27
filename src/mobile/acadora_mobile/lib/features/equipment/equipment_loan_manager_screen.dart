@@ -154,7 +154,14 @@ class _EquipmentLoanManagerScreenState
 
   @override
   Widget build(BuildContext context) {
-    final activeLoans = _loans.where((l) => !l.isReturned).toList();
+    // Loans registered through the provider (new checkouts) plus any
+    // initial loans passed in; the provider is the source of truth for ids.
+    final providerLoans = ref.watch(equipmentLoanListProvider);
+    final providerIds = providerLoans.map((l) => l.id).toSet();
+    final activeLoans = [
+      ...providerLoans,
+      ..._loans.where((l) => !providerIds.contains(l.id)),
+    ].where((l) => !l.isReturned).toList();
 
     return Scaffold(
       appBar: AppBar(

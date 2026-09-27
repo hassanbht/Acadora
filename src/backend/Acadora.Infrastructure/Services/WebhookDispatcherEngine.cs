@@ -49,7 +49,8 @@ public sealed class WebhookDispatcherEngine
         string eventType,
         object eventPayload,
         string secretKey,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? deliveryId = null)
     {
         if (string.IsNullOrWhiteSpace(targetUrl))
         {
@@ -58,7 +59,8 @@ public sealed class WebhookDispatcherEngine
 
         var json = JsonSerializer.Serialize(eventPayload);
         var signature = ComputeHmacSignature(json, secretKey);
-        var deliveryId = Guid.NewGuid().ToString("N");
+        // Phase 7: a caller-supplied id stays the same across retries so the receiver can de-duplicate.
+        deliveryId ??= Guid.NewGuid().ToString("N");
 
         using var request = new HttpRequestMessage(HttpMethod.Post, targetUrl);
         request.Content = new StringContent(json, Encoding.UTF8, "application/json");

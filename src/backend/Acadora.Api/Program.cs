@@ -32,6 +32,24 @@ using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Phase 7 (§19): `dotnet Acadora.Api.dll --migrate` applies migrations, RLS policies and grants, then exits.
+// Outside Development/Testing a normal start never changes the schema (see the startup block near the end).
+var migrateOnly = args.Contains("--migrate", StringComparer.OrdinalIgnoreCase);
+
+// Phase 7 (§26): structured JSON logs with scopes (CorrelationId, TenantId, UserId) outside local development.
+if (!SecretsConfiguration.IsLocalEnvironment(builder.Environment))
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(o =>
+    {
+        o.IncludeScopes = true;
+        o.UseUtcTimestamp = true;
+        o.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ ";
+    });
+}
+// Kavenegar carries its API key in the URL path — HttpClient request logging for it is switched off entirely.
+builder.Logging.AddFilter($"System.Net.Http.HttpClient.{KavenegarSmsGateway.HttpClientName}", LogLevel.None);
+
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
@@ -63,7 +81,19 @@ builder.Services.AddScoped<ISyncStateProvider, EfSyncStateProvider>();
 builder.Services.AddScoped<TenantDatabaseProvisioner>();
 builder.Services.AddScoped<ScheduledReminderEngine>();
 builder.Services.AddSingleton<OfflineSyncEngine>();
-builder.Services.AddSingleton<IIranSmsGateway, MockIranSmsGateway>();
+// Phase 7: real SMS delivery (OTP login depends on it). Mock only where ProductionConfiguration allows it.
+if (string.Equals(builder.Configuration[Acadora.Api.Operations.ProductionConfiguration.SmsProviderSetting],
+        Acadora.Api.Operations.ProductionConfiguration.SmsProviderKavenegar, StringComparison.OrdinalIgnoreCase))
+{
+    var kavenegar = new KavenegarOptions();
+    builder.Configuration.GetSection(KavenegarOptions.Section).Bind(kavenegar);
+    builder.Services.AddSingleton(kavenegar);
+    builder.Services.AddHttpClient<IIranSmsGateway, KavenegarSmsGateway>(KavenegarSmsGateway.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+}
+else
+{
+    builder.Services.AddSingleton<IIranSmsGateway, MockIranSmsGateway>();
+}
 // RlsSecurityGuard: حذف شد — dead code، در هیچ endpoint/middleware استفاده نمی‌شد
 builder.Services.AddSingleton<RateLimitingEngine>();
 builder.Services.AddSingleton<SystemHealthService>();
@@ -111,11 +141,18 @@ builder.Services.AddScoped<ITenantCacheService, TenantCacheService>();
 // CORS: allow X-Tenant-ID and other headers from browser clients (preflight).
 builder.Services.AddCors(options =>
 {
+    // Phase 7 (fix plan 3.4): browser origins come from Cors:AllowedOrigins. Development/Testing allow any origin;
+    // elsewhere no configured origin means no cross-origin browser access (native mobile clients are unaffected).
+    var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
     options.AddPolicy("DefaultCorsPolicy", policy =>
     {
-        policy.AllowAnyOrigin()
-              .AllowAnyMethod()
-              .AllowAnyHeader();
+        if (allowedOrigins.Length > 0)
+            policy.WithOrigins(allowedOrigins);
+        else if (SecretsConfiguration.IsLocalEnvironment(builder.Environment))
+            policy.AllowAnyOrigin();
+        else
+            policy.SetIsOriginAllowed(_ => false);
+        policy.AllowAnyMethod().AllowAnyHeader().WithExposedHeaders(Acadora.Api.Middleware.CorrelationIdMiddleware.HeaderName);
     });
 });
 
@@ -163,15 +200,22 @@ builder.Services.AddSingleton(sp =>
     return options;
 });
 builder.Services.AddHttpClient<SizPayPaymentGateway>(c => c.Timeout = TimeSpan.FromSeconds(30));
-builder.Services.AddSingleton<IPaymentCredentialProtector, PaymentCredentialProtector>();
+// Phase 7: the gateway-credential master key is a required secret (the old built-in default was committed to Git).
+builder.Services.AddSingleton<IPaymentCredentialProtector>(new PaymentCredentialProtector(
+    SecretsConfiguration.RequireSecret(builder.Configuration, builder.Environment, PaymentCredentialProtector.KeySetting),
+    builder.Configuration[PaymentCredentialProtector.PreviousKeySetting]));
 builder.Services.AddScoped<Acadora.Api.Payments.PaymentGatewayRegistry>();
 builder.Services.AddScoped<ISmsProvider, SandboxSmsProvider>();
 builder.Services.AddSingleton<SandboxFileStorage>();
-builder.Services.AddSingleton(new LocalStorageOptions
+var storageOptions = new LocalStorageOptions
 {
     // SEC-02: کلید امضای Presigned URL از Configuration؛ مقدار ثابت داخل کد حذف شد.
     SigningSecret = SecretsConfiguration.RequireSecret(builder.Configuration, builder.Environment, "Storage:SigningSecret")
-});
+};
+// Phase 7: files live on an explicit persistent volume outside Development/Testing (ProductionConfiguration enforces it).
+if (!string.IsNullOrWhiteSpace(builder.Configuration["Storage:RootDirectory"]))
+    storageOptions.RootDirectory = builder.Configuration["Storage:RootDirectory"]!;
+builder.Services.AddSingleton(storageOptions);
 builder.Services.AddSingleton<LocalStorageAdapter>();
 builder.Services.AddSingleton<IFileStorage>(sp =>
 {
@@ -241,13 +285,16 @@ builder.Services.AddSwaggerGen(c =>
 // P0-020/P0-039/P1-057: هر دو BackgroundService (Outbox، یادآوری‌های زمان‌بندی‌شده) قبلاً نوشته شده
 // بودند ولی هیچ‌کدام `AddHostedService` نداشتند — یعنی هرگز واقعاً اجرا نمی‌شدند. در محیط تست ثبت
 // نمی‌شوند تا یک حلقه پس‌زمینه با DB مشترک InMemory تست‌ها را غیرقطعی نکند.
-if (!builder.Environment.IsEnvironment("Testing"))
+if (!builder.Environment.IsEnvironment("Testing") && !migrateOnly)
 {
     builder.Services.AddHostedService<OutboxProcessorBackgroundService>();
     builder.Services.AddHostedService<ScheduledReminderBackgroundService>();
     // Phase 4 (P7): waitlist offers expire on time even when no other seat event happens.
     builder.Services.AddHostedService<Acadora.Api.Registration.WaitlistOfferExpirationBackgroundService>();
 }
+
+// Phase 7 (§15): refuse to boot with missing or unsafe production settings (never substitute dev values).
+Acadora.Api.Operations.ProductionConfiguration.EnsureValid(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
@@ -256,15 +303,21 @@ var app = builder.Build();
 var paymentSandboxAllowed = SecretsConfiguration.IsLocalEnvironment(app.Environment);
 
 // Pipeline
+// Phase 7 (§27): correlation id first, so every later log line and error response carries it.
+app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<ProblemDetailsMiddleware>();
 
-// Enable Swagger UI in both Dev and Staging for API testing
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+// Phase 7 (§40): Swagger/OpenAPI is on by default only in Development/Testing; elsewhere only with Swagger:Enabled=true
+// (never in Production — ProductionConfiguration refuses it). The API surface map is not published to the internet.
+if (app.Configuration.GetValue<bool?>("Swagger:Enabled") ?? SecretsConfiguration.IsLocalEnvironment(app.Environment))
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "Acadora API v1");
-    c.RoutePrefix = "swagger";
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Acadora API v1");
+        c.RoutePrefix = "swagger";
+    });
+}
 
 app.UseHttpsRedirection();
 app.UseCors("DefaultCorsPolicy");
@@ -277,11 +330,18 @@ app.UseAuthorization();
 // --- Minimal API Endpoints ---
 
 // 0. Health & System Info
+var buildInfo = Acadora.Api.Operations.BuildInfo.FromEnvironment(
+    typeof(AppDbContext).Assembly.GetTypes()
+        .Select(t => t.GetCustomAttributes(typeof(Microsoft.EntityFrameworkCore.Migrations.MigrationAttribute), false).FirstOrDefault())
+        .OfType<Microsoft.EntityFrameworkCore.Migrations.MigrationAttribute>()
+        .Select(a => a.Id).OrderBy(id => id, StringComparer.Ordinal).LastOrDefault());
+
 app.MapGet("/health", () => Results.Ok(new
 {
     status = "Healthy",
     service = "Acadora Backend API",
-    version = "1.0.0",
+    version = buildInfo.Version,
+    commit = buildInfo.Commit,
     timeUtc = DateTime.UtcNow,
     jalaliDate = JalaliDate.FromDateTimeUtc(DateTime.UtcNow).ToString()
 })).WithName("HealthCheck").WithTags("System").AllowAnonymous();
@@ -535,12 +595,18 @@ auth.MapPost("/send-otp", async (SendOtpRequest req, AppDbContext db, IPasswordH
         return ProblemWithCode("تعداد درخواست کد تایید بیش از حد مجاز است. کمی صبر کنید", 429, "otp.rate_limited");
     }
 
-    var code = Random.Shared.Next(0, 100000).ToString("D5");
+    // Phase 7: OTP from a CSPRNG (Random.Shared is predictable).
+    var code = RandomNumberGenerator.GetInt32(0, 100000).ToString("D5");
     var challenge = OtpChallenge.Create(phone, hasher.HashPassword(code), clock.UtcNow);
     db.OtpChallenges.Add(challenge);
     await db.SaveChangesAsync();
 
-    await smsGateway.SendPatternSmsAsync(phone, "otp-login", new Dictionary<string, string> { ["code"] = code });
+    var delivery = await smsGateway.SendPatternSmsAsync(phone, "otp-login", new Dictionary<string, string> { ["code"] = code });
+    if (!delivery.IsSuccess)
+    {
+        // Phase 7: a failed SMS used to be reported as success; the caller now learns the code was not sent.
+        return ProblemWithCode("ارسال پیامک کد تایید ناموفق بود. چند لحظه بعد دوباره تلاش کنید", 503, "otp.delivery_failed");
+    }
 
     return Results.Ok(new { success = true });
 }).WithName("SendOtp").AllowAnonymous().AllowCrossTenantLookup(); // Phase 2 (P7): finds the tenant of an anonymous caller
@@ -5711,11 +5777,14 @@ parentPortal.MapGet("/invoices/{id:guid}/receipt", async (Guid id, AppDbContext 
 }).RequireAnyCapability(AppPermissions.FinanceRead, AppPermissions.FinancePayOnline).RequireInvoiceScope("id");
 
 // --- Phase 8 & Phase 5: Gateways, Manual Receipts, Refunds, Expenses & Teacher Payroll ---
-finance.MapPost("/gateways/config", async (ConfigurePaymentGatewayDto dto, IValidator<ConfigurePaymentGatewayDto> validator, AppDbContext db, ITenantContext tenant, IPaymentCredentialProtector protector) =>
+finance.MapPost("/gateways/config", async (ConfigurePaymentGatewayDto dto, IValidator<ConfigurePaymentGatewayDto> validator, AppDbContext db, ITenantContext tenant, IPaymentCredentialProtector protector, IHostEnvironment env, IConfiguration config) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
+    // Phase 7 (§16): Production never stores a sandbox gateway; staging never stores a live one unless explicitly allowed.
+    if (Acadora.Api.Payments.PaymentEnvironmentPolicy.Check(env, config, dto.IsSandbox) is { } envError)
+        return Results.Json(new { error = envError.Code, message = envError.Message }, statusCode: StatusCodes.Status409Conflict);
 
     Result<TenantPaymentConfig> configResult;
     if (dto.Provider == PaymentGatewayProvider.PayPing)
@@ -8262,17 +8331,8 @@ app.MapGet("/health/live", (SystemHealthService healthService) =>
     });
 }).AllowAnonymous();
 
-app.MapGet("/health/ready", (SystemHealthService healthService) =>
-{
-    var report = healthService.GetReadinessStatus(
-        isDatabaseConnected: true,
-        isPaymentGatewayActive: true,
-        isSmsGatewayActive: true);
-
-    return report.IsReady
-        ? Results.Ok(report)
-        : Results.Json(report, statusCode: 503);
-}).AllowAnonymous();
+// Phase 7: this probe used to hardcode "database/payment/SMS OK"; it now runs the real readiness check.
+app.MapGet("/health/ready", Acadora.Api.Operations.ReadinessProbe.HandleAsync).AllowAnonymous().AllowCrossTenantLookup();
 
 var auditGroup = app.MapGroup("/api/v1/audit").WithTags("Security & Audit Trail").RequireCapability(AppPermissions.AuditView);
 
@@ -13078,47 +13138,37 @@ var health = app.MapGroup("/healthz").WithTags("Production Health & Diagnostic P
 health.MapGet("/live", (IClock clock) => Results.Ok(new
 {
     status = "Live",
-    environment = app.Environment.EnvironmentName,
     serverTimeUtc = clock.UtcNow,
-    uptime = Environment.TickCount64,
-    framework = ".NET 10.0 Modular Monolith"
+    framework = ".NET 10.0 Modular Monolith",
+    // Phase 7 (§56/§88): which build is running — version, commit, build number, latest migration in the binary.
+    version = buildInfo.Version,
+    commit = buildInfo.Commit,
+    build = buildInfo.BuildNumber,
+    builtAtUtc = buildInfo.BuildTimeUtc,
+    latestMigration = buildInfo.LatestMigration
 }));
 
-health.MapGet("/ready", async (AppDbContext db, IClock clock, DatabaseIsolationStatus isolation) =>
-{
-    try
-    {
-        var canConnect = await db.Database.CanConnectAsync();
-        if (!canConnect)
-            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-
-        var tenantsCount = await db.Tenants.CountAsync();
-        return Results.Ok(new
-        {
-            status = "Ready",
-            database = "Connected",
-            activeTenants = tenantsCount,
-            // Phase 2 (P7): true = the API's DB role bypasses RLS (defence-in-depth layer inactive).
-            dbRoleBypassesRls = isolation.Checked ? isolation.RoleBypassesRls : (bool?)null,
-            checkedAtUtc = clock.UtcNow
-        });
-    }
-    catch (Exception ex)
-    {
-        return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
-});
+// Phase 7 (§25): real DB / pending-migration / storage checks; no tenant count or exception text in the public body.
+health.MapGet("/ready", Acadora.Api.Operations.ReadinessProbe.HandleAsync);
 
 health.MapGet("/outbox", async (AppDbContext db, IClock clock) =>
 {
     var pendingCount = await db.OutboxMessages.IgnoreQueryFilters().CountAsync(m => m.ProcessedAtUtc == null);
     var failedCount = await db.OutboxMessages.IgnoreQueryFilters().CountAsync(m => m.ErrorMessage != null);
+    // Phase 7 (§30/§32): dead-lettered = retries exhausted, never delivered; must be zero in a healthy system.
+    var deadLettered = await db.OutboxMessages.IgnoreQueryFilters()
+        .CountAsync(m => m.ProcessedAtUtc == null && m.RetryCount >= OutboxProcessorBackgroundService.MaxRetryLimit);
+    var oldestPending = await db.OutboxMessages.IgnoreQueryFilters()
+        .Where(m => m.ProcessedAtUtc == null && m.RetryCount < OutboxProcessorBackgroundService.MaxRetryLimit)
+        .OrderBy(m => m.OccurredAtUtc).Select(m => (DateTime?)m.OccurredAtUtc).FirstOrDefaultAsync();
 
     return Results.Ok(new
     {
-        status = pendingCount > 100 ? "Degraded" : "Healthy",
+        status = deadLettered > 0 || pendingCount > 100 ? "Degraded" : "Healthy",
         pendingOutboxMessages = pendingCount,
         failedOutboxMessages = failedCount,
+        deadLetteredOutboxMessages = deadLettered,
+        oldestPendingAgeSeconds = oldestPending.HasValue ? (long?)(clock.UtcNow - oldestPending.Value).TotalSeconds : null,
         checkedAtUtc = clock.UtcNow
     });
 });
@@ -13154,7 +13204,20 @@ using (var scope = app.Services.CreateScope())
                     scope.ServiceProvider.GetRequiredService<IClock>());
             var schemaDb = migrationDb ?? db;
 
-            if (isRlsTesting)
+            // Phase 7 (§19): outside Development/Testing the schema is changed only by the explicit release step
+            // (`--migrate`) or by a deliberate Database:ApplyMigrationsOnStartup=true — never implicitly by a restart.
+            var applySchema = migrateOnly || isRlsTesting ||
+                              (app.Configuration.GetValue<bool?>("Database:ApplyMigrationsOnStartup") ?? SecretsConfiguration.IsLocalEnvironment(app.Environment));
+            if (!applySchema)
+            {
+                var pending = db.Database.GetPendingMigrations().ToList();
+                if (pending.Count > 0)
+                    throw new InvalidOperationException(
+                        $"{pending.Count} pending database migration(s), latest '{pending[^1]}'. Run the release migration step " +
+                        "(`dotnet Acadora.Api.dll --migrate`, docs/operations-runbook.md) before starting this version.");
+                Console.WriteLine("✅ Database schema is up to date (no migration applied at startup).");
+            }
+            else if (isRlsTesting)
             {
                 schemaDb.Database.EnsureCreated();
             }
@@ -13162,6 +13225,7 @@ using (var scope = app.Services.CreateScope())
             {
                 // اصلاح P0-006/P0-007: استفاده از Migrate() به جای EnsureCreated() در محیط پروداکشن
                 schemaDb.Database.Migrate();
+                Console.WriteLine($"✅ Migrations applied; latest in binary: {buildInfo.LatestMigration}.");
             }
 
             // اجرای RLS — P0-005/P0-015/P0-016 (بحرانی)
@@ -13175,10 +13239,13 @@ using (var scope = app.Services.CreateScope())
             // جداول، صفر policy). همین باگ ریشه‌ای P0-016 بود.
             // Phase 2 (P7): policy text lives in DatabaseIsolation.PolicySql — empty tenant matches nothing (NULLIF),
             // explicit system context (background jobs / startup / reviewed anonymous lookups) is honoured.
-            schemaDb.Database.ExecuteSqlRaw(DatabaseIsolation.PolicySql);
-            Console.WriteLine("✅ RLS policies applied to all tenant-scoped tables.");
+            if (applySchema)
+            {
+                schemaDb.Database.ExecuteSqlRaw(DatabaseIsolation.PolicySql);
+                Console.WriteLine("✅ RLS policies applied to all tenant-scoped tables.");
+            }
 
-            if (migrationDb != null)
+            if (applySchema && migrationDb != null)
             {
                 var appRole = new Npgsql.NpgsqlConnectionStringBuilder(db.Database.GetConnectionString()).Username;
                 if (!string.IsNullOrWhiteSpace(appRole))
@@ -13198,8 +13265,18 @@ using (var scope = app.Services.CreateScope())
     }
     catch (Exception ex)
     {
-        Console.WriteLine("STARTUP DB SEED ERROR: " + ex);
+        Console.WriteLine("STARTUP DB ERROR: " + ex);
+        // Phase 7 (§19/§55): a failed migration or schema check used to be swallowed and the API started anyway on a
+        // half-migrated database. Outside Development/Testing it now stops the process (non-zero exit).
+        if (migrateOnly || !SecretsConfiguration.IsLocalEnvironment(app.Environment))
+            throw;
     }
+}
+
+if (migrateOnly)
+{
+    Console.WriteLine($"✅ Migration step complete (latest migration {buildInfo.LatestMigration}, commit {buildInfo.Commit}). Exiting.");
+    return;
 }
 
 // Phase 2 (P7): which PostgreSQL role does the API use, and does it bypass RLS? A SUPERUSER / BYPASSRLS role

@@ -4,6 +4,9 @@ import 'package:acadora_mobile/features/academic/data/academic_repository.dart';
 import 'package:acadora_mobile/core/network/api_client.dart';
 
 void main() {
+  // AcademicRepository.notifyListeners consults WidgetsBinding.instance.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('Registration Form Configurator & Weekly Schedule Tests', () {
     late FormsRepository formsRepo;
     late AcademicRepository academicRepo;

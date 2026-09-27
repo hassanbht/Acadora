@@ -101,6 +101,68 @@ public class OutboxAndPaymentGatewayTests
     }
 
     [Fact]
+    public async Task OutboxProcessor_FailedWebhookDelivery_IsRetriedThenDeadLettered_NeverMarkedProcessed()
+    {
+        // Phase 7 (§32): a 500 / unreachable receiver used to be marked "processed" (DispatchAsync reports failure in
+        // its result and the result was ignored), so failed webhooks disappeared silently.
+        using var db = CreateInMemoryDbContext();
+        var tenantId = Guid.NewGuid();
+        var subscription = WebhookSubscription.Create(tenantId, "https://partner.example.test/down", "SessionFinalizedDomainEvent", "s3cret");
+        db.WebhookSubscriptions.Add(subscription);
+        var message = new OutboxMessage { TenantId = tenantId, EventType = "SessionFinalizedDomainEvent", Payload = "{}", OccurredAtUtc = DateTime.UtcNow.AddMinutes(-1) };
+        db.OutboxMessages.Add(message);
+        await db.SaveChangesAsync();
+
+        var deliveryIds = new List<string>();
+        var status = System.Net.HttpStatusCode.InternalServerError;
+        var webhooks = new WebhookDispatcherEngine(new HttpClient(new MockHttpMessageHandler(req =>
+        {
+            deliveryIds.Add(req.Headers.GetValues("X-Acadora-Delivery-Id").Single());
+            return new HttpResponseMessage(status);
+        })));
+
+        for (var attempt = 1; attempt <= OutboxProcessorBackgroundService.MaxRetryLimit; attempt++)
+        {
+            Assert.Equal(0, await OutboxProcessorBackgroundService.ProcessPendingMessagesAsync(db, webhooks));
+            var current = await db.OutboxMessages.FindAsync(message.Id);
+            Assert.Null(current!.ProcessedAtUtc);
+            Assert.Equal(attempt, current.RetryCount);
+            Assert.Contains("HTTP 500", current.ErrorMessage);
+            Assert.DoesNotContain("partner.example.test", current.ErrorMessage); // no target URL in stored errors
+        }
+
+        // Dead-lettered: retries exhausted, not picked up again even if the receiver recovers.
+        status = System.Net.HttpStatusCode.OK;
+        Assert.Equal(0, await OutboxProcessorBackgroundService.ProcessPendingMessagesAsync(db, webhooks));
+        Assert.Equal(OutboxProcessorBackgroundService.MaxRetryLimit, deliveryIds.Count);
+        // Same delivery id on every retry, so a receiver can de-duplicate.
+        Assert.Single(deliveryIds.Distinct());
+        Assert.Equal($"{message.Id:N}-{subscription.Id:N}", deliveryIds[0]);
+    }
+
+    [Fact]
+    public async Task OutboxProcessor_TransientWebhookFailure_SucceedsOnRetry()
+    {
+        using var db = CreateInMemoryDbContext();
+        var tenantId = Guid.NewGuid();
+        db.WebhookSubscriptions.Add(WebhookSubscription.Create(tenantId, "https://partner.example.test/flaky", "StudentEnrolledDomainEvent", "s3cret"));
+        var message = new OutboxMessage { TenantId = tenantId, EventType = "StudentEnrolledDomainEvent", Payload = "{}", OccurredAtUtc = DateTime.UtcNow };
+        db.OutboxMessages.Add(message);
+        await db.SaveChangesAsync();
+
+        var calls = 0;
+        var webhooks = new WebhookDispatcherEngine(new HttpClient(new MockHttpMessageHandler(_ =>
+            ++calls == 1 ? throw new HttpRequestException("connection reset") : new HttpResponseMessage(System.Net.HttpStatusCode.OK))));
+
+        Assert.Equal(0, await OutboxProcessorBackgroundService.ProcessPendingMessagesAsync(db, webhooks));
+        Assert.Contains("unreachable", (await db.OutboxMessages.FindAsync(message.Id))!.ErrorMessage);
+        Assert.Equal(1, await OutboxProcessorBackgroundService.ProcessPendingMessagesAsync(db, webhooks));
+        var done = await db.OutboxMessages.FindAsync(message.Id);
+        Assert.NotNull(done!.ProcessedAtUtc);
+        Assert.Null(done.ErrorMessage);
+    }
+
+    [Fact]
     public async Task OutboxProcessor_IgnoresExceededRetries()
     {
         using var db = CreateInMemoryDbContext();

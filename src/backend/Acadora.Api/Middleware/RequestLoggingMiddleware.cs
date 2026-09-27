@@ -29,6 +29,14 @@ public sealed class RequestLoggingMiddleware
         // فیلتر کردن پارامترهای حساس از کوئری‌استرینگ در لاگ
         var sanitizedQuery = SanitizeQuery(queryString);
 
+        // Phase 7 (§26): every log line written while handling the request carries tenant and user (plus the
+        // CorrelationId scope opened by CorrelationIdMiddleware). Ids only — never names, phones or tokens.
+        using var scope = _logger.BeginScope(new Dictionary<string, object?>
+        {
+            ["TenantId"] = tenantContext.TenantId,
+            ["UserId"] = tenantContext.UserId
+        });
+
         try
         {
             await _next(context);

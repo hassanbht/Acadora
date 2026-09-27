@@ -1,0 +1,14 @@
+# Phase 7: the image contains source and the published app only — never local secrets or build output.
+**/bin/
+**/obj/
+**/*.user
+**/firebase-adminsdk*.json
+**/*serviceAccount*.json
+**/appsettings.Development.json
+**/.env
+**/.env.*
+**/*.pfx
+**/*.pem
+**/*.key
+**/app_data/
+**/TestResults/

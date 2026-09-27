@@ -37,7 +37,7 @@ void main() {
       await tester.tap(uploadBtn);
       await tester.pumpAndSettle();
 
-      expect(find.text('انتخاب فایل تمرین (PSD, PNG, PDF)'), findsOneWidget);
+      expect(find.text('انتخاب فایل تمرین از دستگاه (PSD, PNG, PDF)'), findsOneWidget);
 
       // Submit
       await tester.tap(find.text('ارسال تمرین'));
@@ -105,6 +105,15 @@ void main() {
         ProviderScope(
                 child: MaterialApp(
           home: RoomResourceBookingScreen(
+            sampleRooms: [
+              RoomResourceModel(
+                id: 'rm-101',
+                name: 'اتاق طراحی و نقاشی کمال‌الملک',
+                code: 'R-101',
+                type: 'کارگاه نقاشی',
+                capacity: 12,
+              ),
+            ],
             onBook: (roomId, title, purpose) {
               bookedRoomId = roomId;
             },

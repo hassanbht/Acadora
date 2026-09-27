@@ -21,6 +21,7 @@ public sealed class PaymentGatewayRegistry
         IHostEnvironment environment)
     {
         LocalEnvironment = SecretsConfiguration.IsLocalEnvironment(environment);
+        Environment = environment;
         PayPing = payPing;
         Sandbox = sandbox;
         SizPay = sizPay;
@@ -33,6 +34,7 @@ public sealed class PaymentGatewayRegistry
     public SizPayPaymentGateway SizPay { get; }
     public IConfiguration Config { get; }
     public IPaymentCredentialProtector Protector { get; }
+    public IHostEnvironment Environment { get; }
     /// <summary>Development / Testing: the local sandbox and the demo tenant's server-wide credentials are allowed.</summary>
     public bool LocalEnvironment { get; }
 
@@ -165,6 +167,8 @@ public static class OnlinePaymentService
 
         if (provider == null)
             return Json(503, "payment.gateway_not_configured", "درگاه پرداخت آنلاین برای این آموزشگاه پیکربندی نشده است");
+        if (activeConfig != null && PaymentEnvironmentPolicy.Check(gateways.Environment, gateways.Config, activeConfig.IsSandbox) is { } envError)
+            return Json(503, envError.Code, envError.Message);
         if (provider != PaymentGatewayRegistry.PayPingSandbox && string.IsNullOrWhiteSpace(gateways.PublicBaseUrl))
             return Json(503, "payment.gateway_not_configured", "آدرس عمومی بازگشت از درگاه (PaymentGateway:PublicBaseUrl) پیکربندی نشده است");
 

@@ -1,0 +1,36 @@
+# Phase 7 (§7): secret-scan configuration used by CI (.github/workflows/ci.yml → secret-scan).
+# Default gitleaks rules plus Acadora-specific ones. Allowlisted paths contain only obviously fake test fixtures or
+# public identifiers; anything else that matches fails the build.
+title = "Acadora gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "google-service-account-private-key"
+description = "Firebase / Google service-account JSON"
+regex = '''"private_key"\s*:\s*"-----BEGIN [A-Z ]*PRIVATE KEY-----'''
+keywords = ["private_key"]
+
+[[rules]]
+id = "connection-string-password"
+description = "Connection string with an inline password"
+regex = '''(?i)(?:Host|Server)=[^;"'\s]+;[^"'\n]*?(?:Password|Pwd)=([^;${"'\s]{4,})'''
+secretGroup = 1
+keywords = ["host=", "server="]
+[rules.allowlist]
+# Local-only design-time default ("postgres") used by `dotnet ef` on a developer machine.
+regexTarget = "secret"
+regexes = ['''^postgres$''']
+
+[allowlist]
+description = "Fake test fixtures and public client identifiers"
+paths = [
+  '''(^|/)tests/backend/''',
+  '''(^|/)src/mobile/acadora_mobile/test/''',
+  # Firebase *client* config: public identifiers by design (restricted in the Google Cloud console, not secret).
+  '''(^|/)src/mobile/acadora_mobile/android/app/google-services\.json$''',
+  '''(^|/)src/mobile/acadora_mobile/lib/firebase_options\.dart$''',
+  '''(^|/)pubspec\.lock$''',
+  '''(^|/)\.gitleaks\.toml$''',
+]

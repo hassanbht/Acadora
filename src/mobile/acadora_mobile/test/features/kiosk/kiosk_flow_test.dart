@@ -22,7 +22,7 @@ void main() {
       );
 
       expect(find.text('کیوسک هوشمند حضور و غیاب '), findsOneWidget);
-      expect(find.text('اسکن QR کد پویا (ورود)'), findsOneWidget);
+      expect(find.text('اسکن QR کیوسک (دوربین)'), findsOneWidget);
       expect(find.text('تحویل کودک (خروج)'), findsOneWidget);
       expect(find.text('آخرین رویدادهای ثبت‌شده'), findsOneWidget);
     });

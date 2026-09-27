@@ -11,6 +11,8 @@ import 'package:acadora_mobile/core/network/api_client.dart';
 import 'package:acadora_mobile/features/staff/presentation/screens/comprehensive_enrollment_screen.dart';
 import 'package:acadora_mobile/features/forms/presentation/widgets/registration_form_details_sheet.dart';
 import 'package:acadora_mobile/features/academic/data/academic_repository.dart';
+import 'package:acadora_mobile/features/finance/application/academy_payment_settings_controller.dart';
+import 'package:acadora_mobile/core/error_mapper.dart';
 
 void main() {
   group(
@@ -184,6 +186,21 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            // Bank-card settings are loaded from the server in the app;
+            // seed them locally (no API client) for this widget test.
+            academyPaymentSettingsProvider.overrideWith((ref) {
+              final notifier = AcademyPaymentSettingsNotifier();
+              notifier.updateSettings(
+                institutionTitle: 'آموزشگاه هنر',
+                bankName: 'بانک ملت',
+                cardNumber: '۶۳۹۶۰۷۱۲۳۳۴۳۰۰۰۸',
+                accountHolderName: 'ژیلا محمدی',
+                shabaNumber: 'IR000000000000000000000000',
+              );
+              return notifier;
+            }),
+          ],
           child: MaterialApp(
             home: ComprehensiveEnrollmentScreen(
                 existingRegistration: sampleRegistration),
@@ -245,7 +262,11 @@ void main() {
       await tester.tap(find.text('ذخیره تغییرات پرونده'));
       await tester.pumpAndSettle();
 
-      expect(find.text('ویرایش با موفقیت انجام شد'), findsOneWidget);
+      // Phase 6 retired the legacy in-place edit (registration.legacy_edit_retired):
+      // saving must surface the mapped error instead of a success dialog.
+      expect(find.text('ویرایش با موفقیت انجام شد'), findsNothing);
+      expect(find.text(ErrorMapper.mapToMessage('registration.legacy_edit_retired')),
+          findsOneWidget);
 
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();

@@ -196,3 +196,9 @@ backend/.env.example
 .env
 .env.*
 !.env.example
+
+# Phase 7: local AI-tool config holds personal API keys — never commit it.
+opencode.json
+
+# Phase 7: local database backups (db/ops/backup.sh)
+backups/

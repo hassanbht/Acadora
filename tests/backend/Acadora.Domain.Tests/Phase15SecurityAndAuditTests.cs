@@ -8,6 +8,23 @@ public class Phase15SecurityAndAuditTests
     private readonly Guid _tenantId = Guid.NewGuid();
 
     [Fact]
+    public void AuditSanitizer_RedactsEntityPropertiesSerializedByInterceptor_PasswordHashNationalCodeCredentials()
+    {
+        // Phase 7 (§35): the shape AuditSaveChangesInterceptor writes (every scalar property, C# names).
+        var json = "{\"Username\":\"reception1\",\"PasswordHash\":\"PBKDF2$abc$def\",\"NationalCode\":\"0012345678\"," +
+                   "\"EncryptedCredentials\":\"base64cipher==\",\"CardNumberMasked\":\"603799******1234\",\"FirstName\":\"سارا\"}";
+
+        var sanitized = AuditSanitizer.Sanitize(json)!;
+
+        Assert.DoesNotContain("PBKDF2$abc$def", sanitized);
+        Assert.DoesNotContain("0012345678", sanitized);
+        Assert.DoesNotContain("base64cipher==", sanitized);
+        Assert.DoesNotContain("603799", sanitized);
+        Assert.Contains("reception1", sanitized);
+        Assert.Contains("سارا", sanitized);
+    }
+
+    [Fact]
     public void AuditSanitizer_MasksSensitiveFieldsAccurately()
     {
         // Arrange
