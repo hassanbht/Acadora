@@ -23,7 +23,7 @@ public class Phase5MultiTenantPaymentAndDataSurfaceTests
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["PaymentCredentialProtection:Key"] = "TestEncryptionKey-32CharactersLong!"
+            ["PaymentGateway:EncryptionKey"] = "TestEncryptionKey-32CharactersLong!"
         }).Build();
         return new PaymentCredentialProtector(config);
     }

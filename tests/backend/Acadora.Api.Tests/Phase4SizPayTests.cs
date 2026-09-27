@@ -27,11 +27,17 @@ public sealed class FakeSizPayHandler : HttpMessageHandler
     public Dictionary<string, (long Amount, string OrderId)> Issued { get; } = new();
     public HashSet<string> DeclineTokens { get; } = new();
     public long? AmountOverride { get; set; }
+    /// <summary>Phase 7: provider outage — GetToken / Confirm fail at the network level (timeout / connection refused).</summary>
+    public bool TokenUnavailable { get; set; }
+    public bool ConfirmUnavailable { get; set; }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken)).RootElement.Clone();
         var path = request.RequestUri!.AbsolutePath;
+        if ((TokenUnavailable && path.EndsWith("/api/Payment/GetToken", StringComparison.Ordinal)) ||
+            (ConfirmUnavailable && path.EndsWith("/api/Payment/Confirm", StringComparison.Ordinal)))
+            throw new TaskCanceledException("simulated SizPay timeout");
         lock (Requests) Requests.Add((path, body));
         if (path.EndsWith("/api/Payment/GetToken", StringComparison.Ordinal))
         {
@@ -189,6 +195,14 @@ public class Phase4SizPayFlowTests : IClassFixture<Phase4SizPayFixture>
 
     private async Task<(JsonElement Registration, JsonElement Start)> StartCheckoutAsync(string last)
     {
+        var (reg, _) = await CreateRegistrationAsync(last);
+        var start = await Phase3Api.JsonAsync(await _f.Api.SendAsync(HttpMethod.Post, "/api/v1/finance/payments/initiate", "p3_guardian_b",
+            new { invoiceId = Phase4Api.Id(reg, "invoice", "id"), amountRials = 1, idempotencyKey = Guid.NewGuid().ToString() }));
+        return (reg, start);
+    }
+
+    private async Task<(JsonElement Registration, Guid Student)> CreateRegistrationAsync(string last)
+    {
         var p3 = _f.Data.P3;
         Guid student;
         using (var scope = _f.Factory.Services.CreateScope())
@@ -205,9 +219,7 @@ public class Phase4SizPayFlowTests : IClassFixture<Phase4SizPayFixture>
             student = p.Id;
         }
         var reg = await Phase3Api.JsonAsync(await _f.Api.RegisterAsync("p3_guardian_b", Phase3Api.Existing(student, _f.Data.ClassP4)), HttpStatusCode.Created);
-        var start = await Phase3Api.JsonAsync(await _f.Api.SendAsync(HttpMethod.Post, "/api/v1/finance/payments/initiate", "p3_guardian_b",
-            new { invoiceId = Phase4Api.Id(reg, "invoice", "id"), amountRials = 1, idempotencyKey = Guid.NewGuid().ToString() }));
-        return (reg, start);
+        return (reg, student);
     }
 
     private Task<HttpResponseMessage> CallbackAsync(string token, string orderId, int resCod = 0) =>
@@ -289,5 +301,77 @@ public class Phase4SizPayFlowTests : IClassFixture<Phase4SizPayFixture>
             _f.Factory.Handler.AmountOverride = null;
         }
         Assert.Equal("PendingPayment", Phase4Api.Str(await Phase3Api.JsonAsync(await _f.Api.GetAsync($"/api/v1/registrations/{Phase4Api.Id(reg, "id")}", "p3_guardian_b")), "status"));
+    }
+
+    // ---------------- Phase 7 (§42/§63): provider outage never settles, never blocks a later retry ----------------
+
+    [Fact]
+    public async Task ProviderUnavailableAtInitiate_FailsSafely_NoSettlement_RetryLaterSucceeds()
+    {
+        var (reg, _) = await CreateRegistrationAsync("قطعی");
+        var invoice = Phase4Api.Id(reg, "invoice", "id");
+        _f.Factory.Handler.TokenUnavailable = true;
+        try
+        {
+            var down = await _f.Api.SendAsync(HttpMethod.Post, "/api/v1/finance/payments/initiate", "p3_guardian_b",
+                new { invoiceId = invoice, amountRials = 1, idempotencyKey = Guid.NewGuid().ToString() });
+            Assert.True((int)down.StatusCode >= 400, $"initiate during outage returned {(int)down.StatusCode}");
+        }
+        finally
+        {
+            _f.Factory.Handler.TokenUnavailable = false;
+        }
+
+        using (var scope = _f.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Acadora.Infrastructure.Persistence.AppDbContext>();
+            Assert.Equal(0, (await db.Invoices.SingleAsync(i => i.Id == invoice)).PaidAmount.Rials);
+            Assert.DoesNotContain(await db.PaymentTransactions.Where(t => t.InvoiceId == invoice).ToListAsync(),
+                t => t.Status == Acadora.Modules.Finance.Domain.PaymentStatus.Verified);
+        }
+
+        // After the outage a new attempt is possible (the failed one does not hold the invoice).
+        var retry = await _f.Api.SendAsync(HttpMethod.Post, "/api/v1/finance/payments/initiate", "p3_guardian_b",
+            new { invoiceId = invoice, amountRials = 1, idempotencyKey = Guid.NewGuid().ToString() });
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+    }
+
+    [Fact]
+    public async Task ProviderTimeoutAtConfirm_NotSettled_DelayedCallbackAfterRecovery_SettlesExactlyOnce()
+    {
+        var (reg, student) = await CreateRegistrationAsync("تاخیر");
+        var start = await Phase3Api.JsonAsync(await _f.Api.SendAsync(HttpMethod.Post, "/api/v1/finance/payments/initiate", "p3_guardian_b",
+            new { invoiceId = Phase4Api.Id(reg, "invoice", "id"), amountRials = 1, idempotencyKey = Guid.NewGuid().ToString() }));
+        var token = Phase4Api.Str(start, "paymentCode");
+        var orderId = Phase4Api.Str(start, "transactionId");
+        var invoiceId = Phase4Api.Id(reg, "invoice", "id");
+        var final = Phase4Api.Long(reg, "pricing", "finalAmountRials");
+
+        _f.Factory.Handler.ConfirmUnavailable = true;
+        try
+        {
+            var during = await CallbackAsync(token, orderId);
+            Assert.DoesNotContain("پرداخت تأیید شد", await during.Content.ReadAsStringAsync());
+        }
+        finally
+        {
+            _f.Factory.Handler.ConfirmUnavailable = false;
+        }
+
+        using (var scope = _f.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Acadora.Infrastructure.Persistence.AppDbContext>();
+            Assert.Equal(0, (await db.Invoices.SingleAsync(i => i.Id == invoiceId)).PaidAmount.Rials);
+        }
+
+        // The gateway retries its return (or the customer refreshes): settled once, never twice.
+        for (var i = 0; i < 2; i++) await CallbackAsync(token, orderId);
+        var verify = await Phase3Api.JsonAsync(await _f.Api.SendAsync(HttpMethod.Post, "/api/v1/finance/payments/verify", "p3_guardian_b", new { paymentCode = token }));
+        Assert.Equal("PaymentSucceeded", Phase4Api.Str(verify, "paymentState"));
+
+        using var check = _f.Factory.Services.CreateScope();
+        var db2 = check.ServiceProvider.GetRequiredService<Acadora.Infrastructure.Persistence.AppDbContext>();
+        Assert.Equal(final, (await db2.Invoices.SingleAsync(i => i.Id == invoiceId)).PaidAmount.Rials);
+        Assert.Equal(1, await db2.Enrollments.CountAsync(e => e.StudentPersonId == student));
     }
 }

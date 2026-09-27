@@ -30,6 +30,9 @@ public sealed class AcadoraRestrictedRoleApiTestFactory : WebApplicationFactory<
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16-alpine").Build();
 
+    /// <summary>Phase 7: the backup/restore drill runs db/ops scripts inside this container.</summary>
+    public PostgreSqlContainer Container => _container;
+
     public Guid TenantBId { get; private set; }
     public Guid TenantBPersonId { get; private set; }
 

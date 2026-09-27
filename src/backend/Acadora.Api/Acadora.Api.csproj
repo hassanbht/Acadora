@@ -8,6 +8,14 @@
     <UserSecretsId>acadora-api-local</UserSecretsId>
   </PropertyGroup>
 
+  <!-- Phase 7: credential files are never copied to build/publish output (the Web SDK publishes every *.json as
+       Content, which put the Firebase service-account key into bin/, publish folders and container images).
+       Mount them at runtime instead (Firebase:CredentialsPath). -->
+  <ItemGroup>
+    <Content Remove="firebase-adminsdk*.json;**/*serviceAccount*.json" />
+    <None Remove="firebase-adminsdk*.json;**/*serviceAccount*.json" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.1.1" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.11" />

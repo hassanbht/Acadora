@@ -8,7 +8,7 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: AcadoraApp()));
     await tester.pumpAndSettle();
 
-    expect(find.text('سامانه یکپارچه '), findsOneWidget);
+    expect(find.text('سامانه یکپارچه'), findsOneWidget);
     expect(find.text('Username (نام کاربری)'), findsOneWidget);
     expect(find.text('Password (کلمه عبور)'), findsOneWidget);
     expect(find.text('ورود به سامانه'), findsOneWidget);

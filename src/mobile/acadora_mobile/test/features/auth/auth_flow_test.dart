@@ -23,12 +23,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('سامانه یکپارچه '), findsOneWidget);
+      expect(find.text('سامانه یکپارچه'), findsOneWidget);
       expect(find.text('Username (نام کاربری)'), findsOneWidget);
       expect(find.text('Password (کلمه عبور)'), findsOneWidget);
       expect(find.text('ورود به سامانه'), findsOneWidget);
-      expect(find.text('نام کاربری و رمز'), findsOneWidget);
-      expect(find.text('کد تایید پیامکی'), findsOneWidget);
+      // Tabs are now "login" and "register" (labels carry padding spaces).
+      expect(find.byType(Tab), findsNWidgets(2));
+      expect(
+          find.descendant(
+              of: find.byType(TabBar), matching: find.textContaining('ورود')),
+          findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(TabBar), matching: find.textContaining('ثبت نام')),
+          findsOneWidget);
     });
 
     test(

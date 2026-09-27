@@ -1,4 +1,39 @@
-version: '3.8'
+# Acadora — single-host deployment (Staging / Pilot / Production). One file for every non-local environment; the
+# environment differs only through its own .env (never committed) — see docs/deployment-environments.md.
+#
+# Release order (docs/operations-runbook.md):
+#   1. backup      docker compose exec acadora-db sh /backup/backup.sh
+#   2. migrate     docker compose --profile migrate run --rm acadora-migrate
+#   3. deploy      docker compose up -d acadora-api
+#   4. verify      curl -fsS http://127.0.0.1:8080/healthz/ready
+#
+# Phase 7: the API no longer migrates the schema on start (it refuses to run while migrations are pending) and no
+# longer holds the owner password; db/schema.sql is no longer run by initdb — it is a design document, it fails on a
+# clean PostgreSQL 16 and it conflicts with the EF migrations (docs/audit/06-database-table-audit.md).
+
+x-api-environment: &api-environment
+  ASPNETCORE_ENVIRONMENT: ${ACADORA_ENVIRONMENT:-Production}
+  # The API runs as acadora_app (NOSUPERUSER NOBYPASSRLS) so RLS is enforced; it refuses to start otherwise.
+  ConnectionStrings__DefaultConnection: Host=acadora-db;Port=5432;Database=acadora_production;Username=acadora_app;Password=${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+  Database__RequireRlsEnforcedRole: "true"
+  Jwt__Key: ${JWT_KEY:?set JWT_KEY in .env}
+  Jwt__Issuer: AcadoraEngine
+  Jwt__Audience: AcadoraClients
+  Storage__SigningSecret: ${STORAGE_SIGNING_SECRET:?set STORAGE_SIGNING_SECRET in .env}
+  Storage__RootDirectory: /var/lib/acadora/storage
+  Security__QrSecret: ${QR_SECRET:?set QR_SECRET in .env}
+  # Master key for tenant gateway credentials (AES-256-GCM). Rotation: docs/operations-runbook.md.
+  PaymentGateway__EncryptionKey: ${PAYMENT_ENCRYPTION_KEY:?set PAYMENT_ENCRYPTION_KEY in .env}
+  PaymentGateway__PreviousEncryptionKey: ${PAYMENT_PREVIOUS_ENCRYPTION_KEY:-}
+  PaymentGateway__PublicBaseUrl: ${PUBLIC_BASE_URL:?set PUBLIC_BASE_URL in .env}
+  # Staging only: a live (non-sandbox) tenant gateway is refused unless this is deliberately true.
+  PaymentGateway__AllowLiveTransactions: ${PAYMENT_ALLOW_LIVE_OUTSIDE_PRODUCTION:-false}
+  Sms__Provider: ${SMS_PROVIDER:?set SMS_PROVIDER in .env (Kavenegar; Mock is refused in Production)}
+  Sms__Kavenegar__ApiKey: ${KAVENEGAR_API_KEY:-}
+  # Optional: empty = push disabled. A set path that does not exist stops the API.
+  Firebase__CredentialsPath: ${FIREBASE_CREDENTIALS_PATH:-}
+  Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:-}
+  Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: Warning
 
 services:
   # 1. PostgreSQL 16 with Row Level Security (RLS) support
@@ -11,27 +46,30 @@ services:
       # SEC-02: رمزها از فایل .env (خارج از Git) یا متغیر محیطی؛ نبودشان = توقف docker compose.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: acadora_production
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8
+      TZ: UTC
+      PGTZ: UTC
       # Phase 2 (P7): password of the non-superuser application role created by db/init/02-app-role.sh
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+    # Loopback only: the database is never published on a public interface.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
       - ./db/init/02-app-role.sh:/docker-entrypoint-initdb.d/02-app-role.sh:ro
+      - ./db/ops:/backup/scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backup/out
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U acadora_admin -d acadora_production"]
       interval: 5s
       timeout: 5s
       retries: 5
 
-  # 2. Redis 7 for Distributed Caching, Idempotency Locks & Rate Limiting
+  # 2. Redis 7 (not used by the application code today; kept for the planned distributed cache). Internal network only.
   acadora-cache:
     image: redis:7-alpine
     container_name: acadora-redis
     restart: always
-    ports:
-      - "6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -42,41 +80,52 @@ services:
 
   # 3. Acadora Modular Monolith API (.NET 10)
   acadora-api:
+    image: acadora-api:${ACADORA_VERSION:-local}
     build:
       context: ./src/backend
       dockerfile: Dockerfile
+      args:
+        ACADORA_VERSION: ${ACADORA_VERSION:-0.0.0-local}
+        ACADORA_GIT_COMMIT: ${ACADORA_GIT_COMMIT:-unknown}
+        ACADORA_BUILD_NUMBER: ${ACADORA_BUILD_NUMBER:-unknown}
+        ACADORA_BUILD_TIME_UTC: ${ACADORA_BUILD_TIME_UTC:-unknown}
     container_name: acadora-api
     restart: always
     depends_on:
       acadora-db:
         condition: service_healthy
-      acadora-cache:
-        condition: service_healthy
     environment:
-      - ASPNETCORE_ENVIRONMENT=Production
-      # Phase 2 (P7): the API runs as acadora_app (NOSUPERUSER NOBYPASSRLS) so RLS is enforced; migrations,
-      # RLS policies and grants run as the owner through MigrationConnection. RequireRlsEnforcedRole makes the
-      # API refuse to start if DefaultConnection is ever pointed at a role that bypasses RLS again.
-      - ConnectionStrings__DefaultConnection=Host=acadora-db;Port=5432;Database=acadora_production;Username=acadora_app;Password=${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
-      - ConnectionStrings__MigrationConnection=Host=acadora-db;Port=5432;Database=acadora_production;Username=acadora_admin;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      - Database__RequireRlsEnforcedRole=true
-      - Redis__ConnectionString=acadora-cache:6379
-      - Jwt__Key=${JWT_KEY:?set JWT_KEY in .env}
-      - Storage__SigningSecret=${STORAGE_SIGNING_SECRET:?set STORAGE_SIGNING_SECRET in .env}
-      - Security__QrSecret=${QR_SECRET:?set QR_SECRET in .env}
-      - PayPing__ApiKey=${PAYPING_API_KEY:-}
-      - PayPing__IsSandbox=false
-      - Firebase__CredentialsPath=/run/secrets/firebase-adminsdk.json
-      - Jwt__Issuer=AcadoraEngine
-      - Jwt__Audience=AcadoraClients
+      <<: *api-environment
     ports:
-      - "8080:8080"
+      # Put a TLS-terminating reverse proxy in front; the API itself listens on loopback only.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - acadora_storage:/var/lib/acadora/storage
+      # Firebase service-account key (optional): mount read-only and set FIREBASE_CREDENTIALS_PATH=/run/secrets/firebase-adminsdk.json
+      # - ./secrets/firebase-adminsdk.json:/run/secrets/firebase-adminsdk.json:ro
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/healthz/ready || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/healthz/ready || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 3
+      start_period: 20s
+
+  # 4. Release migration step — runs only when invoked explicitly:
+  #    docker compose --profile migrate run --rm acadora-migrate
+  #    Applies EF migrations, RLS policies and grants as the owner role, then exits (non-zero on failure).
+  acadora-migrate:
+    image: acadora-api:${ACADORA_VERSION:-local}
+    profiles: ["migrate"]
+    depends_on:
+      acadora-db:
+        condition: service_healthy
+    environment:
+      <<: *api-environment
+      ConnectionStrings__MigrationConnection: Host=acadora-db;Port=5432;Database=acadora_production;Username=acadora_admin;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    command: ["--migrate"]
+    restart: "no"
 
 volumes:
   postgres_data:
   redis_data:
+  acadora_storage:

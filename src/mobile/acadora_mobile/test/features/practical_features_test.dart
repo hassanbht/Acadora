@@ -18,6 +18,25 @@ void main() {
         ProviderScope(
                 child: MaterialApp(
           home: CoursePackagesScreen(
+            samplePackages: [
+              CoursePackageModel(
+                id: 'pkg-1',
+                title: 'پکیج طلایی نقاشی و کاراکترسازی دیجیتال',
+                sessionCount: 16,
+                validityDays: 120,
+                basePriceTomans: 1500000,
+                discountTomans: 200000,
+                addons: [
+                  PackageAddonModel(
+                      id: 'add-1', title: 'قلم نوری تخصصی کودک', priceTomans: 350000),
+                  PackageAddonModel(
+                      id: 'add-2',
+                      title: 'کتابچه تمرین و کاراکترسازی',
+                      priceTomans: 100000,
+                      isMandatory: true),
+                ],
+              ),
+            ],
             onPurchase: (pkg, addons) {
               purchasedPkg = pkg;
               purchasedAddons = addons;

@@ -19,6 +19,14 @@
 | 10 | `10-test-scenarios.md` | Fixture and ≈120 concrete test cases (student, guardian, teacher, branch, tenant, finance, registration) |
 | 11 | `11-recommended-fix-plan.md` | Phased fix order |
 
+> **Phase 7 status (2026-09-27):** the production-readiness state is tracked in `docs/PRODUCTION-READINESS.md`.
+> Phase 7 closed the operational findings (fake readiness probe, swallowed migration failures, implicit production
+> migrations, public Swagger / open CORS, exception text in 500s, silent webhook failures, audit payloads with
+> `PasswordHash`/`NationalCode` (M-17), non-persistent file storage, the broken Dockerfile/compose init, the default
+> gateway-credential key, no SMS provider, no CI). It found the Firebase key **never rotated** and live LLM API keys
+> tracked in `opencode.json`; both need owner action at the providers. Pilot status: **BLOCKED** (rotation, staging/pilot
+> host, Kavenegar account, pilot tenant, real SizPay terminal).
+
 ## A. Executive summary
 
 ### What is already complete (real, persisted, broadly working)

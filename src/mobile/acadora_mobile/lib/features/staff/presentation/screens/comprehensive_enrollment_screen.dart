@@ -6,6 +6,8 @@ import '../../application/enrollment_form_controller.dart';
 import '../../data/staff_repository.dart';
 import '../../../../core/jalali_utils.dart';
 import '../../../../core/result.dart';
+import '../../../../core/error_mapper.dart';
+import '../../../../l10n/app_localizations.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/widgets/thousands_separator_input_formatter.dart';
@@ -2196,6 +2198,16 @@ class _ComprehensiveEnrollmentScreenState
     }
   }
 
+  String _registrationErrorMessage(String code) {
+    final l = Localizations.of<AppLocalizations>(context, AppLocalizations);
+    if (l != null &&
+        (code == 'registration.not_editable' ||
+            code == 'registration.legacy_edit_retired')) {
+      return l.reg_err_not_editable;
+    }
+    return ErrorMapper.mapToMessage(code);
+  }
+
   void _showErrorSnackBar(String message) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -2600,6 +2612,9 @@ class _ComprehensiveEnrollmentScreenState
             ),
           );
         }
+      } else if (!res.isSuccess && mounted) {
+        // Never fail silently: surface the mapped, localized error.
+        _showErrorSnackBar(_registrationErrorMessage(res.error.code));
       }
     } finally {
       if (mounted) {

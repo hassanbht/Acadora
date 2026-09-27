@@ -109,6 +109,33 @@ public class ScheduledReminderEngineTests
     }
 
     [Fact]
+    public async Task RunOnceAsync_InstallmentReminder_JobExecutedTwice_SendsExactlyOneReminder_NoFinancialEffect()
+    {
+        // Phase 7 (§31): a repeated job run (restart, overlapping cycle) must not duplicate the payment reminder.
+        var account = BillingAccount.Create(_tenantId, BillingAccountOwnerType.Student, Guid.NewGuid(), "حساب تست تکرار").Value;
+        _db.BillingAccounts.Add(account);
+        var student = Person.Create(_tenantId, "هنرجو", "تست‌تکرار", PersonType.Student, PhoneNumber.Create("09121113309").Value).Value;
+        _db.Persons.Add(student);
+        var invoice = Invoice.Create(_tenantId, account.Id, student.Id, "INV-REM2-" + Guid.NewGuid().ToString("N")[..6]).Value;
+        _db.Invoices.Add(invoice);
+        var nowUtc = DateTime.UtcNow;
+        var dueToday = new Installment(_tenantId, invoice.Id, 1, nowUtc.Date, Money.FromTomans(750_000));
+        _db.Installments.Add(dueToday);
+        await _db.SaveChangesAsync();
+
+        var engine = new ScheduledReminderEngine();
+        var first = await engine.RunOnceAsync(_db, nowUtc);
+        var second = await engine.RunOnceAsync(_db, nowUtc.AddMinutes(5));
+
+        Assert.Equal(1, first.InstallmentDueReminders);
+        Assert.Equal(0, second.InstallmentDueReminders);
+        Assert.Single(await _db.NotificationMessages.Where(m => m.TemplateKey == $"installment.due:{dueToday.Id}").ToListAsync());
+        var reloaded = await _db.Installments.SingleAsync(i => i.Id == dueToday.Id);
+        Assert.Equal(0, reloaded.PaidAmount.Rials);
+        Assert.Empty(await _db.AccountLedgerEntries.ToListAsync());
+    }
+
+    [Fact]
     public async Task RunOnceAsync_NotifiesStudent_WhenSessionCreditBalanceReachesZero()
     {
         var studentId = Guid.NewGuid();
