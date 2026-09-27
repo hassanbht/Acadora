@@ -26,12 +26,14 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
     final nameCtrl = TextEditingController();
     final userCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
-    // Phase 6: no prefilled weak default password (the server enforces its own policy).
     final passCtrl = TextEditingController();
     String selectedRole = 'staff';
+    bool isSubmitting = false;
+    String? dialogError;
 
     showDialog(
       context: context,
+      barrierDismissible: !isSubmitting,
       builder: (ctx) => StatefulBuilder(
         builder: (dialogCtx, setDialogState) {
           return AlertDialog(
@@ -49,6 +51,29 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (dialogError != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.red.shade50,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.red.shade300),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.error_outline, size: 20, color: Colors.red.shade800),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                dialogError!,
+                                style: TextStyle(fontSize: 12, color: Colors.red.shade800),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     TextFormField(
                       controller: nameCtrl,
                       decoration: InputDecoration(
@@ -112,12 +137,20 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                       textDirection: TextDirection.ltr,
                       decoration: InputDecoration(
                         labelText: 'رمز عبور اولیه',
-                        hintText: '۱۲۳۴۵۶',
+                        hintText: 'حداقل ۸ کاراکتر',
                         prefixIcon: const Icon(Icons.key),
-                        helperText: 'کاربر با این رمز وارد شده و سپس می‌تواند آن را تغییر دهد.',
+                        helperText: 'رمز عبور باید حداقل ۸ کاراکتر باشد.',
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      validator: (val) => val == null || val.trim().isEmpty ? 'رمز اولیه را مشخص نمایید' : null,
+                      validator: (val) {
+                        if (val == null || val.trim().isEmpty) {
+                          return 'رمز اولیه را مشخص نمایید';
+                        }
+                        if (val.trim().length < 8) {
+                          return 'رمز عبور باید حداقل ۸ کاراکتر باشد';
+                        }
+                        return null;
+                      },
                     ),
                   ],
                 ),
@@ -125,42 +158,66 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(ctx),
+                onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
                 child: const Text('انصراف'),
               ),
               ElevatedButton(
-                onPressed: () async {
-                  if (!formKey.currentState!.validate()) return;
-                  final messenger = ScaffoldMessenger.of(context);
-                  Navigator.pop(ctx);
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        if (!formKey.currentState!.validate()) return;
+                        setDialogState(() {
+                          isSubmitting = true;
+                          dialogError = null;
+                        });
 
-                  final result = await ref.read(userManagementControllerProvider.notifier).createUser(
-                        username: userCtrl.text.trim(),
-                        fullName: nameCtrl.text.trim(),
-                        phoneNumber: phoneCtrl.text.trim(),
-                        role: selectedRole,
-                        initialPassword: passCtrl.text.trim(),
-                      );
+                        final result = await ref
+                            .read(userManagementControllerProvider.notifier)
+                            .createUser(
+                              username: userCtrl.text.trim(),
+                              fullName: nameCtrl.text.trim(),
+                              phoneNumber: phoneCtrl.text.trim(),
+                              role: selectedRole,
+                              initialPassword: passCtrl.text.trim(),
+                            );
 
-                  if (mounted) {
-                    if (result.isSuccess) {
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text('کاربر «${nameCtrl.text.trim()}» با موفقیت تعریف شد.'),
-                          backgroundColor: const Color(0xFF0D9488),
+                        if (!dialogCtx.mounted) return;
+
+                        if (result.isSuccess) {
+                          Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('کاربر «${nameCtrl.text.trim()}» با موفقیت تعریف شد.'),
+                                backgroundColor: const Color(0xFF0D9488),
+                              ),
+                            );
+                          }
+                        } else {
+                          setDialogState(() {
+                            isSubmitting = false;
+                            dialogError = result.error.message;
+                          });
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(result.error.message),
+                                backgroundColor: Colors.red.shade700,
+                              ),
+                            );
+                          }
+                        }
+                      },
+                child: isSubmitting
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
                         ),
-                      );
-                    } else {
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text(result.error.message),
-                          backgroundColor: Colors.red.shade700,
-                        ),
-                      );
-                    }
-                  }
-                },
-                child: const Text('ایجاد کاربر'),
+                      )
+                    : const Text('ایجاد کاربر'),
               ),
             ],
           );
@@ -170,77 +227,149 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
   }
 
   void _showResetPasswordDialog(UserModel user) {
-    // Phase 6: no prefilled weak default password (the server enforces its own policy).
+    final formKey = GlobalKey<FormState>();
     final passCtrl = TextEditingController();
+    bool isSubmitting = false;
+    String? dialogError;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            const Icon(Icons.lock_reset, color: Colors.amber),
-            const SizedBox(width: 8),
-            Text('بازنشانی رمز عبور برای «${user.fullName}»', style: const TextStyle(fontSize: 15)),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'لطفاً رمز عبور اولیه جدید را برای این کاربر تعیین نمایید:',
-              style: TextStyle(fontSize: 13),
+      barrierDismissible: !isSubmitting,
+      builder: (ctx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: Row(
+              children: [
+                const Icon(Icons.lock_reset, color: Colors.amber),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'بازنشانی رمز عبور برای «${user.fullName}»',
+                    style: const TextStyle(fontSize: 15),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: passCtrl,
-              textDirection: TextDirection.ltr,
-              decoration: InputDecoration(
-                labelText: 'رمز عبور جدید',
-                prefixIcon: const Icon(Icons.password),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            content: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'لطفاً رمز عبور اولیه جدید را برای این کاربر تعیین نمایید:',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(height: 12),
+                  if (dialogError != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.red.shade300),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.error_outline, size: 18, color: Colors.red.shade800),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              dialogError!,
+                              style: TextStyle(fontSize: 12, color: Colors.red.shade800),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  TextFormField(
+                    controller: passCtrl,
+                    textDirection: TextDirection.ltr,
+                    decoration: InputDecoration(
+                      labelText: 'رمز عبور جدید',
+                      hintText: 'حداقل ۸ کاراکتر',
+                      helperText: 'رمز عبور باید حداقل ۸ کاراکتر باشد.',
+                      prefixIcon: const Icon(Icons.password),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    validator: (val) {
+                      if (val == null || val.trim().isEmpty) {
+                        return 'رمز عبور جدید را وارد نمایید';
+                      }
+                      if (val.trim().length < 8) {
+                        return 'رمز عبور باید حداقل ۸ کاراکتر باشد';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('انصراف'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final newPass = passCtrl.text.trim();
-              if (newPass.isEmpty) return;
-              final messenger = ScaffoldMessenger.of(context);
-              Navigator.pop(ctx);
+            actions: [
+              TextButton(
+                onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+                child: const Text('انصراف'),
+              ),
+              ElevatedButton(
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        if (!formKey.currentState!.validate()) return;
+                        final newPass = passCtrl.text.trim();
+                        setDialogState(() {
+                          isSubmitting = true;
+                          dialogError = null;
+                        });
 
-              final result = await ref
-                  .read(userManagementControllerProvider.notifier)
-                  .resetPassword(user.userId, newPass);
+                        final result = await ref
+                            .read(userManagementControllerProvider.notifier)
+                            .resetPassword(user.userId, newPass);
 
-              if (mounted) {
-                if (result.isSuccess) {
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text('رمز عبور کاربر «${user.fullName}» به «$newPass» بازنشانی شد.'),
-                      backgroundColor: const Color(0xFF0D9488),
-                    ),
-                  );
-                } else {
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(result.error.message),
-                      backgroundColor: Colors.red.shade700,
-                    ),
-                  );
-                }
-              }
-            },
-            child: const Text('ثبت بازنشانی'),
-          ),
-        ],
+                        if (!dialogCtx.mounted) return;
+
+                        if (result.isSuccess) {
+                          Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('رمز عبور کاربر «${user.fullName}» به «$newPass» بازنشانی شد.'),
+                                backgroundColor: const Color(0xFF0D9488),
+                              ),
+                            );
+                          }
+                        } else {
+                          setDialogState(() {
+                            isSubmitting = false;
+                            dialogError = result.error.message;
+                          });
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(result.error.message),
+                                backgroundColor: Colors.red.shade700,
+                              ),
+                            );
+                          }
+                        }
+                      },
+                child: isSubmitting
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('ثبت بازنشانی'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -251,9 +380,12 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
     final userCtrl = TextEditingController(text: user.username);
     final phoneCtrl = TextEditingController(text: user.phoneNumber);
     String selectedRole = user.role;
+    bool isSubmitting = false;
+    String? dialogError;
 
     showDialog(
       context: context,
+      barrierDismissible: !isSubmitting,
       builder: (ctx) => StatefulBuilder(
         builder: (dialogCtx, setDialogState) {
           return AlertDialog(
@@ -277,6 +409,29 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (dialogError != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.red.shade50,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.red.shade300),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.error_outline, size: 20, color: Colors.red.shade800),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                dialogError!,
+                                style: TextStyle(fontSize: 12, color: Colors.red.shade800),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     TextFormField(
                       controller: nameCtrl,
                       decoration: InputDecoration(
@@ -338,42 +493,64 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(ctx),
+                onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
                 child: const Text('انصراف'),
               ),
               ElevatedButton(
-                onPressed: () async {
-                  if (!formKey.currentState!.validate()) return;
-                  final messenger = ScaffoldMessenger.of(context);
-                  Navigator.pop(ctx);
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        if (!formKey.currentState!.validate()) return;
+                        setDialogState(() {
+                          isSubmitting = true;
+                          dialogError = null;
+                        });
 
-                  final result = await ref.read(userManagementControllerProvider.notifier).updateUser(
-                        userId: user.userId,
-                        username: userCtrl.text.trim(),
-                        fullName: nameCtrl.text.trim(),
-                        phoneNumber: phoneCtrl.text.trim(),
-                        role: selectedRole,
-                      );
+                        final result = await ref.read(userManagementControllerProvider.notifier).updateUser(
+                              userId: user.userId,
+                              username: userCtrl.text.trim(),
+                              fullName: nameCtrl.text.trim(),
+                              phoneNumber: phoneCtrl.text.trim(),
+                              role: selectedRole,
+                            );
 
-                  if (mounted) {
-                    if (result.isSuccess) {
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text('اطلاعات کاربر «${nameCtrl.text.trim()}» با موفقیت بروزرسانی شد.'),
-                          backgroundColor: const Color(0xFF0D9488),
+                        if (!dialogCtx.mounted) return;
+
+                        if (result.isSuccess) {
+                          Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('اطلاعات کاربر «${nameCtrl.text.trim()}» با موفقیت بروزرسانی شد.'),
+                                backgroundColor: const Color(0xFF0D9488),
+                              ),
+                            );
+                          }
+                        } else {
+                          setDialogState(() {
+                            isSubmitting = false;
+                            dialogError = result.error.message;
+                          });
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(result.error.message),
+                                backgroundColor: Colors.red.shade700,
+                              ),
+                            );
+                          }
+                        }
+                      },
+                child: isSubmitting
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
                         ),
-                      );
-                    } else {
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text(result.error.message),
-                          backgroundColor: Colors.red.shade700,
-                        ),
-                      );
-                    }
-                  }
-                },
-                child: const Text('ذخیره تغییرات'),
+                      )
+                    : const Text('ذخیره تغییرات'),
               ),
             ],
           );

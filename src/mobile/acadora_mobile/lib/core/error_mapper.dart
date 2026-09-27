@@ -20,7 +20,8 @@ class ErrorMapper {
     'auth.otp_expired':
         'کد تایید منقضی شده است. لطفاً مجدداً درخواست ارسال کد دهید.',
     'auth.otp_invalid': 'کد تایید وارد شده نادرست است.',
-    'auth.password_too_short': 'رمز عبور باید حداقل ۶ کاراکتر باشد.',
+    'auth.password_too_short': 'رمز عبور باید حداقل ۸ کاراکتر باشد.',
+    'user.password_too_short': 'رمز عبور باید حداقل ۸ کاراکتر باشد.',
     'auth.password_mismatch': 'رمز عبور و تکرار آن مطابقت ندارند.',
     'auth.invalid_old_password': 'رمز عبور فعلی نادرست است.',
     'register.rate_limited':
