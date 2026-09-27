@@ -195,7 +195,7 @@ class _SmartScheduleOptimizerScreenState extends ConsumerState<SmartScheduleOpti
                                 children: [
                                   const Icon(Icons.event, color: AcadoraTheme.primary, size: 18),
                                   const SizedBox(width: 6),
-                                  Text('${slot.dayOfWeek} ساعت ${slot.startTime} الی ${slot.endTime}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                  Text('${JalaliUtils.toPersianDayName(slot.dayOfWeek)} ساعت ${JalaliUtils.toPersianDigits(slot.startTime)} الی ${JalaliUtils.toPersianDigits(slot.endTime)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                                 ],
                               ),
                               Container(

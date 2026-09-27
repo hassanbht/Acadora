@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/jalali_utils.dart';
 import '../../../core/result.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/registration_detail_controller.dart';
@@ -77,7 +78,8 @@ class EnrollmentCard extends StatelessWidget {
             Text(v.classTitle ?? ''),
             if (v.teacherName != null) Text(l.reg_teacher(v.teacherName!)),
             if (v.branchName != null) Text('${l.reg_branch}: ${v.branchName}'),
-            if (v.schedule.isNotEmpty) Text('${l.reg_summary_schedule}: ${v.schedule.join('، ')}'),
+            if (v.schedule.isNotEmpty)
+              Text('${l.reg_summary_schedule}: ${v.schedule.map((sch) => JalaliUtils.formatScheduleString(sch)).join('، ')}'),
             if (v.startDateUtc != null) Text(l.enr_start(regDate(v.startDateUtc))),
             const Divider(),
             Text(l.enr_attendance, style: Theme.of(context).textTheme.titleSmall),

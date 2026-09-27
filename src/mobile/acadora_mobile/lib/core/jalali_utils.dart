@@ -14,16 +14,108 @@ class JalaliUtils {
     return '${jalali.year}/${_pad(jalali.month)}/${_pad(jalali.day)} - ${_pad(dateTime.hour)}:${_pad(dateTime.minute)}';
   }
 
+  /// نام روزهای هفته با ترتیب هفته ایرانی (شنبه=۰ تا جمعه=۶)
+  static const List<String> weekDayNamesPersian = [
+    'شنبه',
+    'یکشنبه',
+    'دوشنبه',
+    'سه‌شنبه',
+    'چهارشنبه',
+    'پنج‌شنبه',
+    'جمعه',
+  ];
+
+  /// تبدیل ورودی‌های مختلف (نام انگلیسی روز، اندیس ۰-۶، یا فینگلیش) به نام فارسی استاندارد
+  static String toPersianDayName(dynamic day) {
+    if (day == null) return '';
+    final s = day.toString().trim();
+    if (s.isEmpty) return '';
+
+    // اگر عدد یا رشته عددی باشد (اندیس ۰ تا ۶ هفته ایرانی)
+    final numVal = int.tryParse(toEnglishDigits(s));
+    if (numVal != null && numVal >= 0 && numVal < weekDayNamesPersian.length) {
+      return weekDayNamesPersian[numVal];
+    }
+
+    final lower = s.toLowerCase();
+    switch (lower) {
+      case 'saturday':
+      case 'sat':
+        return 'شنبه';
+      case 'sunday':
+      case 'sun':
+        return 'یکشنبه';
+      case 'monday':
+      case 'mon':
+        return 'دوشنبه';
+      case 'tuesday':
+      case 'tue':
+        return 'سه‌شنبه';
+      case 'wednesday':
+      case 'wed':
+        return 'چهارشنبه';
+      case 'thursday':
+      case 'thu':
+        return 'پنج‌شنبه';
+      case 'friday':
+      case 'fri':
+        return 'جمعه';
+      case 'shanbeh':
+        return 'شنبه';
+      case 'yekshanbeh':
+        return 'یکشنبه';
+      case 'doshanbeh':
+        return 'دوشنبه';
+      case 'seshanbeh':
+        return 'سه‌شنبه';
+      case 'chaharshanbeh':
+        return 'چهارشنبه';
+      case 'panjshanbeh':
+        return 'پنج‌شنبه';
+      case 'jomeh':
+      case 'joma':
+        return 'جمعه';
+      default:
+        for (final pName in weekDayNamesPersian) {
+          if (s == pName || s.contains(pName)) return s;
+        }
+        return s;
+    }
+  }
+
+  /// تبدیل هر رشته زمان‌بندی حاوی نام‌های انگلیسی روزهای هفته و ارقام لاتین به نام‌ها و ارقام فارسی
+  static String formatScheduleString(String schedule) {
+    if (schedule.isEmpty) return '';
+    var result = schedule;
+    final replacements = {
+      RegExp(r'\bSaturday\b', caseSensitive: false): 'شنبه',
+      RegExp(r'\bSunday\b', caseSensitive: false): 'یکشنبه',
+      RegExp(r'\bMonday\b', caseSensitive: false): 'دوشنبه',
+      RegExp(r'\bTuesday\b', caseSensitive: false): 'سه‌شنبه',
+      RegExp(r'\bWednesday\b', caseSensitive: false): 'چهارشنبه',
+      RegExp(r'\bThursday\b', caseSensitive: false): 'پنج‌شنبه',
+      RegExp(r'\bFriday\b', caseSensitive: false): 'جمعه',
+      RegExp(r'\bSat\b', caseSensitive: false): 'شنبه',
+      RegExp(r'\bSun\b', caseSensitive: false): 'یکشنبه',
+      RegExp(r'\bMon\b', caseSensitive: false): 'دوشنبه',
+      RegExp(r'\bTue\b', caseSensitive: false): 'سه‌شنبه',
+      RegExp(r'\bWed\b', caseSensitive: false): 'چهارشنبه',
+      RegExp(r'\bThu\b', caseSensitive: false): 'پنج‌شنبه',
+      RegExp(r'\bFri\b', caseSensitive: false): 'جمعه',
+    };
+    replacements.forEach((pattern, persianName) {
+      result = result.replaceAll(pattern, persianName);
+    });
+    return toPersianDigits(result);
+  }
+
   static String getTodayPersianString() {
     final j = Jalali.now();
     final monthNames = [
       '', 'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
       'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'
     ];
-    final dayNames = [
-      'شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنج‌شنبه', 'جمعه'
-    ];
-    final dayName = dayNames[j.weekDay - 1];
+    final dayName = weekDayNamesPersian[j.weekDay - 1];
     return '$dayName، ${toPersianDigits(j.day.toString())} ${monthNames[j.month]} ${toPersianDigits(j.year.toString())}';
   }
 

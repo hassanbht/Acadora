@@ -139,4 +139,47 @@ void main() {
       expect(JalaliUtils.validateEmail('invalid-email'), isNotNull);
     });
   });
+
+  group('Persian Day of Week & Schedule String Formatting Tests', () {
+    test('converts English day names to Persian day names', () {
+      expect(JalaliUtils.toPersianDayName('Saturday'), 'شنبه');
+      expect(JalaliUtils.toPersianDayName('saturday'), 'شنبه');
+      expect(JalaliUtils.toPersianDayName('Sunday'), 'یکشنبه');
+      expect(JalaliUtils.toPersianDayName('Monday'), 'دوشنبه');
+      expect(JalaliUtils.toPersianDayName('Tuesday'), 'سه‌شنبه');
+      expect(JalaliUtils.toPersianDayName('Wednesday'), 'چهارشنبه');
+      expect(JalaliUtils.toPersianDayName('Thursday'), 'پنج‌شنبه');
+      expect(JalaliUtils.toPersianDayName('Friday'), 'جمعه');
+    });
+
+    test('converts Iran week indices (0=Saturday..6=Friday) to Persian day names', () {
+      expect(JalaliUtils.toPersianDayName(0), 'شنبه');
+      expect(JalaliUtils.toPersianDayName(1), 'یکشنبه');
+      expect(JalaliUtils.toPersianDayName(2), 'دوشنبه');
+      expect(JalaliUtils.toPersianDayName(3), 'سه‌شنبه');
+      expect(JalaliUtils.toPersianDayName(4), 'چهارشنبه');
+      expect(JalaliUtils.toPersianDayName(5), 'پنج‌شنبه');
+      expect(JalaliUtils.toPersianDayName(6), 'جمعه');
+      expect(JalaliUtils.toPersianDayName('0'), 'شنبه');
+      expect(JalaliUtils.toPersianDayName('3'), 'سه‌شنبه');
+      expect(JalaliUtils.toPersianDayName('6'), 'جمعه');
+    });
+
+    test('preserves existing Persian day names', () {
+      expect(JalaliUtils.toPersianDayName('شنبه'), 'شنبه');
+      expect(JalaliUtils.toPersianDayName('سه‌شنبه'), 'سه‌شنبه');
+      expect(JalaliUtils.toPersianDayName('پنج‌شنبه'), 'پنج‌شنبه');
+    });
+
+    test('formatScheduleString replaces English days and converts digits to Persian', () {
+      expect(
+        JalaliUtils.formatScheduleString('Saturday 16:00–18:00'),
+        'شنبه ۱۶:۰۰–۱۸:۰۰',
+      );
+      expect(
+        JalaliUtils.formatScheduleString('Monday 10:00 - 12:00'),
+        'دوشنبه ۱۰:۰۰ - ۱۲:۰۰',
+      );
+    });
+  });
 }

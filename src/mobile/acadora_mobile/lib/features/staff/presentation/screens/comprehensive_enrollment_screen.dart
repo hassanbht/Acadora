@@ -1054,7 +1054,7 @@ class _ComprehensiveEnrollmentScreenState
                               const Icon(Icons.schedule,
                                   size: 14, color: Colors.blueGrey),
                               const SizedBox(width: 4),
-                              Text(c.scheduleTime,
+                              Text(JalaliUtils.formatScheduleString(c.scheduleTime),
                                   style: TextStyle(
                                       fontSize: 11,
                                       color: Colors.grey.shade700)),

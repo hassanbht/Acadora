@@ -245,7 +245,8 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
               Text(cls.branchName),
               if (cls.teacherName != null) Text(l.reg_teacher(cls.teacherName!)),
               if (cls.roomName != null) Text(l.reg_room(cls.roomName!)),
-              if (cls.schedule.isNotEmpty) Text(cls.schedule.join('، ')),
+              if (cls.schedule.isNotEmpty)
+                Text(cls.schedule.map((sch) => JalaliUtils.formatScheduleString(sch)).join('، ')),
               Text('${_date(cls.startDateUtc)}${cls.endDateUtc != null ? ' – ${_date(cls.endDateUtc)}' : ''}'),
               Text(l.reg_seats(cls.capacity, cls.availableSeats)),
               Text(_toman(l, cls.priceRials), style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -318,7 +319,11 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
       if (cls != null) ...[
         ListTile(title: Text(l.reg_course), subtitle: Text('${cls.courseTitle} — ${cls.levelTitle}')),
         ListTile(title: Text(l.reg_step_class), subtitle: Text('${cls.title} — ${cls.branchName}${cls.teacherName != null ? '\n${l.reg_teacher(cls.teacherName!)}' : ''}')),
-        if (cls.schedule.isNotEmpty) ListTile(title: Text(l.reg_summary_schedule), subtitle: Text(cls.schedule.join('، '))),
+        if (cls.schedule.isNotEmpty)
+          ListTile(
+            title: Text(l.reg_summary_schedule),
+            subtitle: Text(cls.schedule.map((sch) => JalaliUtils.formatScheduleString(sch)).join('، ')),
+          ),
       ],
       if (s.quote != null) _QuoteView(quote: s.quote!, toman: (r) => _toman(l, r), date: _date) else Text(l.reg_get_quote),
     ]);
