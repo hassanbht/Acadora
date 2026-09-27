@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Acadora.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20260924211851_init")]
+    [Migration("20260927172430_init")]
     partial class init
     {
         /// <inheritdoc />
@@ -70,12 +70,6 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<int>("CurrentValue")
                         .IsConcurrencyToken()
                         .HasColumnType("integer");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("bytea");
 
                     b.HasKey("TenantId");
 
@@ -234,6 +228,23 @@ namespace Acadora.Infrastructure.Migrations
                     b.HasIndex("TenantId");
 
                     b.ToTable("sync_command_log", (string)null);
+                });
+
+            modelBuilder.Entity("Acadora.Infrastructure.Persistence.TenantSequence", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("CurrentValue")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("TenantId", "Name");
+
+                    b.ToTable("tenant_sequence", (string)null);
                 });
 
             modelBuilder.Entity("Acadora.Modules.Academic.Domain.AcademyEvent", b =>
@@ -413,7 +424,10 @@ namespace Acadora.Infrastructure.Migrations
 
                     b.HasIndex("ClassSessionId");
 
-                    b.HasIndex("TenantId", "ClassSessionId", "StudentPersonId");
+                    b.HasIndex("TenantId", "ClassSessionId", "StudentPersonId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_attendance_record_session_student")
+                        .HasFilter("\"DeletedAtUtc\" IS NULL");
 
                     b.HasIndex("TenantId", "StudentPersonId", "Status");
 
@@ -1273,6 +1287,8 @@ namespace Acadora.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TenantId", "ClassGroupId", "Status");
+
                     b.ToTable("course_waitlist", (string)null);
                 });
 
@@ -1348,6 +1364,9 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("DeclinedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("DeletedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1421,6 +1440,9 @@ namespace Acadora.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("RegistrationId")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("RulesAccepted")
                         .HasColumnType("boolean");
 
@@ -1439,8 +1461,21 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<DateTime?>("SignedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("SignedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SignerPersonId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("StaffSignatureBase64")
                         .HasColumnType("text");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StatusReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("StudentBirthDateJalali")
                         .IsRequired()
@@ -1465,6 +1500,13 @@ namespace Acadora.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("TemplateKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int?>("TemplateVersion")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -1479,6 +1521,10 @@ namespace Acadora.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RegistrationId")
+                        .IsUnique()
+                        .HasFilter("\"RegistrationId\" IS NOT NULL");
 
                     b.HasIndex("TenantId", "ContractTrackingCode")
                         .IsUnique();
@@ -1527,6 +1573,9 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("RegistrationId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -1547,6 +1596,10 @@ namespace Acadora.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("RegistrationId")
+                        .IsUnique()
+                        .HasFilter("\"RegistrationId\" IS NOT NULL");
+
                     b.HasIndex("TenantId", "EnrolledAtUtc");
 
                     b.HasIndex("TenantId", "Status");
@@ -1554,6 +1607,11 @@ namespace Acadora.Infrastructure.Migrations
                     b.HasIndex("TenantId", "StudentPersonId");
 
                     b.HasIndex("TenantId", "ClassGroupId", "StudentPersonId");
+
+                    b.HasIndex("TenantId", "StudentPersonId", "ClassGroupId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_enrollment_active_student_class")
+                        .HasFilter("\"Status\" IN (1, 2) AND \"DeletedAtUtc\" IS NULL");
 
                     b.ToTable("enrollment", (string)null);
                 });
@@ -4556,6 +4614,9 @@ namespace Acadora.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique();
+
                     b.ToTable("referral_code", (string)null);
                 });
 
@@ -4604,6 +4665,219 @@ namespace Acadora.Infrastructure.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("refresh_token", (string)null);
+                });
+
+            modelBuilder.Entity("Acadora.Modules.Core.Domain.RegistrationApplication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ApplicationNumber")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime?>("ApprovedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("BasePrice")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Channel")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ClassGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ClassTitle")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("ContractId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CouponCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("CouponId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CourseLevelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CourseOfferingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CourseTitle")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomValuesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("DiscountAmount")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("DiscountAuthorizedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DiscountKind")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("DiscountPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<string>("DiscountReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("DiscountSource")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("EnrollmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("FinalAmount")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("GuardianPersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("HistoryJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<Guid>("InitiatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("InstallmentCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("InvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LevelTitle")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long>("MaterialFee")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("PayerPersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("PaymentPlan")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("PlacementTestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("RegistrationFee")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SignatureHash")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StatusReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("StudentPersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("SubmittedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("TeacherPersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("TotalAmount")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("WaitlistEntryId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.HasIndex("TenantId", "ApplicationNumber")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "PayerPersonId");
+
+                    b.HasIndex("TenantId", "StudentPersonId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_registration_referral_once_per_student")
+                        .HasFilter("\"DiscountKind\" = 4 AND \"Status\" NOT IN (5, 6) AND \"DeletedAtUtc\" IS NULL");
+
+                    b.HasIndex("TenantId", "BranchId", "CreatedAtUtc");
+
+                    b.HasIndex("TenantId", "ClassGroupId", "Status");
+
+                    b.HasIndex("TenantId", "StudentPersonId", "ClassGroupId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_registration_open_student_class")
+                        .HasFilter("\"Status\" IN (1, 2, 3, 7) AND \"DeletedAtUtc\" IS NULL");
+
+                    b.ToTable("registration", (string)null);
                 });
 
             modelBuilder.Entity("Acadora.Modules.Core.Domain.Room", b =>
@@ -4909,6 +5183,84 @@ namespace Acadora.Infrastructure.Migrations
                     b.ToTable("staff_time_log", (string)null);
                 });
 
+            modelBuilder.Entity("Acadora.Modules.Core.Domain.StoredFileRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("ClassGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)");
+
+                    b.Property<Guid?>("OwnerPersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Sha256Hash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UploadedByPersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UploadedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Visibility")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ClassGroupId");
+
+                    b.HasIndex("TenantId", "OwnerPersonId");
+
+                    b.ToTable("stored_file", (string)null);
+                });
+
             modelBuilder.Entity("Acadora.Modules.Core.Domain.StudentAccessEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5037,6 +5389,9 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<string>("GradeLevel")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("HomeBranchId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("InternalNotes")
                         .HasColumnType("text");
 
@@ -5058,6 +5413,10 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
+                    b.Property<string>("StudentNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -5066,8 +5425,14 @@ namespace Acadora.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TenantId", "HomeBranchId");
+
                     b.HasIndex("TenantId", "PersonId")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "StudentNumber")
+                        .IsUnique()
+                        .HasFilter("\"StudentNumber\" IS NOT NULL");
 
                     b.ToTable("student_profile", (string)null);
                 });
@@ -5946,7 +6311,10 @@ namespace Acadora.Infrastructure.Migrations
 
                     b.HasIndex("InvoiceId");
 
-                    b.HasIndex("TenantId", "InvoiceId", "InstallmentNumber");
+                    b.HasIndex("TenantId", "InvoiceId", "InstallmentNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_installment_invoice_number")
+                        .HasFilter("\"DeletedAtUtc\" IS NULL");
 
                     b.ToTable("installment", (string)null);
                 });
@@ -5986,6 +6354,12 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<long>("PaidAmount")
                         .HasColumnType("bigint");
 
+                    b.Property<long>("RefundedAmount")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("RegistrationId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -6002,6 +6376,10 @@ namespace Acadora.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RegistrationId")
+                        .IsUnique()
+                        .HasFilter("\"RegistrationId\" IS NOT NULL");
 
                     b.HasIndex("TenantId", "CreatedAtUtc");
 
@@ -6157,6 +6535,13 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<DateTime?>("DeletedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTime?>("GatewayCallbackAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("GatewayProvider")
                         .IsRequired()
                         .HasColumnType("text");
@@ -6191,6 +6576,13 @@ namespace Acadora.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("PaymentCode");
+
+                    b.HasIndex("PaymentCode", "GatewayProvider")
+                        .IsUnique()
+                        .HasDatabaseName("UX_payment_transaction_gateway_code")
+                        .HasFilter("\"PaymentCode\" IS NOT NULL");
+
                     b.HasIndex("TenantId", "CreatedAtUtc");
 
                     b.HasIndex("TenantId", "IdempotencyKey")
@@ -6224,8 +6616,15 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("DeletedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
 
                     b.Property<Guid>("InvoiceId")
                         .HasColumnType("uuid");
@@ -6233,9 +6632,16 @@ namespace Acadora.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("PaymentTransactionId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("RequestHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -6250,6 +6656,12 @@ namespace Acadora.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PaymentTransactionId");
+
+                    b.HasIndex("TenantId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("\"IdempotencyKey\" IS NOT NULL");
 
                     b.HasIndex("TenantId", "InvoiceId");
 
@@ -6538,6 +6950,69 @@ namespace Acadora.Infrastructure.Migrations
                     b.ToTable("teacher_payslip", (string)null);
                 });
 
+            modelBuilder.Entity("Acadora.Modules.Finance.Domain.TenantPaymentConfig", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ConnectedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CredentialHint")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EncryptedCredentials")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSandbox")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("LastVerifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MerchantDisplayName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Provider")
+                        .IsUnique()
+                        .HasFilter("\"DeletedAtUtc\" IS NULL");
+
+                    b.ToTable("tenant_payment_config", (string)null);
+                });
+
             modelBuilder.Entity("Acadora.Modules.Finance.Domain.WalletTransaction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6590,7 +7065,7 @@ namespace Acadora.Infrastructure.Migrations
                     b.HasOne("Acadora.Modules.Academic.Domain.ClassSession", null)
                         .WithMany("AttendanceRecords")
                         .HasForeignKey("ClassSessionId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -6608,7 +7083,7 @@ namespace Acadora.Infrastructure.Migrations
                     b.HasOne("Acadora.Modules.Academic.Domain.ClassGroup", null)
                         .WithMany("Sessions")
                         .HasForeignKey("ClassGroupId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -6725,7 +7200,7 @@ namespace Acadora.Infrastructure.Migrations
                     b.HasOne("Acadora.Modules.Finance.Domain.Invoice", null)
                         .WithMany("Installments")
                         .HasForeignKey("InvoiceId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -6734,7 +7209,7 @@ namespace Acadora.Infrastructure.Migrations
                     b.HasOne("Acadora.Modules.Finance.Domain.Invoice", null)
                         .WithMany("Items")
                         .HasForeignKey("InvoiceId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
