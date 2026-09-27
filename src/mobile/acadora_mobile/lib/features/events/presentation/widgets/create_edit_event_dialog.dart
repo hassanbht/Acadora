@@ -39,11 +39,49 @@ class _CreateEditEventDialogState extends ConsumerState<CreateEditEventDialog> {
   late String _currentDescription;
   late String _selectedTypeCode;
   String? _selectedBranchId;
+  RoomScheduleModel? _selectedRoom;
 
   List<BranchModel> _serverBranches = [];
   List<RoomScheduleModel> _serverRooms = [];
   bool _loadingLocations = false;
   bool _isSubmitting = false;
+
+  int get _currentCapacity =>
+      ThousandsSeparatorInputFormatter.toInt(_capacityCtrl.text, 0);
+
+  RoomScheduleModel? get _currentRoom {
+    final loc = _locationCtrl.text.trim();
+    if (loc.isEmpty) return null;
+    if (_selectedRoom != null &&
+        (loc == '${_selectedRoom!.roomName} (ظرفیت ${_selectedRoom!.capacity} نفر)' ||
+            loc == _selectedRoom!.roomName ||
+            loc.startsWith(_selectedRoom!.roomName))) {
+      return _selectedRoom;
+    }
+    for (final r in _serverRooms) {
+      if (loc == '${r.roomName} (ظرفیت ${r.capacity} نفر)' ||
+          loc == '${r.roomName} (ظرفیت: ${r.capacity} نفر)' ||
+          loc == r.roomName ||
+          loc.startsWith(r.roomName)) {
+        return r;
+      }
+    }
+    return null;
+  }
+
+  bool get _hasCapacityMismatch {
+    final room = _currentRoom;
+    final cap = _currentCapacity;
+    return room != null && room.capacity > 0 && cap > 0 && cap > room.capacity;
+  }
+
+  void _onCapacityChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _onLocationChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
@@ -54,9 +92,13 @@ class _CreateEditEventDialogState extends ConsumerState<CreateEditEventDialog> {
     _currentDescription = ev?.description ?? '';
     _instructorCtrl = TextEditingController(text: ev?.instructorNames ?? '');
     _locationCtrl = TextEditingController(text: ev?.locationDetails ?? '');
+    _locationCtrl.addListener(_onLocationChanged);
+
     _capacityCtrl = TextEditingController(
       text: JalaliUtils.formatNumber(ev?.capacity ?? 20, persianDigits: false),
     );
+    _capacityCtrl.addListener(_onCapacityChanged);
+
     _durationCtrl = TextEditingController(
       text: (ev?.durationHours ?? 4.0).toString(),
     );
@@ -82,6 +124,8 @@ class _CreateEditEventDialogState extends ConsumerState<CreateEditEventDialog> {
 
   @override
   void dispose() {
+    _capacityCtrl.removeListener(_onCapacityChanged);
+    _locationCtrl.removeListener(_onLocationChanged);
     _titleCtrl.dispose();
     _instructorCtrl.dispose();
     _locationCtrl.dispose();
@@ -324,6 +368,7 @@ class _CreateEditEventDialogState extends ConsumerState<CreateEditEventDialog> {
 
                     // ظرفیت و مدت زمان
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           child: TextField(
@@ -334,6 +379,9 @@ class _CreateEditEventDialogState extends ConsumerState<CreateEditEventDialog> {
                               labelText: 'تعداد نفرات (ظرفیت) *',
                               prefixIcon: const Icon(Icons.people_outline),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              errorText: _hasCapacityMismatch
+                                  ? 'بیشتر از ظرفیت اتاق (${_currentRoom!.capacity} نفر)'
+                                  : null,
                             ),
                           ),
                         ),
@@ -451,8 +499,18 @@ class _CreateEditEventDialogState extends ConsumerState<CreateEditEventDialog> {
                       decoration: InputDecoration(
                         labelText: 'محل برگزاری (اتاق / شعبه / لینک)',
                         hintText: 'انتخاب از شعب و اتاق‌های سرور یا ثبت دستی',
-                        prefixIcon: const Icon(Icons.place_outlined, color: Color(0xFF0D9488)),
+                        prefixIcon: Icon(
+                          _hasCapacityMismatch
+                              ? Icons.warning_amber_rounded
+                              : Icons.place_outlined,
+                          color: _hasCapacityMismatch
+                              ? Colors.red.shade700
+                              : const Color(0xFF0D9488),
+                        ),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        errorText: _hasCapacityMismatch
+                            ? 'ظرفیت اتاق (${_currentRoom!.capacity} نفر) کمتر از ظرفیت کارگاه ($_currentCapacity نفر) است'
+                            : null,
                         suffixIcon: _loadingLocations
                             ? const Padding(
                                 padding: EdgeInsets.all(12),
@@ -468,6 +526,34 @@ class _CreateEditEventDialogState extends ConsumerState<CreateEditEventDialog> {
                                 onSelected: (loc) {
                                   setState(() {
                                     _locationCtrl.text = loc;
+                                    final room = _serverRooms.where((r) =>
+                                        loc == '${r.roomName} (ظرفیت ${r.capacity} نفر)' ||
+                                        loc == r.roomName).firstOrNull;
+                                    if (room != null) {
+                                      _selectedRoom = room;
+                                      _selectedBranchId = room.branchId;
+                                      if (room.capacity > 0 &&
+                                          _currentCapacity > 0 &&
+                                          room.capacity < _currentCapacity) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              'هشدار: ظرفیت اتاق «${room.roomName}» (${room.capacity} نفر) کمتر از ظرفیت کارگاه ($_currentCapacity نفر) است.',
+                                            ),
+                                            backgroundColor: Colors.orange.shade800,
+                                            duration: const Duration(seconds: 4),
+                                          ),
+                                        );
+                                      }
+                                    } else {
+                                      final branch = _serverBranches
+                                          .where((b) => loc == 'شعبه ${b.name}')
+                                          .firstOrNull;
+                                      if (branch != null) {
+                                        _selectedBranchId = branch.branchId;
+                                      }
+                                      _selectedRoom = null;
+                                    }
                                   });
                                 },
                                 itemBuilder: (ctx) => [
@@ -525,27 +611,84 @@ class _CreateEditEventDialogState extends ConsumerState<CreateEditEventDialog> {
                                         style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey),
                                       ),
                                     ),
-                                    ..._serverRooms.map((r) => PopupMenuItem<String>(
-                                          value: '${r.roomName} (ظرفیت ${r.capacity} نفر)',
-                                          child: Row(
-                                            children: [
-                                              const Icon(Icons.meeting_room, size: 16, color: Color(0xFF0D9488)),
-                                              const SizedBox(width: 8),
-                                              Expanded(
-                                                child: Text(
-                                                  '${r.roomName} (ظرفیت ${r.capacity} نفر)',
-                                                  style: const TextStyle(fontSize: 13),
-                                                  overflow: TextOverflow.ellipsis,
+                                    ..._serverRooms.map((r) {
+                                      final isInsuff = r.capacity > 0 &&
+                                          _currentCapacity > 0 &&
+                                          r.capacity < _currentCapacity;
+                                      return PopupMenuItem<String>(
+                                        value: '${r.roomName} (ظرفیت ${r.capacity} نفر)',
+                                        child: Row(
+                                          children: [
+                                            Icon(Icons.meeting_room,
+                                                size: 16,
+                                                color: isInsuff
+                                                    ? Colors.red.shade700
+                                                    : const Color(0xFF0D9488)),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                '${r.roomName} (ظرفیت ${r.capacity} نفر)',
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  color: isInsuff
+                                                      ? Colors.red.shade700
+                                                      : null,
+                                                  fontWeight: isInsuff
+                                                      ? FontWeight.bold
+                                                      : FontWeight.normal,
+                                                ),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                            if (isInsuff)
+                                              Padding(
+                                                padding: const EdgeInsets.only(right: 4),
+                                                child: Tooltip(
+                                                  message: 'ظرفیت اتاق کمتر از کارگاه است',
+                                                  child: Icon(
+                                                    Icons.warning_amber_rounded,
+                                                    size: 16,
+                                                    color: Colors.red.shade700,
+                                                  ),
                                                 ),
                                               ),
-                                            ],
-                                          ),
-                                        )),
+                                          ],
+                                        ),
+                                      );
+                                    }),
                                   ],
                                 ],
                               ),
                       ),
                     ),
+                    if (_hasCapacityMismatch)
+                      Container(
+                        margin: const EdgeInsets.only(top: 8, bottom: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.red.shade50,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.red.shade300),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.warning_amber_rounded,
+                                color: Colors.red.shade800, size: 22),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'هشدار گنجایش: ظرفیت اتاق انتخابی «${_currentRoom!.roomName}» (${_currentRoom!.capacity} نفر) کمتر از ظرفیت کارگاه ($_currentCapacity نفر) است. لطفاً اتاقی با گنجایش مناسب انتخاب کنید یا ظرفیت کارگاه را کاهش دهید.',
+                                style: TextStyle(
+                                  color: Colors.red.shade900,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     const SizedBox(height: 18),
 
                     // توضیحات و سرفصل‌ها با استفاده از ویرایشگر متن غنی (Quill Rich Text)
@@ -611,11 +754,34 @@ class _CreateEditEventDialogState extends ConsumerState<CreateEditEventDialog> {
       return;
     }
 
+    final capacity =
+        ThousandsSeparatorInputFormatter.toInt(_capacityCtrl.text, 20);
+    if (capacity <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ظرفیت کارگاه باید بزرگتر از صفر باشد')),
+      );
+      return;
+    }
+
+    final room = _currentRoom;
+    if (room != null && room.capacity > 0 && capacity > room.capacity) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'خطای گنجایش: ظرفیت اتاق انتخابی «${room.roomName}» (${room.capacity} نفر) کمتر از ظرفیت کارگاه ($capacity نفر) است. لطفاً اتاق بزرگ‌تری انتخاب فرمایید یا ظرفیت کارگاه را کاهش دهید.',
+          ),
+          backgroundColor: Colors.red.shade700,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+      return;
+    }
+
     setState(() => _isSubmitting = true);
 
-    final capacity = ThousandsSeparatorInputFormatter.toInt(_capacityCtrl.text, 20);
     final durationHours = double.tryParse(_durationCtrl.text.trim()) ?? 4.0;
-    final priceTomans = ThousandsSeparatorInputFormatter.toInt(_priceCtrl.text, 0);
+    final priceTomans =
+        ThousandsSeparatorInputFormatter.toInt(_priceCtrl.text, 0);
     final instructors = _instructorCtrl.text.trim();
     final location = _locationCtrl.text.trim();
     final description = _currentDescription.trim();
@@ -665,10 +831,14 @@ class _CreateEditEventDialogState extends ConsumerState<CreateEditEventDialog> {
 
       if (mounted) {
         setState(() => _isSubmitting = false);
-        Navigator.pop(context);
+        if (res.isSuccess) {
+          Navigator.pop(context);
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(res.isSuccess ? 'کارگاه با موفقیت به‌روزرسانی شد' : 'خطا: ${res.error.message}'),
+            content: Text(res.isSuccess
+                ? 'کارگاه با موفقیت به‌روزرسانی شد'
+                : 'خطا: ${res.error.message}'),
             backgroundColor: res.isSuccess ? Colors.green : Colors.red,
           ),
         );
@@ -690,10 +860,14 @@ class _CreateEditEventDialogState extends ConsumerState<CreateEditEventDialog> {
 
       if (mounted) {
         setState(() => _isSubmitting = false);
-        Navigator.pop(context);
+        if (res.isSuccess) {
+          Navigator.pop(context);
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(res.isSuccess ? 'کارگاه جدید با موفقیت ایجاد شد' : 'خطا: ${res.error.message}'),
+            content: Text(res.isSuccess
+                ? 'کارگاه جدید با موفقیت ایجاد شد'
+                : 'خطا: ${res.error.message}'),
             backgroundColor: res.isSuccess ? Colors.green : Colors.red,
           ),
         );
