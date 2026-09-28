@@ -57,9 +57,9 @@
 | # | Fix | Findings |
 |---|---|---|
 | 3.1 | Role-specific DTOs: mask national codes for non-staff; remove signatures from general DTOs (dedicated audited endpoint); strip internal notes, attendee phones, teacher mobiles, leave reasons for non-reviewers | 04 §9 |
-| 3.2 | Stop serialising `PasswordHash`/`NationalCode` into audit payloads | M-17 |
+| 3.2 | Stop serialising `PasswordHash`/`NationalCode` into audit payloads — **done in Phase 7** (sanitizer covers entity property names; rows written earlier still contain them: policy decision) | M-17 |
 | 3.3 | Never return online-classroom API key/JWT secret or webhook secrets to clients | M-22, M-15 |
-| 3.4 | `/healthz/*` minimal output; Swagger only in Development; restrict CORS | L-11, M-18 |
+| 3.4 | `/healthz/*` minimal output; Swagger only in Development; restrict CORS — **done in Phase 7** | L-11, M-18 |
 
 ## Phase 4 — Attendance integrity and offline sync (the only allowed offline feature)
 
@@ -146,3 +146,22 @@ Implement per `09-payroll-readiness.md` §5 (items 1–13), starting with line-i
 - Replace direct `DateTime.UtcNow` with `IClock` (rule 3); money columns `numeric(18,0)` (DB-M5).
 - Real SMS provider and OTP delivery; Serilog/Sentry; CI pipeline; `/version` and `/app/min-version`.
 - OPTIONAL RECOMMENDATION: `OrganizationAdmin` role for B2B self-service (not in current spec).
+
+## Phase 7 — Pilot launch & operational hardening (status 2026-09-27)
+
+Done (with evidence in `docs/PRODUCTION-READINESS.md`): fail-fast production configuration; explicit migration step
+and pending-migration gate; real readiness probes; correlation ids + JSON logs; webhook retry/dead-letter; payment
+environment separation; required gateway master key with rotation; real Kavenegar adapter; persistent storage
+volume; Dockerfile/compose repair (schema.sql init conflict); backup + verified restore scripts and drill; CI
+workflow; audit sanitizer (3.2); probes/Swagger/CORS (3.4); 13 legacy Flutter failures resolved (2 real UI bugs fixed).
+
+Remaining, in order:
+
+1. **Owner:** revoke/rotate the Firebase service-account key, the 5 LLM keys from `opencode.json`, and every JWT/DB
+   secret that ever lived in `appsettings.json`. Then decide on the Git history rewrite (force-push).
+2. **Owner/infra:** provision staging and pilot hosts (TLS proxy, backups off-host, uptime and log alerting).
+3. **Owner:** Kavenegar account + approved `otp-login` template; verify real OTP delivery on staging.
+4. **Business:** select the pilot academy and its accounts; define backup schedule, RPO/RTO and retention (POLICY DECISION REQUIRED).
+5. **External:** real SizPay terminal test (§12 procedure); until then no real-money SizPay traffic.
+6. Flutter production build (signing, per-environment API URL / Firebase project) and a device test of the payment return.
+7. Performance baseline on the pilot host.

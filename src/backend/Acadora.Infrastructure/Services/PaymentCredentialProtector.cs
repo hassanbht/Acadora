@@ -7,16 +7,33 @@ namespace Acadora.Infrastructure.Services;
 
 /// <summary>
 /// AES-256-GCM encryption provider for per-tenant payment gateway secrets.
-/// Reads master key from <c>PaymentGateway:EncryptionKey</c> (SHA-256 derived for 256-bit key size).
+/// Phase 7: the master key comes only from <c>PaymentGateway:EncryptionKey</c> (SHA-256 derived to 256 bits). There is
+/// no built-in default any more — the Phase 5 fallback literal was committed to the repository, so anything encrypted
+/// with it must be treated as exposed. <c>PaymentGateway:PreviousEncryptionKey</c> (optional) is accepted for
+/// decryption only, so the key can be rotated: new values are always written with the current key and re-saving a
+/// configuration re-encrypts it (docs/operations-runbook.md §Gateway credential rotation).
 /// </summary>
 public sealed class PaymentCredentialProtector : IPaymentCredentialProtector
 {
+    public const string KeySetting = "PaymentGateway:EncryptionKey";
+    public const string PreviousKeySetting = "PaymentGateway:PreviousEncryptionKey";
+
     private readonly byte[] _key;
+    private readonly byte[]? _previousKey;
 
     public PaymentCredentialProtector(IConfiguration configuration)
+        : this(configuration[KeySetting] ?? throw new InvalidOperationException(
+                   $"Required secret '{KeySetting}' is not configured (environment variable 'PaymentGateway__EncryptionKey')."),
+               configuration[PreviousKeySetting])
     {
-        var rawKey = configuration["PaymentGateway:EncryptionKey"] ?? "Acadora_Phase5_Default_Payment_Secret_Key_2026";
+    }
+
+    public PaymentCredentialProtector(string rawKey, string? previousRawKey = null)
+    {
+        if (string.IsNullOrWhiteSpace(rawKey))
+            throw new InvalidOperationException($"'{KeySetting}' must not be empty.");
         _key = SHA256.HashData(Encoding.UTF8.GetBytes(rawKey));
+        _previousKey = string.IsNullOrWhiteSpace(previousRawKey) ? null : SHA256.HashData(Encoding.UTF8.GetBytes(previousRawKey));
     }
 
     public PaymentCredentialProtector(byte[] key256Bit)
@@ -67,17 +84,25 @@ public sealed class PaymentCredentialProtector : IPaymentCredentialProtector
             Buffer.BlockCopy(combined, nonceLen, tag, 0, tagLen);
             Buffer.BlockCopy(combined, nonceLen + tagLen, cipher, 0, cipherLen);
 
-            var plainBytes = new byte[cipherLen];
-            using var aesGcm = new AesGcm(_key, AesGcm.TagByteSizes.MaxSize);
-            aesGcm.Decrypt(nonce, cipher, tag, plainBytes);
-
-            return Encoding.UTF8.GetString(plainBytes);
+            return TryDecrypt(_key, nonce, cipher, tag)
+                ?? (_previousKey != null ? TryDecrypt(_previousKey, nonce, cipher, tag) : null);
         }
-        catch (CryptographicException)
+        catch (FormatException)
         {
             return null;
         }
-        catch (FormatException)
+    }
+
+    private static string? TryDecrypt(byte[] key, byte[] nonce, byte[] cipher, byte[] tag)
+    {
+        try
+        {
+            var plainBytes = new byte[cipher.Length];
+            using var aesGcm = new AesGcm(key, AesGcm.TagByteSizes.MaxSize);
+            aesGcm.Decrypt(nonce, cipher, tag, plainBytes);
+            return Encoding.UTF8.GetString(plainBytes);
+        }
+        catch (CryptographicException)
         {
             return null;
         }

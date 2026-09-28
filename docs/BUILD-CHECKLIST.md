@@ -571,4 +571,41 @@
   - تست‌های دیتابیس و کانتینر PostgreSQL 16: **پاس کامل (Up/Down/Up و RLS و ایزولاسیون)**.
   - تست‌های Flutter Mobile: **۲۶۸ پاس / ۱۳ خطای از پیش موجود** (بدون حتی یک خطای جدید).
 
+---
 
+## فاز ۷: راه‌اندازی آزمایشی (Pilot)، پایش عملیاتی و استقرار پروداکشن (Phase 7)
+> منبع: `Document/Acadora — Phase 7_ Pilot Launch, Operational Monitoring & Production Deployment.md`.
+> مستندات: `docs/PRODUCTION-READINESS.md` (مدرک هر آیتم)، `docs/deployment-environments.md`، `docs/operations-runbook.md`.
+> **وضعیت کلی: BLOCKED برای Pilot** (نیازمند اقدام مالک/زیرساخت؛ جزئیات پایین).
+
+- [x] **P0 امنیت و اسرار**:
+  - اسکن غیرچاپی درخت کاری + کل تاریخچه (۲٬۲۹۵ blob). کلید Firebase در 7f57816 **هرگز چرخش نیافته** (نسخهٔ محلی ignore‌شده عین نسخهٔ تاریخچه است). کلیدهای LLM در `opencode.json` در HEAD بودند → `git rm --cached` و `.gitignore`. کلید JWT و رمز DB تاریخی ← نیازمند چرخش.
+  - کلید Firebase دیگر به خروجی build/publish و image راه ندارد (csproj `Content Remove` + `.dockerignore`).
+  - اسکن gitleaks در CI (`.gitleaks.toml`) — درخت فعلی: بدون نشت؛ کنترل منفی (کلید جعلی کاشته‌شده) شناسایی شد.
+  - کلید اصلی رمزنگاری اعتبارنامهٔ درگاه الزامی شد (پیش‌فرض commit‌شده حذف شد) + مسیر چرخش `PreviousEncryptionKey`.
+  - Sanitizer لاگ ممیزی: `PasswordHash`/`NationalCode`/اعتبارنامه‌ها دیگر در `audit_log` ذخیره نمی‌شوند (M-17).
+  - OTP با `RandomNumberGenerator`؛ Swagger بیرون از Development خاموش و در Production ممنوع؛ CORS فقط از `Cors:AllowedOrigins`؛ پاسخ ۵۰۰ بدون متن Exception و با `correlationId`.
+  - [ ] **اقدام مالک:** ابطال/چرخش کلید Firebase در Google Cloud IAM، ابطال ۵ کلید LLM، چرخش JWT/DB در هر محیط؛ تصمیم دربارهٔ بازنویسی تاریخچهٔ Git (force-push).
+- [x] **P1 تست‌های قدیمی فلاتر (۱۳ مورد)**: همه رفع شد → **۲۸۱ پاس / ۰ خطا**؛ `flutter analyze` بدون مورد. دو باگ واقعی UI اصلاح شد (`EquipmentLoanManagerScreen` فهرست Provider را نمی‌دید؛ ثبت‌نام ناموفق در `ComprehensiveEnrollmentScreen` هیچ پیامی نشان نمی‌داد). طبقه‌بندی هر تست در `PRODUCTION-READINESS.md`.
+- [ ] **P2 سیزپی واقعی**: `BLOCKED — external terminal access required`. تست قطعی درگاه اضافه شد (قطع هنگام آغاز ← بدون تسویه؛ timeout هنگام Confirm ← callback تأخیری دقیقاً یک بار تسویه).
+- [x] **P3/P4 محیط‌ها و پیکربندی پروداکشن**:
+  - `ProductionConfiguration`: نبود/ناامن بودن SMS، Storage، PublicBaseUrl (https در Production)، Firebase، `RequireRlsEnforcedRole`، Swagger ← API بالا نمی‌آید.
+  - `PaymentEnvironmentPolicy`: Production پیکربندی Sandbox را نمی‌پذیرد؛ Staging پیکربندی Live را فقط با `AllowLiveTransactions=true`.
+  - [ ] میزبان واقعی Staging/Pilot وجود ندارد (پیکربندی Staging روی localhost تمرین شد).
+- [x] **P4 دیتابیس و مهاجرت**:
+  - API بیرون از Development مهاجرت نمی‌کند و با migration معوق بالا نمی‌آید؛ گام صریح `acadora-migrate` (پروفایل compose) با نقش مالک. خطای مهاجرت دیگر بلعیده نمی‌شود.
+  - رفع تعارض `db/schema.sql` در initdb (روی PG16 تمیز خودش شکست می‌خورد و با EF تداخل داشت).
+  - تست: زنجیرهٔ کامل ۷ مهاجرت روی PG16 تمیز + دروازهٔ «بدون مهاجرت ضمنی» (`Phase7MigrationDeploymentTests`).
+- [x] **P4 پشتیبان و بازیابی**: `db/ops/backup.sh`، `restore-verify.sh`، `integrity.sql` (اثرانگشت بدون PII: شمارش‌ها، جمع ریالی، invariantها). تمرین خودکار `Phase7BackupRestoreDrillTests` با دادهٔ واقعی API روی PG16: اثرانگشت یکسان، invariantها صفر، dump خراب رد می‌شود. [ ] زمان‌بندی/محل نگهداری/RPO/RTO: **POLICY DECISION REQUIRED**.
+- [x] **P5–P8 سلامت، لاگ، پایش، هشدار**: `/healthz/ready` واقعی (DB، migration معوق، Storage) و `/health/ready` جعلی حذف شد؛ `/healthz/live` نسخه/commit/build/آخرین migration؛ `/healthz/outbox` پیام‌های dead-letter. لاگ JSON با scope (`CorrelationId`، `TenantId`، `UserId`)؛ یک سازوکار Correlation. تعریف هشدارها با شدت. [ ] سامانهٔ ارسال هشدار (uptime/log alerting) مستقر نیست.
+- [x] **P7 کارهای پس‌زمینه و Webhook**: خرابی تحویل Webhook قبلاً «موفق» علامت می‌خورد و گم می‌شد → اکنون Retry ×۵، dead-letter، لاگ، شناسهٔ تحویل پایدار. یادآوری قسط با دوبار اجرا فقط یک پیام (تست).
+- [x] **P14 Storage**: فایل‌ها داخل کانتینر ذخیره می‌شدند و با هر استقرار از بین می‌رفتند → volume صریح `acadora_storage`.
+- [x] **P15 پیامک**: پروداکشن هیچ ارائه‌دهندهٔ SMS نداشت (OTP به Mock درون‌حافظه‌ای) → آداپتور واقعی Kavenegar؛ Mock در Production ممنوع؛ شکست ارسال OTP ← `503 otp.delivery_failed`. [ ] تحویل واقعی نیازمند حساب Kavenegar و الگوی `otp-login`.
+- [x] **P16 CI/CD و Artifact**: `.github/workflows/ci.yml` (build، تست دامنه/API/PostgreSQL، اسکریپت migration، Flutter analyze/test، gitleaks، image با ردیابی نسخه). Dockerfile اصلاح شد (`Acadora.slnx`، base image پایدار، کاربر غیر root، curl برای healthcheck، build-arg نسخه/commit).
+- [x] **P17 Rollback و DR (تمرین‌شده روی compose)**: قطع DB → 503 → بازیابی خودکار؛ crash پردازه → راه‌اندازی مجدد خودکار؛ استقرار بد (Production + Mock) ← توقف با پیام روشن ← rollback سالم.
+- [x] **P18/P19 Runbook و چک‌لیست آمادگی**: `docs/operations-runbook.md`، `docs/PRODUCTION-READINESS.md`، `docs/deployment-environments.md`.
+- [ ] **P12 Pilot**: آکادمی Pilot انتخاب نشده (تصمیم کسب‌وکار)؛ ثبت‌نام/پرداخت/حضور Pilot و Baseline کارایی ← BLOCKED.
+- [x] **P21 رگرسیون نهایی**:
+  - Backend API (شامل PostgreSQL 16، RLS، migration، پشتیبان/بازیابی): **۳۶۶ پاس / ۰ خطا** (مبنای فاز ۶: ۳۳۱)
+  - Domain: **۲۹۰ پاس / ۰ خطا** (مبنای فاز ۶: ۲۸۶)
+  - Flutter: **۲۸۱ پاس / ۰ خطا** (۱۳ خطای قدیمی رفع شد؛ خطای جدید: ۰)

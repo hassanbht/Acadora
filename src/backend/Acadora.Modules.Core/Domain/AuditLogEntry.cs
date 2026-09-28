@@ -71,7 +71,11 @@ public static class AuditSanitizer
     private static readonly string[] SensitiveKeys =
     {
         "password", "pass", "token", "otp", "code", "secret", "apikey",
-        "cardnumber", "card_number", "pan", "cvv", "cvv2", "pin"
+        "cardnumber", "card_number", "pan", "cvv", "cvv2", "pin",
+        // Phase 7 (§35): keys are matched exactly, so entity property names that the audit interceptor serializes
+        // (AppUser.PasswordHash, Person.NationalCode, …) were stored and returned by /api/v1/audit/logs unredacted.
+        "passwordhash", "codehash", "tokenhash", "refreshtoken", "fcmtoken", "nationalcode", "national_code",
+        "encryptedcredentials", "secretkey", "signkey", "keydata", "cardnumbermasked"
     };
 
     // Regex for 16-digit card numbers: 1234-5678-9012-3456 or 1234567890123456

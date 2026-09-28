@@ -44,6 +44,7 @@ Account Ledger + Invoice State + Registration Approved + Enrollment
 - کلیدهای خام درگاه (مانند `MerchantID`، `TerminalID`، `SignKey` یا `ApiKey`) هرگز به صورت متن خام در دیتابیس ذخیره نمی‌شوند.
 - اینترفیس `IPaymentCredentialProtector` وظیفه رمزنگاری با استاندارد Authenticated Encryption (AES-256-GCM همراه با Nonce 96-بیتی و Auth Tag 128-بیتی) را بر عهده دارد.
 - هیچ متد API، لاگ سرور، لاگ خطا، یا خروجی DTO مجاز به بازگرداندن کلید خام نیست و تنها `CredentialHint` نمایش داده می‌شود.
+- **فاز ۷ — مدیریت کلید اصلی:** کلید `PaymentGateway:EncryptionKey` (در compose: `PAYMENT_ENCRYPTION_KEY`) الزامی است و مقدار پیش‌فرض ندارد. تا پیش از فاز ۷، نبودِ کلید بی‌صدا به یک رشتهٔ ثابتِ commit‌شده در ریپو برمی‌گشت و docker-compose هم این کلید را تنظیم نمی‌کرد. بنابراین هر اعتبارنامه‌ای که در آن استقرارها ذخیره شده، عملاً با کلیدی عمومی رمز شده است. چرخش کلید: `PaymentGateway:PreviousEncryptionKey` فقط برای رمزگشایی پذیرفته می‌شود، هر ذخیرهٔ مجدد با کلید جدید رمز می‌شود (`docs/operations-runbook.md` §15).
 
 ---
 
@@ -106,3 +107,17 @@ Account Ledger + Invoice State + Registration Approved + Enrollment
 - کلاینت فلاتر از طریق اندپوینت معتبر سرور (`GET /api/v1/payments/status`) وضعیت قطعی تراکنش را استعلام می‌نماید.
 - هیچ پارامتر بازگشتی در مرورگر یا URL بازگشتی به عنوان مدرک موفقیت پرداخت پذیرفته نمی‌شود.
 - هنگام بازگشت کاربر از مرورگر به محیط اپلیکیشن (Foreground Resume)، برنامه به صورت خودکار وضعیت آخرین تلاش پرداخت را از سرور واکشی می‌کند.
+
+## ۷. جداسازی محیط پرداخت (فاز ۷)
+
+`Payments/PaymentEnvironmentPolicy.cs` هم هنگام ذخیرهٔ پیکربندی درگاه (`409`) و هم هنگام هر آغاز پرداخت (`503`) اعمال می‌شود:
+
+| محیط | پیکربندی Sandbox مستأجر | پیکربندی واقعی (Live) |
+|---|---|---|
+| Development / Testing | مجاز | مجاز |
+| Staging و هر محیط غیرمحلی غیر از Production | مجاز | ممنوع (`payment.live_config_outside_production`) مگر `PaymentGateway:AllowLiveTransactions=true` |
+| Production | ممنوع (`payment.sandbox_config_in_production`) | مجاز |
+
+- درگاه سندباکس محلی فقط در Development/Testing در دسترس است (بدون تغییر).
+- **آزمون واقعی سیزپی: `BLOCKED — external terminal access required`.** تست‌های سرور جعلی به‌عنوان مدرک پذیرفته نمی‌شوند و تراکنش واقعی سیزپی تا گذراندن آزمون ترمینال واقعی محدود می‌ماند.
+- رفتار هنگام قطعی درگاه (تست فاز ۷): اگر درگاه هنگام آغاز در دسترس نباشد، تسویه‌ای انجام نمی‌شود و تلاش بعدی ممکن است. اگر Confirm به timeout بخورد، تسویه‌ای انجام نمی‌شود و callbackهای تأخیری بعد از بازگشت درگاه **دقیقاً یک بار** تسویه می‌کنند.

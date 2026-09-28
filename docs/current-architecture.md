@@ -101,3 +101,33 @@ This document is the authoritative architectural reference for Acadora following
      - Settle Invoice & mark Installment as Paid
      - Activate Enrollment
 ```
+
+---
+
+## 3. Operational Map (Phase 7)
+
+```
+Application (acadora-api, .NET 10, one replica, non-root, JSON logs + CorrelationId/TenantId/UserId scopes)
+ ↓
+Database (PostgreSQL 16, acadora_app NOBYPASSRLS; RLS forced; schema only via the explicit acadora-migrate step)
+ ↓
+External providers (per tenant: SizPay / PayPing; Kavenegar SMS/OTP; Firebase FCM optional; tenant webhook receivers)
+ ↓
+Background jobs (in-process: Outbox 5 s → webhooks with retry ×5 + dead-letter; reminders 5 min; waitlist expiry 5 min)
+ ↓
+Notifications (NotificationMessage rows → push/SMS adapters; reminders de-duplicated by TemplateKey)
+ ↓
+Storage (acadora_storage volume → /var/lib/acadora/storage; signed URLs; readiness checks it is writable)
+ ↓
+Monitoring (/healthz/live build info, /healthz/ready DB + migrations + storage, /healthz/outbox dead-letters)
+ ↓
+Backup (db/ops/backup.sh: dump + sha256 + PII-free fingerprint + meta)
+ ↓
+Recovery (db/ops/restore-verify.sh into an isolated DB, fingerprint compare; runbook §7)
+```
+
+Deployment model, fail-fast settings and environment separation: `docs/deployment-environments.md`. Procedures:
+`docs/operations-runbook.md`. Go-live evidence: `docs/PRODUCTION-READINESS.md`.
+
+`db/schema.sql` is a design document only. It is no longer run by docker `initdb`: it fails on a clean
+PostgreSQL 16 and conflicts with the EF migrations, which are the only schema source of truth.

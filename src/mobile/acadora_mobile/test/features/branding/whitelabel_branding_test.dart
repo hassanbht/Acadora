@@ -25,7 +25,7 @@ void main() {
           findsOneWidget);
       expect(find.text('انتخاب پالت رنگ سازمانی آموزشگاه (Theme Presets)'),
           findsOneWidget);
-      expect(find.text('فیروزه‌ای '), findsOneWidget);
+      expect(find.text('فیروزه‌ای'), findsOneWidget);
       expect(find.text('لاجوردی سلطنتی'), findsOneWidget);
       expect(find.text('ذخیره و اعمال تنظیمات برندینگ'), findsOneWidget);
     });

@@ -44,6 +44,9 @@ class ErrorMapper {
     'me.not_teacher': 'حساب شما به پرونده مدرس متصل نیست.',
     'guardian.child_not_found': 'این هنرجو در فهرست فرزندان شما نیست.',
     'identity.person_not_linked': 'حساب شما به پرونده شخص متصل نیست.',
+    // Phase 6 — legacy registration edit retired (same text as reg_err_not_editable)
+    'registration.not_editable': 'این مورد قابل ویرایش نیست.',
+    'registration.legacy_edit_retired': 'این مورد قابل ویرایش نیست.',
   };
 
   static String mapToMessage(String code, [String? fallback]) {

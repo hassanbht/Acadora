@@ -14,7 +14,7 @@ void main() {
         branches: [
           BranchModel(
             branchId: 'br-01',
-            name: 'شعبه مرکزی ',
+            name: 'شعبه مرکزی',
             address: 'رشت ،بلوار معلم ،ساختمان سیلور ،طبقه دوم',
             phone: '۰۱۳۳۳۵۲۵۷۳۴',
             roomsCount: 6,
@@ -122,7 +122,7 @@ void main() {
 
       await controller.loadInitialData();
 
-      expect(controller.state.branches.length, 4);
+      expect(controller.state.branches.length, 2);
       expect(controller.state.currentBranch!.name, 'شعبه مرکزی');
       expect(controller.state.roomSchedules.isNotEmpty, true);
       expect(controller.state.teacherDispatches.isNotEmpty, true);

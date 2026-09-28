@@ -49,7 +49,7 @@ public sealed class OutboxProcessorBackgroundService : BackgroundService
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 var webhooks = scope.ServiceProvider.GetRequiredService<WebhookDispatcherEngine>();
 
-                await ProcessPendingMessagesAsync(db, webhooks, stoppingToken);
+                await ProcessPendingMessagesAsync(db, webhooks, stoppingToken, _logger);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
@@ -62,7 +62,7 @@ public sealed class OutboxProcessorBackgroundService : BackgroundService
         _logger.LogInformation("Outbox Processor Service stopped.");
     }
 
-    public static async Task<int> ProcessPendingMessagesAsync(AppDbContext db, WebhookDispatcherEngine webhooks, CancellationToken ct = default)
+    public static async Task<int> ProcessPendingMessagesAsync(AppDbContext db, WebhookDispatcherEngine webhooks, CancellationToken ct = default, ILogger? logger = null)
     {
         var nowUtc = DateTime.UtcNow;
 
@@ -93,6 +93,13 @@ public sealed class OutboxProcessorBackgroundService : BackgroundService
             {
                 message.RetryCount++;
                 message.ErrorMessage = ex.Message;
+                // Phase 7 (§30): a failed delivery is never silent. Retries exhausted = dead-lettered (/healthz/outbox).
+                if (message.RetryCount >= MaxRetryLimit)
+                    logger?.LogError("Outbox message {OutboxMessageId} ({EventType}, tenant {TenantId}) dead-lettered after {RetryCount} attempts: {ErrorType}",
+                        message.Id, message.EventType, message.TenantId, message.RetryCount, ex.GetType().Name);
+                else
+                    logger?.LogWarning("Outbox message {OutboxMessageId} ({EventType}, tenant {TenantId}) failed, attempt {RetryCount}/{MaxRetry}: {ErrorType}",
+                        message.Id, message.EventType, message.TenantId, message.RetryCount, MaxRetryLimit, ex.GetType().Name);
             }
         }
 
@@ -121,9 +128,19 @@ public sealed class OutboxProcessorBackgroundService : BackgroundService
         // می‌شود تا WebhookDispatcherEngine.DispatchAsync آن را دوباره encode نکند (که رشته escape‌شده می‌سازد).
         var payload = JsonSerializer.Deserialize<JsonElement>(message.Payload);
 
+        // Phase 7 (§32): DispatchAsync reports failures in its result (it never throws), which used to be ignored — a
+        // failed delivery was marked processed and silently lost. Any failed subscription now fails the message so it
+        // is retried and, after MaxRetryLimit, dead-lettered (/healthz/outbox). The delivery id is stable per
+        // message × subscription, so a receiver can de-duplicate the redelivery a retry causes.
+        var failures = new List<string>();
         foreach (var subscription in matching)
         {
-            await webhooks.DispatchAsync(subscription.TargetUrl, message.EventType, payload, subscription.SecretKey, ct);
+            var result = await webhooks.DispatchAsync(subscription.TargetUrl, message.EventType, payload, subscription.SecretKey, ct,
+                deliveryId: $"{message.Id:N}-{subscription.Id:N}");
+            if (!result.IsSuccess)
+                failures.Add(result.StatusCode > 0 ? $"subscription {subscription.Id}: HTTP {result.StatusCode}" : $"subscription {subscription.Id}: unreachable");
         }
+        if (failures.Count > 0)
+            throw new InvalidOperationException($"Webhook delivery failed for {failures.Count}/{matching.Count}: {string.Join("; ", failures)}");
     }
 }

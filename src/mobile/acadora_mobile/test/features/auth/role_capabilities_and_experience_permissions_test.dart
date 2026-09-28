@@ -5,6 +5,9 @@ import 'package:acadora_mobile/features/auth/data/auth_repository.dart';
 import 'package:acadora_mobile/features/academic/data/academic_repository.dart';
 
 void main() {
+  // AcademicRepository.notifyListeners consults WidgetsBinding.instance.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('Role Capabilities and Experience Isolation Tests', () {
     test(
         'Receptionist (Staff) has collection and registration capabilities but lacks executive finance reports',

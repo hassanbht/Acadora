@@ -24,6 +24,7 @@ public sealed class ProblemDetailsMiddleware
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unhandled exception occurred while processing request {Path}", context.Request.Path);
+            if (context.Response.HasStarted) throw;
 
             context.Response.ContentType = "application/problem+json";
             context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
@@ -39,11 +40,14 @@ public sealed class ProblemDetailsMiddleware
             {
                 Status = (int)HttpStatusCode.InternalServerError,
                 Title = "خطای سرور",
+                // Phase 7 (§25): exception text (SQL, hosts, file paths) only in Development; operators find the
+                // details in the log through the correlation id.
                 Detail = (env != null && env.IsDevelopment())
                     ? exMsg
-                    : $"یک خطای پیش‌بینی نشده در سیستم رخ داده است. ({ex.Message})",
+                    : "یک خطای پیش‌بینی نشده در سیستم رخ داده است.",
                 Instance = context.Request.Path
             };
+            problem.Extensions["correlationId"] = context.TraceIdentifier;
 
             await context.Response.WriteAsync(JsonSerializer.Serialize(problem));
         }
