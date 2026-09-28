@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/academic_repository.dart';
+import '../../../core/jalali_utils.dart';
 import '../../branches/application/branches_controller.dart';
 import '../../users/application/user_management_controller.dart';
 import 'widgets/class_schedule_form_dialog.dart';
@@ -318,7 +319,7 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                                       item.schedulePatterns!.isNotEmpty)
                                     _buildInfoChip(
                                         Icons.schedule,
-                                        'جلسات: ${item.schedulePatterns!.map((p) => p.dayName).join("، ")}',
+                                        'جلسات: ${item.schedulePatterns!.map((p) => JalaliUtils.toPersianDayName(p.dayName)).join("، ")}',
                                         Colors.deepOrange),
                                 ],
                               ),

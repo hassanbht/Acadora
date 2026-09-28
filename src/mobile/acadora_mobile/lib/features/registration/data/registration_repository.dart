@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/jalali_utils.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/result.dart';
 
@@ -254,7 +255,20 @@ class ClassOption {
         teacherName: _str(j['teacherName']),
         roomName: _str(j['roomName']),
         schedule: (j['schedule'] as List? ?? const [])
-            .map((s) => '${(s as Map<String, dynamic>)['dayOfWeek']} ${s['startTime']}–${s['endTime']}')
+            .map((s) {
+              if (s is Map<String, dynamic>) {
+                final day = JalaliUtils.toPersianDayName(s['dayOfWeek']);
+                final start = s['startTime'] != null ? JalaliUtils.toPersianDigits(s['startTime'].toString()) : '';
+                final end = s['endTime'] != null ? JalaliUtils.toPersianDigits(s['endTime'].toString()) : '';
+                if (start.isNotEmpty && end.isNotEmpty) {
+                  return '$day $start الی $end';
+                } else if (start.isNotEmpty) {
+                  return '$day ساعت $start';
+                }
+                return day;
+              }
+              return JalaliUtils.formatScheduleString(s?.toString() ?? '');
+            })
             .toList(),
         startDateUtc: _str(j['startDateUtc']),
         endDateUtc: _str(j['endDateUtc']),
@@ -558,7 +572,20 @@ class RegistrationDetail {
 }
 
 List<String> _schedule(dynamic raw) => (raw as List? ?? const [])
-    .map((s) => '${(s as Map<String, dynamic>)['dayOfWeek']} ${s['startTime']}–${s['endTime']}')
+    .map((s) {
+      if (s is Map<String, dynamic>) {
+        final day = JalaliUtils.toPersianDayName(s['dayOfWeek']);
+        final start = s['startTime'] != null ? JalaliUtils.toPersianDigits(s['startTime'].toString()) : '';
+        final end = s['endTime'] != null ? JalaliUtils.toPersianDigits(s['endTime'].toString()) : '';
+        if (start.isNotEmpty && end.isNotEmpty) {
+          return '$day $start الی $end';
+        } else if (start.isNotEmpty) {
+          return '$day ساعت $start';
+        }
+        return day;
+      }
+      return JalaliUtils.formatScheduleString(s?.toString() ?? '');
+    })
     .toList();
 
 /// Row of the staff registrations list (server keyset page).

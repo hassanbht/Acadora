@@ -54,7 +54,8 @@ class RegistrationDetailScreen extends ConsumerWidget {
                   if (d.offeringStartUtc != null) _Row(l.reg_offering, '${regDate(d.offeringStartUtc)} – ${regDate(d.offeringEndUtc)}'),
                   _Row(l.reg_step_class, d.classTitle),
                   if (d.teacherName != null) _Row(l.reg_teacher(d.teacherName!), ''),
-                  if (d.schedule.isNotEmpty) _Row(l.reg_summary_schedule, d.schedule.join('، ')),
+                  if (d.schedule.isNotEmpty)
+                    _Row(l.reg_summary_schedule, d.schedule.map((sch) => JalaliUtils.formatScheduleString(sch)).join('، ')),
                 ]),
                 _Section(title: l.reg_section_pricing, children: [
                   _Row(l.reg_base_price, regToman(l, d.basePriceRials)),

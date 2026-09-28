@@ -1,6 +1,7 @@
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/jalali_utils.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
@@ -147,13 +148,18 @@ class ClassGroupItem {
 
   String get scheduleDaysFormatted {
     if (schedulePatterns.isEmpty) return 'تعریف نشده';
-    return schedulePatterns.map((p) => p.dayName).join(' و ');
+    return schedulePatterns
+        .map((p) => JalaliUtils.toPersianDayName(p.dayName.isNotEmpty ? p.dayName : p.dayOfWeek))
+        .join(' و ');
   }
 
   String get scheduleTimeFormatted {
     if (schedulePatterns.isEmpty) return 'تعریف نشده';
     final p = schedulePatterns.first;
-    return '${p.startTime} الی ${p.endTime} (${p.roomName})';
+    final start = JalaliUtils.toPersianDigits(p.startTime);
+    final end = JalaliUtils.toPersianDigits(p.endTime);
+    final room = p.roomName.isNotEmpty ? ' (${p.roomName})' : '';
+    return '$start الی $end$room';
   }
 }
 
@@ -173,23 +179,42 @@ class AcademicRepository extends ChangeNotifier {
   ];
 
   /// تبدیل برنامه‌های زمان‌بندی دریافتی از سرور (با فیلد schedulePatterns)
-  /// به مدل کلاینت. dayOfWeek دریافتی از سرور با قرارداد هفته ایرانی (۰=شنبه) است.
+  /// به مدل کلاینت. روزهای هفته به طور خودکار به معادل فارسی استاندارد ترجمه می‌شوند.
   static List<ClassSchedulePatternModel> _parseSchedulePatterns(dynamic raw) {
     final patterns = <ClassSchedulePatternModel>[];
     if (raw is! List) return patterns;
     for (final item in raw) {
       if (item is! Map<String, dynamic>) continue;
-      final dayOfWeek = (item['dayOfWeek'] as num?)?.toInt() ?? 0;
-      final safeDay = dayOfWeek >= 0 && dayOfWeek < _weekDaysNames.length
-          ? dayOfWeek
-          : 0;
+      final rawDayOfWeek = item['dayOfWeek'];
+      final rawDayOfWeekName = item['dayOfWeekName'] as String?;
       final rawDayName = item['dayName'] as String?;
+
+      int safeDay = 0;
+      if (rawDayOfWeek is num) {
+        final d = rawDayOfWeek.toInt();
+        safeDay = (d >= 0 && d < _weekDaysNames.length) ? d : 0;
+      } else if (rawDayOfWeek is String) {
+        final parsed = int.tryParse(rawDayOfWeek);
+        if (parsed != null && parsed >= 0 && parsed < _weekDaysNames.length) {
+          safeDay = parsed;
+        } else {
+          final persianName = JalaliUtils.toPersianDayName(rawDayOfWeek);
+          final idx = _weekDaysNames.indexOf(persianName);
+          if (idx != -1) safeDay = idx;
+        }
+      }
+
+      String finalDayName = _weekDaysNames[safeDay];
+      if (rawDayName != null && rawDayName.trim().isNotEmpty) {
+        finalDayName = JalaliUtils.toPersianDayName(rawDayName.trim());
+      } else if (rawDayOfWeekName != null && rawDayOfWeekName.trim().isNotEmpty) {
+        finalDayName = JalaliUtils.toPersianDayName(rawDayOfWeekName.trim());
+      }
+
       patterns.add(ClassSchedulePatternModel(
         id: item['id']?.toString() ?? '',
         dayOfWeek: safeDay,
-        dayName: (rawDayName != null && rawDayName.trim().isNotEmpty)
-            ? rawDayName.trim()
-            : _weekDaysNames[safeDay],
+        dayName: finalDayName,
         startTime: item['startTime'] as String? ?? '00:00',
         endTime: item['endTime'] as String? ?? '00:00',
         roomName: (item['roomName'] as String?)?.trim() ?? '',

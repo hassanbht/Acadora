@@ -111,6 +111,7 @@ class _ClassScheduleFormDialogState
           widget.offeringToEdit?.capacity.toString() ??
           (defaultCourse != null ? defaultCourse.capacity.toString() : ''),
     );
+    _capacityController.addListener(_onCapacityChanged);
 
     final defaultDur = widget.classToEdit?.durationHours ??
         widget.offeringToEdit?.durationHours ??
@@ -185,6 +186,7 @@ class _ClassScheduleFormDialogState
 
   @override
   void dispose() {
+    _capacityController.removeListener(_onCapacityChanged);
     _titleController.dispose();
     _codeController.dispose();
     _durationController.dispose();
@@ -192,6 +194,37 @@ class _ClassScheduleFormDialogState
     _startDateController.dispose();
     _endDateController.dispose();
     super.dispose();
+  }
+
+  void _onCapacityChanged() {
+    if (mounted) setState(() {});
+  }
+
+  int _timeToMinutes(String timeStr) {
+    if (timeStr.trim().isEmpty) return 0;
+    final clean = JalaliUtils.toEnglishDigits(timeStr).trim();
+    final parts = clean.split(':');
+    if (parts.length >= 2) {
+      final h = int.tryParse(parts[0].trim()) ?? 0;
+      final m = int.tryParse(parts[1].trim()) ?? 0;
+      return h * 60 + m;
+    }
+    return 0;
+  }
+
+  bool _isTimeRangeInvalid(String start, String end) {
+    if (start.trim().isEmpty || end.trim().isEmpty) return false;
+    final startMin = _timeToMinutes(start);
+    final endMin = _timeToMinutes(end);
+    return startMin >= endMin;
+  }
+
+  String _addHoursToTime(String timeStr, int hoursToAdd) {
+    final currentMin = _timeToMinutes(timeStr);
+    final newMin = (currentMin + hoursToAdd * 60).clamp(0, 23 * 60 + 59);
+    final h = (newMin ~/ 60).toString().padLeft(2, '0');
+    final m = (newMin % 60).toString().padLeft(2, '0');
+    return '$h:$m';
   }
 
   List<TeacherItem> _getCombinedTeachers() {
@@ -562,8 +595,82 @@ class _ClassScheduleFormDialogState
     final selectedRoomObj =
         branchRooms.where((r) => r.roomName == _selectedRoomName).firstOrNull;
 
-    final parsedCapacity = int.tryParse(_capacityController.text) ?? 12;
-    final parsedDuration = int.tryParse(_durationController.text) ?? 36;
+    final parsedCapacity = int.tryParse(_capacityController.text.trim()) ?? 12;
+    final parsedDuration = int.tryParse(_durationController.text.trim()) ?? 36;
+
+    if (selectedRoomObj != null &&
+        selectedRoomObj.capacity > 0 &&
+        parsedCapacity > selectedRoomObj.capacity) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              'ظرفیت اتاق انتخابی «${selectedRoomObj.roomName}» (${selectedRoomObj.capacity} نفر) کمتر از ظرفیت کلاس ($parsedCapacity نفر) است. لطفاً اتاق بزرگ‌تری انتخاب کنید یا ظرفیت کلاس را کاهش دهید.'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+      return;
+    }
+
+    for (final pat in _currentPatterns) {
+      final patRoom =
+          branchRooms.where((r) => r.roomName == pat.roomName).firstOrNull;
+      if (patRoom != null &&
+          patRoom.capacity > 0 &&
+          parsedCapacity > patRoom.capacity) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                'ظرفیت اتاق «${patRoom.roomName}» در روز ${pat.dayName} (${patRoom.capacity} نفر) کمتر از ظرفیت کلاس ($parsedCapacity نفر) است.'),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+        return;
+      }
+    }
+
+    // اعتبارسنجی ساعت شروع و پایان تمام جلسات هفتگی
+    for (final pat in _currentPatterns) {
+      if (pat.startTime.trim().isEmpty || pat.endTime.trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                'لطفاً ساعت شروع و پایان جلسه روز «${pat.dayName}» را مشخص فرمایید.'),
+            backgroundColor: Colors.orange.shade800,
+          ),
+        );
+        return;
+      }
+      final startMin = _timeToMinutes(pat.startTime);
+      final endMin = _timeToMinutes(pat.endTime);
+      if (startMin >= endMin) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                'خطای زمان‌بندی: در جلسه روز «${pat.dayName}»، ساعت شروع (${pat.startTime}) نمی‌تواند مساوی یا بعد از ساعت اتمام (${pat.endTime}) باشد.'),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+        return;
+      }
+    }
+
+    // اعتبارسنجی تقدم تاریخ شروع بر تاریخ پایان دوره
+    final startClean =
+        JalaliUtils.toEnglishDigits(_startDateController.text.trim());
+    final endClean =
+        JalaliUtils.toEnglishDigits(_endDateController.text.trim());
+    if (startClean.isNotEmpty &&
+        endClean.isNotEmpty &&
+        startClean.compareTo(endClean) > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              'خطای تقویم: تاریخ شروع کلاس (${_startDateController.text}) نمی‌تواند بعد از تاریخ پایان (${_endDateController.text}) باشد.'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+      return;
+    }
 
     final assistantName = (_selectedAssistantTeacherName != null &&
             _selectedAssistantTeacherName!.trim().isNotEmpty)
@@ -1159,7 +1266,9 @@ class _ClassScheduleFormDialogState
                                 initialDate: _startDateController.text,
                               );
                               if (picked != null) {
-                                _startDateController.text = picked;
+                                setState(() {
+                                  _startDateController.text = picked;
+                                });
                               }
                             },
                           ),
@@ -1168,9 +1277,21 @@ class _ClassScheduleFormDialogState
                           contentPadding: const EdgeInsets.symmetric(
                               horizontal: 14, vertical: 12),
                         ),
-                        validator: (v) => (v == null || v.trim().isEmpty)
-                            ? 'تاریخ شروع الزامی است'
-                            : null,
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) {
+                            return 'تاریخ شروع الزامی است';
+                          }
+                          final sClean =
+                              JalaliUtils.toEnglishDigits(v.trim());
+                          final eClean = JalaliUtils.toEnglishDigits(
+                              _endDateController.text.trim());
+                          if (sClean.isNotEmpty &&
+                              eClean.isNotEmpty &&
+                              sClean.compareTo(eClean) > 0) {
+                            return 'شروع بعد از پایان است';
+                          }
+                          return null;
+                        },
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -1189,7 +1310,9 @@ class _ClassScheduleFormDialogState
                                 initialDate: _endDateController.text,
                               );
                               if (picked != null) {
-                                _endDateController.text = picked;
+                                setState(() {
+                                  _endDateController.text = picked;
+                                });
                               }
                             },
                           ),
@@ -1198,9 +1321,21 @@ class _ClassScheduleFormDialogState
                           contentPadding: const EdgeInsets.symmetric(
                               horizontal: 14, vertical: 12),
                         ),
-                        validator: (v) => (v == null || v.trim().isEmpty)
-                            ? 'تاریخ پایان الزامی است'
-                            : null,
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) {
+                            return 'تاریخ پایان الزامی است';
+                          }
+                          final sClean = JalaliUtils.toEnglishDigits(
+                              _startDateController.text.trim());
+                          final eClean =
+                              JalaliUtils.toEnglishDigits(v.trim());
+                          if (sClean.isNotEmpty &&
+                              eClean.isNotEmpty &&
+                              sClean.compareTo(eClean) > 0) {
+                            return 'پایان قبل از شروع است';
+                          }
+                          return null;
+                        },
                       ),
                     ),
                   ],
@@ -1208,28 +1343,55 @@ class _ClassScheduleFormDialogState
                 const SizedBox(height: 14),
 
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // ظرفیت کلاس
                     Expanded(
                       flex: 1,
-                      child: TextFormField(
-                        controller: _capacityController,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          labelText: 'ظرفیت کلاس *',
-                          hintText: selectedCourseInList != null
-                              ? '${selectedCourseInList.capacity}'
-                              : 'مثال: ۱۲',
-                          suffixText: 'نفر',
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12)),
-                          contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 12),
-                        ),
-                        validator: (v) => (v == null || int.tryParse(v) == null)
-                            ? 'عدد معتبر'
-                            : null,
-                      ),
+                      child: Builder(builder: (ctx) {
+                        final currentBranch =
+                            ref.watch(branchesControllerProvider).currentBranch;
+                        final branchRooms = ref
+                            .watch(branchesControllerProvider)
+                            .roomSchedules
+                            .where((r) =>
+                                r.branchId == (currentBranch?.branchId ?? ''))
+                            .toList();
+                        final selRoom = branchRooms
+                            .where((r) => r.roomName == _selectedRoomName)
+                            .firstOrNull;
+
+                        return TextFormField(
+                          controller: _capacityController,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: 'ظرفیت کلاس *',
+                            hintText: selectedCourseInList != null
+                                ? '${selectedCourseInList.capacity}'
+                                : 'مثال: ۱۲',
+                            suffixText: 'نفر',
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 12),
+                          ),
+                          validator: (v) {
+                            if (v == null || v.trim().isEmpty) {
+                              return 'ظرفیت الزامی است';
+                            }
+                            final cap = int.tryParse(v.trim());
+                            if (cap == null || cap <= 0) {
+                              return 'عدد معتبر';
+                            }
+                            if (selRoom != null &&
+                                selRoom.capacity > 0 &&
+                                cap > selRoom.capacity) {
+                              return 'بیشتر از اتاق (${selRoom.capacity}نفر)';
+                            }
+                            return null;
+                          },
+                        );
+                      }),
                     ),
                     const SizedBox(width: 12),
                     // مدت کل ساعت
@@ -1280,7 +1442,11 @@ class _ClassScheduleFormDialogState
                           _selectedRoomName = dropdownVal;
                         }
 
+                        final classCap =
+                            int.tryParse(_capacityController.text.trim()) ?? 0;
+
                         return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
                               child: DropdownButtonFormField<String>(
@@ -1297,12 +1463,45 @@ class _ClassScheduleFormDialogState
                                       horizontal: 12, vertical: 12),
                                 ),
                                 items: uniqueRooms.map((r) {
+                                  final isInsufficient = r.capacity > 0 &&
+                                      classCap > 0 &&
+                                      r.capacity < classCap;
                                   return DropdownMenuItem<String>(
                                     value: r.roomName,
-                                    child: Text(
-                                      r.roomName,
-                                      style: const TextStyle(fontSize: 12),
-                                      overflow: TextOverflow.ellipsis,
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            r.capacity > 0
+                                                ? '${r.roomName} (ظرفیت: ${JalaliUtils.toPersianDigits(r.capacity.toString())} نفر)'
+                                                : r.roomName,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: isInsufficient
+                                                  ? Colors.red.shade700
+                                                  : null,
+                                              fontWeight: isInsufficient
+                                                  ? FontWeight.bold
+                                                  : FontWeight.normal,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        if (isInsufficient)
+                                          Padding(
+                                            padding:
+                                                const EdgeInsets.only(right: 4),
+                                            child: Tooltip(
+                                              message:
+                                                  'ظرفیت اتاق کمتر از ظرفیت کلاس است',
+                                              child: Icon(
+                                                Icons.warning_amber_rounded,
+                                                size: 16,
+                                                color: Colors.red.shade700,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   );
                                 }).toList(),
@@ -1312,6 +1511,15 @@ class _ClassScheduleFormDialogState
                                   }
                                   if (v == null || v.trim().isEmpty) {
                                     return 'اتاق الزامی است';
+                                  }
+                                  final selRoom = uniqueRooms
+                                      .where((r) => r.roomName == v)
+                                      .firstOrNull;
+                                  if (selRoom != null &&
+                                      selRoom.capacity > 0 &&
+                                      classCap > 0 &&
+                                      selRoom.capacity < classCap) {
+                                    return 'ظرفیت اتاق (${selRoom.capacity} نفر) کمتر از کلاس ($classCap نفر) است';
                                   }
                                   return null;
                                 },
@@ -1325,6 +1533,25 @@ class _ClassScheduleFormDialogState
                                         }
                                       }
                                     });
+
+                                    final selRoom = uniqueRooms
+                                        .where((r) => r.roomName == val)
+                                        .firstOrNull;
+                                    if (selRoom != null &&
+                                        selRoom.capacity > 0 &&
+                                        classCap > 0 &&
+                                        selRoom.capacity < classCap) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'هشدار: ظرفیت اتاق «${selRoom.roomName}» (${selRoom.capacity} نفر) کمتر از ظرفیت کلاس ($classCap نفر) است.',
+                                          ),
+                                          backgroundColor:
+                                              Colors.orange.shade800,
+                                          duration: const Duration(seconds: 4),
+                                        ),
+                                      );
+                                    }
                                   }
                                 },
                               ),
@@ -1351,6 +1578,57 @@ class _ClassScheduleFormDialogState
                     ),
                   ],
                 ),
+
+                // بنر هشدار هوشمند عدم تطابق ظرفیت اتاق و کلاس
+                Builder(builder: (ctx) {
+                  final currentBranch =
+                      ref.watch(branchesControllerProvider).currentBranch;
+                  final branchRooms = ref
+                      .watch(branchesControllerProvider)
+                      .roomSchedules
+                      .where((r) =>
+                          r.branchId == (currentBranch?.branchId ?? ''))
+                      .toList();
+                  final selRoom = branchRooms
+                      .where((r) => r.roomName == _selectedRoomName)
+                      .firstOrNull;
+                  final classCap =
+                      int.tryParse(_capacityController.text.trim()) ?? 0;
+
+                  if (selRoom != null &&
+                      selRoom.capacity > 0 &&
+                      classCap > 0 &&
+                      selRoom.capacity < classCap) {
+                    return Container(
+                      margin: const EdgeInsets.only(top: 10),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.red.shade300),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.warning_amber_rounded,
+                              color: Colors.red.shade800, size: 22),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'هشدار گنجایش: ظرفیت اتاق انتخابی «${selRoom.roomName}» (${selRoom.capacity} نفر) کمتر از ظرفیت کلاس ($classCap نفر) است. لطفاً اتاقی با گنجایش مناسب انتخاب کنید یا ظرفیت کلاس را کاهش دهید.',
+                              style: TextStyle(
+                                color: Colors.red.shade900,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+                  return const SizedBox.shrink();
+                }),
                 const SizedBox(height: 18),
 
                 // بخش ۴: برنامه و الگوی جلسات هفتگی
@@ -1432,15 +1710,27 @@ class _ClassScheduleFormDialogState
                                 ? item.roomName
                                 : null;
 
+                        final hasTimeError =
+                            _isTimeRangeInvalid(item.startTime, item.endTime);
+
                         return Card(
                           margin: const EdgeInsets.only(bottom: 8),
                           color: Colors.white,
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
+                            borderRadius: BorderRadius.circular(10),
+                            side: hasTimeError
+                                ? BorderSide(
+                                    color: Colors.red.shade400, width: 1.5)
+                                : BorderSide(
+                                    color: Colors.grey.shade200, width: 1),
+                          ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 8),
-                            child: Row(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
                               children: [
                                 // روز هفته
                                 Expanded(
@@ -1480,23 +1770,59 @@ class _ClassScheduleFormDialogState
                                         initialValue: item.startTime,
                                       );
                                       if (picked != null) {
-                                        setState(() => item.startTime = picked);
+                                        setState(() {
+                                          item.startTime = picked;
+                                          if (item.endTime.isNotEmpty &&
+                                              _timeToMinutes(picked) >=
+                                                  _timeToMinutes(
+                                                      item.endTime)) {
+                                            final autoEnd =
+                                                _addHoursToTime(picked, 2);
+                                            item.endTime = autoEnd;
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  'ساعت پایان به طور خودکار به $autoEnd تنظیم شد تا بعد از ساعت شروع ($picked) باشد.',
+                                                ),
+                                                backgroundColor:
+                                                    const Color(0xFF0D9488),
+                                                duration:
+                                                    const Duration(seconds: 3),
+                                              ),
+                                            );
+                                          }
+                                        });
                                       }
                                     },
                                     child: InputDecorator(
-                                      decoration: const InputDecoration(
+                                      decoration: InputDecoration(
                                         labelText: 'از ساعت',
                                         isDense: true,
-                                        contentPadding: EdgeInsets.all(8),
-                                        border: OutlineInputBorder(),
-                                        suffixIcon:
-                                            Icon(Icons.access_time, size: 16),
+                                        contentPadding: const EdgeInsets.all(8),
+                                        border: const OutlineInputBorder(),
+                                        enabledBorder: hasTimeError
+                                            ? OutlineInputBorder(
+                                                borderSide: BorderSide(
+                                                    color: Colors.red.shade400))
+                                            : null,
+                                        suffixIcon: const Icon(
+                                            Icons.access_time,
+                                            size: 16),
                                       ),
                                       child: Text(
                                         item.startTime.isEmpty
                                             ? 'انتخاب'
                                             : item.startTime,
-                                        style: const TextStyle(fontSize: 12),
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: hasTimeError
+                                              ? Colors.red.shade800
+                                              : null,
+                                          fontWeight: hasTimeError
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1511,26 +1837,62 @@ class _ClassScheduleFormDialogState
                                       final picked = await JalaliUtils
                                           .showPersianTimePicker(
                                         context,
-                                        initialValue: item.endTime,
+                                        initialValue: item.endTime.isNotEmpty
+                                            ? item.endTime
+                                            : (item.startTime.isNotEmpty
+                                                ? _addHoursToTime(
+                                                    item.startTime, 2)
+                                                : '18:00'),
                                       );
                                       if (picked != null) {
-                                        setState(() => item.endTime = picked);
+                                        if (item.startTime.isNotEmpty &&
+                                            _timeToMinutes(item.startTime) >=
+                                                _timeToMinutes(picked)) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'خطا: ساعت اتمام ($picked) نمی‌تواند قبل از یا مساوی ساعت شروع (${item.startTime}) باشد. لطفاً ساعتی بعد از ${item.startTime} انتخاب فرمایید.',
+                                              ),
+                                              backgroundColor:
+                                                  Colors.red.shade700,
+                                              duration:
+                                                  const Duration(seconds: 4),
+                                            ),
+                                          );
+                                        } else {
+                                          setState(() => item.endTime = picked);
+                                        }
                                       }
                                     },
                                     child: InputDecorator(
-                                      decoration: const InputDecoration(
+                                      decoration: InputDecoration(
                                         labelText: 'تا ساعت',
                                         isDense: true,
-                                        contentPadding: EdgeInsets.all(8),
-                                        border: OutlineInputBorder(),
-                                        suffixIcon:
-                                            Icon(Icons.access_time, size: 16),
+                                        contentPadding: const EdgeInsets.all(8),
+                                        border: const OutlineInputBorder(),
+                                        enabledBorder: hasTimeError
+                                            ? OutlineInputBorder(
+                                                borderSide: BorderSide(
+                                                    color: Colors.red.shade400))
+                                            : null,
+                                        suffixIcon: const Icon(
+                                            Icons.access_time,
+                                            size: 16),
                                       ),
                                       child: Text(
                                         item.endTime.isEmpty
                                             ? 'انتخاب'
                                             : item.endTime,
-                                        style: const TextStyle(fontSize: 12),
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: hasTimeError
+                                              ? Colors.red.shade800
+                                              : null,
+                                          fontWeight: hasTimeError
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1548,20 +1910,61 @@ class _ClassScheduleFormDialogState
                                       hint: const Text('اتاق',
                                           style: TextStyle(fontSize: 11)),
                                       items: branchRooms
-                                          .map((r) => DropdownMenuItem(
-                                                value: r.roomName,
-                                                child: Text(
-                                                  r.roomName,
-                                                  style: const TextStyle(
-                                                      fontSize: 11),
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
+                                          .map((r) {
+                                            final classCap = int.tryParse(
+                                                    _capacityController.text
+                                                        .trim()) ??
+                                                0;
+                                            final isInsuff = r.capacity > 0 &&
+                                                classCap > 0 &&
+                                                r.capacity < classCap;
+                                            return DropdownMenuItem(
+                                              value: r.roomName,
+                                              child: Text(
+                                                r.capacity > 0
+                                                    ? '${r.roomName} (${r.capacity}نفر)${isInsuff ? " ⚠️" : ""}'
+                                                    : r.roomName,
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: isInsuff
+                                                      ? Colors.red.shade700
+                                                      : null,
+                                                  fontWeight: isInsuff
+                                                      ? FontWeight.bold
+                                                      : FontWeight.normal,
                                                 ),
-                                              ))
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            );
+                                          })
                                           .toList(),
                                       onChanged: (val) {
                                         if (val != null) {
                                           setState(() => item.roomName = val);
+                                          final patRoom = branchRooms
+                                              .where((r) => r.roomName == val)
+                                              .firstOrNull;
+                                          final classCap = int.tryParse(
+                                                  _capacityController.text
+                                                      .trim()) ??
+                                              0;
+                                          if (patRoom != null &&
+                                              patRoom.capacity > 0 &&
+                                              classCap > 0 &&
+                                              patRoom.capacity < classCap) {
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  'هشدار: ظرفیت اتاق «${patRoom.roomName}» (${patRoom.capacity} نفر) کمتر از ظرفیت کلاس ($classCap نفر) است.',
+                                                ),
+                                                backgroundColor:
+                                                    Colors.orange.shade800,
+                                                duration:
+                                                    const Duration(seconds: 3),
+                                              ),
+                                            );
+                                          }
                                         }
                                       },
                                     ),
@@ -1579,8 +1982,33 @@ class _ClassScheduleFormDialogState
                                 ),
                               ],
                             ),
-                          ),
-                        );
+                            if (hasTimeError)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.only(top: 6, right: 4),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.error_outline,
+                                        size: 14,
+                                        color: Colors.red.shade700),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        'ساعت شروع (${item.startTime}) نمی‌تواند مساوی یا بعد از ساعت اتمام (${item.endTime}) باشد.',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.red.shade800,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
                       }),
                     ],
                   ),

@@ -28,6 +28,112 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
   final _referral = TextEditingController();
   final _manualAmount = TextEditingController();
   final _manualReason = TextEditingController();
+  final _studentFormKey = GlobalKey<FormState>();
+
+  void _showWarningSnackBar(BuildContext context, String message) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: Colors.red.shade800,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+
+  bool _validateCurrentStep(BuildContext context, RegistrationWizardState s) {
+    if (s.step == RegistrationStep.student) {
+      if (s.mode == RegistrationMode.staff) {
+        if (s.useNewStudent) {
+          if (_studentFormKey.currentState?.validate() == false) {
+            _showWarningSnackBar(context, 'لطفاً خطاهای فرم ثبت‌نام هنرجو را اصلاح فرمایید.');
+            return false;
+          }
+
+          if (s.newFirstName.trim().isEmpty) {
+            _showWarningSnackBar(context, 'لطفاً نام هنرجو را وارد نمایید.');
+            return false;
+          }
+
+          if (s.newLastName.trim().isEmpty) {
+            _showWarningSnackBar(context, 'لطفاً نام خانوادگی هنرجو را وارد نمایید.');
+            return false;
+          }
+
+          // اعتبارسنجی کد ملی هنرجو
+          final nationalCode = s.newNationalCode.trim();
+          if (nationalCode.isNotEmpty) {
+            final nationalCodeError = JalaliUtils.validateIranianNationalCode(nationalCode, isRequired: false);
+            if (nationalCodeError != null) {
+              _showWarningSnackBar(context, 'کد ملی هنرجو: $nationalCodeError');
+              return false;
+            }
+          }
+
+          // اعتبارسنجی شماره همراه هنرجو
+          final mobile = s.newMobile.trim();
+          if (mobile.isNotEmpty) {
+            final mobileError = JalaliUtils.validateIranianMobile(mobile, isRequired: false);
+            if (mobileError != null) {
+              _showWarningSnackBar(context, 'شماره همراه هنرجو: $mobileError');
+              return false;
+            }
+          }
+
+          // اعتبارسنجی شماره همراه ولی
+          final guardianMobile = s.guardianMobile.trim();
+          if (guardianMobile.isNotEmpty) {
+            final guardianMobileError = JalaliUtils.validateIranianMobile(guardianMobile, isRequired: false);
+            if (guardianMobileError != null) {
+              _showWarningSnackBar(context, 'شماره همراه ولی/سرپرست: $guardianMobileError');
+              return false;
+            }
+          }
+
+          // اگر مشخصات ولی وارد شده اما موبایل خالی است
+          if ((s.guardianFirstName.trim().isNotEmpty || s.guardianLastName.trim().isNotEmpty) &&
+              guardianMobile.isEmpty) {
+            _showWarningSnackBar(context, 'لطفاً شماره همراه ولی/سرپرست را وارد فرمایید.');
+            return false;
+          }
+        } else {
+          if (s.selectedStudent == null) {
+            _showWarningSnackBar(context, 'لطفاً یک هنرجو را جستجو و انتخاب نمایید، یا گزینه «هنرجوی جدید» را فعال فرمایید.');
+            return false;
+          }
+        }
+      } else if (s.mode == RegistrationMode.guardian) {
+        if (s.selectedStudent == null) {
+          _showWarningSnackBar(context, 'لطفاً یکی از فرزندان خود را جهت ثبت‌نام انتخاب فرمایید.');
+          return false;
+        }
+      }
+    } else if (s.step == RegistrationStep.course) {
+      if (s.selectedCourseId == null) {
+        _showWarningSnackBar(context, 'لطفاً دوره آموزشی مورد نظر را انتخاب نمایید.');
+        return false;
+      }
+    } else if (s.step == RegistrationStep.classSelection) {
+      if (s.selectedClassId == null) {
+        _showWarningSnackBar(context, 'لطفاً کلاس آموزشی مورد نظر را انتخاب نمایید.');
+        return false;
+      }
+    }
+    return true;
+  }
 
   @override
   void initState() {
@@ -73,12 +179,22 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
           Expanded(
             child: Stepper(
               currentStep: s.step.index,
-              onStepTapped: (i) => _c.goTo(steps[i]),
+              onStepTapped: (i) {
+                if (i > s.step.index) {
+                  if (!_validateCurrentStep(context, s)) return;
+                }
+                _c.goTo(steps[i]);
+              },
               onStepContinue: () async {
                 if (s.step == RegistrationStep.review) {
                   await _c.submit();
                   return;
                 }
+
+                if (!_validateCurrentStep(context, s)) {
+                  return;
+                }
+
                 final next = steps[s.step.index + 1];
                 if (next == RegistrationStep.pricing || next == RegistrationStep.review) await _c.requestQuote();
                 _c.goTo(next);
@@ -88,6 +204,7 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
                 padding: const EdgeInsets.only(top: 12),
                 child: Row(children: [
                   FilledButton(
+                    key: const Key('reg-wizard-continue'),
                     onPressed: s.status == RegistrationUiStatus.submitting ? null : details.onStepContinue,
                     child: Text(s.step == RegistrationStep.review ? l.reg_submit : l.reg_next),
                   ),
@@ -153,31 +270,129 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
             onChanged: (_) => _c.selectStudent(st),
           ),
       ] else ...[
-        TextFormField(initialValue: s.newFirstName, decoration: InputDecoration(labelText: l.reg_first_name), onChanged: (v) => _c.updateNewStudent(firstName: v)),
-        TextFormField(initialValue: s.newLastName, decoration: InputDecoration(labelText: l.reg_last_name), onChanged: (v) => _c.updateNewStudent(lastName: v)),
-        TextFormField(initialValue: s.newMobile, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: l.reg_mobile_optional), onChanged: (v) => _c.updateNewStudent(mobile: v)),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(l.reg_birth_date_optional),
-          subtitle: Text(s.newBirthDateUtc == null ? '—' : JalaliUtils.formatJalali(s.newBirthDateUtc!)),
-          trailing: const Icon(Icons.calendar_month),
-          onTap: () async {
-            final picked = await JalaliUtils.showJalaliDatePicker(context, minYear: 1320, maxYear: Jalali.now().year);
-            if (picked == null) return;
-            final parts = JalaliUtils.toEnglishDigits(picked).split('/').map(int.tryParse).toList();
-            if (parts.length == 3 && parts.every((p) => p != null)) {
-              final g = Jalali(parts[0]!, parts[1]!, parts[2]!).toDateTime();
-              _c.updateNewStudent(birthDateUtc: DateTime.utc(g.year, g.month, g.day));
-            }
-          },
+        Form(
+          key: _studentFormKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextFormField(
+                initialValue: s.newFirstName,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                decoration: InputDecoration(
+                  labelText: '${l.reg_first_name} *',
+                  prefixIcon: const Icon(Icons.person_outline),
+                ),
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'لطفاً نام هنرجو را وارد نمایید' : null,
+                onChanged: (v) => _c.updateNewStudent(firstName: v),
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                initialValue: s.newLastName,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                decoration: InputDecoration(
+                  labelText: '${l.reg_last_name} *',
+                  prefixIcon: const Icon(Icons.person_outline),
+                ),
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'لطفاً نام خانوادگی هنرجو را وارد نمایید' : null,
+                onChanged: (v) => _c.updateNewStudent(lastName: v),
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                initialValue: s.newMobile,
+                keyboardType: TextInputType.phone,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                inputFormatters: [
+                  const IranDigitsOnlyFormatter(maxLength: 11),
+                ],
+                decoration: InputDecoration(
+                  labelText: l.reg_mobile_optional,
+                  hintText: '۰۹۱۲۳۴۵۶۷۸۹',
+                  prefixIcon: const Icon(Icons.phone_android),
+                ),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return null;
+                  return JalaliUtils.validateIranianMobile(v, isRequired: false);
+                },
+                onChanged: (v) => _c.updateNewStudent(mobile: v),
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l.reg_birth_date_optional),
+                subtitle: Text(s.newBirthDateUtc == null ? '—' : JalaliUtils.formatJalali(s.newBirthDateUtc!)),
+                trailing: const Icon(Icons.calendar_month),
+                onTap: () async {
+                  final picked = await JalaliUtils.showJalaliDatePicker(context, minYear: 1320, maxYear: Jalali.now().year);
+                  if (picked == null) return;
+                  final parts = JalaliUtils.toEnglishDigits(picked).split('/').map(int.tryParse).toList();
+                  if (parts.length == 3 && parts.every((p) => p != null)) {
+                    final g = Jalali(parts[0]!, parts[1]!, parts[2]!).toDateTime();
+                    _c.updateNewStudent(birthDateUtc: DateTime.utc(g.year, g.month, g.day));
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                initialValue: s.newNationalCode,
+                keyboardType: TextInputType.number,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                inputFormatters: [
+                  const IranDigitsOnlyFormatter(maxLength: 10),
+                ],
+                decoration: InputDecoration(
+                  labelText: l.reg_national_code_optional,
+                  hintText: 'کد ۱۰ رقمی کارت ملی',
+                  prefixIcon: const Icon(Icons.credit_card),
+                ),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return null;
+                  return JalaliUtils.validateIranianNationalCode(v, isRequired: false);
+                },
+                onChanged: (v) => _c.updateNewStudent(nationalCode: v),
+              ),
+              const SizedBox(height: 16),
+              Text(l.reg_guardian_section, style: Theme.of(context).textTheme.titleSmall),
+              Text(l.reg_guardian_hint, style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 8),
+              TextFormField(
+                initialValue: s.guardianFirstName,
+                decoration: InputDecoration(
+                  labelText: l.reg_first_name,
+                  prefixIcon: const Icon(Icons.person_outline),
+                ),
+                onChanged: (v) => _c.updateGuardian(firstName: v),
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                initialValue: s.guardianLastName,
+                decoration: InputDecoration(
+                  labelText: l.reg_last_name,
+                  prefixIcon: const Icon(Icons.person_outline),
+                ),
+                onChanged: (v) => _c.updateGuardian(lastName: v),
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                initialValue: s.guardianMobile,
+                keyboardType: TextInputType.phone,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                inputFormatters: [
+                  const IranDigitsOnlyFormatter(maxLength: 11),
+                ],
+                decoration: InputDecoration(
+                  labelText: l.reg_guardian_mobile,
+                  hintText: '۰۹۱۲۳۴۵۶۷۸۹',
+                  prefixIcon: const Icon(Icons.phone_android),
+                ),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return null;
+                  return JalaliUtils.validateIranianMobile(v, isRequired: false);
+                },
+                onChanged: (v) => _c.updateGuardian(mobile: v),
+              ),
+            ],
+          ),
         ),
-        TextFormField(initialValue: s.newNationalCode, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: l.reg_national_code_optional), onChanged: (v) => _c.updateNewStudent(nationalCode: v)),
-        const SizedBox(height: 12),
-        Text(l.reg_guardian_section, style: Theme.of(context).textTheme.titleSmall),
-        Text(l.reg_guardian_hint, style: Theme.of(context).textTheme.bodySmall),
-        TextFormField(initialValue: s.guardianFirstName, decoration: InputDecoration(labelText: l.reg_first_name), onChanged: (v) => _c.updateGuardian(firstName: v)),
-        TextFormField(initialValue: s.guardianLastName, decoration: InputDecoration(labelText: l.reg_last_name), onChanged: (v) => _c.updateGuardian(lastName: v)),
-        TextFormField(initialValue: s.guardianMobile, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: l.reg_guardian_mobile), onChanged: (v) => _c.updateGuardian(mobile: v)),
       ],
     ]);
   }
@@ -245,7 +460,8 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
               Text(cls.branchName),
               if (cls.teacherName != null) Text(l.reg_teacher(cls.teacherName!)),
               if (cls.roomName != null) Text(l.reg_room(cls.roomName!)),
-              if (cls.schedule.isNotEmpty) Text(cls.schedule.join('، ')),
+              if (cls.schedule.isNotEmpty)
+                Text(cls.schedule.map((sch) => JalaliUtils.formatScheduleString(sch)).join('، ')),
               Text('${_date(cls.startDateUtc)}${cls.endDateUtc != null ? ' – ${_date(cls.endDateUtc)}' : ''}'),
               Text(l.reg_seats(cls.capacity, cls.availableSeats)),
               Text(_toman(l, cls.priceRials), style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -318,7 +534,11 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
       if (cls != null) ...[
         ListTile(title: Text(l.reg_course), subtitle: Text('${cls.courseTitle} — ${cls.levelTitle}')),
         ListTile(title: Text(l.reg_step_class), subtitle: Text('${cls.title} — ${cls.branchName}${cls.teacherName != null ? '\n${l.reg_teacher(cls.teacherName!)}' : ''}')),
-        if (cls.schedule.isNotEmpty) ListTile(title: Text(l.reg_summary_schedule), subtitle: Text(cls.schedule.join('، '))),
+        if (cls.schedule.isNotEmpty)
+          ListTile(
+            title: Text(l.reg_summary_schedule),
+            subtitle: Text(cls.schedule.map((sch) => JalaliUtils.formatScheduleString(sch)).join('، ')),
+          ),
       ],
       if (s.quote != null) _QuoteView(quote: s.quote!, toman: (r) => _toman(l, r), date: _date) else Text(l.reg_get_quote),
     ]);
