@@ -84,10 +84,11 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     final theme = Theme.of(context);
     final user = authState.session?.user;
 
-    final l = AppLocalizations.of(context);
+    // Localized strings are needed only by the forced (first sign-in) variant.
+    final l = widget.forced ? AppLocalizations.of(context) : null;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.forced ? l.auth_set_personal_password_title : 'تغییر کلمه عبور'),
+        title: Text(widget.forced ? l!.auth_set_personal_password_title : 'تغییر کلمه عبور'),
         elevation: 1,
         automaticallyImplyLeading: !widget.forced,
         actions: [
@@ -96,7 +97,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
               key: const Key('forced-password-logout'),
               onPressed: () => ref.read(authControllerProvider.notifier).logout(),
               icon: const Icon(Icons.logout),
-              label: Text(l.auth_logout),
+              label: Text(l!.auth_logout),
             ),
         ],
       ),
