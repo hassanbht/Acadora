@@ -13,6 +13,9 @@ class FlavorConfig {
   final String primaryColorHex;
   final String secondaryColorHex;
   final String defaultTenantId;
+
+  /// Server-side slug of this academy (Tenant.Slug). Sent at login so the account is looked up in this academy only.
+  final String tenantSlug;
   final String defaultDomain;
   final String watermarkText;
   final String logoAssetPath;
@@ -26,6 +29,7 @@ class FlavorConfig {
     required this.primaryColorHex,
     required this.secondaryColorHex,
     required this.defaultTenantId,
+    required this.tenantSlug,
     required this.defaultDomain,
     required this.watermarkText,
     required this.logoAssetPath,
@@ -41,6 +45,7 @@ class FlavorConfig {
     primaryColorHex: '#E11D48', // قرمز یاقوتی سیب (Rose Crimson)
     secondaryColorHex: '#BE123C',
     defaultTenantId: 'tenant-seeb-art',
+    tenantSlug: 'seeb',
     defaultDomain: 'portal.seebacademy.ir',
     watermarkText:
         'آموزشگاه هنرهای تجسمی سیب — دارای مجوز رسمی از اداره کل فرهنگ و ارشاد اسلامی',

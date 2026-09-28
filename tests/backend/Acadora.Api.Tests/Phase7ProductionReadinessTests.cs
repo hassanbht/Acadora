@@ -218,6 +218,89 @@ public class Phase7ProductionReadinessTests : IClassFixture<AcadoraApiTestFactor
         Assert.Contains(("token3", "c"), mapped);
     }
 
+    // ---------------- SMS (Medianasms) ----------------
+
+    private const string MedianaKey = "SECRET-MEDIANA-KEY-456";
+
+    private static MedianasmsOptions MedianaOptions() => new()
+    {
+        ApiKey = MedianaKey,
+        Originator = "+983000505",
+        BaseUrl = "https://rest.medianasms.test/v1",
+        Patterns = new(StringComparer.OrdinalIgnoreCase) { ["otp-login"] = "p4tt3rnC0de" }
+    };
+
+    [Fact]
+    public async Task Medianasms_Success_SendsPatternWithAccessKeyHeader_MapsPatternCode_WithoutLoggingSecrets()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{\"status\":\"OK\",\"code\":\"200\",\"data\":{\"bulk_id\":77123}}")
+        });
+        var logger = new CapturingLogger<MedianasmsSmsGateway>();
+        var gateway = new MedianasmsSmsGateway(new HttpClient(handler), MedianaOptions(), logger);
+
+        var result = await gateway.SendPatternSmsAsync("۰۹۱۲۱۱۱۲۲۳۳", "otp-login", new() { ["code"] = "48213" });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("77123", result.MessageId);
+        Assert.Equal("https://rest.medianasms.test/v1/messages/patterns/send", handler.LastRequest!.RequestUri!.ToString());
+        Assert.Equal(HttpMethod.Post, handler.LastRequest.Method);
+        Assert.Equal("AccessKey " + MedianaKey, handler.LastRequest.Headers.GetValues("Authorization").Single());
+        Assert.DoesNotContain(MedianaKey, handler.LastRequest.RequestUri.ToString());
+        using var body = JsonDocument.Parse(handler.LastBody!);
+        Assert.Equal("p4tt3rnC0de", body.RootElement.GetProperty("pattern_code").GetString());
+        Assert.Equal("+983000505", body.RootElement.GetProperty("originator").GetString());
+        Assert.Equal("989121112233", body.RootElement.GetProperty("recipient").GetString());
+        Assert.Equal("48213", body.RootElement.GetProperty("values").GetProperty("code").GetString());
+        Assert.All(logger.Lines, l => { Assert.DoesNotContain(MedianaKey, l); Assert.DoesNotContain("48213", l); Assert.DoesNotContain("09121112233", l); });
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, "{\"status\":\"ERROR\",\"code\":\"10016\",\"data\":{\"error\":\"pattern is inactive\"}}", "sms.provider_rejected:10016")]
+    [InlineData(HttpStatusCode.Unauthorized, "{\"status\":\"ERROR\",\"code\":\"1402\",\"data\":{\"error\":\"key not valid\"}}", "sms.provider_rejected:1402")]
+    [InlineData(HttpStatusCode.OK, "{\"status\":\"OK\",\"code\":\"200\",\"data\":{}}", "sms.provider_rejected:200")]
+    [InlineData(HttpStatusCode.InternalServerError, "not json", "sms.provider_rejected:500")]
+    public async Task Medianasms_ProviderRejection_IsFailure_NotFakeSuccess(HttpStatusCode status, string response, string expected)
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(status) { Content = new StringContent(response) });
+        var gateway = new MedianasmsSmsGateway(new HttpClient(handler), MedianaOptions(), NullLogger<MedianasmsSmsGateway>.Instance);
+
+        var result = await gateway.SendPatternSmsAsync("09121112233", "otp-login", new() { ["code"] = "1" });
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(expected, result.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Medianasms_NetworkFailure_IsUnavailable_AndMissingConfig_IsNotConfigured()
+    {
+        var handler = new StubHandler(_ => throw new HttpRequestException("connection refused"));
+        var logger = new CapturingLogger<MedianasmsSmsGateway>();
+        var gateway = new MedianasmsSmsGateway(new HttpClient(handler), MedianaOptions(), logger);
+        Assert.Equal("sms.provider_unavailable", (await gateway.SendPatternSmsAsync("09121112233", "otp-login", new() { ["code"] = "1" })).ErrorMessage);
+        Assert.All(logger.Lines, l => Assert.DoesNotContain(MedianaKey, l));
+
+        var unconfigured = new MedianasmsSmsGateway(new HttpClient(handler), new MedianasmsOptions { ApiKey = MedianaKey }, NullLogger<MedianasmsSmsGateway>.Instance);
+        Assert.Equal("sms.provider_not_configured", (await unconfigured.SendPatternSmsAsync("09121112233", "otp-login", new() { ["code"] = "1" })).ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData("Sms:Medianasms:ApiKey", null, "Sms:Medianasms:ApiKey")]
+    [InlineData("Sms:Medianasms:Originator", null, "Originator")]
+    [InlineData("Sms:Medianasms:BaseUrl", "http://rest.medianasms.com/v1", "https")]
+    public void ProductionConfiguration_Medianasms_RequiresKeyLineAndHttps(string key, string? value, string expectedFragment)
+    {
+        var settings = ValidProductionSettings();
+        settings["Sms:Provider"] = "Medianasms";
+        settings["Sms:Medianasms:ApiKey"] = "test-key";
+        settings["Sms:Medianasms:Originator"] = "+983000505";
+        Assert.Empty(ProductionConfiguration.Validate(Config(settings), new Env("Production")));
+
+        settings[key] = value;
+        Assert.Contains(ProductionConfiguration.Validate(Config(settings), new Env("Production")), e => e.Contains(expectedFragment));
+    }
+
     // ---------------- OTP delivery failure is not reported as success ----------------
 
     private sealed class FailingSmsGateway : IIranSmsGateway

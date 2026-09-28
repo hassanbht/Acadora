@@ -554,5 +554,32 @@
   "attendance_sync_conflict": "سرور برای این جلسه نتیجه دیگری ثبت کرده است؛ پیش از اصلاح آن را بررسی کنید.",
   "@attendance_sync_conflict": {
     "description": "Phase 6 — honest server-save feedback"
-  }
+  },
+  "reg_guardian_national_code_optional": "کد ملی ولی (اختیاری)",
+  "reg_family_login_hint": "هنرجو و ولی با موبایل خود (یا کد ملی) و رمز اولیه وارد اپ آموزشگاه می‌شوند.",
+  "reg_family_logins_title": "ورود به اپلیکیشن (به خانواده اطلاع دهید)",
+  "reg_family_login_student": "هنرجو",
+  "reg_family_login_guardian": "ولی",
+  "reg_family_login_username": "نام کاربری: {username}",
+  "@reg_family_login_username": {
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "reg_family_login_password": "رمز اولیه: {password}",
+  "@reg_family_login_password": {
+    "placeholders": {
+      "password": {
+        "type": "String"
+      }
+    }
+  },
+  "reg_family_login_existing": "حساب از قبل وجود دارد؛ رمز فعلی خودش",
+  "reg_family_login_change_hint": "در اولین ورود، اپ از کاربر می‌خواهد رمز شخصی تعیین کند.",
+  "auth_username_label": "موبایل یا کد ملی (نام کاربری)",
+  "auth_username_hint": "۰۹۱۲۳۴۵۶۷۸۹",
+  "auth_set_personal_password_title": "تعیین رمز شخصی",
+  "auth_logout": "خروج"
 }

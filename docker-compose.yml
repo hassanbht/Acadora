@@ -28,8 +28,12 @@ x-api-environment: &api-environment
   PaymentGateway__PublicBaseUrl: ${PUBLIC_BASE_URL:?set PUBLIC_BASE_URL in .env}
   # Staging only: a live (non-sandbox) tenant gateway is refused unless this is deliberately true.
   PaymentGateway__AllowLiveTransactions: ${PAYMENT_ALLOW_LIVE_OUTSIDE_PRODUCTION:-false}
-  Sms__Provider: ${SMS_PROVIDER:?set SMS_PROVIDER in .env (Kavenegar; Mock is refused in Production)}
+  Sms__Provider: ${SMS_PROVIDER:?set SMS_PROVIDER in .env (Kavenegar or Medianasms; Mock is refused in Production)}
   Sms__Kavenegar__ApiKey: ${KAVENEGAR_API_KEY:-}
+  Sms__Medianasms__ApiKey: ${MEDIANASMS_API_KEY:-}
+  Sms__Medianasms__Originator: ${MEDIANASMS_ORIGINATOR:-}
+  Sms__Medianasms__BaseUrl: ${MEDIANASMS_BASE_URL:-https://rest.medianasms.com/v1}
+  Sms__Medianasms__Patterns__otp-login: ${MEDIANASMS_PATTERN_OTP_LOGIN:-}
   # Optional: empty = push disabled. A set path that does not exist stops the API.
   Firebase__CredentialsPath: ${FIREBASE_CREDENTIALS_PATH:-}
   Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:-}

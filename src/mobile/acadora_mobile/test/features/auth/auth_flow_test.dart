@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:acadora_mobile/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:acadora_mobile/features/auth/presentation/otp_login_screen.dart';
 import 'package:acadora_mobile/features/auth/application/auth_controller.dart';
@@ -17,6 +19,14 @@ void main() {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
+            locale: Locale('fa'),
+            localizationsDelegates: [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: [Locale('fa'), Locale('en')],
             home: OtpLoginScreen(),
           ),
         ),
@@ -24,7 +34,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('سامانه یکپارچه'), findsOneWidget);
-      expect(find.text('Username (نام کاربری)'), findsOneWidget);
+      expect(find.text('موبایل یا کد ملی (نام کاربری)'), findsOneWidget);
       expect(find.text('Password (کلمه عبور)'), findsOneWidget);
       expect(find.text('ورود به سامانه'), findsOneWidget);
       // Tabs are now "login" and "register" (labels carry padding spaces).

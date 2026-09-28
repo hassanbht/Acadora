@@ -53,6 +53,17 @@ public sealed class RateLimitingEngine
         }
     }
 
+    /// <summary>True when <paramref name="clientKey"/> already has <paramref name="maxAttemptsPerWindow"/> attempts in the window (records nothing).</summary>
+    public bool IsBlocked(string clientKey, int maxAttemptsPerWindow, int windowSeconds)
+    {
+        lock (_lock)
+        {
+            if (!_attemptsMap.TryGetValue(clientKey, out var attempts)) return false;
+            var windowStart = DateTime.UtcNow.AddSeconds(-windowSeconds);
+            return attempts.Count(t => t >= windowStart) >= maxAttemptsPerWindow;
+        }
+    }
+
     public void Reset(string clientKey)
     {
         lock (_lock)

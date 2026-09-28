@@ -4,9 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../application/auth_controller.dart';
 import '../data/auth_repository.dart';
+import '../../../l10n/app_localizations.dart';
 
 class ChangePasswordScreen extends ConsumerStatefulWidget {
-  const ChangePasswordScreen({super.key});
+  const ChangePasswordScreen({super.key, this.forced = false});
+
+  /// Shown by the shell instead of the app after signing in on the initial password: no back navigation (only
+  /// sign-out), and on success the shell itself replaces this screen.
+  final bool forced;
 
   @override
   ConsumerState<ChangePasswordScreen> createState() =>
@@ -58,7 +63,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
             backgroundColor: Color(0xFF0D9488),
           ),
         );
-        Navigator.pop(context);
+        if (!widget.forced) Navigator.pop(context);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -79,10 +84,22 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     final theme = Theme.of(context);
     final user = authState.session?.user;
 
+    // Localized strings are needed only by the forced (first sign-in) variant.
+    final l = widget.forced ? AppLocalizations.of(context) : null;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('تغییر کلمه عبور'),
+        title: Text(widget.forced ? l!.auth_set_personal_password_title : 'تغییر کلمه عبور'),
         elevation: 1,
+        automaticallyImplyLeading: !widget.forced,
+        actions: [
+          if (widget.forced)
+            TextButton.icon(
+              key: const Key('forced-password-logout'),
+              onPressed: () => ref.read(authControllerProvider.notifier).logout(),
+              icon: const Icon(Icons.logout),
+              label: Text(l!.auth_logout),
+            ),
+        ],
       ),
       body: Center(
         child: SingleChildScrollView(

@@ -24,7 +24,7 @@ There is no path from a developer machine to Production that skips CI and the re
 | Storage | `bin/…/app_data/storage` | sandbox / temp | `acadora_storage` volume → `/var/lib/acadora/storage` | same (own volume) |
 | JWT / Storage / QR secrets | built-in *local-only* placeholders | built-in placeholders | own values in `.env` (≥ 32 chars, required) | own values (required) |
 | Gateway-credential master key | local placeholder | local placeholder / test keys | own `PAYMENT_ENCRYPTION_KEY` (required) | own key (required) |
-| SMS (OTP) | Mock (in memory, nothing sent) | Mock | `Mock` allowed, or Kavenegar with a test line | **Kavenegar required** (Mock refused) |
+| SMS (OTP) | Mock (in memory, nothing sent) | Mock | `Mock` allowed, or Kavenegar / Medianasms with a test line | **Kavenegar or Medianasms required** (Mock refused) |
 | Push (Firebase) | optional | off | optional: staging Firebase project | optional: production Firebase project |
 | Payment gateway | local sandbox + demo tenant server keys | fake SizPay/PayPing handlers | tenant configs must be **sandbox**; live refused unless `PAYMENT_ALLOW_LIVE_OUTSIDE_PRODUCTION=true` | tenant configs must be **live**; sandbox refused |
 | Public base URL (gateway return) | not needed (sandbox) | fixed test value | `PUBLIC_BASE_URL` (http allowed) | `PUBLIC_BASE_URL`, **https required** |
@@ -47,7 +47,9 @@ setting, never its value.
 | `Jwt__Key`, `Storage__SigningSecret`, `Security__QrSecret`, `PaymentGateway__EncryptionKey` | required, ≥ 32 characters; no built-in default exists any more |
 | `Database__RequireRlsEnforcedRole` | must be `true` in Production; the API then refuses a SUPERUSER/BYPASSRLS DB role |
 | pending EF migrations | the API refuses to start ("run the release migration step") |
-| `Sms__Provider` | required; `Kavenegar` needs `Sms__Kavenegar__ApiKey`; `Mock` refused in Production |
+| `Sms__Provider` | required; `Kavenegar` needs `Sms__Kavenegar__ApiKey`; `Medianasms` needs `Sms__Medianasms__ApiKey`, `Sms__Medianasms__Originator` (sender line) and an https `Sms__Medianasms__BaseUrl`, plus `Sms__Medianasms__Patterns__otp-login` = the panel code of the approved OTP pattern; `Mock` refused in Production |
+| `Auth__FamilyLogin__InitialPassword` | optional (default `123456`): initial password of student/guardian accounts created by reception; login reports `mustChangePassword` while it is in use |
+| `Auth__FamilyLogin__ForcePasswordChange` | optional (default `true`): the app shows only the change-password screen until a personal password is set |
 | `Storage__RootDirectory` | required, absolute path (the image sets `/var/lib/acadora/storage`) |
 | `PaymentGateway__PublicBaseUrl` | required absolute URL; https in Production |
 | `Firebase__CredentialsPath` | optional; if set, the file must exist |

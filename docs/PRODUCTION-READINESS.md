@@ -95,7 +95,7 @@ Support to purge cached views/PR refs.
 | Payment observability | PASS | attempt rows (tenant, invoice, provider, status, failure reason, timestamps) + logs by correlation id; runbook §10 |
 | Background jobs observable | PASS | cycle errors at Error level; outbox per-message warnings; dead-letter at Error; `/healthz/outbox` |
 | Webhooks observable | PASS | **Phase 7 finding:** a failed webhook delivery (non-2xx / unreachable) was marked processed and lost. Failures now retry ×5, then dead-letter, and are logged and counted. Stable `X-Acadora-Delivery-Id`. Tests: `OutboxProcessor_FailedWebhookDelivery_…`, `…TransientWebhookFailure_SucceedsOnRetry`. |
-| SMS observability | PASS | Kavenegar adapter logs pattern, masked receptor and provider status; never the key, the URL or the token values (tests) |
+| SMS observability | PASS | Kavenegar and Medianasms adapters log pattern, masked receptor and provider status; never the key, the URL or the token values (tests) |
 
 ## Alerting
 
@@ -147,7 +147,7 @@ suites). They are re-run against staging once a staging host exists.
 |---|---|---|
 | Storage persistence | PASS | **Phase 7 finding:** files went to `/app/app_data/storage` inside the container and were lost on every redeploy. There is now an explicit `acadora_storage` volume (required setting); readiness checks that it is writable. |
 | File authorization | PASS | Phase 2 file-scope suites (URL alone is never authorization) |
-| SMS provider | **PARTIAL / BLOCKED** | **Phase 7 finding:** production had no SMS provider; OTP went to an in-memory mock and the "Kavenegar" class was a stub that always answered success. There is now a real Kavenegar `verify/lookup` adapter (tests with a stub server), and the Mock is refused in Production. **Real delivery is unverified: no Kavenegar account or approved OTP template (`otp-login`).** |
+| SMS provider | **PARTIAL / BLOCKED** | **Phase 7 finding:** production had no SMS provider; OTP went to an in-memory mock and the "Kavenegar" class was a stub that always answered success. There is now a real Kavenegar `verify/lookup` adapter (tests with a stub server), and the Mock is refused in Production. **Real delivery is unverified: no Kavenegar account or approved OTP template (`otp-login`).** A Medianasms adapter (`Sms:Provider=Medianasms`, official SDK API, stub-server tests) was added; also unverified — its REST host did not resolve / answered 502 from the build environment, and no account, sender line or approved pattern exists yet. |
 | Push (Firebase) | BLOCKED | needs the rotated service-account key, mounted read-only |
 | Notification templates / localization | N/A for Phase 7 | unchanged |
 

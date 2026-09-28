@@ -198,11 +198,12 @@ Append-only، بدون مجوز DELETE برای کاربر اپ.
 | `Firebase:CredentialsPath` | `Firebase__CredentialsPath` یا `GOOGLE_APPLICATION_CREDENTIALS` | مسیر فایل Service Account (خارج از ریپو) |
 | `PayPing:ApiKey`، `PaymentGateway:CallbackUrl` | `PayPing__ApiKey`، `PaymentGateway__CallbackUrl` | درگاه پرداخت؛ کلید و آدرس بازگشت هرگز از کلاینت پذیرفته نمی‌شوند |
 | `Auth:PublicRegistration:Enabled` (پیش‌فرض `false`) | `Auth__PublicRegistration__Enabled` | ثبت‌نام عمومی؛ در صورت فعال بودن OTP و `X-Tenant-Id` الزامی است |
+| `Sms:Medianasms:ApiKey` | `Sms__Medianasms__ApiKey` | کلید دسترسی پیامک Mediana (فقط در هدر؛ هرگز در لاگ) |
 
 - خارج از `Development`/`Testing`/`RlsIntegrationTesting`، نبودِ هر Secret یا کوتاه‌تر بودن از ۳۲ کاراکتر → **Startup متوقف می‌شود** (`SecretsConfiguration`).
 - درگاه Sandbox فقط در Development/Testing مجاز است.
 - Seed داده نمایشی (حساب `admin`) فقط در Development/Testing؛ آموزشگاه واقعی فقط از `/api/v1/platform/tenants/onboard` با ورود OTP مالک.
-- حساب‌هایی که خودکار ساخته می‌شوند رمز تصادفی غیرقابل‌حدس دارند (ورود با OTP یا بازنشانی توسط کارمند مجاز).
+- حساب‌های **هنرجو/ولی** که پذیرش می‌سازد (ثبت‌نام، فرم هنرجو/ولی) به تصمیم محصول با رمز اولیهٔ آموزشگاه (`Auth:FamilyLogin:InitialPassword`، پیش‌فرض `123456`) ساخته می‌شوند؛ نام کاربری موبایل خودِ شخص یا کد ملی. جبران: `mustChangePassword` در پاسخ ورود و اجبار تغییر در اپ، رد بازگشت به رمز اولیه، سقف سراسری تلاش ناموفق با رمز اولیه (۳۰/۵ دقیقه)، جست‌وجوی حساب فقط در آموزشگاهِ `tenantSlug` اپ. سایر حساب‌های خودکار (کارکنان/مدرس) همچنان رمز تصادفی غیرقابل‌حدس دارند.
 - مدیریت کاربران: فقط نقش‌هایی قابل اعطاست که فراخواننده همه دسترسی‌هایش را دارد؛ نقش/حساب مالک فقط توسط مالک؛ تغییر نقش/وضعیت خود ممنوع؛ غیرفعال‌سازی/تغییر رمز همه Refresh tokenها را باطل می‌کند.
 
 ## داده حساس

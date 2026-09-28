@@ -244,9 +244,12 @@ public class Phase0SecurityHotfixTests : IClassFixture<AcadoraApiTestFactory>
     }
 
     // ---------- SEC-03 default passwords ----------
+    // Product decision (family login): student/guardian accounts created by the academy start on the academy's initial
+    // password (default 123456). The original SEC-03 guarantee narrows to: the account is flagged mustChangePassword while
+    // on it, the password can never be set back to it, and staff/owner accounts are never created with it.
 
     [Fact]
-    public async Task CreatedStudentAccount_DoesNotAcceptDefaultPassword123456()
+    public async Task CreatedStudentAccount_StartsOnInitialPassword_FlaggedMustChange_AndCannotReturnToIt()
     {
         var ownerToken = await LoginAsync("admin", "Admin@123456");
         var mobile = "0913" + Random.Shared.Next(1000000, 9999999);
@@ -261,7 +264,20 @@ public class Phase0SecurityHotfixTests : IClassFixture<AcadoraApiTestFactory>
         Assert.True(res.IsSuccessStatusCode, await res.Content.ReadAsStringAsync());
 
         var login = await LoginRawAsync(mobile, "123456");
-        Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var body = await login.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(body.GetProperty("mustChangePassword").GetBoolean());
+        var token = body.GetProperty("accessToken").GetString()!;
+
+        var toInitial = await SendAsync(HttpMethod.Post, "/api/v1/auth/change-password", token, new { oldPassword = "123456", newPassword = "123456" });
+        Assert.Equal(HttpStatusCode.BadRequest, toInitial.StatusCode);
+        var changed = await SendAsync(HttpMethod.Post, "/api/v1/auth/change-password", token, new { oldPassword = "123456", newPassword = "Personal#2026" });
+        Assert.True(changed.IsSuccessStatusCode, await changed.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await LoginRawAsync(mobile, "123456")).StatusCode);
+        var personal = await LoginRawAsync(mobile, "Personal#2026");
+        Assert.Equal(HttpStatusCode.OK, personal.StatusCode);
+        Assert.False((await personal.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("mustChangePassword").GetBoolean());
     }
 
     // ---------- SEC-07 guardian cashier powers ----------

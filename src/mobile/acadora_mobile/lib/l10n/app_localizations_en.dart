@@ -845,4 +845,51 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get attendance_sync_conflict =>
       'The server already has a different result for this session. Review it before correcting.';
+
+  @override
+  String get reg_guardian_national_code_optional =>
+      'Guardian national code (optional)';
+
+  @override
+  String get reg_family_login_hint =>
+      'The student and guardian sign in to the academy app with their mobile (or national code) and the initial password.';
+
+  @override
+  String get reg_family_logins_title => 'App sign-in (tell the family)';
+
+  @override
+  String get reg_family_login_student => 'Student';
+
+  @override
+  String get reg_family_login_guardian => 'Guardian';
+
+  @override
+  String reg_family_login_username(String username) {
+    return 'Username: $username';
+  }
+
+  @override
+  String reg_family_login_password(String password) {
+    return 'Initial password: $password';
+  }
+
+  @override
+  String get reg_family_login_existing =>
+      'Account already exists; their current password applies';
+
+  @override
+  String get reg_family_login_change_hint =>
+      'At first sign-in the app asks them to choose a personal password.';
+
+  @override
+  String get auth_username_label => 'Mobile or national code (username)';
+
+  @override
+  String get auth_username_hint => '09123456789';
+
+  @override
+  String get auth_set_personal_password_title => 'Choose a personal password';
+
+  @override
+  String get auth_logout => 'Sign out';
 }

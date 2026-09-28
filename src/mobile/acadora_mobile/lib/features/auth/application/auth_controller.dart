@@ -14,6 +14,9 @@ class AuthState {
   final bool isOtpSent;
   final bool isInitialPassword;
 
+  /// Signed in on the academy's initial password: the shell shows only the change-password screen.
+  final bool mustChangePassword;
+
   const AuthState({
     this.isLoading = false,
     this.errorMessage,
@@ -21,6 +24,7 @@ class AuthState {
     this.activeExperience = 'parent',
     this.isOtpSent = false,
     this.isInitialPassword = false,
+    this.mustChangePassword = false,
   });
 
   bool get isAuthenticated => session != null;
@@ -82,6 +86,7 @@ class AuthState {
     String? activeExperience,
     bool? isOtpSent,
     bool? isInitialPassword,
+    bool? mustChangePassword,
   }) {
     return AuthState(
       isLoading: isLoading ?? this.isLoading,
@@ -90,6 +95,7 @@ class AuthState {
       activeExperience: activeExperience ?? this.activeExperience,
       isOtpSent: isOtpSent ?? this.isOtpSent,
       isInitialPassword: isInitialPassword ?? this.isInitialPassword,
+      mustChangePassword: mustChangePassword ?? this.mustChangePassword,
     );
   }
 }
@@ -135,6 +141,7 @@ class AuthController extends StateNotifier<AuthState> {
         session: session,
         activeExperience: initialExp,
         isInitialPassword: session.isInitialPassword,
+        mustChangePassword: session.mustChangePassword,
       );
       return Result.success(session);
     } else {
@@ -163,7 +170,7 @@ class AuthController extends StateNotifier<AuthState> {
     );
 
     if (result.isSuccess) {
-      state = state.copyWith(isLoading: false, isInitialPassword: false);
+      state = state.copyWith(isLoading: false, isInitialPassword: false, mustChangePassword: false);
       return Result.success(true);
     } else {
       state =
@@ -202,6 +209,7 @@ class AuthController extends StateNotifier<AuthState> {
         session: session,
         activeExperience: initialExp,
         isInitialPassword: session.isInitialPassword,
+        mustChangePassword: session.mustChangePassword,
       );
       return Result.success(session);
     } else {
@@ -232,6 +240,7 @@ class AuthController extends StateNotifier<AuthState> {
         session: session,
         activeExperience: initialExp,
         isInitialPassword: session.isInitialPassword,
+        mustChangePassword: session.mustChangePassword,
       );
       return Result.success(session);
     } else {

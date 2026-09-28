@@ -13,6 +13,7 @@ public static class ProductionConfiguration
 {
     public const string SmsProviderSetting = "Sms:Provider";
     public const string SmsProviderKavenegar = "Kavenegar";
+    public const string SmsProviderMedianasms = "Medianasms";
     public const string SmsProviderMock = "Mock";
 
     public static IReadOnlyList<string> Validate(IConfiguration config, IHostEnvironment env)
@@ -23,7 +24,7 @@ public static class ProductionConfiguration
         // SMS: OTP login (the only owner bootstrap path) depends on it.
         var sms = config[SmsProviderSetting];
         if (string.IsNullOrWhiteSpace(sms))
-            errors.Add($"'{SmsProviderSetting}' is not set (Kavenegar, or Mock outside Production).");
+            errors.Add($"'{SmsProviderSetting}' is not set (Kavenegar, Medianasms, or Mock outside Production).");
         else if (string.Equals(sms, SmsProviderMock, StringComparison.OrdinalIgnoreCase))
         {
             if (env.IsProduction()) errors.Add($"'{SmsProviderSetting}=Mock' is not allowed in Production (no SMS/OTP would ever be delivered).");
@@ -31,6 +32,15 @@ public static class ProductionConfiguration
         else if (string.Equals(sms, SmsProviderKavenegar, StringComparison.OrdinalIgnoreCase))
         {
             if (string.IsNullOrWhiteSpace(config["Sms:Kavenegar:ApiKey"])) errors.Add("'Sms:Kavenegar:ApiKey' is not configured.");
+        }
+        else if (string.Equals(sms, SmsProviderMedianasms, StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(config["Sms:Medianasms:ApiKey"])) errors.Add("'Sms:Medianasms:ApiKey' is not configured.");
+            if (string.IsNullOrWhiteSpace(config["Sms:Medianasms:Originator"])) errors.Add("'Sms:Medianasms:Originator' (sender line) is not configured.");
+            var medianaBase = config["Sms:Medianasms:BaseUrl"];
+            if (!string.IsNullOrWhiteSpace(medianaBase)
+                && (!Uri.TryCreate(medianaBase, UriKind.Absolute, out var medianaUri) || medianaUri.Scheme != Uri.UriSchemeHttps))
+                errors.Add("'Sms:Medianasms:BaseUrl' must be an absolute https URL (the access key is sent with every request).");
         }
         else errors.Add($"'{SmsProviderSetting}' has an unsupported value.");
 

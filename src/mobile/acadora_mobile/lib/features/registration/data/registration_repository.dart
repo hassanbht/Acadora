@@ -363,6 +363,27 @@ class RegistrationIssue {
 }
 
 /// One entry of the registration's append-only history (server-recorded).
+/// An app login the server created or found for the registered student/guardian.
+class FamilyLogin {
+  const FamilyLogin({required this.role, required this.fullName, required this.username, this.isNew = false, this.initialPassword});
+
+  final String role; // 'Student' | 'Guardian'
+  final String fullName;
+  final String username;
+  final bool isNew;
+  final String? initialPassword;
+
+  bool get isGuardian => role == 'Guardian';
+
+  factory FamilyLogin.fromJson(Map<String, dynamic> j) => FamilyLogin(
+        role: j['role']?.toString() ?? '',
+        fullName: j['fullName']?.toString() ?? '',
+        username: j['username']?.toString() ?? '',
+        isNew: j['isNew'] == true,
+        initialPassword: _str(j['initialPassword']),
+      );
+}
+
 class RegistrationHistoryItem {
   const RegistrationHistoryItem({required this.atUtc, required this.to, required this.note, this.from});
   final String? atUtc;
@@ -436,6 +457,7 @@ class RegistrationDetail {
     this.statusReason,
     this.allowedActions = const [],
     this.history = const [],
+    this.familyLogins = const [],
   });
 
   final String id;
@@ -494,6 +516,9 @@ class RegistrationDetail {
   /// Actions the server says the current user may perform now (permission + status + payment state).
   final List<String> allowedActions;
   final List<RegistrationHistoryItem> history;
+
+  /// Staff only: the student's/guardian's app sign-in (username; the initial password only right after creation).
+  final List<FamilyLogin> familyLogins;
 
   bool get isPendingPayment => status == 'PendingPayment';
   bool get isWaitlisted => status == 'Waitlisted';
@@ -567,6 +592,7 @@ class RegistrationDetail {
       statusReason: _str(j['statusReason']),
       allowedActions: (j['allowedActions'] as List? ?? const []).map((e) => e.toString()).toList(),
       history: (j['history'] as List? ?? const []).map((e) => RegistrationHistoryItem.fromJson(e as Map<String, dynamic>)).toList(),
+      familyLogins: (j['familyLogins'] as List? ?? const []).map((e) => FamilyLogin.fromJson(e as Map<String, dynamic>)).toList(),
     );
   }
 }

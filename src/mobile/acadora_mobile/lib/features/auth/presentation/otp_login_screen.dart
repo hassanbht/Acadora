@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../l10n/app_localizations.dart';
 import '../application/auth_controller.dart';
 import '../../../core/jalali_utils.dart';
 
@@ -278,8 +279,8 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
           enableSuggestions: false,
           onSubmitted: (_) => _handlePasswordLogin(),
           decoration: InputDecoration(
-            labelText: 'Username (نام کاربری)',
-            hintText: 'admin',
+            labelText: AppLocalizations.of(context).auth_username_label,
+            hintText: AppLocalizations.of(context).auth_username_hint,
             prefixIcon: const Icon(Icons.person_outline),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),

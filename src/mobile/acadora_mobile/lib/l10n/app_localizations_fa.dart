@@ -840,4 +840,51 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get attendance_sync_conflict =>
       'سرور برای این جلسه نتیجه دیگری ثبت کرده است؛ پیش از اصلاح آن را بررسی کنید.';
+
+  @override
+  String get reg_guardian_national_code_optional => 'کد ملی ولی (اختیاری)';
+
+  @override
+  String get reg_family_login_hint =>
+      'هنرجو و ولی با موبایل خود (یا کد ملی) و رمز اولیه وارد اپ آموزشگاه می‌شوند.';
+
+  @override
+  String get reg_family_logins_title =>
+      'ورود به اپلیکیشن (به خانواده اطلاع دهید)';
+
+  @override
+  String get reg_family_login_student => 'هنرجو';
+
+  @override
+  String get reg_family_login_guardian => 'ولی';
+
+  @override
+  String reg_family_login_username(String username) {
+    return 'نام کاربری: $username';
+  }
+
+  @override
+  String reg_family_login_password(String password) {
+    return 'رمز اولیه: $password';
+  }
+
+  @override
+  String get reg_family_login_existing =>
+      'حساب از قبل وجود دارد؛ رمز فعلی خودش';
+
+  @override
+  String get reg_family_login_change_hint =>
+      'در اولین ورود، اپ از کاربر می‌خواهد رمز شخصی تعیین کند.';
+
+  @override
+  String get auth_username_label => 'موبایل یا کد ملی (نام کاربری)';
+
+  @override
+  String get auth_username_hint => '۰۹۱۲۳۴۵۶۷۸۹';
+
+  @override
+  String get auth_set_personal_password_title => 'تعیین رمز شخصی';
+
+  @override
+  String get auth_logout => 'خروج';
 }
