@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/device/device_identity.dart';
+import '../../../core/flavor_config.dart';
 import '../../../core/jalali_utils.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
@@ -18,12 +19,16 @@ class AuthSessionResult {
   final TenantContextModel tenant;
   final bool isInitialPassword;
 
+  /// The server asks for a personal password before the app is used (still on the academy's initial password).
+  final bool mustChangePassword;
+
   AuthSessionResult({
     required this.accessToken,
     required this.refreshToken,
     required this.user,
     required this.tenant,
     this.isInitialPassword = false,
+    this.mustChangePassword = false,
   });
 
   factory AuthSessionResult.fromJson(Map<String, dynamic> json) {
@@ -35,6 +40,7 @@ class AuthSessionResult {
       tenant: TenantContextModel.fromJson(
           json['tenant'] as Map<String, dynamic>? ?? {}),
       isInitialPassword: json['isInitialPassword'] as bool? ?? false,
+      mustChangePassword: json['mustChangePassword'] as bool? ?? false,
     );
   }
 }
@@ -82,6 +88,8 @@ class AuthRepository {
         'username': cleanUsername,
         'password': cleanPassword,
         'deviceId': deviceId,
+        // Each academy has its own app: the account is looked up in this academy only.
+        'tenantSlug': FlavorConfig.current.tenantSlug,
       },
       fromJson: (json) =>
           AuthSessionResult.fromJson(json as Map<String, dynamic>),

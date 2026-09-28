@@ -210,8 +210,8 @@ public static class RegistrationEndpoints
 
         // ── Step 7: submit (one idempotent, atomic command) ────────────────────────────────────
         group.MapPost("/", async (SubmitRegistrationDto dto, [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
-                IAccessScope scope, ClaimsPrincipal user, AppDbContext db, IClock clock) =>
-            await RegistrationWorkflow.SubmitAsync(db, scope, user, clock, idempotencyKey, dto))
+                IAccessScope scope, ClaimsPrincipal user, AppDbContext db, IClock clock, IPasswordHasher hasher, IConfiguration config) =>
+            await RegistrationWorkflow.SubmitAsync(db, scope, user, clock, idempotencyKey, dto, hasher, config))
             .DeclaresDataScope("RegistrationWorkflow.ResolveCallerAsync");
 
         // ── Reads ──────────────────────────────────────────────────────────────────────────────

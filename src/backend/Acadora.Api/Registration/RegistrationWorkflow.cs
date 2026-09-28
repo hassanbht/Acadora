@@ -15,7 +15,7 @@ namespace Acadora.Api.Registration;
 
 public sealed record NewStudentInput(string? FirstName, string? LastName, string? Mobile, DateTime? BirthDateUtc, string? NationalCode);
 
-public sealed record RegistrationGuardianInput(Guid? ExistingGuardianPersonId, string? FirstName, string? LastName, string? Mobile, string? Relationship);
+public sealed record RegistrationGuardianInput(Guid? ExistingGuardianPersonId, string? FirstName, string? LastName, string? Mobile, string? Relationship, string? NationalCode = null);
 
 /// <summary>
 /// The only write command of the registration flow (admin, reception, student self-service and guardian all use it).
@@ -164,6 +164,13 @@ public static class RegistrationWorkflow
 
     public static async Task<IResult> SubmitAsync(
         AppDbContext db, IAccessScope scope, ClaimsPrincipal user, IClock clock, string? idempotencyKey, SubmitRegistrationDto dto, CancellationToken ct = default)
+        => await SubmitAsync(db, scope, user, clock, idempotencyKey, dto, null, null, ct);
+
+    /// <param name="hasher">With <paramref name="config"/>: a staff registration also provisions the student's and the
+    /// guardian's app login (<see cref="FamilyLoginProvisioner"/>); the response then lists them under <c>familyLogins</c>.</param>
+    public static async Task<IResult> SubmitAsync(
+        AppDbContext db, IAccessScope scope, ClaimsPrincipal user, IClock clock, string? idempotencyKey, SubmitRegistrationDto dto,
+        IPasswordHasher? hasher, IConfiguration? config, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Trim().Length > 128)
             return new RegistrationError("registration.idempotency_key_required", "هدر Idempotency-Key الزامی است (حداکثر ۱۲۸ نویسه)", 400).ToHttp();
@@ -230,6 +237,22 @@ public static class RegistrationWorkflow
                 if (linked.IsFailure) return linked.Error!.ToHttp();
                 guardianId = linked.Value;
             }
+            // Family app logins: reception tells the student/guardian their username and the initial password.
+            List<FamilyLoginInfo>? familyLogins = null;
+            if (hasher != null && config != null && caller.Value.Channel == RegistrationChannel.Staff)
+            {
+                familyLogins = new List<FamilyLoginInfo>();
+                var guardianPerson = guardianId.HasValue ? await FindPersonAsync(db, guardianId.Value, ct) : null;
+                var studentPerson = await FindPersonAsync(db, studentId, ct);
+                if (studentPerson != null
+                    && await FamilyLoginProvisioner.EnsureAsync(db, hasher, config, scope.TenantId, studentPerson, FamilyLoginProvisioner.StudentRole,
+                        excludedMobile: guardianPerson?.MobilePhone?.Value, ct: ct) is { } studentLogin)
+                    familyLogins.Add(studentLogin);
+                if (guardianPerson != null
+                    && await FamilyLoginProvisioner.EnsureAsync(db, hasher, config, scope.TenantId, guardianPerson, FamilyLoginProvisioner.GuardianRole, ct: ct) is { } guardianLogin)
+                    familyLogins.Add(guardianLogin);
+            }
+
             var payerId = caller.Value.PayerPersonId;
             if (dto.BillToGuardian && caller.Value.Channel == RegistrationChannel.Staff)
             {
@@ -287,7 +310,7 @@ public static class RegistrationWorkflow
             db.OutboxMessages.Add(Outbox(registration, "registration.submitted", now));
             await db.SaveChangesAsync(ct);
             if (tx != null) await tx.CommitAsync(ct);
-            return Results.Created($"/api/v1/registrations/{registration.Id}", await DetailAsync(db, registration, ct));
+            return Results.Created($"/api/v1/registrations/{registration.Id}", await DetailAsync(db, registration, scope, null, ct, familyLogins));
         }
         catch (DbUpdateException)
         {
@@ -794,16 +817,38 @@ public static class RegistrationWorkflow
             var mobile = PhoneNumber.Create(input.Mobile);
             if (mobile.IsFailure)
                 return new RegistrationError("registration.guardian_mobile_invalid", "شماره موبایل ولی/سرپرست نامعتبر است", 400);
-            var guardian = Person.Create(scope.TenantId, input.FirstName, input.LastName, PersonType.Guardian, mobile.Value);
-            if (guardian.IsFailure) return new RegistrationError(guardian.Error.Code, guardian.Error.Message, 400);
-            db.Persons.Add(guardian.Value);
-            guardianId = guardian.Value.Id;
+            var nationalCode = string.IsNullOrWhiteSpace(input.NationalCode) ? null : PersianTextNormalizer.ToEnglishDigits(input.NationalCode.Trim());
+            if (nationalCode != null && !IranIdentityValidators.IsValidNationalCode(nationalCode))
+                return new RegistrationError("registration.guardian_national_code_invalid", "کد ملی ولی/سرپرست نامعتبر است", 400);
+
+            // The same parent registering a second child is the same guardian (one login that sees every child), not a
+            // new person: match on national code, else on mobile.
+            var mobileValue = mobile.Value;
+            var known = (nationalCode != null
+                    ? await db.Persons.FirstOrDefaultAsync(p => p.Type == PersonType.Guardian && p.DeletedAtUtc == null && p.NationalCode == nationalCode, ct)
+                    : null)
+                ?? await db.Persons.FirstOrDefaultAsync(p => p.Type == PersonType.Guardian && p.DeletedAtUtc == null && p.MobilePhone == mobileValue
+                    && (nationalCode == null || p.NationalCode == null || p.NationalCode == nationalCode), ct);
+            if (known != null)
+            {
+                guardianId = known.Id;
+            }
+            else
+            {
+                var guardian = Person.Create(scope.TenantId, input.FirstName, input.LastName, PersonType.Guardian, mobile.Value, nationalCode);
+                if (guardian.IsFailure) return new RegistrationError(guardian.Error.Code, guardian.Error.Message, 400);
+                db.Persons.Add(guardian.Value);
+                guardianId = guardian.Value.Id;
+            }
         }
         if (!await db.GuardianStudentLinks.AnyAsync(l => l.GuardianPersonId == guardianId && l.StudentPersonId == studentId, ct))
             db.GuardianStudentLinks.Add(GuardianStudentLink.Create(scope.TenantId, guardianId, studentId,
                 string.IsNullOrWhiteSpace(input.Relationship) ? "Parent" : input.Relationship.Trim()));
         return guardianId;
     }
+
+    private static async Task<Person?> FindPersonAsync(AppDbContext db, Guid id, CancellationToken ct) =>
+        db.Persons.Local.FirstOrDefault(p => p.Id == id) ?? await db.Persons.FirstOrDefaultAsync(p => p.Id == id, ct);
 
     private static async Task<IResult?> ReplayAsync(AppDbContext db, IAccessScope scope, string key, string requestHash, CancellationToken ct)
     {
@@ -858,8 +903,14 @@ public static class RegistrationWorkflow
     /// actions that caller can perform now (permission + status + payment state), so the UI only offers what the server
     /// would accept.
     /// </summary>
-    public static async Task<object> DetailAsync(AppDbContext db, RegistrationApplication r, IAccessScope? scope, ClaimsPrincipal? user, CancellationToken ct = default)
+    public static async Task<object> DetailAsync(AppDbContext db, RegistrationApplication r, IAccessScope? scope, ClaimsPrincipal? user, CancellationToken ct = default,
+        IReadOnlyList<FamilyLoginInfo>? provisionedLogins = null)
     {
+        // Staff see the family's sign-in usernames (to tell them); the initial password only in the submit response that created it.
+        var familyPeople = new List<(Guid PersonId, string Role)> { (r.StudentPersonId, FamilyLoginProvisioner.StudentRole) };
+        if (r.GuardianPersonId.HasValue) familyPeople.Add((r.GuardianPersonId.Value, FamilyLoginProvisioner.GuardianRole));
+        var familyLogins = provisionedLogins
+            ?? (scope != null && (scope.IsAcademyWide || scope.IsBranchScoped) ? await FamilyLoginProvisioner.DescribeAsync(db, familyPeople, ct) : null);
         var student = await db.Persons.AsNoTracking().Where(p => p.Id == r.StudentPersonId).Select(p => new { p.FirstName, p.LastName }).FirstOrDefaultAsync(ct);
         var studentNumber = await db.StudentProfiles.AsNoTracking().Where(sp => sp.PersonId == r.StudentPersonId).Select(sp => sp.StudentNumber).FirstOrDefaultAsync(ct);
         var guardian = r.GuardianPersonId.HasValue
@@ -921,6 +972,15 @@ public static class RegistrationWorkflow
             schedule,
             registeredAtUtc = r.SubmittedAtUtc ?? r.CreatedAtUtc,
             notes = r.Notes,
+            familyLogins = familyLogins?.Select(l => new
+            {
+                personId = l.PersonId,
+                role = l.Role,
+                fullName = l.FullName,
+                username = l.Username,
+                isNew = l.IsNew,
+                initialPassword = l.InitialPassword
+            }),
             pricing = new
             {
                 basePriceRials = r.BasePrice.Rials,

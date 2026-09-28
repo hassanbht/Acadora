@@ -1616,6 +1616,84 @@ abstract class AppLocalizations {
   /// In fa, this message translates to:
   /// **'سرور برای این جلسه نتیجه دیگری ثبت کرده است؛ پیش از اصلاح آن را بررسی کنید.'**
   String get attendance_sync_conflict;
+
+  /// No description provided for @reg_guardian_national_code_optional.
+  ///
+  /// In fa, this message translates to:
+  /// **'کد ملی ولی (اختیاری)'**
+  String get reg_guardian_national_code_optional;
+
+  /// No description provided for @reg_family_login_hint.
+  ///
+  /// In fa, this message translates to:
+  /// **'هنرجو و ولی با موبایل خود (یا کد ملی) و رمز اولیه وارد اپ آموزشگاه می‌شوند.'**
+  String get reg_family_login_hint;
+
+  /// No description provided for @reg_family_logins_title.
+  ///
+  /// In fa, this message translates to:
+  /// **'ورود به اپلیکیشن (به خانواده اطلاع دهید)'**
+  String get reg_family_logins_title;
+
+  /// No description provided for @reg_family_login_student.
+  ///
+  /// In fa, this message translates to:
+  /// **'هنرجو'**
+  String get reg_family_login_student;
+
+  /// No description provided for @reg_family_login_guardian.
+  ///
+  /// In fa, this message translates to:
+  /// **'ولی'**
+  String get reg_family_login_guardian;
+
+  /// No description provided for @reg_family_login_username.
+  ///
+  /// In fa, this message translates to:
+  /// **'نام کاربری: {username}'**
+  String reg_family_login_username(String username);
+
+  /// No description provided for @reg_family_login_password.
+  ///
+  /// In fa, this message translates to:
+  /// **'رمز اولیه: {password}'**
+  String reg_family_login_password(String password);
+
+  /// No description provided for @reg_family_login_existing.
+  ///
+  /// In fa, this message translates to:
+  /// **'حساب از قبل وجود دارد؛ رمز فعلی خودش'**
+  String get reg_family_login_existing;
+
+  /// No description provided for @reg_family_login_change_hint.
+  ///
+  /// In fa, this message translates to:
+  /// **'در اولین ورود، اپ از کاربر می‌خواهد رمز شخصی تعیین کند.'**
+  String get reg_family_login_change_hint;
+
+  /// No description provided for @auth_username_label.
+  ///
+  /// In fa, this message translates to:
+  /// **'موبایل یا کد ملی (نام کاربری)'**
+  String get auth_username_label;
+
+  /// No description provided for @auth_username_hint.
+  ///
+  /// In fa, this message translates to:
+  /// **'۰۹۱۲۳۴۵۶۷۸۹'**
+  String get auth_username_hint;
+
+  /// No description provided for @auth_set_personal_password_title.
+  ///
+  /// In fa, this message translates to:
+  /// **'تعیین رمز شخصی'**
+  String get auth_set_personal_password_title;
+
+  /// No description provided for @auth_logout.
+  ///
+  /// In fa, this message translates to:
+  /// **'خروج'**
+  String get auth_logout;
 }
 
 class _AppLocalizationsDelegate

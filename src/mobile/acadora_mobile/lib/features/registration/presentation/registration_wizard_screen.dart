@@ -55,6 +55,7 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
   }
 
   bool _validateCurrentStep(BuildContext context, RegistrationWizardState s) {
+    final l10n = AppLocalizations.of(context);
     if (s.step == RegistrationStep.student) {
       if (s.mode == RegistrationMode.staff) {
         if (s.useNewStudent) {
@@ -99,6 +100,15 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
             final guardianMobileError = JalaliUtils.validateIranianMobile(guardianMobile, isRequired: false);
             if (guardianMobileError != null) {
               _showWarningSnackBar(context, 'شماره همراه ولی/سرپرست: $guardianMobileError');
+              return false;
+            }
+          }
+
+          final guardianNationalCode = s.guardianNationalCode.trim();
+          if (guardianNationalCode.isNotEmpty) {
+            final error = JalaliUtils.validateIranianNationalCode(guardianNationalCode, isRequired: false);
+            if (error != null) {
+              _showWarningSnackBar(context, '${l10n.reg_guardian_national_code_optional}: $error');
               return false;
             }
           }
@@ -390,6 +400,27 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
                 },
                 onChanged: (v) => _c.updateGuardian(mobile: v),
               ),
+              const SizedBox(height: 8),
+              TextFormField(
+                key: const Key('reg-guardian-national-code'),
+                initialValue: s.guardianNationalCode,
+                keyboardType: TextInputType.number,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                inputFormatters: [
+                  const IranDigitsOnlyFormatter(maxLength: 10),
+                ],
+                decoration: InputDecoration(
+                  labelText: l.reg_guardian_national_code_optional,
+                  prefixIcon: const Icon(Icons.credit_card),
+                ),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return null;
+                  return JalaliUtils.validateIranianNationalCode(v, isRequired: false);
+                },
+                onChanged: (v) => _c.updateGuardian(nationalCode: v),
+              ),
+              const SizedBox(height: 8),
+              Text(l.reg_family_login_hint, style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
         ),
@@ -617,6 +648,7 @@ class _ResultView extends ConsumerWidget {
       if (detail.isPendingPayment) Card(child: ListTile(leading: const Icon(Icons.payments), title: Text(l.reg_payment_pending_hint))),
       if (detail.isWaitlisted) Card(child: ListTile(leading: const Icon(Icons.schedule), title: Text(l.reg_waitlist_hint))),
       if (detail.status == 'PendingApproval') Card(child: ListTile(leading: const Icon(Icons.verified_user), title: Text(l.reg_approval_hint))),
+      if (mode == RegistrationMode.staff && detail.familyLogins.isNotEmpty) FamilyLoginsCard(logins: detail.familyLogins),
       const SizedBox(height: 12),
       // Phase 4 (P1): the family can pay online right away (amount, gateway and result are the server's). A contract
       // that still needs a signature is handled on the detail screen (the server refuses payment before signing).
@@ -637,6 +669,48 @@ class _ResultView extends ConsumerWidget {
       const SizedBox(height: 8),
       FilledButton(onPressed: () => ref.invalidate(registrationWizardControllerProvider), child: Text(l.reg_new_registration)),
     ]);
+  }
+}
+
+/// What reception tells the family: which app username each of them signs in with, and the initial password
+/// (shown only right after the account was created; the app asks them to change it at first sign-in).
+class FamilyLoginsCard extends StatelessWidget {
+  const FamilyLoginsCard({super.key, required this.logins});
+
+  final List<FamilyLogin> logins;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    return Card(
+      key: const Key('reg-family-logins'),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.key),
+            const SizedBox(width: 8),
+            Expanded(child: Text(l.reg_family_logins_title, style: theme.textTheme.titleSmall)),
+          ]),
+          const SizedBox(height: 8),
+          for (final login in logins)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(login.isGuardian ? Icons.family_restroom : Icons.school),
+              title: Text('${login.isGuardian ? l.reg_family_login_guardian : l.reg_family_login_student} — ${login.fullName}'),
+              subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SelectableText(l.reg_family_login_username(JalaliUtils.toPersianDigits(login.username))),
+                if (login.initialPassword != null)
+                  SelectableText(l.reg_family_login_password(JalaliUtils.toPersianDigits(login.initialPassword!)))
+                else
+                  Text(l.reg_family_login_existing),
+              ]),
+            ),
+          Text(l.reg_family_login_change_hint, style: theme.textTheme.bodySmall),
+        ]),
+      ),
+    );
   }
 }
 

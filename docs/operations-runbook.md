@@ -238,6 +238,7 @@ Jobs run in every API process, so run **one replica**.
 | `STORAGE_SIGNING_SECRET` | new value → restart | outstanding presigned URLs stop working |
 | `QR_SECRET` | new value → restart | printed/dynamic QR passes must be re-issued |
 | `KAVENEGAR_API_KEY` | new key in the Kavenegar panel → `.env` → restart → revoke the old one | none |
+| `MEDIANASMS_API_KEY` | new access key in the Mediana panel → `.env` → restart → revoke the old one | none |
 | Firebase service account | create a new key in Google Cloud IAM → mount it → restart → **delete the old key in IAM** | none |
 | `PAYMENT_ENCRYPTION_KEY` | see §15 | – |
 

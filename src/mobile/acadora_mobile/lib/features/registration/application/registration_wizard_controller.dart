@@ -33,6 +33,7 @@ class RegistrationWizardState {
     this.guardianFirstName = '',
     this.guardianLastName = '',
     this.guardianMobile = '',
+    this.guardianNationalCode = '',
     this.guardianRelationship = 'Parent',
     this.branches = const [],
     this.selectedBranchId,
@@ -72,6 +73,7 @@ class RegistrationWizardState {
   final String guardianFirstName;
   final String guardianLastName;
   final String guardianMobile;
+  final String guardianNationalCode;
   final String guardianRelationship;
 
   final List<CatalogOption> branches;
@@ -134,6 +136,7 @@ class RegistrationWizardState {
     String? guardianFirstName,
     String? guardianLastName,
     String? guardianMobile,
+    String? guardianNationalCode,
     String? guardianRelationship,
     List<CatalogOption>? branches,
     String? selectedBranchId,
@@ -177,6 +180,7 @@ class RegistrationWizardState {
         guardianFirstName: guardianFirstName ?? this.guardianFirstName,
         guardianLastName: guardianLastName ?? this.guardianLastName,
         guardianMobile: guardianMobile ?? this.guardianMobile,
+        guardianNationalCode: guardianNationalCode ?? this.guardianNationalCode,
         guardianRelationship: guardianRelationship ?? this.guardianRelationship,
         branches: branches ?? this.branches,
         selectedBranchId: selectedBranchId ?? this.selectedBranchId,
@@ -253,8 +257,13 @@ class RegistrationWizardController extends StateNotifier<RegistrationWizardState
   void updateNewStudent({String? firstName, String? lastName, String? mobile, DateTime? birthDateUtc, String? nationalCode}) =>
       _changed(state.copyWith(newFirstName: firstName, newLastName: lastName, newMobile: mobile, newBirthDateUtc: birthDateUtc, newNationalCode: nationalCode));
 
-  void updateGuardian({String? firstName, String? lastName, String? mobile, String? relationship}) =>
-      _changed(state.copyWith(guardianFirstName: firstName, guardianLastName: lastName, guardianMobile: mobile, guardianRelationship: relationship));
+  void updateGuardian({String? firstName, String? lastName, String? mobile, String? nationalCode, String? relationship}) =>
+      _changed(state.copyWith(
+          guardianFirstName: firstName,
+          guardianLastName: lastName,
+          guardianMobile: mobile,
+          guardianNationalCode: nationalCode,
+          guardianRelationship: relationship));
 
   // ── Step 2: branch → course/level → offering ──────────────────────────────────────────────────
   Future<void> selectBranch(String? branchId) async {
@@ -306,6 +315,7 @@ class RegistrationWizardController extends StateNotifier<RegistrationWizardState
           'firstName': s.guardianFirstName.trim(),
           'lastName': s.guardianLastName.trim(),
           'mobile': s.guardianMobile.trim(),
+          if (s.guardianNationalCode.trim().isNotEmpty) 'nationalCode': s.guardianNationalCode.trim(),
           'relationship': s.guardianRelationship,
         },
       'classGroupId': s.selectedClassId,

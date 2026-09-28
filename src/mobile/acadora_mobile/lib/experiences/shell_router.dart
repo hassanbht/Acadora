@@ -21,6 +21,11 @@ class ShellRouter extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authControllerProvider);
 
+    // Signed in on the academy's initial password (e.g. 123456): nothing else until a personal password is set.
+    if (authState.isAuthenticated && authState.mustChangePassword) {
+      return const PopScope(canPop: false, child: ChangePasswordScreen(forced: true));
+    }
+
     if (!authState.isAuthenticated) {
       return OtpLoginScreen(
         onLoginSuccess: () {},

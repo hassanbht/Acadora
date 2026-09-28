@@ -49,6 +49,8 @@ if (!SecretsConfiguration.IsLocalEnvironment(builder.Environment))
 }
 // Kavenegar carries its API key in the URL path — HttpClient request logging for it is switched off entirely.
 builder.Logging.AddFilter($"System.Net.Http.HttpClient.{KavenegarSmsGateway.HttpClientName}", LogLevel.None);
+// Mediana sends its key in a header; its client logging is off too, so no future header/body logging can leak it.
+builder.Logging.AddFilter($"System.Net.Http.HttpClient.{MedianasmsSmsGateway.HttpClientName}", LogLevel.None);
 
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
@@ -89,6 +91,14 @@ if (string.Equals(builder.Configuration[Acadora.Api.Operations.ProductionConfigu
     builder.Configuration.GetSection(KavenegarOptions.Section).Bind(kavenegar);
     builder.Services.AddSingleton(kavenegar);
     builder.Services.AddHttpClient<IIranSmsGateway, KavenegarSmsGateway>(KavenegarSmsGateway.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+}
+else if (string.Equals(builder.Configuration[Acadora.Api.Operations.ProductionConfiguration.SmsProviderSetting],
+        Acadora.Api.Operations.ProductionConfiguration.SmsProviderMedianasms, StringComparison.OrdinalIgnoreCase))
+{
+    var mediana = new MedianasmsOptions();
+    builder.Configuration.GetSection(MedianasmsOptions.Section).Bind(mediana);
+    builder.Services.AddSingleton(mediana);
+    builder.Services.AddHttpClient<IIranSmsGateway, MedianasmsSmsGateway>(MedianasmsSmsGateway.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
 }
 else
 {
@@ -515,9 +525,10 @@ static async Task DispatchWebhookEventAsync(AppDbContext db, WebhookDispatcherEn
     }
 }
 
-auth.MapPost("/login", async (AuthLoginRequest req, AppDbContext db, IPasswordHasher hasher, IClock clock, RateLimitingEngine rateLimiter) =>
+auth.MapPost("/login", async (AuthLoginRequest req, AppDbContext db, IPasswordHasher hasher, IClock clock, RateLimitingEngine rateLimiter, IConfiguration configuration) =>
 {
-    var normalizedUsername = (req.Username ?? string.Empty).Trim().ToLowerInvariant();
+    // Family logins: the identifier may be typed with Persian digits or as +98/9xx; it is stored as 09xxxxxxxxx / 10-digit national code.
+    var normalizedUsername = FamilyLoginProvisioner.NormalizeIdentifier(req.Username);
     var rateKey = $"login:{normalizedUsername}";
 
     // SEC-01: هیچ استثنایی برای نام کاربری admin وجود ندارد (قبلاً رمزهای ثابت admin/Admin@123456 بدون توجه
@@ -528,14 +539,60 @@ auth.MapPost("/login", async (AuthLoginRequest req, AppDbContext db, IPasswordHa
         return ProblemWithCode("تعداد تلاش‌های ورود بیش از حد مجاز است. لطفاً چند دقیقه دیگر تلاش کنید", 429, "auth.rate_limited");
     }
 
-    var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => 
-        (u.Username.ToLower() == normalizedUsername || u.Username == req.Username) && u.DeletedAtUtc == null);
+    // Each academy ships its own app, which sends its tenant slug: the account is then looked up in that academy only
+    // (the same national code / mobile can exist in two academies). An unknown slug falls back to the global lookup.
+    Guid? loginTenantId = null;
+    if (!string.IsNullOrWhiteSpace(req.TenantSlug))
+    {
+        var slug = req.TenantSlug.Trim().ToLowerInvariant();
+        loginTenantId = await db.Tenants.IgnoreQueryFilters().Where(t => t.Slug.ToLower() == slug).Select(t => (Guid?)t.Id).FirstOrDefaultAsync();
+    }
+    var usersQuery = db.Users.IgnoreQueryFilters().Where(u => u.DeletedAtUtc == null);
+    if (loginTenantId.HasValue) usersQuery = usersQuery.Where(u => u.TenantId == loginTenantId.Value);
+
+    var rawUsername = (req.Username ?? string.Empty).Trim();
+    var identifierForms = FamilyLoginProvisioner.IdentifierForms(req.Username);
+    var candidates = await usersQuery
+        .Where(u => identifierForms.Contains(u.Username.ToLower()) || u.Username == rawUsername)
+        .ToListAsync();
+    if (candidates.Count == 0)
+    {
+        // A student whose username is the mobile may also sign in with the national code (only when it is unambiguous).
+        var byNationalCode = await (from u in usersQuery
+                                    join p in db.Persons.IgnoreQueryFilters() on u.PersonId equals p.Id
+                                    where p.NationalCode != null && identifierForms.Contains(p.NationalCode) && p.DeletedAtUtc == null
+                                    select u).Take(2).ToListAsync();
+        if (byNationalCode.Count == 1) candidates = byNationalCode;
+    }
 
     // SEC-01: یک درخواست ناشناس دیگر هرگز حساب حذف‌شده را احیا نمی‌کند و هرگز دیتابیس را Seed نمی‌کند.
-    var isPasswordValid = user != null && hasher.VerifyPassword(req.Password ?? string.Empty, user.PasswordHash);
-
-    if (user == null || !isPasswordValid)
+    // Without a tenant slug the same username can exist in several academies: only an account whose password matches is
+    // considered, and two matches are refused instead of signing into an arbitrary academy.
+    var password = req.Password ?? string.Empty;
+    // SEC-03 (family login): the shared initial password invites spraying it over many usernames, which the per-username
+    // limit above does not stop. Failed attempts that use it are counted server-wide (proxy-agnostic, unlike per IP);
+    // over the limit, only initial-password attempts are refused — accounts with a personal password are unaffected.
+    var usesInitialPassword = password == FamilyLoginProvisioner.InitialPassword(configuration);
+    if (usesInitialPassword && rateLimiter.IsBlocked(FamilyLoginProvisioner.InitialPasswordFailureKey,
+            FamilyLoginProvisioner.InitialPasswordFailureLimit, FamilyLoginProvisioner.InitialPasswordFailureWindowSeconds))
     {
+        return ProblemWithCode("تعداد تلاش‌های ناموفق با رمز اولیه بیش از حد مجاز است. چند دقیقه دیگر تلاش کنید", 429, "auth.rate_limited");
+    }
+    var matching = candidates.Where(u => hasher.VerifyPassword(password, u.PasswordHash)).ToList();
+    // Typed exactly as stored wins over the reinterpreted form (national code "9…" vs mobile "09…").
+    if (matching.Count > 1 && matching.Count(u => u.Username == identifierForms[0]) == 1)
+        matching = matching.Where(u => u.Username == identifierForms[0]).ToList();
+    if (matching.Count > 1)
+    {
+        return ProblemWithCode("این نام کاربری در بیش از یک آموزشگاه ثبت شده است؛ از اپلیکیشن آموزشگاه خود وارد شوید", 409, "auth.ambiguous_account");
+    }
+    var user = matching.SingleOrDefault();
+
+    if (user == null)
+    {
+        if (usesInitialPassword)
+            rateLimiter.CheckAndRecordAttempt(FamilyLoginProvisioner.InitialPasswordFailureKey,
+                int.MaxValue, FamilyLoginProvisioner.InitialPasswordFailureWindowSeconds);
         return ProblemWithCode("نام کاربری یا کلمه عبور وارد شده نادرست است", 401, "auth.invalid_credentials");
     }
 
@@ -550,11 +607,15 @@ auth.MapPost("/login", async (AuthLoginRequest req, AppDbContext db, IPasswordHa
 
     var person = await db.Persons.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == user.PersonId);
     var (role, permissions) = await ResolveRoleAndPermissionsAsync(user, db);
-    var (accessToken, expiresInSeconds) = IssueAccessToken(user, req.Username ?? string.Empty, role, permissions, jwtSigning);
+    var (accessToken, expiresInSeconds) = IssueAccessToken(user, user.Username, role, permissions, jwtSigning);
     var refreshToken = IssueRefreshToken(db, hasher, user.TenantId, user.Id, clock.UtcNow, req.DeviceId);
 
     user.RecordLogin(clock.UtcNow);
     await db.SaveChangesAsync();
+
+    // Still on the academy's shared initial password (e.g. 123456) → the app asks for a personal one.
+    var isInitialPassword = usesInitialPassword;
+    var mustChangePassword = isInitialPassword && FamilyLoginProvisioner.ForcePasswordChange(configuration);
 
     return Results.Ok(new
     {
@@ -562,19 +623,20 @@ auth.MapPost("/login", async (AuthLoginRequest req, AppDbContext db, IPasswordHa
         refreshToken,
         expiresInSeconds,
         tenantId = user.TenantId,
-        username = req.Username,
+        username = user.Username,
         role,
         permissions,
-        isInitialPassword = false,
+        isInitialPassword,
+        mustChangePassword,
         user = new
         {
             userId = user.Id,
             personId = user.PersonId,
-            fullName = person?.FullName ?? req.Username,
+            fullName = person?.FullName ?? user.Username,
             phoneNumber = person?.MobilePhone?.Value ?? string.Empty,
             role,
             capabilities = permissions,
-            isInitialPassword = false
+            isInitialPassword
         },
         tenant = new { tenantId = user.TenantId, brandName = string.Empty }
     });
@@ -611,7 +673,7 @@ auth.MapPost("/send-otp", async (SendOtpRequest req, AppDbContext db, IPasswordH
     return Results.Ok(new { success = true });
 }).WithName("SendOtp").AllowAnonymous().AllowCrossTenantLookup(); // Phase 2 (P7): finds the tenant of an anonymous caller
 
-auth.MapPost("/change-password", async (ChangePasswordRequest req, AppDbContext db, IPasswordHasher hasher, HttpContext httpContext) =>
+auth.MapPost("/change-password", async (ChangePasswordRequest req, AppDbContext db, IPasswordHasher hasher, HttpContext httpContext, IConfiguration configuration) =>
 {
     var subClaim = httpContext.User.FindFirst("sub")?.Value ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
     if (!Guid.TryParse(subClaim, out var currentUserId))
@@ -623,6 +685,10 @@ auth.MapPost("/change-password", async (ChangePasswordRequest req, AppDbContext 
     if (newPass.Length < 6)
     {
         return ProblemWithCode("رمز عبور جدید باید حداقل ۶ کاراکتر باشد", 400, "auth.password_too_short");
+    }
+    if (newPass == FamilyLoginProvisioner.InitialPassword(configuration))
+    {
+        return ProblemWithCode("رمز عبور جدید نمی‌تواند رمز اولیهٔ آموزشگاه باشد", 400, "auth.password_is_initial");
     }
 
     var user = await db.Users.FirstOrDefaultAsync(u => u.Id == currentUserId && u.DeletedAtUtc == null);
@@ -676,11 +742,24 @@ auth.MapPost("/verify-otp", async (VerifyOtpRequest req, AppDbContext db, IPassw
         return ProblemWithCode(verifyResult.Error.Message, 401, verifyResult.Error.Code);
     }
 
-    var person = await db.Persons.IgnoreQueryFilters()
-        .FirstOrDefaultAsync(p => p.MobilePhone != null && p.MobilePhone.Value == phone && p.DeletedAtUtc == null);
-    var user = person == null
-        ? null
-        : await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.PersonId == person.Id && u.DeletedAtUtc == null);
+    // A shared family mobile (student registered with the parent's number) belongs to the account whose username it is;
+    // only when no account owns it as username does the first person with that mobile apply (previous behaviour).
+    var owners = await db.Users.IgnoreQueryFilters().Where(u => u.Username == phone && u.DeletedAtUtc == null).Take(2).ToListAsync();
+    AppUser? user;
+    Person? person;
+    if (owners.Count == 1)
+    {
+        user = owners[0];
+        person = await db.Persons.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == user.PersonId && p.DeletedAtUtc == null);
+    }
+    else
+    {
+        person = await db.Persons.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.MobilePhone != null && p.MobilePhone.Value == phone && p.DeletedAtUtc == null);
+        user = person == null
+            ? null
+            : await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.PersonId == person.Id && u.DeletedAtUtc == null);
+    }
 
     if (user == null || person == null)
     {
@@ -1824,7 +1903,7 @@ people.MapGet("/students", async (AppDbContext db, ITenantContext tenant, ITenan
     return Results.Ok(result);
 }).RequireCapability(AppPermissions.StudentsRead);
 
-people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStudentDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks, IPasswordHasher hasher, IAccessScope scope, Guid? branchId) =>
+people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStudentDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks, IPasswordHasher hasher, IConfiguration configuration, IAccessScope scope, Guid? branchId) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -1888,47 +1967,10 @@ people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStuden
         db.StudentProfiles.Add(profile.Value);
     }
 
-    // ثبت خودکار حساب کاربری هنرجو در جدول Users با نام کاربری کد ملی هنرجو
-    var studentRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == "Student");
-    var rawNatCode = dto.NationalCode?.Trim() ?? "";
-    var rawPhone = dto.Mobile?.Trim() ?? "";
-    var username = (!string.IsNullOrWhiteSpace(rawNatCode) && rawNatCode != "0000000000")
-        ? rawNatCode
-        : (!string.IsNullOrWhiteSpace(rawPhone) ? rawPhone : $"stu_{personResult.Value.Id.ToString()[..6]}");
-
-    // در صورتی که قبلاً کاربری با شماره همراه ولی برای این هنرجو ثبت شده بود، شماره همراه را آزاد می‌کنیم
-    if (!string.IsNullOrWhiteSpace(rawPhone) && rawPhone != username)
-    {
-        var wronglyAssignedUser = await db.Users.FirstOrDefaultAsync(u => u.Username == rawPhone && u.PersonId == personResult.Value.Id && u.DeletedAtUtc == null);
-        if (wronglyAssignedUser != null)
-        {
-            typeof(AppUser).GetProperty("Username")?.SetValue(wronglyAssignedUser, username);
-            wronglyAssignedUser.UpdatedAtUtc = DateTime.UtcNow;
-        }
-    }
-
-    var existingUser = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.TenantId == tenant.TenantId && u.Username == username);
-    if (existingUser != null)
-    {
-        // SEC-05: قبلاً اگر نام کاربری (موبایل/کد ملی) از قبل وجود داشت — حتی حساب حذف‌شده یا غیرفعال یا
-        // حساب مالک — با Reflection احیا، به این شخص وصل و نقشش جایگزین می‌شد (تصاحب حساب). اکنون حساب موجود
-        // دست‌نخورده می‌ماند و این شخص بدون حساب ورود ساخته می‌شود؛ اتصال حساب فقط از مدیریت کاربران ممکن است.
-    }
-    else
-    {
-        var studentUser = AppUser.Create(
-            tenant.TenantId,
-            personResult.Value.Id,
-            username,
-            HashUnguessablePassword(hasher),
-            dto.Email,
-            studentRole != null ? [studentRole.Id] : null);
-
-        if (studentUser.IsSuccess)
-        {
-            db.Users.Add(studentUser.Value);
-        }
-    }
+    // حساب ورود هنرجو: نام کاربری = موبایل خودش (اگر آزاد باشد) وگرنه کد ملی؛ رمز = رمز اولیهٔ آموزشگاه
+    // (FamilyLoginProvisioner). SEC-05: حساب موجود هرگز تصاحب نمی‌شود؛ نام کاربری گرفته‌شده رد می‌شود.
+    var studentLogin = await FamilyLoginProvisioner.EnsureAsync(db, hasher, configuration, tenant.TenantId, personResult.Value,
+        FamilyLoginProvisioner.StudentRole);
 
     await db.SaveChangesAsync();
 
@@ -1950,6 +1992,7 @@ people.MapPost("/students", async (CreateStudentDto dto, IValidator<CreateStuden
         fullName = $"{personResult.Value.FirstName} {personResult.Value.LastName}",
         mobile = personResult.Value.MobilePhone?.Value,
         studentNumber = studentNumber,
+        login = studentLogin == null ? null : new { username = studentLogin.Username, isNew = studentLogin.IsNew, initialPassword = studentLogin.InitialPassword },
         message = "هنرجو با موفقیت در دیتابیس ثبت و پروفایل آموزشی ایجاد شد"
     });
 }).RequireCapability(AppPermissions.StudentsCreate);
@@ -2295,7 +2338,7 @@ people.MapGet("/guardians", async (AppDbContext db, ITenantContext tenant, ITena
     return Results.Ok(result);
 }).RequireCapability(AppPermissions.GuardiansRead);
 
-people.MapPost("/guardians", async (CreateGuardianDto dto, IValidator<CreateGuardianDto> validator, AppDbContext db, ITenantContext tenant, IPasswordHasher hasher) =>
+people.MapPost("/guardians", async (CreateGuardianDto dto, IValidator<CreateGuardianDto> validator, AppDbContext db, ITenantContext tenant, IPasswordHasher hasher, IConfiguration configuration) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -2318,32 +2361,9 @@ people.MapPost("/guardians", async (CreateGuardianDto dto, IValidator<CreateGuar
 
     db.Persons.Add(personResult.Value);
 
-    // ثبت خودکار حساب کاربری ولی در جدول Users
-    var guardianRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == "Guardian");
-    var rawPhone = dto.Mobile?.Trim() ?? "";
-    var username = !string.IsNullOrWhiteSpace(rawPhone) ? rawPhone : $"g_{personResult.Value.Id.ToString()[..6]}";
-    var existingUser = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.TenantId == tenant.TenantId && u.Username == username);
-    if (existingUser != null)
-    {
-        // SEC-05: قبلاً اگر نام کاربری (موبایل/کد ملی) از قبل وجود داشت — حتی حساب حذف‌شده یا غیرفعال یا
-        // حساب مالک — با Reflection احیا، به این شخص وصل و نقشش جایگزین می‌شد (تصاحب حساب). اکنون حساب موجود
-        // دست‌نخورده می‌ماند و این شخص بدون حساب ورود ساخته می‌شود؛ اتصال حساب فقط از مدیریت کاربران ممکن است.
-    }
-    else
-    {
-        var guardianUser = AppUser.Create(
-            tenant.TenantId,
-            personResult.Value.Id,
-            username,
-            HashUnguessablePassword(hasher),
-            dto.Email,
-            guardianRole != null ? [guardianRole.Id] : null);
-
-        if (guardianUser.IsSuccess)
-        {
-            db.Users.Add(guardianUser.Value);
-        }
-    }
+    // حساب ورود ولی: موبایل، وگرنه کد ملی؛ رمز اولیهٔ آموزشگاه. SEC-05: حساب موجود هرگز تصاحب نمی‌شود.
+    var guardianLogin = await FamilyLoginProvisioner.EnsureAsync(db, hasher, configuration, tenant.TenantId, personResult.Value,
+        FamilyLoginProvisioner.GuardianRole);
 
     await db.SaveChangesAsync();
 
@@ -2351,6 +2371,7 @@ people.MapPost("/guardians", async (CreateGuardianDto dto, IValidator<CreateGuar
     {
         guardianPersonId = personResult.Value.Id,
         fullName = personResult.Value.FullName,
+        login = guardianLogin == null ? null : new { username = guardianLogin.Username, isNew = guardianLogin.IsNew, initialPassword = guardianLogin.InitialPassword },
         message = "پرونده ولی با موفقیت ثبت شد"
     });
 }).RequireCapability(AppPermissions.GuardiansManage);
@@ -13693,7 +13714,7 @@ public sealed record NormalizeTextRequest(string Text);
 public sealed record ValidateNationalIdRequest(string NationalId);
 public sealed record ValidateIbanRequest(string Iban);
 public sealed record SendPatternSmsRequest(string Receptor, string PatternCode, Dictionary<string, string> Tokens);
-public sealed record AuthLoginRequest(string Username, string Password, string? Role, string? DeviceId = null);
+public sealed record AuthLoginRequest(string Username, string Password, string? Role, string? DeviceId = null, string? TenantSlug = null);
 public sealed record SendOtpRequest(string PhoneNumber);
 public sealed record ChangePasswordRequest(string? OldPassword, string? NewPassword);
 public sealed record VerifyOtpRequest(string PhoneNumber, string Code, string? DeviceId = null);

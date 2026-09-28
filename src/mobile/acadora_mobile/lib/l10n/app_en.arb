@@ -263,5 +263,18 @@
   "common_feature_unavailable": "This action is not connected to the server yet and is disabled.",
   "common_saved_server": "Saved on the server.",
   "attendance_queued_offline": "Saved on this device; it will be sent when the connection returns.",
-  "attendance_sync_conflict": "The server already has a different result for this session. Review it before correcting."
+  "attendance_sync_conflict": "The server already has a different result for this session. Review it before correcting.",
+  "reg_guardian_national_code_optional": "Guardian national code (optional)",
+  "reg_family_login_hint": "The student and guardian sign in to the academy app with their mobile (or national code) and the initial password.",
+  "reg_family_logins_title": "App sign-in (tell the family)",
+  "reg_family_login_student": "Student",
+  "reg_family_login_guardian": "Guardian",
+  "reg_family_login_username": "Username: {username}",
+  "reg_family_login_password": "Initial password: {password}",
+  "reg_family_login_existing": "Account already exists; their current password applies",
+  "reg_family_login_change_hint": "At first sign-in the app asks them to choose a personal password.",
+  "auth_username_label": "Mobile or national code (username)",
+  "auth_username_hint": "09123456789",
+  "auth_set_personal_password_title": "Choose a personal password",
+  "auth_logout": "Sign out"
 }
