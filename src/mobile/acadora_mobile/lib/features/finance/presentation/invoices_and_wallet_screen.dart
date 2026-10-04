@@ -5,11 +5,12 @@ import '../../../../core/network/api_client.dart';
 import '../../auth/application/auth_controller.dart';
 import '../data/payment_repository.dart';
 import 'widgets/payping_payment_sheet.dart';
-import '../../../../core/widgets/thousands_separator_input_formatter.dart';
 
 final invoicesLoadingProvider = StateProvider.autoDispose<bool>((ref) => false);
 
-final walletBalanceProvider = StateProvider.autoDispose<int>((ref) => 850000);
+// Phase 2 (P0): the starting balance used to be a hard-coded 850,000 Tomans shown as the user's real money until
+// (and if) the server answered. It starts at 0 and is only ever set from the server statement.
+final walletBalanceProvider = StateProvider.autoDispose<int>((ref) => 0);
 final invoicesListProvider = StateProvider.autoDispose<List<InvoiceModel>>(
     (ref) => List.of(PaymentRepository.mockInvoices));
 final invoicesErrorMessageProvider =
@@ -184,21 +185,11 @@ class _InvoicesAndWalletScreenState
                           ),
                         ),
                         const SizedBox(height: 16),
-                        ElevatedButton.icon(
-                          onPressed: () {
-                            _showTopUpDialog(context);
-                          },
-                          icon: const Icon(Icons.add_card, size: 18),
-                          label: const Text('افزایش موجودی کیف پول'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: const Color(0xFF0D9488),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 10),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12)),
-                          ),
-                        ),
+                        // Phase 2 (P0): the "افزایش موجودی" button is removed. It opened a dialog whose only
+                        // "success" was a local `balance += topUp` + a green snackbar — no server call — and the
+                        // sheet it opened needs an invoice id it never had, so it always errored. Wallet top-up is a
+                        // staff operation (POST /api/v1/wallet/topup needs finance.collect; guardians only have
+                        // finance.pay_online), so the app cannot perform it and must not pretend it can.
                       ],
                     ),
                   ),
@@ -415,58 +406,6 @@ class _InvoicesAndWalletScreenState
       title: 'پرداخت فاکتور ${invoice.invoiceNumber}',
       invoiceId: invoice.id,
       onPaymentSuccess: _loadFinancialData,
-    );
-  }
-
-  void _showTopUpDialog(BuildContext context) {
-    final amountController = TextEditingController(text: '1,000,000');
-    showDialog(
-      context: context,
-      builder: (dialogCtx) {
-        return AlertDialog(
-          title: const Text('شارژ کیف پول'),
-          content: TextField(
-            controller: amountController,
-            keyboardType: TextInputType.number,
-            textDirection: TextDirection.ltr,
-            inputFormatters: [ThousandsSeparatorInputFormatter()],
-            decoration: const InputDecoration(
-              labelText: 'مبلغ به تومان',
-              suffixText: 'تومان',
-            ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(dialogCtx),
-                child: const Text('انصراف')),
-            ElevatedButton(
-              onPressed: () {
-                final topUp = ThousandsSeparatorInputFormatter.toInt(
-                    amountController.text);
-                if (topUp > 0) {
-                  Navigator.pop(dialogCtx);
-                  PayPingPaymentSheet.show(
-                    context,
-                    amountTomans: topUp,
-                    title: 'شارژ کیف پول کاربری ',
-                    onPaymentSuccess: () {
-                      ref.read(walletBalanceProvider.notifier).state += topUp;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                              'کیف پول با موفقیت از طریق درگاه PayPing شارژ شد'),
-                          backgroundColor: Color(0xFF059669),
-                        ),
-                      );
-                    },
-                  );
-                }
-              },
-              child: const Text('پرداخت و شارژ'),
-            ),
-          ],
-        );
-      },
     );
   }
 

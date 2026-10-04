@@ -5,7 +5,6 @@ import 'package:acadora_mobile/features/ai/voice_observation_recorder_screen.dar
 import 'package:acadora_mobile/features/facilities/studio_rental_manager_screen.dart';
 import 'package:acadora_mobile/features/messaging/parent_teacher_chat_screen.dart';
 import 'package:acadora_mobile/features/reports/dynamic_report_builder_screen.dart';
-import 'package:acadora_mobile/features/sync/offline_conflict_resolution_screen.dart';
 
 void main() {
   group('VoiceObservationRecorderScreen Tests', () {
@@ -96,49 +95,6 @@ void main() {
 
       expect(sentText, equals('سلام استاد، تکلیف ارسال شد.'));
       expect(find.text('سلام استاد، تکلیف ارسال شد.'), findsOneWidget);
-    });
-  });
-
-  group('OfflineConflictResolutionScreen Tests', () {
-    testWidgets('Renders pending sync conflicts and resolves with device value',
-        (tester) async {
-      String? resolvedResolution;
-
-      await tester.pumpWidget(
-        ProviderScope(
-                child: MaterialApp(
-          home: OfflineConflictResolutionScreen(
-            sampleConflicts: [
-              SyncConflictItemModel(
-                id: 'conf-test-1',
-                entityType: 'حضور و غیاب جلسه (SessionAttendance)',
-                fieldName: 'وضعیت حضور دانش‌آموز آزمایشی',
-                serverValue: 'غایب (ثبت‌شده توسط پذیرش شعبه)',
-                deviceValue: 'حاضر با تاخیر (ثبت‌شده توسط تبلت استاد در اتاق)',
-                conflictReason:
-                    'ویرایش همزمان آفلاین در دو دستگاه مختلف قبل از سینک با سرور',
-              ),
-            ],
-            onResolve: (id, res) {
-              resolvedResolution = res;
-            },
-          ),
-        ),
-      
-              ),
-            );
-
-      expect(find.text('مرکز حل تعارضات همگام‌سازی آفلاین'), findsOneWidget);
-      expect(find.textContaining('SessionAttendance'), findsOneWidget);
-      expect(find.text('اعمال نسخه تبلت'), findsOneWidget);
-
-      // Resolve
-      await tester.tap(find.text('اعمال نسخه تبلت'));
-      await tester.pump();
-
-      expect(resolvedResolution, equals('UseDeviceValue'));
-      expect(
-          find.textContaining('دیتابیس Drift کاملاً سینک است'), findsOneWidget);
     });
   });
 

@@ -52,14 +52,35 @@ void main() {
 
     test('a failed server call is a failure — no simulated initiation or verification', () async {
       final repository = PaymentRepository(ApiClient()); // test_offline: every call fails
-      final init = await repository.initiateOnlinePayment(amountTomans: 150000, invoiceId: 'inv-1');
+      final init = await repository.initiateOnlinePayment(amountTomans: 150000, idempotencyKey: 'IDEMP-PAY-1', invoiceId: 'inv-1');
       expect(init.isFailure, isTrue);
-      final verify = await repository.verifyOnlinePayment(paymentCode: 'PC-1', refId: 'TRK-FAKE', amountTomans: 150000);
+      final verify = await repository.verifyOnlinePayment(paymentCode: 'PC-1', refId: 'TRK-FAKE', amountTomans: 150000, idempotencyKey: 'IDEMP-VERF-1');
       expect(verify.isFailure, isTrue);
 
       final controller = PaymentController(repository);
       expect(await controller.initiateOnlinePayment(amountTomans: 300000, invoiceId: 'inv-1'), isNull);
       expect(controller.state.isSuccess, isFalse);
+    });
+
+    test('rule 8: a retried attempt reuses the same idempotency key (never a clock-derived new one)', () async {
+      final repository = PaymentRepository(ApiClient()); // test_offline: every call fails
+      final controller = PaymentController(repository);
+
+      await controller.initiateOnlinePayment(amountTomans: 300000, invoiceId: 'inv-1');
+      final firstKey = controller.state.idempotencyKey;
+      expect(firstKey, isNotNull);
+      expect(firstKey, startsWith('IDEMP-PAY-'));
+      // Connectivity failure keeps the key: the retry must be the same logical command.
+      expect(controller.state.idempotencyKey, firstKey);
+
+      await controller.initiateOnlinePayment(amountTomans: 300000, invoiceId: 'inv-1');
+      expect(controller.state.idempotencyKey, firstKey);
+
+      await controller.verifyPayment(paymentCode: 'PC-1', refId: 'TRK', amountTomans: 300000);
+      final verifyKey = controller.state.verifyIdempotencyKey;
+      expect(verifyKey, isNotNull);
+      await controller.verifyPayment(paymentCode: 'PC-1', refId: 'TRK', amountTomans: 300000);
+      expect(controller.state.verifyIdempotencyKey, verifyKey);
     });
 
     testWidgets('the sheet opens the gateway and shows success only after the server verified it', (tester) async {

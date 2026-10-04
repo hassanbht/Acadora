@@ -141,11 +141,18 @@ public class Phase16AutomationAndEnterpriseTests
     [Fact]
     public void TenantDataExportService_GeneratesSanitizedExport()
     {
-        // Arrange
+        // Arrange — شمارش‌های واقعی از endpoint می‌آیند؛ اینجا ورودی سرویس را شبیه‌سازی می‌کنیم.
         var exportService = new TenantDataExportService();
+        var counts = new TenantExportCounts(
+            TotalCourses: 3,
+            TotalClasses: 7,
+            TotalStudents: 42,
+            TotalInvoices: 61,
+            AuditLogCount: 128,
+            LedgerIntegrityVerified: true);
 
         // Act
-        var json = exportService.GenerateExportJson(_tenantId, "آکادمی هنر و انیمیشن پویا");
+        var json = exportService.GenerateExportJson(_tenantId, "آکادمی هنر و انیمیشن پویا", counts);
 
         // Assert
         Assert.NotNull(json);
@@ -154,5 +161,10 @@ public class Phase16AutomationAndEnterpriseTests
         Assert.Contains("academic", json);
         Assert.Contains("finance", json);
         Assert.Contains("privacySanitized", json);
+        // خروجی باید دقیقاً همان شمارش‌های واقعی ورودی را داشته باشد، نه مقدار نمونه.
+        Assert.Contains("\"totalStudents\": 42", json);
+        Assert.Contains("\"totalInvoices\": 61", json);
+        Assert.Contains("\"auditLogCount\": 128", json);
+        Assert.DoesNotContain("\"totalStudents\": 140", json);
     }
 }

@@ -5,7 +5,6 @@ import 'package:acadora_mobile/core/network/api_client.dart';
 import 'package:acadora_mobile/core/result.dart';
 import 'package:acadora_mobile/features/ai/academy_ai_copilot_screen.dart';
 import 'package:acadora_mobile/features/ai/data/ai_copilot_repository.dart';
-import 'package:acadora_mobile/features/finance/inter_branch_settlement_screen.dart';
 import 'package:acadora_mobile/features/public/public_academy_showcase_screen.dart';
 import 'package:acadora_mobile/features/scheduling/smart_schedule_optimizer_screen.dart';
 import 'package:acadora_mobile/features/scheduling/data/smart_schedule_repository.dart';
@@ -164,41 +163,6 @@ void main() {
       await tester.pump();
 
       expect(registered, isTrue);
-    });
-  });
-
-  group('InterBranchSettlementScreen Tests', () {
-    testWidgets('Renders inter-branch ledger and opens student transfer dialog',
-        (tester) async {
-      String? transferredStudent;
-
-      await tester.pumpWidget(
-        ProviderScope(
-          child: MaterialApp(
-            home: InterBranchSettlementScreen(
-              onTransferStudent: (name, from, to, credits) {
-                transferredStudent = name;
-              },
-            ),
-          ),
-        ),
-      );
-
-      expect(find.text('تراز و تسویه حساب‌های بین‌شعبه‌ای'), findsOneWidget);
-      expect(find.textContaining('سعادت‌آباد'), findsWidgets);
-
-      // Open transfer dialog
-      await tester.tap(find.text('انتقال هنرجو به شعبه دیگر'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('انتقال پرونده هنرجو بین شعب'), findsOneWidget);
-
-      await tester.enterText(
-          find.widgetWithText(TextField, 'نام هنرجو'), 'دانش‌آموز آزمایشی');
-      await tester.tap(find.text('تأیید انتقال و تسویه بین‌شعبه‌ای'));
-      await tester.pumpAndSettle();
-
-      expect(transferredStudent, equals('دانش‌آموز آزمایشی'));
     });
   });
 

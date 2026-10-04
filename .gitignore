@@ -202,3 +202,8 @@ opencode.json
 
 # Phase 7: local database backups (db/ops/backup.sh)
 backups/
+
+# Accidental editor/agent scratch artifacts — never commit (AGENTS rule 11)
+.savelines.tmp
+ref.read(*).state
+`*

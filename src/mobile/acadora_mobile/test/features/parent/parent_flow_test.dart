@@ -129,7 +129,10 @@ void main() {
 
       expect(find.text('صورتحساب‌ها و کیف پول'), findsOneWidget);
       expect(find.text('موجودی کیف پول اختصاصی'), findsOneWidget);
-      expect(find.text('افزایش موجودی کیف پول'), findsOneWidget);
+      // Phase 2 (P0): the top-up button (a local `balance += n` with no server call) is gone; the balance must be
+      // the server's value, never a fabricated display number.
+      expect(find.text('افزایش موجودی کیف پول'), findsNothing);
+      expect(find.text('۰ تومان'), findsOneWidget); // server value (Persian digits), not a fabricated display number
       expect(find.text('قسط دوم شهریه ترم تابستان — آوا'), findsOneWidget);
       expect(find.text('در انتظار پرداخت'), findsOneWidget);
     });

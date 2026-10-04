@@ -2,7 +2,7 @@
 
 > پلتفرم جامع، چندمستأجری و ماژولار مدیریت، آموزش و اتوماسیون مالی آموزشگاه‌های تخصصی کودکان و نوجوانان (بازار ایران)
 
-سیستم **Acadora (آکادورا)** بر پایه اصول معماری Modular Monolith، رویکرد دامنه-محور (DDD)، لایه‌بندی عمودی (Vertical Slice) و استاندارد‌های امنیتی پیشرفته طراحی شده و با **۲۴۸ آزمون خودکار (۱۰۰٪ سبز)** تائید گردیده است.
+سیستم **Acadora (آکادورا)** بر پایه اصول معماری Modular Monolith، رویکرد دامنه-محور (DDD)، لایه‌بندی عمودی (Vertical Slice) و استاندارد‌های امنیتی پیشرفته طراحی شده و با **۹۶۸ آزمون خودکار** (۲۹۰ دامنه + ۳۸۵ API + ۲۹۳ موبایل) تائید گردیده است. اجرای کامل تست‌های API **نیازمند Docker Desktop روشن** است (۲۴ تست روی Testcontainers/PostgreSQL اجرا می‌شوند).
 
 ---
 
@@ -41,7 +41,7 @@ Acadora/
 │   └── mobile/
 │       └── acadora_mobile/          # اپلیکیشن چندپوسته فلاتر (والدین، هنرجو، استاد، پرسنل، کیوسک)
 └── tests/
-    └── backend/                     # ۱۸۰+ تست دامین و اینتگریشن بک‌اند
+    └── backend/                     # ۶۷۵+ تست دامنه و اینتگریشن بک‌اند (+۲۹۳ تست فلاتر در mobile)
 ```
 
 ---
@@ -60,23 +60,25 @@ docker-compose up -d --build
 
 ### ۳. اجرای کلیه آزمون‌های سیستم:
 ```powershell
-# اجرای تست‌های بک‌اند (193 Tests)
-cd src/backend
+# پیش‌نیاز: Docker Desktop باید روشن باشد (۲۴ تست API از Testcontainers/PostgreSQL استفاده می‌کنند)
+
+# اجرای تست‌های بک‌اند (290 Domain + 385 API = 675 Tests)
+cd tests/backend
 dotnet test --nologo
 
-# اجرای تست‌های کلاینت موبایل (55 Tests)
-cd ../mobile/acadora_mobile
+# اجرای تست‌های کلاینت موبایل (293 Tests)
+cd ../../src/mobile/acadora_mobile
 flutter test
 ```
 
 ---
 
-## وضعیت آزمون‌ها (100% Green — 248/248 Passed)
+## وضعیت آزمون‌ها (968/968 Passed)
 
 | بخش | تست‌های پاس‌شده | درصد موفقیت |
 |---|---|---|
-| Domain, Concurrency & Release Compliance | **184 / 184** | 100% Green |
-| API, Probes & Integration Tests | **9 / 9** | 100% Green |
-| Flutter Multi-Shell Experience Tests | **55 / 55** | 100% Green |
-| **مجموع کل آزمون‌های سیستم** | **248 / 248** | **100% Green** |
+| Domain Tests (Acadora.Domain.Tests) | **290 / 290** | 100% Green |
+| API & Integration Tests (Acadora.Api.Tests، شامل ۲۴ تست Testcontainers) | **385 / 385** | 100% Green |
+| Flutter Tests (ویجت‌ها، کنترلرها و تجربه‌های چندپوسته) | **293 / 293** | 100% Green |
+| **مجموع کل آزمون‌های سیستم** | **968 / 968** | **100% Green** |
 

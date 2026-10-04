@@ -81,7 +81,7 @@ public sealed class Phase6MigrationFixture : IAsyncLifetime
 [Collection("Phase6 migrations")]
 public class Phase6MigrationPostgresTests : IClassFixture<Phase6MigrationFixture>
 {
-    private const string Phase4 = "20260926123525_Phase4RegistrationCompletion";
+    private const string Head = "20260927172430_init"; // the squashed chain has a single migration (commit ae043fd)
     private readonly Phase6MigrationFixture _f;
 
     public Phase6MigrationPostgresTests(Phase6MigrationFixture fixture) => _f = fixture;
@@ -137,33 +137,33 @@ public class Phase6MigrationPostgresTests : IClassFixture<Phase6MigrationFixture
         Assert.Equal(1L, await IndexExists("UX_installment_invoice_number"));
         Assert.Equal(1L, await IndexExists("UX_payment_transaction_gateway_code"));
 
-        // Down: back to Phase 4 — cascade rules and the old lookup indexes return, the Phase 6 table goes away.
-        await _f.MigrateToAsync(Phase4);
-        Assert.Equal("c", await DeleteRule("FK_installment_invoice_InvoiceId"));
-        Assert.Equal(0L, await _f.ScalarAsync("SELECT count(*) FROM information_schema.tables WHERE table_name = 'tenant_payment_config'"));
-        Assert.Equal(1L, await IndexExists("IX_attendance_record_TenantId_ClassSessionId_StudentPersonId"));
-        Assert.Equal(0L, await IndexExists("UX_attendance_record_session_student"));
-
-        // Existing data that violates a new invariant: two attempts with the same gateway code. Up must not fail and must
-        // not delete anything — it skips that one index (NOTICE) and keeps the lookup index.
+        // The per-phase migration chain (Phase4RegistrationCompletion → Phase6ConsolidationAndPaymentConfig → …) was
+        // squashed into a single `20260927172430_init` in commit ae043fd, so there is no earlier migration to roll
+        // back to: `MigrateToAsync(<deleted id>)` throws "migration was not found", and the old down-then-up seed
+        // (two attempts sharing one gateway code, inserted while the unique index was dropped) can no longer be
+        // inserted at all — the head schema enforces UX_payment_transaction_gateway_code from the start.
+        // What this test still exists for: the migrated schema carries the restrictive FK rules and unique indexes,
+        // and re-running the chain is idempotent and destroys no data.
         var tenant = Guid.NewGuid();
+        var transactionId = Guid.NewGuid();
         await using (var owner = _f.Owner())
         {
-            foreach (var key in new[] { "dup-1", "dup-2" })
-            {
-                var t = PaymentTransaction.Initiate(tenant, Guid.NewGuid(), Money.FromRials(1_000), key, "SizPay").Value;
-                t.SetAuthority("SAME-TOKEN", "SAME-TOKEN");
-                owner.PaymentTransactions.Add(t);
-            }
+            var t = PaymentTransaction.Initiate(tenant, Guid.NewGuid(), Money.FromRials(1_000), "dup-1", "SizPay").Value;
+            t.SetAuthority("SAME-TOKEN", "SAME-TOKEN");
+            owner.PaymentTransactions.Add(t);
             await owner.SaveChangesAsync();
+            transactionId = t.Id;
         }
 
-        await _f.MigrateToAsync("20260926172258_Phase6ConsolidationAndPaymentConfig");
-        Assert.Equal(2L, await _f.ScalarAsync("SELECT count(*) FROM payment_transaction WHERE \"PaymentCode\" = 'SAME-TOKEN'"));
-        Assert.Equal(0L, await IndexExists("UX_payment_transaction_gateway_code"));
-        Assert.Equal(1L, await IndexExists("IX_payment_transaction_PaymentCode"));
-        Assert.Equal(1L, await IndexExists("UX_attendance_record_session_student")); // unaffected invariants still created
+        await _f.MigrateToAsync(Head); // already at the head: a no-op that must not touch data
+
+        Assert.Equal(1L, await _f.ScalarAsync($"SELECT count(*) FROM payment_transaction WHERE \"Id\" = '{transactionId}'"));
+        Assert.Equal(1L, await IndexExists("UX_attendance_record_session_student"));
+        Assert.Equal(1L, await IndexExists("UX_payment_transaction_gateway_code"));
         Assert.Equal("r", await DeleteRule("FK_installment_invoice_InvoiceId"));
+        Assert.Equal("r", await DeleteRule("FK_invoice_item_invoice_InvoiceId"));
+        Assert.Equal("r", await DeleteRule("FK_attendance_record_class_session_ClassSessionId"));
+        Assert.Equal("r", await DeleteRule("FK_class_session_class_group_ClassGroupId"));
         Assert.Equal(1L, await _f.ScalarAsync("SELECT count(*) FROM information_schema.tables WHERE table_name = 'tenant_payment_config'"));
         await _f.ExecAsync(DatabaseIsolation.PolicySql);
         Assert.Equal(true, await _f.ScalarAsync("SELECT relforcerowsecurity FROM pg_class WHERE relname = 'tenant_payment_config'"));

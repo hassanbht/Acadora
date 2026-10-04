@@ -78,7 +78,8 @@ class ApiEndpoints {
       '/api/v1/finance/invoices/$id/receipt';
   static const String initiatePayment = '/api/v1/finance/payments/initiate';
   static const String verifyPayment = '/api/v1/finance/payments/verify';
-  static const String wallet = '/api/v1/finance/wallet';
+  // Phase 2 (P0): the old `wallet = '/api/v1/finance/wallet'` pointed at a route that does not exist on the server
+  // (the real one is /api/v1/wallet/topup, a staff-only operation) and was referenced nowhere — dead wrong path.
   static String accountStatement(String ownerPersonId) =>
       '/api/v1/finance/accounts/$ownerPersonId/statement';
   static const String bankCardSettings = '/api/v1/finance/settings/bank-card';
@@ -131,7 +132,6 @@ class ApiEndpoints {
       '/api/v1/finance/payroll/teacher/$teacherId/current';
 
   // Messaging & Notifications
-  static const String sendMessage = '/api/v1/messaging/send';
   static const String registerDeviceToken =
       '/api/v1/notifications/device-token';
   static const String sendPushNotification = '/api/v1/notifications/send';

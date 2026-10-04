@@ -172,9 +172,21 @@ public sealed class CorporateEmployee : AggregateRoot<Guid>
     }
 }
 
+/// <summary>
+/// شمارش‌های واقعی یک مستأجر که endpoint خروجی از دیتابیس می‌خواند و به سرویس می‌دهد.
+/// AGENTS rule 11: مقادیر نمونه (۵ دوره/۱۴۰ هنرجو/۱۸۰ فاکتور) حذف شدند — خروجی whole-tenant نباید عدد جعلی داشته باشد.
+/// </summary>
+public sealed record TenantExportCounts(
+    int TotalCourses,
+    int TotalClasses,
+    int TotalStudents,
+    int TotalInvoices,
+    long AuditLogCount,
+    bool LedgerIntegrityVerified);
+
 public sealed class TenantDataExportService
 {
-    public string GenerateExportJson(Guid tenantId, string tenantName)
+    public string GenerateExportJson(Guid tenantId, string tenantName, TenantExportCounts counts)
     {
         var exportPayload = new
         {
@@ -186,19 +198,20 @@ public sealed class TenantDataExportService
             {
                 academic = new
                 {
-                    totalCourses = 5,
-                    totalClasses = 12,
-                    totalStudents = 140
+                    totalCourses = counts.TotalCourses,
+                    totalClasses = counts.TotalClasses,
+                    totalStudents = counts.TotalStudents
                 },
                 finance = new
                 {
-                    totalInvoices = 180,
-                    ledgerIntegrityVerified = true
+                    totalInvoices = counts.TotalInvoices,
+                    ledgerIntegrityVerified = counts.LedgerIntegrityVerified
                 },
                 security = new
                 {
+                    // فقط تجمیع/شمارش است — هیچ ردیف شخصی (PII) در خروجی نیست.
                     privacySanitized = true,
-                    auditLogsIncluded = true
+                    auditLogCount = counts.AuditLogCount
                 }
             }
         };

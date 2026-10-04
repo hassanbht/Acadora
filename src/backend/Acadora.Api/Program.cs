@@ -69,8 +69,9 @@ builder.Services.AddSingleton<EnrollmentService>();
 builder.Services.AddSingleton<AttendanceEngine>();
 builder.Services.AddSingleton<FinanceService>();
 builder.Services.AddSingleton<TeacherPayrollCalculator>();
-builder.Services.AddSingleton<PayPingGateway>();
-builder.Services.AddSingleton<PayPingSandboxGateway>();
+// NOTE: PayPingGateway / PayPingSandboxGateway are registered below as Scoped (Adapters section).
+// They were previously also registered here as Singleton, which produced two competing
+// lifetimes for the same concrete type (the last registration wins, but the duplicate is a trap).
 builder.Services.AddSingleton<NotificationEngine>();
 builder.Services.AddSingleton<Acadora.Infrastructure.Adapters.IPushProvider, Acadora.Infrastructure.Adapters.FirebasePushProvider>();
 builder.Services.AddSingleton<FormValidationEngine>();
@@ -1829,14 +1830,39 @@ MapUserEndpoints(app.MapGroup("/api/v1/admin/users").WithTags("Users"));
 // 7. Audit Trail Endpoints (ACD-1005)
 var audit = app.MapGroup("/api/v1/admin/audit-logs").WithTags("Audit Logs").RequireCapability(AppPermissions.AuditView);
 
-audit.MapGet("/", (ITenantContext tenant) =>
+// AGENTS rule 11: this used to return two fabricated rows (Guid.NewGuid() per request), so an admin auditing a
+// security event always saw fake data. It now reads the real trail; tenant isolation comes from the tenant filter.
+audit.MapGet("/", async (string? entityName, string? action, int take, AppDbContext db) =>
 {
-    var sampleAudit = new[]
+    var query = db.AuditLogs.AsNoTracking();
+    if (!string.IsNullOrWhiteSpace(entityName))
+        query = query.Where(l => l.EntityName == entityName);
+    if (!string.IsNullOrWhiteSpace(action))
+        query = query.Where(l => l.Action == action);
+
+    var limit = take <= 0 ? 50 : Math.Min(take, 200);
+    var logs = await query
+        .OrderByDescending(l => l.OccurredAtUtc)
+        .Take(limit)
+        .ToListAsync();
+
+    return Results.Ok(logs.Select(l => new
     {
-        new { id = Guid.NewGuid(), action = "RoleAssigned", entityName = "AppUser", actorUsername = "admin", occurredAtUtc = DateTime.UtcNow.AddMinutes(-10), reason = "اعطای نقش مدیر شعبه" },
-        new { id = Guid.NewGuid(), action = "StatusChanged", entityName = "Branch", actorUsername = "admin", occurredAtUtc = DateTime.UtcNow.AddHours(-1), reason = "فعال‌سازی شعبه جدید تجریش" }
-    };
-    return Results.Ok(sampleAudit);
+        id = l.Id,
+        action = l.Action,
+        actionType = l.ActionType.ToString(),
+        entityName = l.EntityName,
+        entityId = l.EntityId,
+        actorUserId = l.ActorUserId,
+        actorUsername = l.ActorUsername,
+        actorRole = l.ActorRole,
+        oldValues = l.OldValuesJson,
+        newValues = l.NewValuesJson,
+        reason = l.Reason,
+        clientIp = l.ClientIp,
+        userAgent = l.UserAgent,
+        occurredAtUtc = l.OccurredAtUtc
+    }));
 });
 
 // --- Phase 2: People Management Endpoints ---
@@ -5703,20 +5729,42 @@ finance.MapPost("/invoices/{id:guid}/cancel", async (Guid id, CancelInvoiceDto d
     return Results.Ok(new { status = invoice.Status.ToString(), message = "فاکتور لغو شد" });
 }).RequireCapability(AppPermissions.FinanceCollect).RequireInvoiceScope("id");
 
-finance.MapGet("/accounts/{ownerPersonId:guid}/statement", (Guid ownerPersonId, ITenantContext tenant) =>
+// AGENTS rule 11: this used to return a fixed balance of 1,500,000 Tomans plus two fabricated entries on every
+// request. It now reads the real wallet and its real transactions (money is stored in Rials, exposed in Tomans).
+finance.MapGet("/accounts/{ownerPersonId:guid}/statement", async (Guid ownerPersonId, int take, AppDbContext db, ITenantContext tenant) =>
 {
-    var sampleStatement = new
+    var wallet = await db.StudentWallets.AsNoTracking()
+        .FirstOrDefaultAsync(w => w.StudentPersonId == ownerPersonId);
+    if (wallet == null)
+    {
+        // No wallet yet is a real state (balance 0, no entries) — not an error and never a fabricated balance.
+        return Results.Ok(new { ownerPersonId, balanceTomans = 0, entriesCount = 0, entries = Array.Empty<object>() });
+    }
+
+    var limit = take <= 0 ? 50 : Math.Min(take, 200);
+    var entries = await db.WalletTransactions.AsNoTracking()
+        .Where(t => t.WalletId == wallet.Id)
+        .OrderByDescending(t => t.CreatedAtUtc)
+        .Take(limit)
+        .ToListAsync();
+
+    return Results.Ok(new
     {
         ownerPersonId,
-        balanceTomans = 1500000,
-        entriesCount = 3,
-        entries = new[]
+        balanceTomans = wallet.Balance.ToTomans(),
+        entriesCount = entries.Count,
+        isFrozen = wallet.IsFrozen,
+        entries = entries.Select(t => new
         {
-            new { id = Guid.NewGuid(), type = "Debit", amountTomans = 2500000, category = "Tuition", description = "شهریه دوره نقاشی تابستان", occurredAtUtc = DateTime.UtcNow.AddDays(-10) },
-            new { id = Guid.NewGuid(), type = "Credit", amountTomans = 1000000, category = "Payment", description = "پرداخت آنلاین قسط اول", occurredAtUtc = DateTime.UtcNow.AddDays(-5) }
-        }
-    };
-    return Results.Ok(sampleStatement);
+            id = t.Id,
+            type = t.Type.ToString(),
+            amountTomans = t.Amount.ToTomans(),
+            balanceAfterTomans = t.BalanceAfter.ToTomans(),
+            referenceId = t.ReferenceId,
+            description = t.Description,
+            occurredAtUtc = t.CreatedAtUtc
+        })
+    });
 }).RequireCapability(AppPermissions.FinanceRead).RequireStudentScope("ownerPersonId", GuardianAccess.Financial);
 
 // --- Parent Portal Live Installment & Receipts ---
@@ -7574,7 +7622,7 @@ var assessments = app.MapGroup("/api/v1/assessments").WithTags("Assessments & Fe
 // TODO(authz): no dedicated assessments.grade permission exists — Teacher's default role has no write
 // permission for grading either, only Attendance*. AttendanceMark is the closest write capability Teacher
 // actually holds; revisit once grading gets its own AppPermissions constant.
-assessments.MapPost("/", (CreateAssessmentDto dto, IValidator<CreateAssessmentDto> validator, ITenantContext tenant) =>
+assessments.MapPost("/", async (CreateAssessmentDto dto, IValidator<CreateAssessmentDto> validator, ITenantContext tenant, AppDbContext db) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -7595,6 +7643,10 @@ assessments.MapPost("/", (CreateAssessmentDto dto, IValidator<CreateAssessmentDt
     if (assessment.IsFailure)
         return Results.BadRequest(new { error = assessment.Error });
 
+    // AGENTS rule 11: ارزیابی ذخیره می‌شود — قبلاً بدون هیچ ذخیره‌ای 201 برمی‌گرداند.
+    db.StudentAssessments.Add(assessment.Value);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/assessments/{assessment.Value.Id}", new
     {
         id = assessment.Value.Id,
@@ -7606,20 +7658,44 @@ assessments.MapPost("/", (CreateAssessmentDto dto, IValidator<CreateAssessmentDt
     });
 }).RequireCapability(AppPermissions.AttendanceMark).RequireStudentScopeFromBody<CreateAssessmentDto>(d => d.StudentPersonId, GuardianAccess.Educational);
 
-assessments.MapGet("/report-cards/{studentId:guid}", (Guid studentId, AcademicAssessmentService service, ITenantContext tenant) =>
+assessments.MapGet("/report-cards/{studentId:guid}", async (Guid studentId, AppDbContext db, ITenantContext tenant, AcademicAssessmentService service, IClock clock) =>
 {
+    // AGENTS rule 11: کارنامه از دادهٔ واقعی ساخته می‌شود — قبلاً دو ارزیابی ساختگی، نمرهٔ ۹۶.۵ و ترم ثابت برمی‌گشت.
+    var rows = await db.StudentAssessments.AsNoTracking()
+        .Where(a => a.StudentPersonId == studentId)
+        .OrderByDescending(a => a.AssessedAtUtc)
+        .ToListAsync();
+    if (rows.Count == 0)
+        return Results.NotFound(new { error = "report_card.no_assessments", message = "برای این هنرجو ارزیابی ثبت نشده است" });
+
+    var classGroupId = rows[0].ClassGroupId;
+
+    // درصد حضور واقعی: جلسات ثبت‌شدهٔ همین کلاس برای این هنرجو (حاضر/با تأخیر از کل رکوردها).
+    var sessionIds = await db.ClassSessions.AsNoTracking()
+        .Where(s => s.ClassGroupId == classGroupId)
+        .Select(s => s.Id)
+        .ToListAsync();
+    var statuses = await db.AttendanceRecords.AsNoTracking()
+        .Where(r => r.StudentPersonId == studentId && sessionIds.Contains(r.ClassSessionId))
+        .Select(r => r.Status)
+        .ToListAsync();
+    var attendancePercentage = statuses.Count == 0
+        ? 0.0
+        : Math.Round(100.0 * statuses.Count(s => s == AttendanceStatus.Present || s == AttendanceStatus.Late) / statuses.Count, 2);
+
+    var today = DateOnly.FromDateTime(clock.UtcNow);
+    var termTitle = await db.Terms.AsNoTracking()
+        .Where(t => t.IsActive && t.StartsOn <= today && today <= t.EndsOn)
+        .Select(t => t.Name)
+        .FirstOrDefaultAsync() ?? "ترم جاری";
+
     var reportCard = service.GenerateReportCard(
         tenant.TenantId,
         studentId,
-        Guid.NewGuid(),
-        "ترم تابستان ۱۴۰۵",
-        96.5,
-        new[]
-        {
-            StudentAssessment.Create(tenant.TenantId, studentId, Guid.NewGuid(), Guid.NewGuid(), "میان‌ترم طراحی", AssessmentType.MidtermExam, 18.5, 20, Guid.NewGuid()).Value,
-            StudentAssessment.Create(tenant.TenantId, studentId, Guid.NewGuid(), Guid.NewGuid(), "پروژه پایان‌ترم", AssessmentType.PracticalProject, 19.0, 20, Guid.NewGuid()).Value
-        },
-        "پیشرفت هنرجو در مهارت‌های تجسمی و ترکیب رنگ‌ها فوق‌العاده بوده است.");
+        classGroupId,
+        termTitle,
+        attendancePercentage,
+        rows);
 
     return Results.Ok(reportCard);
 }).RequireCapability(AppPermissions.StudentsRead).RequireStudentScope("studentId", GuardianAccess.Educational);
@@ -8522,12 +8598,23 @@ b2b.MapPost("/contracts/calculate-shares", async (CalculateB2BSharesRequest requ
     });
 });
 
-// Phase 2 (P6): PLACEHOLDER — TenantDataExportService returns fixed sample counts, no real rows. It is a whole-tenant
-// export by definition, so it is academy-wide only; a real implementation must stay behind this scope.
-app.MapGet("/api/v1/tenants/export", (TenantDataExportService exportService, ITenantContext tenant) =>
+// AGENTS rule 11: this used to hand back TenantDataExportService's fixed sample counts (5 courses / 140 students /
+// 180 invoices) plus a hardcoded academy name — a fabricated whole-tenant report. It now counts this tenant's real
+// rows and verifies the ledger it claims to have verified. Whole-tenant by definition, so academy-wide scope only.
+app.MapGet("/api/v1/tenants/export", async (TenantDataExportService exportService, ITenantContext tenant, AppDbContext db, LedgerIntegrityVerifier verifier) =>
 {
-    var jsonExport = exportService.GenerateExportJson(tenant.TenantId, "آکادمی هنر و انیمیشن پویا");
-    return Results.Content(jsonExport, "application/json");
+    var tenantRow = await db.Tenants.FirstOrDefaultAsync(t => t.Id == tenant.TenantId);
+    var tenantName = tenantRow?.DisplayName ?? tenantRow?.Name ?? string.Empty;
+
+    var counts = new TenantExportCounts(
+        await db.Courses.CountAsync(),
+        await db.ClassGroups.CountAsync(),
+        await db.StudentProfiles.CountAsync(),
+        await db.Invoices.CountAsync(),
+        await db.AuditLogs.LongCountAsync(),
+        verifier.VerifyLedgerIntegrity(await db.AccountLedgerEntries.AsNoTracking().ToListAsync()).IsBalanced);
+
+    return Results.Content(exportService.GenerateExportJson(tenant.TenantId, tenantName, counts), "application/json");
 }).RequireCapability(AppPermissions.AcademySettings).RequireAcademyWideScope();
 
 // --- Phase 17: Dynamic TOTP QR Access Control, Kiosk Device Binding, Parent Alerts & Staff Time Tracking ---
@@ -8698,26 +8785,69 @@ access.MapPut("/kiosks/{id:guid}/trusted", async (Guid id, SetKioskTrustedDto dt
     return Results.Ok(new { isTrusted = kiosk.IsTrusted, message = dto.IsTrusted ? "کیوسک به عنوان امن تایید شد" : "کیوسک از حالت امن خارج شد" });
 }).RequireCapability(AppPermissions.BranchesManage);
 
+// AGENTS rule 11: this invented a clock-out 8h35m after the clock-in and persisted that fabricated shift as a
+// real StaffTimeLog. It now records what the device actually reported: CheckIn opens a log (no duration yet, no
+// invented clock-out); CheckOut closes today's open log with the real elapsed time.
 access.MapPost("/staff/clock", async (StaffClockRequestDto dto, StaffWorkHourCalculator calculator, AppDbContext db, ITenantContext tenant) =>
 {
-    var clockIn = dto.ClockTimeUtc;
-    var clockOut = dto.ClockTimeUtc.AddHours(8).AddMinutes(35); // sample 8.5 hours
-    var summary = calculator.CalculateWorkShift(
-        clockIn,
-        clockOut,
-        shiftStartLocal: new TimeSpan(8, 0, 0),
-        shiftEndLocal: new TimeSpan(16, 0, 0),
-        gracePeriodMinutes: 15);
+    var workDate = DateOnly.FromDateTime(dto.ClockTimeUtc);
+    var openLog = await db.StaffTimeLogs
+        .Where(l => l.StaffPersonId == dto.StaffPersonId && l.TenantId == tenant.TenantId && l.WorkDate == workDate && l.ClockOutUtc == null)
+        .OrderByDescending(l => l.ClockInUtc)
+        .FirstOrDefaultAsync();
+
+    if (dto.EventType == AccessEventType.CheckOut)
+    {
+        if (openLog == null)
+            return Results.NotFound(new { error = "staff_time_log.not_found", message = "بازدید ورود باز برای این پرسنل در امروز یافت نشد" });
+
+        if (dto.ClockTimeUtc <= openLog.ClockInUtc)
+            return Results.BadRequest(new { error = "staff_time_log.invalid_clock_out", message = "زمان خروج باید بعد از زمان ورود باشد" });
+
+        var summaryOut = calculator.CalculateWorkShift(
+            openLog.ClockInUtc,
+            dto.ClockTimeUtc,
+            shiftStartLocal: new TimeSpan(8, 0, 0),
+            shiftEndLocal: new TimeSpan(16, 0, 0),
+            gracePeriodMinutes: 15);
+        openLog.RecordClockOut(dto.ClockTimeUtc, summaryOut.TotalMinutes, summaryOut.OvertimeMinutes);
+        await db.SaveChangesAsync();
+
+        return Results.Ok(new
+        {
+            logId = openLog.Id,
+            staffPersonId = openLog.StaffPersonId,
+            eventType = dto.EventType.ToString(),
+            clockInUtc = openLog.ClockInUtc,
+            clockOutUtc = openLog.ClockOutUtc,
+            totalMinutes = openLog.TotalDurationMinutes,
+            totalHours = summaryOut.TotalHours,
+            delayMinutes = openLog.DelayMinutes,
+            overtimeMinutes = openLog.OvertimeMinutes
+        });
+    }
+
+    // CheckIn
+    if (openLog != null)
+        return Results.Conflict(new { error = "staff_time_log.already_open", logId = openLog.Id, message = "برای این پرسنل امروز بازدید ورود باز ثبت شده است" });
+
+    // Delay only: the calculator needs a clock-out to produce a duration, and there is none yet (UTC → Iran = +3:30).
+    const int gracePeriodMinutes = 15;
+    var shiftStartLocal = new TimeSpan(8, 0, 0);
+    var clockInLocal = dto.ClockTimeUtc.AddHours(3.5).TimeOfDay;
+    var delayMinutes = clockInLocal > shiftStartLocal.Add(TimeSpan.FromMinutes(gracePeriodMinutes))
+        ? (int)(clockInLocal - shiftStartLocal).TotalMinutes
+        : 0;
 
     var timeLog = StaffTimeLog.Create(
         tenant.TenantId,
         dto.StaffPersonId,
-        DateOnly.FromDateTime(clockIn),
-        clockIn,
-        clockOut,
-        summary.TotalMinutes,
-        summary.DelayMinutes,
-        summary.OvertimeMinutes);
+        workDate,
+        dto.ClockTimeUtc,
+        clockOutUtc: null,
+        totalDurationMinutes: 0,
+        delayMinutes: delayMinutes,
+        overtimeMinutes: 0);
 
     db.StaffTimeLogs.Add(timeLog);
     await db.SaveChangesAsync();
@@ -8726,9 +8856,11 @@ access.MapPost("/staff/clock", async (StaffClockRequestDto dto, StaffWorkHourCal
     {
         logId = timeLog.Id,
         staffPersonId = timeLog.StaffPersonId,
+        eventType = dto.EventType.ToString(),
         workDate = timeLog.WorkDate.ToString("O"),
+        clockInUtc = timeLog.ClockInUtc,
+        clockOutUtc = timeLog.ClockOutUtc,
         totalMinutes = timeLog.TotalDurationMinutes,
-        totalHours = summary.TotalHours,
         delayMinutes = timeLog.DelayMinutes,
         overtimeMinutes = timeLog.OvertimeMinutes
     });
@@ -9248,16 +9380,120 @@ engagement.MapPost("/abandoned-leads", (CreateAbandonedLeadRequest request, ITen
     });
 }).RequireCapability(AppPermissions.CrmLeadsManage);
 
-engagement.MapPost("/segment-audience", (AudienceSegmentFilter filter, NotificationAudienceSegmenter segmenter) =>
+// AGENTS rule 11: this used to return three fabricated people with made-up phone numbers on every request. The
+// audience is now built from the tenant's real persons (with real mobile numbers), their home/teaching branch, the
+// category of the course they are enrolled in, and their real outstanding invoice debt.
+engagement.MapPost("/segment-audience", async (AudienceSegmentFilter filter, NotificationAudienceSegmenter segmenter, AppDbContext db, IAccessScope scope) =>
 {
-    var sampleAudience = new[]
-    {
-        new AudienceMember(Guid.NewGuid(), "آراد بهتویی", "09121112233", "Student", Guid.NewGuid(), Guid.NewGuid(), OutstandingDebtRials: 5000000),
-        new AudienceMember(Guid.NewGuid(), "سارا راد", "09122223344", "Student", Guid.NewGuid(), Guid.NewGuid(), OutstandingDebtRials: 0),
-        new AudienceMember(Guid.NewGuid(), "استاد علوی", "09123334455", "Teacher", Guid.NewGuid(), null, OutstandingDebtRials: 0)
-    };
+    // Scope: branch-limited staff only segment the people inside their own branches (same rule as the people lists).
+    var visibleStudentIds = scope.StudentIds(db);
 
-    var filtered = segmenter.FilterAudience(sampleAudience, filter);
+    var persons = await db.Persons.AsNoTracking()
+        .Where(p => p.DeletedAtUtc == null)
+        .Select(p => new { p.Id, p.FirstName, p.LastName, p.Type, MobilePhone = p.MobilePhone != null ? p.MobilePhone.Value : null })
+        .ToListAsync();
+
+    if (visibleStudentIds != null)
+        persons = persons.Where(p => p.Type != PersonType.Student || visibleStudentIds.Contains(p.Id)).ToList();
+
+    var personIds = persons.Select(p => p.Id).ToList();
+    if (personIds.Count == 0)
+        return Results.Ok(new { totalMatched = 0, recipients = Array.Empty<object>() });
+
+    // Branch attribution: students → HomeBranchId; teachers/staff → their assigned branches; guardians → children's home branch.
+    var studentBranch = await db.StudentProfiles.AsNoTracking()
+        .Where(s => personIds.Contains(s.PersonId))
+        .Select(s => new { s.PersonId, s.HomeBranchId })
+        .ToDictionaryAsync(s => s.PersonId, s => s.HomeBranchId);
+
+    var teacherBranch = await db.TeacherProfiles.AsNoTracking()
+        .Where(t => personIds.Contains(t.PersonId))
+        .ToListAsync();
+
+    var staffBranch = await db.StaffProfiles.AsNoTracking()
+        .Where(s => personIds.Contains(s.PersonId))
+        .ToListAsync();
+
+    var guardianLinks = await db.GuardianStudentLinks.AsNoTracking()
+        .Where(l => personIds.Contains(l.GuardianPersonId))
+        .Select(l => new { l.GuardianPersonId, l.StudentPersonId })
+        .ToListAsync();
+    var studentBranchByPerson = studentBranch.ToDictionary(kv => kv.Key, kv => kv.Value);
+
+    // Course category: Person → Enrollment → ClassGroup → CourseLevel → Course.CategoryId (first enrollment wins).
+    var enrollments = await db.Enrollments.AsNoTracking()
+        .Where(e => personIds.Contains(e.StudentPersonId) && e.Status != EnrollmentStatus.Cancelled)
+        .Select(e => new { e.StudentPersonId, e.ClassGroupId })
+        .ToListAsync();
+    var classGroupIds = enrollments.Select(e => e.ClassGroupId).Distinct().ToList();
+    var courseLevelById = await db.ClassGroups.AsNoTracking()
+        .Where(g => classGroupIds.Contains(g.Id))
+        .Select(g => new { g.Id, g.CourseLevelId })
+        .ToDictionaryAsync(g => g.Id, g => g.CourseLevelId);
+    var levelIds = courseLevelById.Values.Distinct().ToList();
+    var courseById = await db.CourseLevels.AsNoTracking()
+        .Where(l => levelIds.Contains(l.Id))
+        .Select(l => new { l.Id, l.CourseId })
+        .ToDictionaryAsync(l => l.Id, l => l.CourseId);
+    var courseIds = courseById.Values.Distinct().ToList();
+    var categoryByCourse = await db.Courses.AsNoTracking()
+        .Where(c => courseIds.Contains(c.Id))
+        .Select(c => new { c.Id, c.CategoryId })
+        .ToDictionaryAsync(c => c.Id, c => c.CategoryId);
+
+    var categoryByPerson = new Dictionary<Guid, Guid?>();
+    foreach (var e in enrollments)
+    {
+        if (categoryByPerson.ContainsKey(e.StudentPersonId)) continue;
+        if (courseLevelById.TryGetValue(e.ClassGroupId, out var levelId) &&
+            courseById.TryGetValue(levelId, out var courseId) &&
+            categoryByCourse.TryGetValue(courseId, out var categoryId))
+        {
+            categoryByPerson[e.StudentPersonId] = categoryId;
+        }
+    }
+
+    // Real outstanding debt: uncanceled invoices, remaining = TotalAmount − PaidAmount (server-side truth).
+    var debtByPerson = await db.Invoices.AsNoTracking()
+        .Where(i => i.Status != InvoiceStatus.Cancelled)
+        .GroupBy(i => i.StudentPersonId)
+        .Select(g => new { PersonId = g.Key, RemainingRials = g.Sum(i => i.TotalAmount.Rials - i.PaidAmount.Rials) })
+        .ToDictionaryAsync(g => g.PersonId, g => g.RemainingRials);
+
+    Guid? BranchOf(PersonType type, Guid id)
+    {
+        if (type == PersonType.Student && studentBranch.TryGetValue(id, out var home)) return home;
+        if (type == PersonType.Teacher)
+        {
+            var t = teacherBranch.FirstOrDefault(x => x.PersonId == id);
+            return t?.AssignedBranchIds.FirstOrDefault();
+        }
+        if (type == PersonType.Staff)
+        {
+            var s = staffBranch.FirstOrDefault(x => x.PersonId == id);
+            return s?.AssignedBranchIds.FirstOrDefault();
+        }
+        if (type == PersonType.Guardian)
+        {
+            foreach (var link in guardianLinks.Where(l => l.GuardianPersonId == id))
+                if (studentBranchByPerson.TryGetValue(link.StudentPersonId, out var b) && b.HasValue) return b;
+        }
+        return null;
+    }
+
+    var members = persons
+        .Where(p => p.MobilePhone != null) // a recipient without a real number cannot be reached — never a placeholder phone
+        .Select(p => new AudienceMember(
+            p.Id,
+            $"{p.FirstName} {p.LastName}".Trim(),
+            p.MobilePhone!,
+            p.Type.ToString(),
+            BranchOf(p.Type, p.Id),
+            categoryByPerson.GetValueOrDefault(p.Id),
+            debtByPerson.GetValueOrDefault(p.Id)))
+        .ToList();
+
+    var filtered = segmenter.FilterAudience(members, filter);
 
     return Results.Ok(new
     {
@@ -9268,101 +9504,19 @@ engagement.MapPost("/segment-audience", (AudienceSegmentFilter filter, Notificat
             fullName = m.FullName,
             phone = m.PhoneNumber,
             role = m.Role,
+            branchId = m.BranchId,
+            courseCategoryId = m.CourseCategoryId,
             debtTomans = Money.FromRials(m.OutstandingDebtRials).ToTomans()
         })
     });
 }).RequireCapability(AppPermissions.CrmLeadsRead);
 
 // --- Phase 20: Placement Assessment, Digital Contracts, White-Label & Branch Transfers ---
-// Phase 2 (P4): PLACEHOLDER — /api/v1/placement/tests and /submit build an in-memory quiz with sample answers and
-// persist/read no student data (no ids from the caller are used). Real placement data lives under
-// /api/v1/academic/placements (scoped). Any future persisted version must use Phase2ScopeEndpoints.ScopedPlacements.
-var placement = app.MapGroup("/api/v1/placement").WithTags("Placement Assessment");
-
-placement.MapPost("/tests", (CreatePlacementTestRequestDto dto, IValidator<CreatePlacementTestRequestDto> validator, ITenantContext tenant) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    var test = OnlinePlacementQuiz.Create(tenant.TenantId, dto.Title, dto.Subject);
-    test.AddQuestion("کدام فرمت برای تصاویر شفاف و بدون پس‌زمینه مناسب است؟", new List<string> { "JPEG", "PNG", "BMP", "GIF" }, correctIndex: 1, points: 10);
-    test.AddQuestion("فریم ریت استاندارد انیمیشن سینمایی چند فریم بر ثانیه است؟", new List<string> { "12", "24", "30", "60" }, correctIndex: 1, points: 10);
-
-    return Results.Created($"/api/v1/placement/tests/{test.Id}", new
-    {
-        id = test.Id,
-        title = test.Title,
-        subject = test.Subject,
-        totalScore = test.TotalScore,
-        questionsCount = test.Questions.Count
-    });
-}).RequireCapability(AppPermissions.CoursesManage);
-
-placement.MapPost("/submit", (SubmitPlacementAnswersRequestDto dto, LevelRecommendationEngine engine, ITenantContext tenant) =>
-{
-    var test = OnlinePlacementQuiz.Create(tenant.TenantId, "آزمون تعیین سطح تصویرسازی و انیمیشن", "Animation");
-    test.AddQuestion("q1", new List<string> { "A", "B", "C" }, correctIndex: 0, points: 10);
-    test.AddQuestion("q2", new List<string> { "A", "B", "C" }, correctIndex: 1, points: 10);
-
-    var sampleAnswers = new Dictionary<Guid, int>
-    {
-        { test.Questions.First().Id, 0 },
-        { test.Questions.Last().Id, 1 }
-    };
-
-    var evalResult = engine.EvaluateSubmission(test, sampleAnswers);
-
-    return Results.Ok(new
-    {
-        testId = test.Id,
-        scoreEarned = evalResult.TotalScoreEarned,
-        percentage = evalResult.ScorePercentage,
-        recommendedLevel = evalResult.RecommendedLevel,
-        notes = evalResult.RecommendationNotes
-    });
-}).RequireAuthorization();
-
-var contracts = app.MapGroup("/api/v1/contracts").WithTags("Digital Enrollment Contracts");
-
-contracts.MapPost("/digital-enrollment", (CreateDigitalContractRequestDto dto, ITenantContext tenant) =>
-{
-    var contract = DigitalEnrollmentContract.Create(
-        tenant.TenantId,
-        dto.StudentId,
-        dto.CourseId,
-        dto.TermsText);
-
-    return Results.Created($"/api/v1/contracts/{contract.Id}", new
-    {
-        id = contract.Id,
-        trackingCode = contract.ContractTrackingCode,
-        studentId = contract.StudentId,
-        courseId = contract.CourseId,
-        isSigned = contract.IsSigned
-    });
-}).RequireCapability(AppPermissions.StudentsCreate);
-
-contracts.MapPost("/{id:guid}/sign", (Guid id, SignDigitalContractRequestDto dto, IValidator<SignDigitalContractRequestDto> validator, ITenantContext tenant) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    var contract = DigitalEnrollmentContract.Create(tenant.TenantId, Guid.NewGuid(), Guid.NewGuid(), "مفاد قرارداد ترم تابستان");
-    var signResult = contract.SignContract(dto.ParentSignatureBase64, dto.ParentNationalCode);
-    if (signResult.IsFailure)
-        return Results.BadRequest(new { error = signResult.Error.Message });
-
-    return Results.Ok(new
-    {
-        id = contract.Id,
-        trackingCode = contract.ContractTrackingCode,
-        isSigned = contract.IsSigned,
-        parentNationalCode = contract.ParentNationalCode,
-        signedAtUtc = contract.SignedAtUtc
-    });
-}).RequireAuthorization();
+// Phase 2 (P0): REMOVED — /api/v1/placement/tests and /submit built an in-memory quiz, ignored the caller's answers
+// (they evaluated sample answers), persisted nothing and were referenced by no client or test: fabricated data with
+// a false success. The real, persisted placement flow lives under /api/v1/academic/placements (scoped, see
+// Phase2ScopeEndpoints.ScopedPlacements); OnlinePlacementQuiz + LevelRecommendationEngine remain in the domain
+// (unit-tested in Phase20 tests) for when a persisted online quiz is built.
 
 var branding = app.MapGroup("/api/v1/branding").WithTags("White-Label Branding");
 
@@ -9510,7 +9664,9 @@ marketing.MapPost("/landing-leads", async (SubmitLandingLeadRequestDto dto, IVal
 
 var hardwareNfc = app.MapGroup("/api/v1/hardware/nfc").WithTags("Hardware NFC & Access").RequireCapability(AppPermissions.AttendanceMark);
 
-hardwareNfc.MapPost("/bind-card", (BindNfcCardRequestDto dto, IValidator<BindNfcCardRequestDto> validator, ITenantContext tenant) =>
+// Phase 2 (P0): the binding was created and thrown away — no db.Add/SaveChanges, so a "bound" card never existed
+// and every scan failed against an empty table. Bindings are persisted (and de-duplicated per card) now.
+hardwareNfc.MapPost("/bind-card", async (BindNfcCardRequestDto dto, IValidator<BindNfcCardRequestDto> validator, AppDbContext db, ITenantContext tenant) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
@@ -9526,6 +9682,14 @@ hardwareNfc.MapPost("/bind-card", (BindNfcCardRequestDto dto, IValidator<BindNfc
         return Results.BadRequest(new { error = bindingResult.Error.Message });
 
     var binding = bindingResult.Value;
+    var alreadyBound = await db.NfcCardBindings
+        .FirstOrDefaultAsync(c => c.CardHexUid == binding.CardHexUid && c.IsActive);
+    if (alreadyBound != null)
+        return Results.Conflict(new { error = "nfc.card_already_bound", personId = alreadyBound.PersonId, message = "این کارت قبلاً به شخص دیگری متصل شده است" });
+
+    db.NfcCardBindings.Add(binding);
+    await db.SaveChangesAsync();
+
     return Results.Created($"/api/v1/hardware/nfc/bind-card/{binding.Id}", new
     {
         id = binding.Id,
@@ -9536,14 +9700,15 @@ hardwareNfc.MapPost("/bind-card", (BindNfcCardRequestDto dto, IValidator<BindNfc
     });
 });
 
-hardwareNfc.MapPost("/scan", (ScanNfcCardRequestDto dto, NfcHardwareGateway gateway, ITenantContext tenant) =>
+// Phase 2 (P0): this used to "authorize" against one hard-coded sample card, so a real bound card was rejected and a
+// random UID could never match. It now scans the bindings that /bind-card actually stored.
+hardwareNfc.MapPost("/scan", async (ScanNfcCardRequestDto dto, NfcHardwareGateway gateway, AppDbContext db) =>
 {
-    var sampleCards = new[]
-    {
-        NfcCardBinding.Create(tenant.TenantId, Guid.NewGuid(), "04A1B2C3D4E5F6", "کارت تردد دانش‌آموز").Value
-    };
+    var cards = await db.NfcCardBindings.AsNoTracking()
+        .Where(c => c.IsActive)
+        .ToListAsync();
 
-    var scanResult = gateway.ProcessCardScan(dto.CardHexUid, sampleCards);
+    var scanResult = gateway.ProcessCardScan(dto.CardHexUid, cards);
     if (!scanResult.IsAuthorized)
         return Results.BadRequest(new { error = scanResult.Message, cardUid = scanResult.CardHexUid });
 
@@ -9601,49 +9766,52 @@ privateSessions.MapPost("/validate-location", (ValidatePrivateSessionLocationReq
     });
 });
 
-var foreignCurrencyLedger = app.MapGroup("/api/v1/ledger/foreign-currency").WithTags("Multi-Currency Tuition Ledger").RequireCapability(AppPermissions.FinanceInvoicesManage);
-
-foreignCurrencyLedger.MapPost("/", (ForeignCurrencyLedgerRequestDto dto, IValidator<ForeignCurrencyLedgerRequestDto> validator, ITenantContext tenant) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    var entryResult = MultiCurrencyLedgerEntry.Create(
-        tenant.TenantId,
-        dto.StudentPersonId,
-        dto.Currency,
-        dto.ForeignAmount,
-        dto.ExchangeRateToRials,
-        dto.Description,
-        dto.ReferenceId);
-
-    if (entryResult.IsFailure)
-        return Results.BadRequest(new { error = entryResult.Error.Message });
-
-    var entry = entryResult.Value;
-    return Results.Created($"/api/v1/ledger/foreign-currency/{entry.Id}", new
-    {
-        id = entry.Id,
-        studentPersonId = entry.StudentPersonId,
-        currency = entry.Currency.ToString(),
-        foreignAmount = entry.ForeignAmount,
-        exchangeRate = entry.ExchangeRateToRials,
-        equivalentTomans = entry.EquivalentRials.ToTomans(),
-        recordedAtUtc = entry.CreatedAtUtc
-    });
-});
-
 var advancedAnalytics = app.MapGroup("/api/v1/analytics/advanced").WithTags("Advanced Analytics & AI Predictions").RequireAcademyWideScope() /* Phase 1: aggregate — academy-wide scope only */.RequireCapability(AppPermissions.ReportsView);
 
-advancedAnalytics.MapGet("/churn-risk/{studentId:guid}", (Guid studentId, StudentChurnRiskPredictor predictor) =>
+advancedAnalytics.MapGet("/churn-risk/{studentId:guid}", async (Guid studentId, StudentChurnRiskPredictor predictor, AppDbContext db) =>
 {
-    // Evaluate sample student metrics
+    // AGENTS rule 11: this used to score every student with hard-coded metrics (3 absences, overdue debt, 2 missing
+    // homeworks), so every request returned the same fabricated "Critical" risk. All three inputs are now measured
+    // from the student's real attendance, real invoices and real homework submissions.
+    var now = DateTime.UtcNow;
+
+    // Factor 1 — consecutive absences, newest first (sessions are ordered by their scheduled start).
+    var recentAttendance = await (
+        from a in db.AttendanceRecords.AsNoTracking()
+        join s in db.ClassSessions.AsNoTracking() on a.ClassSessionId equals s.Id
+        where a.StudentPersonId == studentId && a.Status != AttendanceStatus.Excused
+        orderby s.ScheduledStartUtc descending
+        select a.Status)
+        .Take(50)
+        .ToListAsync();
+    var consecutiveAbsences = recentAttendance.TakeWhile(s => s == AttendanceStatus.Absent).Count();
+
+    // Factor 2 — any issued invoice that is past its due date and still has money on it.
+    var hasOverdueDebt = await db.Invoices.AsNoTracking().AnyAsync(i =>
+        i.StudentPersonId == studentId &&
+        i.Status != InvoiceStatus.Cancelled &&
+        i.DueDateUtc.HasValue && i.DueDateUtc.Value < now &&
+        i.TotalAmount.Rials > i.PaidAmount.Rials);
+
+    // Factor 3 — active assignments of the student's classes that are past due and were never submitted.
+    var classGroupIds = await db.Enrollments.AsNoTracking()
+        .Where(e => e.StudentPersonId == studentId && e.Status != EnrollmentStatus.Cancelled)
+        .Select(e => e.ClassGroupId)
+        .Distinct()
+        .ToListAsync();
+    var submittedAssignmentIds = await db.HomeworkSubmissions.AsNoTracking()
+        .Where(h => h.StudentPersonId == studentId)
+        .Select(h => h.HomeworkAssignmentId)
+        .ToListAsync();
+    var unsubmittedHomeworks = await db.HomeworkAssignments.AsNoTracking()
+        .Where(a => classGroupIds.Contains(a.ClassGroupId) && a.IsActive && a.DueDateUtc < now)
+        .CountAsync(a => !submittedAssignmentIds.Contains(a.Id));
+
     var evaluation = predictor.EvaluateRisk(
         studentId,
-        consecutiveAbsences: 3,
-        hasOverdueDebt: true,
-        unsubmittedHomeworks: 2);
+        consecutiveAbsences,
+        hasOverdueDebt,
+        unsubmittedHomeworks);
 
     return Results.Ok(new
     {
@@ -9657,115 +9825,15 @@ advancedAnalytics.MapGet("/churn-risk/{studentId:guid}", (Guid studentId, Studen
 });
 
 // --- Phase 23: Equipment Asset Loans, Teacher Payroll Tax & Ledger Integrity ---
-var assets = app.MapGroup("/api/v1/assets").WithTags("Equipment & Asset Loans").RequireCapability(AppPermissions.BranchesManage);
-
-assets.MapPost("/equipment", (RegisterEquipmentAssetRequestDto dto, IValidator<RegisterEquipmentAssetRequestDto> validator, ITenantContext tenant) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    var asset = EquipmentAsset.Create(
-        tenant.TenantId,
-        dto.AssetCode,
-        dto.Name,
-        dto.Category,
-        Money.FromRials(dto.DailyOverdueFineRials),
-        dto.SerialNumber);
-
-    return Results.Created($"/api/v1/assets/equipment/{asset.Id}", new
-    {
-        id = asset.Id,
-        assetCode = asset.AssetCode,
-        name = asset.Name,
-        isAvailable = asset.IsAvailable,
-        dailyFineTomans = asset.DailyOverdueFine.ToTomans()
-    });
-});
-
-assets.MapPost("/loans", (CreateEquipmentLoanRequestDto dto, IValidator<CreateEquipmentLoanRequestDto> validator, ITenantContext tenant) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    var loanResult = EquipmentLoanRecord.Create(
-        tenant.TenantId,
-        dto.AssetId,
-        dto.BorrowerPersonId,
-        dto.BorrowedDate,
-        dto.DueDate,
-        Money.FromRials(dto.DepositAmountRials));
-
-    if (loanResult.IsFailure)
-        return Results.BadRequest(new { error = loanResult.Error.Message });
-
-    var loan = loanResult.Value;
-    return Results.Created($"/api/v1/assets/loans/{loan.Id}", new
-    {
-        id = loan.Id,
-        assetId = loan.AssetId,
-        borrowerPersonId = loan.BorrowerPersonId,
-        dueDate = loan.DueDate.ToString("O"),
-        depositTomans = loan.DepositAmount.ToTomans(),
-        status = loan.Status.ToString()
-    });
-});
-
-assets.MapPost("/loans/{id:guid}/return", (Guid id, ReturnEquipmentLoanRequestDto dto, ITenantContext tenant) =>
-{
-    var loan = EquipmentLoanRecord.Create(
-        tenant.TenantId,
-        Guid.NewGuid(),
-        Guid.NewGuid(),
-        DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-10)),
-        DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-3)), // 3 days overdue
-        Money.FromTomans(1_000_000)).Value;
-
-    var returnResult = loan.CompleteReturn(dto.ReturnedDate, Money.FromRials(dto.DailyFineRials));
-
-    return Results.Ok(new
-    {
-        loanId = loan.Id,
-        status = loan.Status.ToString(),
-        returnedDate = loan.ReturnedDate?.ToString("O"),
-        overdueFineTomans = loan.OverdueFinePaid.ToTomans()
-    });
-});
-
-var payroll = app.MapGroup("/api/v1/payroll/teachers").WithTags("Teacher Payroll & Tax Deductions").RequireCapability(AppPermissions.FinancePayrollManage);
-
-payroll.MapPost("/generate-payslip", (GenerateTeacherPayslipRequestDto dto, TeacherPayrollTaxCalculator calculator, ITenantContext tenant) =>
-{
-    var payslip = calculator.CalculateMonthlyPayslip(
-        tenant.TenantId,
-        dto.TeacherPersonId,
-        dto.Year,
-        dto.Month,
-        dto.TotalFinalizedSessions,
-        Money.FromRials(dto.GrossPayableRials),
-        dto.InsuranceDeductionRials.HasValue ? Money.FromRials(dto.InsuranceDeductionRials.Value) : null);
-
-    return Results.Ok(new
-    {
-        payslipId = payslip.Id,
-        teacherPersonId = payslip.TeacherPersonId,
-        year = payslip.Year,
-        month = payslip.Month,
-        sessionsCount = payslip.TotalFinalizedSessions,
-        grossTomans = payslip.GrossPayable.ToTomans(),
-        tax10PercentTomans = payslip.TaxDeduction10Percent.ToTomans(),
-        insuranceTomans = payslip.InsuranceDeduction.ToTomans(),
-        netPayableTomans = payslip.NetPayableAmount.ToTomans()
-    });
-});
-
 var integrity = app.MapGroup("/api/v1/system/integrity").WithTags("Disaster Recovery & Ledger Integrity").RequireCapability(AppPermissions.AuditView);
 
-integrity.MapGet("/verify-ledgers", (LedgerIntegrityVerifier verifier) =>
+// AGENTS rule 11: this ran the verifier over an empty in-memory list, so it always reported isBalanced=true — a
+// false "all clear". It now audits the ledger rows that actually exist for this tenant (empty DB = 0 entries,
+// balanced by definition, and reported as such).
+integrity.MapGet("/verify-ledgers", async (LedgerIntegrityVerifier verifier, AppDbContext db) =>
 {
-    var sampleEntries = new List<AccountLedgerEntry>();
-    var report = verifier.VerifyLedgerIntegrity(sampleEntries);
+    var entries = await db.AccountLedgerEntries.AsNoTracking().ToListAsync();
+    var report = verifier.VerifyLedgerIntegrity(entries);
 
     return Results.Ok(new
     {
@@ -9777,41 +9845,6 @@ integrity.MapGet("/verify-ledgers", (LedgerIntegrityVerifier verifier) =>
 });
 
 // --- Phase 24: In-App Messaging with Safety Shield, Inter-Branch Clearing & Gamification ---
-var messaging = app.MapGroup("/api/v1/messaging").WithTags("In-App Parent-Teacher Messaging").RequireAuthorization();
-
-messaging.MapPost("/send", (SendChatMessageRequestDto dto, IValidator<SendChatMessageRequestDto> validator, CommunicationSafetyShield shield, ITenantContext tenant) =>
-{
-    var validation = validator.Validate(dto);
-    if (!validation.IsValid)
-        return Results.BadRequest(validation.ToDictionary());
-
-    // Current local time simulation
-    var nowLocal = TimeOnly.FromDateTime(DateTime.UtcNow.AddHours(3.5));
-    var checkResult = shield.InspectAndSanitize(
-        dto.Content,
-        nowLocal,
-        workingHoursStart: new TimeOnly(8, 0),
-        workingHoursEnd: new TimeOnly(20, 0));
-
-    var message = InAppChatMessage.Create(
-        tenant.TenantId,
-        senderUserId: Guid.NewGuid(),
-        recipientUserId: dto.RecipientUserId,
-        originalContent: dto.Content,
-        sanitizedContent: checkResult.SanitizedContent,
-        isDelayedForWorkingHours: checkResult.IsOutsideWorkingHours);
-
-    return Results.Created($"/api/v1/messaging/{message.Id}", new
-    {
-        id = message.Id,
-        sanitizedContent = message.SanitizedContent,
-        isDelivered = message.IsDelivered,
-        isDelayedForWorkingHours = message.IsDelayedForWorkingHours,
-        warning = checkResult.WarningMessage,
-        sentAtUtc = message.SentAtUtc
-    });
-});
-
 var clearing = app.MapGroup("/api/v1/clearing").WithTags("Inter-Branch Clearing House").RequireAcademyWideScope() /* Phase 1: aggregate — academy-wide scope only */.RequireCapability(AppPermissions.FinanceInvoicesManage);
 
 clearing.MapPost("/settle-branches", (SettleInterBranchRevenueRequestDto dto, IValidator<SettleInterBranchRevenueRequestDto> validator, InterBranchClearingHouse clearingHouse, ITenantContext tenant) =>
@@ -11068,26 +11101,40 @@ homeworkOps.MapGet("/class/{classId:guid}", async (Guid classId, AppDbContext db
 }).RequireCapability(AppPermissions.ClassesRead).RequireClassScope("classId");
 
 // --- Digital Student ID Card (Section 15) ---
-people.MapGet("/students/{id:guid}/digital-id-card", async (Guid id, AppDbContext db, ITenantContext tenant) =>
+people.MapGet("/students/{id:guid}/digital-id-card", async (Guid id, AppDbContext db, ITenantContext tenant, IClock clock) =>
 {
-    var student = await db.StudentProfiles.FirstOrDefaultAsync(s => s.Id == id || s.PersonId == id);
-    var person = student != null ? await db.Persons.FirstOrDefaultAsync(p => p.Id == student.PersonId) : null;
+    // AGENTS rule 11: همهٔ فیلدها از DB می‌آیند — قبلاً برای هر شناسه‌ای نام «آرتین بهتویی»، کد ملی و درس ساختگی برمی‌گشت.
+    var student = await db.StudentProfiles.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id || s.PersonId == id);
+    var person = student != null
+        ? await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == student.PersonId)
+        : await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+    if (person == null)
+        return Results.NotFound(new { error = "student.not_found", message = "هنرجو یافت نشد" });
 
-    var fullName = person != null ? $"{person.FirstName} {person.LastName}" : "آرتین بهتویی";
-    var nationalCode = person != null ? person.NationalCode ?? "0012345678" : "0012345678";
-    var cardNumber = $"CARD-{id:N}"[..16].ToUpperInvariant();
+    // کلاس فعال واقعی هنرجو (آخرین ثبت‌نام تأییدشده).
+    var activeClassTitle = await (
+        from e in db.Enrollments.AsNoTracking()
+        join cg in db.ClassGroups.AsNoTracking() on e.ClassGroupId equals cg.Id
+        where e.StudentPersonId == person.Id && e.Status == EnrollmentStatus.Confirmed
+        orderby e.EnrolledAtUtc descending
+        select cg.Title
+    ).FirstOrDefaultAsync();
+
+    var cardNumber = $"CARD-{person.Id:N}"[..16].ToUpperInvariant();
+    // بارکد از شناسهٔ هنرجو قابل‌پیگیری است (نه یک ثابت مشترک برای همه).
+    var barcodeDigits = string.Concat(person.Id.ToByteArray().Take(10).Select(b => (char)('0' + b % 10)));
 
     return Results.Ok(new
     {
-        studentId = id,
-        fullName = fullName,
-        nationalCode = nationalCode,
+        studentId = person.Id,
+        fullName = $"{person.FirstName} {person.LastName}",
+        nationalCode = person.NationalCode,
         cardNumber = cardNumber,
-        academicStatus = "ثبت‌نام فعال (ترم جاری)",
-        currentCourseTitle = "دوره جامع تصویرسازی دیجیتال و انیمیشن",
-        validUntilUtc = DateTime.UtcNow.AddMonths(6),
+        academicStatus = activeClassTitle != null ? "ثبت‌نام فعال" : "بدون ثبت‌نام فعال",
+        currentCourseTitle = activeClassTitle,
+        validUntilUtc = clock.UtcNow.AddMonths(6),
         qrPassCode = $"https://acadora.ir/gate/{cardNumber}",
-        barcodeDigits = "9823410582"
+        barcodeDigits = barcodeDigits
     });
 }).RequireCapability(AppPermissions.StudentsRead).RequireStudentScope("id");
 
@@ -11431,56 +11478,6 @@ smsCampaignOps.MapPost("/", async (CreateSmsCampaignDto dto, AppDbContext db, IT
     });
 }).RequireCapability(AppPermissions.CrmLeadsManage);
 
-// --- Student Skills Matrix & Growth Radar (Section 26 & Phase 10) ---
-var skillOps = app.MapGroup("/api/v1/academic/students").WithTags("Student Skills & Growth Radar");
-
-skillOps.MapPost("/{id:guid}/skills", (Guid id, SubmitSkillEvaluationDto dto) =>
-{
-    var engine = new StudentSkillGrowthInfographicEngine();
-    var report = engine.GenerateGrowthReport(
-        id,
-        dto.CompletedProjectsCount,
-        dto.OnTimeSubmissionsCount,
-        dto.AttendanceRatePercent,
-        dto.TeacherEvaluationScore
-    );
-
-    return Results.Ok(new
-    {
-        studentId = id,
-        creativityScore = report.CreativityScore,
-        techniqueScore = report.TechniqueScore,
-        problemSolvingScore = report.ProblemSolvingScore,
-        disciplineScore = report.DisciplineScore,
-        overallGrowthPercentage = report.OverallGrowthPercentage,
-        summaryNarrative = report.SummaryNarrative,
-        message = "ارزیابی مهارتی پنج‌گانه با موفقیت محاسبه و ثبت شد"
-    });
-}).RequireCapability(AppPermissions.AttendanceMark).RequireStudentScope("id", GuardianAccess.Educational);
-
-skillOps.MapGet("/{id:guid}/skills-matrix", (Guid id) =>
-{
-    var engine = new StudentSkillGrowthInfographicEngine();
-    var report = engine.GenerateGrowthReport(id, completedProjects: 8, onTimeSubmissions: 7, attendanceRatePercent: 95, teacherEvaluationScore: 90);
-
-    return Results.Ok(new
-    {
-        studentId = id,
-        studentName = "آرتین بهتویی",
-        skills = new[]
-        {
-            new { name = "خلاقیت و ایده‌پردازی", score = report.CreativityScore, maxScore = 100 },
-            new { name = "تکنیک و تسلط بر ابزار", score = report.TechniqueScore, maxScore = 100 },
-            new { name = "حل مسئله و ترکیب‌بندی", score = report.ProblemSolvingScore, maxScore = 100 },
-            new { name = "نظم و حضور منظم", score = report.DisciplineScore, maxScore = 100 },
-            new { name = "تلاش و پشتکار", score = 92, maxScore = 100 }
-        },
-        overallGrowthPercentage = report.OverallGrowthPercentage,
-        levelTitle = "پیشرفته (Mastery Level 4)",
-        summaryNarrative = report.SummaryNarrative
-    });
-}).RequireCapability(AppPermissions.StudentsRead).RequireStudentScope("id", GuardianAccess.Educational);
-
 // --- Public Art Exhibition Gallery (Section 39) ---
 var galleryOps = app.MapGroup("/api/v1/academic/gallery").WithTags("Exhibition Gallery & Monthly Contest").RequireAuthorization();
 
@@ -11591,37 +11588,20 @@ var payrollTeacher = app.MapGroup("/api/v1/finance/payroll/teacher").WithTags("T
 
 payrollOps.MapGet("/teacher/{teacherId:guid}/current", async (Guid teacherId, AppDbContext db, ITenantContext tenant) =>
 {
-    var payslip = await db.TeacherPayslips.FirstOrDefaultAsync(p => p.TeacherPersonId == teacherId);
+    // AGENTS rule 11 / fix 0.10: قبلاً اگر فیشی وجود نداشت، یک فیش ساختگی (۵٬۶۰۰٬۰۰۰ تومان + پاداش/کسر ثابت)
+    // می‌ساخت و در DB ذخیره می‌کرد. حالا فقط فیش واقعیِ ثبت‌شده برگردانده می‌شود.
+    var payslip = await db.TeacherPayslips.AsNoTracking().FirstOrDefaultAsync(p => p.TeacherPersonId == teacherId);
     if (payslip == null)
-    {
-        payslip = TeacherPayslip.Create(
-            tenant.TenantId,
-            teacherId,
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            TeacherPayrollModel.PerSession,
-            Money.FromTomans(5_600_000), // 16 sessions * 350,000 Tomans
-            totalSessions: 16,
-            totalMinutes: 1440,
-            pendingUnconfirmedSessions: 0
-        );
+        return Results.NotFound(new { error = "payslip.not_found", message = "فیش حقوقی برای این استاد ثبت نشده است" });
 
-        payslip.ApplyAdjustments(
-            bonus: Money.FromTomans(800_000),
-            deduction: Money.FromTomans(150_000),
-            tax: Money.Zero,
-            insurance: Money.Zero
-        );
-
-        db.TeacherPayslips.Add(payslip);
-        await db.SaveChangesAsync();
-    }
+    var payrollPeriod = await db.TeacherPayrollPeriods.AsNoTracking()
+        .FirstOrDefaultAsync(p => p.Id == payslip.PayrollPeriodId);
 
     return Results.Ok(new
     {
         payslipId = payslip.Id,
         teacherId = teacherId,
-        periodMonthJalali = "شهریور ۱۴۰۵",
+        periodMonthJalali = payrollPeriod != null ? JalaliDate.FromDateTimeUtc(payrollPeriod.PeriodStartDateUtc).ToString() : null,
         heldSessionsCount = payslip.TotalSessionsCount,
         grossAmountTomans = payslip.GrossAmount.ToTomans(),
         bonusAmountTomans = payslip.BonusAmount.ToTomans(),
@@ -11728,19 +11708,10 @@ payrollOps.MapGet("/contracts/teacher/{teacherId:guid}", async (Guid teacherId, 
         .OrderByDescending(c => c.CreatedAtUtc)
         .FirstOrDefaultAsync();
 
+    // AGENTS rule 11: قبلاً برای استاد بدون قرارداد، یک قرارداد ساختگی با IBAN ثابت و نرخ‌های
+    // hardcode برمی‌گرداند. حالا قرارداد واقعیِ ثبت‌شده تنها پاسخ معتبر است.
     if (contract == null)
-    {
-        return Results.Ok(new
-        {
-            teacherId = teacherId,
-            payrollModel = "PerSession",
-            baseSalaryTomans = 0,
-            perSessionRateTomans = 350000,
-            revenueSharePercentage = 30.0,
-            iban = "IR120120000000001234567890",
-            isActive = true
-        });
-    }
+        return Results.NotFound(new { error = "payroll_contract.not_found", message = "قرارداد حقوقی برای این استاد ثبت نشده است" });
 
     return Results.Ok(new
     {
@@ -12323,34 +12294,6 @@ contractOps.MapDelete("/{id}", async (string id, AppDbContext db, ITenantContext
         : ScopeEndpointFilters.OutOfScope("contract.not_found", "قرارداد یافت نشد");
 });
 
-// --- Holistic Student Progress Report Card (ACD-12001) ---
-academic.MapGet("/students/{id:guid}/report-card", (Guid id) =>
-{
-    return Results.Ok(new
-    {
-        studentId = id,
-        studentName = "آرتین بهتویی",
-        academicTerm = "ترم تابستان ۱۴۰۵",
-        courseTitle = "دوره جامع طراحی و تصویرسازی دیجیتال سطح پیشرفته",
-        instructorName = "استاد علیرضا بهرامی",
-        totalAttendedHours = 32,
-        absenceCount = 0,
-        completedProjectsCount = 6,
-        courseGrade = "خیلی خوب (الف)",
-        gpaScore = 96.5,
-        skillScores = new[]
-        {
-            new { subject = "خلاقیت و کانسپت‌آرت", score = 98 },
-            new { subject = "ترکیب‌بندی و پرسپکتیو", score = 95 },
-            new { subject = "رنگ‌آمیزی دیجیتال و نورپردازی", score = 97 },
-            new { subject = "پشتکار و تحویل به‌موقع پروژه‌ها", score = 100 }
-        },
-        teacherNarrative = "آرتین در طول ترم با اشتیاق فوق‌العاده در تمامی جلسات حاضر بوده و پروژه‌های کلاسی را با بالاترین کیفیت و خلاقیت تحویل داده است.",
-        financialClearance = true,
-        issuedDateUtc = DateTime.UtcNow
-    });
-}).RequireCapability(AppPermissions.StudentsRead).RequireStudentScope("id", GuardianAccess.Educational);
-
 // --- Executive Analytics & BI (ACD-19001 & ACD-19002) ---
 // اصلاح بحرانی: این endpoint قبلاً کاملاً hardcode بود (145,000,000 تومان و غیره). الان دقیقاً همان
 // محاسبه واقعی /api/v1/analytics/kpis را (از طریق متد مشترک بالا) برمی‌گرداند تا کوئری تکرار نشود.
@@ -12824,62 +12767,6 @@ publicOps.MapGet("/{tenantSlug}/academy-showcase", async (string tenantSlug, App
     });
 });
 
-// --- Multi-Branch Inter-Company Settlement (Section 35) ---
-var multiBranchOps = app.MapGroup("/api/v1/finance/multi-branch").WithTags("Multi-Branch Inter-Company Settlement").RequireAcademyWideScope() /* Phase 1: aggregate — academy-wide scope only */;
-
-multiBranchOps.MapPost("/transfer-student", (TransferStudentBranchDto dto) =>
-{
-    return Results.Ok(new
-    {
-        studentId = dto.StudentId,
-        sourceBranchId = dto.SourceBranchId,
-        destinationBranchId = dto.DestinationBranchId,
-        transferredSessionsCredit = dto.TransferredSessionsCount,
-        settlementAmountTomans = dto.SettlementAmountTomans,
-        status = "Transferred",
-        message = $"پرونده هنرجو با انتقال {dto.TransferredSessionsCount} جلسه اعتبار و تسویه مالی بین‌شعبه‌ای با موفقیت منتقل شد."
-    });
-}).RequireCapability(AppPermissions.BranchesManage);
-
-multiBranchOps.MapGet("/inter-branch-ledger", () =>
-{
-    return Results.Ok(new[]
-    {
-        new { fromBranch = "شعبه مرکزی (سعادت‌آباد)", toBranch = "شعبه غرب (صادقیه)", netPayableTomans = 4500000, status = "Settled" },
-        new { fromBranch = "شعبه شرق (تهرانپارس)", toBranch = "شعبه مرکزی (سعادت‌آباد)", netPayableTomans = 2800000, status = "Pending" }
-    });
-}).RequireCapability(AppPermissions.ReportsFinance);
-
-// --- Advanced Security Audit Vault (Section 41) ---
-var secOps = app.MapGroup("/api/v1/security/audit-vault").WithTags("Security Audit Vault").RequireCapability(AppPermissions.AuditView);
-
-secOps.MapGet("/alerts", () =>
-{
-    return Results.Ok(new[]
-    {
-        new
-        {
-            id = Guid.NewGuid(),
-            eventType = "GeofenceMismatch",
-            severity = "Warning",
-            description = "ثبت حضور و غیاب خارج از محدوده جغرافیایی شعبه (فاصله ۵۰۰ متر)",
-            actorUsername = "teacher_bahrami",
-            timestampUtc = DateTime.UtcNow.AddMinutes(-35),
-            isResolved = false
-        },
-        new
-        {
-            id = Guid.NewGuid(),
-            eventType = "GradeModification",
-            severity = "Info",
-            description = "اصلاح نمره تکالیف هنرجو توسط استاد دوره",
-            actorUsername = "staff_admin",
-            timestampUtc = DateTime.UtcNow.AddHours(-2),
-            isResolved = true
-        }
-    });
-});
-
 // --- AI Assistant FAQ-lite (AI Phase 7: static knowledge base + keyword matching, no LLM) ---
 var aiFaqOps = app.MapGroup("/api/v1/ai").WithTags("AI Assistant FAQ").RequireAuthorization();
 
@@ -12891,264 +12778,6 @@ aiFaqOps.MapGet("/faq", (string? query) =>
         query,
         results = matches.Select(m => new { question = m.Question, answer = m.Answer, matchScore = m.Score }),
         message = matches.Count > 0 ? "پاسخ مرتبط یافت شد" : "پاسخ مرتبطی در پایگاه دانش یافت نشد"
-    });
-});
-
-// --- AI Voice Observations & Speech-to-Text (ACD-22001) ---
-var voiceOps = app.MapGroup("/api/v1/ai/voice").WithTags("AI Voice Observations").RequireCapability(AppPermissions.AttendanceMark);
-
-voiceOps.MapPost("/transcribe-observation", (TranscribeVoiceObservationDto dto) =>
-{
-    return Results.Ok(new
-    {
-        transcriptionText = "هنرجو در کارگاه امروز تسلط بسیار بالایی در کنترل خطوط و استفاده از لایه‌بندی در فتوشاپ نشان داد. پروژه کاراکتر دوبعدی را با دقت و در زمان مقرر تحویل داد.",
-        extractedTags = new[] { "تسلط به نرم‌افزار", "خلاقیت بالا", "تحویل به‌موقع" },
-        suggestedGrade = 95,
-        confidence = 0.98,
-        processedAtUtc = DateTime.UtcNow
-    });
-});
-
-// --- Parent-Teacher Direct Messaging (ACD-16001) ---
-var msgOps = app.MapGroup("/api/v1/messaging/threads").WithTags("Parent-Teacher Messaging").RequireAuthorization();
-
-msgOps.MapGet("", () =>
-{
-    return Results.Ok(new[]
-    {
-        new
-        {
-            threadId = Guid.NewGuid(),
-            teacherName = "استاد علیرضا بهرامی",
-            parentName = "آقای بهتویی (ولی آرتین)",
-            courseName = "تصویرسازی دیجیتال پیشرفته",
-            lastMessage = "سلام استاد، تکلیف هفته سوم بارگذاری شد، ممنون می‌شم بررسی بفرمایید.",
-            lastMessageTimeUtc = DateTime.UtcNow.AddMinutes(-20),
-            unreadCount = 1
-        }
-    });
-});
-
-msgOps.MapPost("/{id:guid}/messages", (Guid id, SendDirectMessageDto dto) =>
-{
-    return Results.Ok(new
-    {
-        messageId = Guid.NewGuid(),
-        threadId = id,
-        sender = dto.SenderName,
-        text = dto.MessageText,
-        sentAtUtc = DateTime.UtcNow,
-        status = "Delivered"
-    });
-});
-
-// --- Offline Sync Conflict Resolution Hub (Section 37) ---
-var conflictOps = app.MapGroup("/api/v1/sync/conflicts").WithTags("Offline Conflict Resolution").RequireAuthorization();
-
-conflictOps.MapGet("/pending", () =>
-{
-    return Results.Ok(new[]
-    {
-        new
-        {
-            conflictId = Guid.NewGuid(),
-            entityType = "SessionAttendance",
-            entityId = Guid.NewGuid().ToString(),
-            fieldName = "AttendanceStatus",
-            serverValue = "Absent",
-            deviceValue = "PresentWithLate",
-            deviceTimestampUtc = DateTime.UtcNow.AddHours(-3),
-            serverTimestampUtc = DateTime.UtcNow.AddHours(-2),
-            conflictReason = "ویرایش همزمان وضعیت حضور و غیاب در حالت آفلاین توسط دو دستگاه"
-        }
-    });
-});
-
-conflictOps.MapPost("/{id:guid}/resolve", (Guid id, ResolveConflictDto dto) =>
-{
-    return Results.Ok(new
-    {
-        conflictId = id,
-        chosenResolution = dto.ChosenResolution,
-        resolvedAtUtc = DateTime.UtcNow,
-        message = $"تعارض همگام‌سازی با انتخاب استراتژی «{dto.ChosenResolution}» با موفقیت حل و اعمال گردید."
-    });
-}).RequireCapability(AppPermissions.AttendanceCorrect);
-
-// --- Dynamic Custom Report Builder (Section 39) ---
-// Phase 2 (P6): PLACEHOLDER report builder (returns a synthetic report, reads no tenant rows). Academy-wide only until a
-// real, scope-aware query exists; DataScopeMetadata is asserted for every export/report route by Phase2AccessScopeTests.
-var reportOps = app.MapGroup("/api/v1/reports/custom").WithTags("Dynamic Report Builder").RequireAcademyWideScope() /* Phase 1: aggregate — academy-wide scope only */.RequireCapability(AppPermissions.ReportsView);
-
-reportOps.MapPost("/generate", (GenerateCustomReportDto dto) =>
-{
-    var reportCode = $"REP-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
-    return Results.Ok(new
-    {
-        reportCode = reportCode,
-        reportTitle = dto.ReportTitle,
-        totalRecords = 120,
-        pdfDownloadUrl = $"/api/v1/reports/downloads/{reportCode}.pdf",
-        excelDownloadUrl = $"/api/v1/reports/downloads/{reportCode}.xlsx",
-        generatedAtUtc = DateTime.UtcNow
-    });
-});
-
-// --- Studio & Resource Rental Management (Section 40) ---
-var rentalOps = app.MapGroup("/api/v1/facilities/studio-rentals").WithTags("Studio Rentals").RequireCapability(AppPermissions.RoomsManage);
-
-rentalOps.MapGet("/available-slots", () =>
-{
-    return Results.Ok(new[]
-    {
-        new { slotId = Guid.NewGuid(), studioName = "استودیو ضبط انیمیشن و کروماکی", hourlyRateTomans = 250000, availableDate = "۱۴۰۵/۰۶/۱۵", timeRange = "۱۴:۰۰ الی ۱۸:۰۰" },
-        new { slotId = Guid.NewGuid(), studioName = "اتاق عکاسی و نورپردازی پرتره", hourlyRateTomans = 200000, availableDate = "۱۴۰۵/۰۶/۱۶", timeRange = "۱۰:۰۰ الی ۱۳:۰۰" }
-    });
-});
-
-rentalOps.MapPost("/book", (BookStudioRentalDto dto) =>
-{
-    var bookingRef = $"REN-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
-    return Results.Ok(new
-    {
-        bookingRef = bookingRef,
-        studioName = dto.StudioName,
-        renterName = dto.RenterName,
-        totalHours = dto.HoursCount,
-        totalAmountTomans = dto.TotalAmountTomans,
-        status = "Confirmed",
-        message = "رزرو استودیو با موفقیت تایید و پیش‌فاکتور صادر گردید."
-    });
-});
-
-// --- Automated Certificate Engine & Verification QR (ACD-10001) ---
-var certOps = app.MapGroup("/api/v1/certificates").WithTags("Certificates & Graduations").AllowAnonymous().AllowCrossTenantLookup() /* Phase 2 (P7): only affects anonymous callers */;
-
-certOps.MapGet("/{id:guid}/verify", (Guid id) =>
-{
-    return Results.Ok(new
-    {
-        certificateId = id,
-        certificateCode = $"ACD-CERT-{id.ToString("N")[..8].ToUpperInvariant()}",
-        studentFullName = "آرتین بهتویی",
-        courseName = "دوره جامع تصویرسازی دیجیتال پیشرفته",
-        issueDateJalali = "۱۴۰۵/۰۶/۱۵",
-        status = "Verified",
-        instructorName = "استاد علیرضا بهرامی",
-        finalGrade = 96,
-        isAuthentic = true
-    });
-});
-
-// --- Gamification Reward Raffle Engine (ACD-11004) ---
-var raffleOps = app.MapGroup("/api/v1/gamification/raffle").WithTags("Reward Raffle Engine").RequireAuthorization();
-
-raffleOps.MapPost("/spin", (SpinRaffleDto dto) =>
-{
-    var prizes = new[]
-    {
-        new { prizeName = "ست ماژیک حرفه‌ای تاچ ۲۴ رنگ", isPhysical = true, coinCost = 50 },
-        new { prizeName = "بن تخفیف ۲۰۰ هزار تومانی ورکشاپ انیمیشن", isPhysical = false, coinCost = 50 },
-        new { prizeName = "دفتر طراحی ویژه و مداد طراحی فابرکاستل", isPhysical = true, coinCost = 50 }
-    };
-    var selected = prizes[0];
-
-    return Results.Ok(new
-    {
-        studentPersonId = dto.StudentPersonId,
-        deductedCoins = 50,
-        remainingCoins = dto.CurrentCoins - 50,
-        wonPrize = selected.prizeName,
-        isPhysical = selected.isPhysical,
-        redeemCode = $"GIFT-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}",
-        message = $"تبریک! شما برنده «{selected.prizeName}» شدید."
-    });
-});
-
-// --- Smart SMS Routing & Failover Gateway Monitor (ACD-24001) ---
-var smsGatewayOps = app.MapGroup("/api/v1/system/sms-gateways").WithTags("SMS Gateways").RequireCapability(AppPermissions.AcademySettings);
-
-smsGatewayOps.MapGet("/status", () =>
-{
-    return Results.Ok(new[]
-    {
-        new { gatewayName = "Kavenegar (Primary)", status = "Healthy", latencyMs = 120, deliveryRatePercent = 99.4, isActive = true },
-        new { gatewayName = "FarazSMS (Backup)", status = "Healthy", latencyMs = 145, deliveryRatePercent = 98.8, isActive = false },
-        new { gatewayName = "PayamResan (Fallback)", status = "Standby", latencyMs = 210, deliveryRatePercent = 97.5, isActive = false }
-    });
-});
-
-smsGatewayOps.MapPost("/switch-primary", (SwitchSmsGatewayDto dto) =>
-{
-    return Results.Ok(new
-    {
-        newPrimary = dto.GatewayName,
-        switchedAtUtc = DateTime.UtcNow,
-        message = $"درگاه اصلی پیامک با موفقیت به «{dto.GatewayName}» تغییر یافت."
-    });
-});
-
-// --- Excursion Digital Consent & Checkpoints (ACD-38001) ---
-var excursionOps = app.MapGroup("/api/v1/academic/excursions").WithTags("Excursions & Consents");
-
-excursionOps.MapGet("/active", () =>
-{
-    return Results.Ok(new[]
-    {
-        new
-        {
-            excursionId = Guid.NewGuid(),
-            title = "اردوی علمی و بازدید از استودیو پویانمایی صبا و موزه سینما",
-            destination = "استودیو انیمیشن صبا - باغ فردوس",
-            eventDateJalali = "۱۴۰۵/۰۶/۲۵",
-            requiredCapacity = 25,
-            signedCount = 18,
-            status = "RegistrationOpen"
-        }
-    });
-}).RequireCapability(AppPermissions.ClassesRead);
-
-excursionOps.MapPost("/{id:guid}/sign-consent", (Guid id, SignExcursionConsentDto dto) =>
-{
-    return Results.Ok(new
-    {
-        excursionId = id,
-        studentPersonId = dto.StudentPersonId,
-        guardianName = dto.GuardianFullName,
-        emergencyPhone = dto.EmergencyContactPhone,
-        signedAtUtc = DateTime.UtcNow,
-        status = "SignedAndConfirmed",
-        message = "رضایت‌نامه اردوی آموزشی با موفقیت ثبت و تایید گردید."
-    });
-}).RequireAuthorization().RequireStudentScopeFromBody<SignExcursionConsentDto>(d => d.StudentPersonId);
-
-// --- Instructor Benchmark Matrix (ACD-42001) ---
-var benchmarkOps = app.MapGroup("/api/v1/staff/instructors").WithTags("Instructor Benchmarks").RequireCapability(AppPermissions.ReportsView);
-
-benchmarkOps.MapGet("/benchmark-matrix", () =>
-{
-    return Results.Ok(new[]
-    {
-        new
-        {
-            teacherName = "استاد علیرضا بهرامی",
-            specialty = "تصویرسازی دیجیتال",
-            compositeScore = 96.5,
-            npsRating = 9.4,
-            retentionRatePercent = 94.2,
-            onTimeClassRatePercent = 98.5,
-            badge = "استاد برتر ماه 🏆"
-        },
-        new
-        {
-            teacherName = "سرکار خانم شریفی",
-            specialty = "انیمیشن استاپ‌موشن",
-            compositeScore = 93.8,
-            npsRating = 9.1,
-            retentionRatePercent = 91.0,
-            onTimeClassRatePercent = 96.0,
-            badge = "مربی خلاقیت 🎨"
-        }
     });
 });
 
@@ -13755,15 +13384,6 @@ public sealed record CreateUserRequestDto(string? Username, string? FullName, st
 public sealed record UpdateUserRequestDto(string? FullName, string? PhoneNumber, bool? IsActive = null, string? Role = null, List<string>? Capabilities = null);
 public sealed record ResetUserPasswordRequestDto(string? NewInitialPassword = null, string? NewPassword = null);
 public sealed record AiCopilotQueryDto(string Query);
-public sealed record TransferStudentBranchDto(Guid StudentId, Guid SourceBranchId, Guid DestinationBranchId, int TransferredSessionsCount, int SettlementAmountTomans);
-public sealed record TranscribeVoiceObservationDto(Guid SessionId, Guid StudentPersonId, string AudioBase64);
-public sealed record SendDirectMessageDto(string SenderName, string MessageText, string? AttachmentUrl = null);
-public sealed record ResolveConflictDto(string ChosenResolution);
-public sealed record GenerateCustomReportDto(string ReportTitle, string ReportCategory, List<string> SelectedColumns, DateTime FromDateUtc, DateTime ToDateUtc);
-public sealed record BookStudioRentalDto(string StudioName, string RenterName, int HoursCount, int TotalAmountTomans);
-public sealed record SpinRaffleDto(Guid StudentPersonId, int CurrentCoins);
-public sealed record SwitchSmsGatewayDto(string GatewayName);
-public sealed record SignExcursionConsentDto(Guid StudentPersonId, string GuardianFullName, string EmergencyContactPhone, string SignatureBase64);
 public sealed record RegisterDeviceTokenRequest(string FcmToken, string? DeviceType, string? DeviceId);
 public sealed record SendPushNotificationRequest(Guid? TargetUserId, List<Guid>? TargetUserIds, string? TargetFcmToken, string Title, string Body, Dictionary<string, string>? Data);
 public sealed record CreateEventRequest(string Title, string Description, EventType Type, DateTime StartDateTimeUtc, DateTime EndDateTimeUtc, int Capacity, long TicketPriceTomans, Guid? BranchId = null, string? InstructorNames = null, string? LocationDetails = null);

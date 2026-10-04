@@ -260,41 +260,33 @@ class PaymentRepository {
   }
 
   /// دریافت صورتحساب و مانده کیف پول اختصاصی از API
-  Future<Result<WalletAccountStatementModel>> getWalletStatement(String ownerPersonId) async {
-    try {
-      final response = await _apiClient.get<WalletAccountStatementModel>(
-        ApiEndpoints.accountStatement(ownerPersonId),
-        fromJson: (json) =>
-            WalletAccountStatementModel.fromJson(json as Map<String, dynamic>),
-      );
-
-      if (response.isSuccess) {
-        return response;
-      }
-    } catch (_) {
-      // حالت آفلاین / بدون ارتباط
-    }
-
-    return Result.success(WalletAccountStatementModel(
-      ownerPersonId: ownerPersonId,
-      balanceTomans: 0,
-      entriesCount: 0,
-    ));
+  ///
+  /// AGENTS rule 11: a failed/unreachable call used to return `success(balance: 0)` — a fabricated statement that
+  /// silently overwrote the real balance with a fake zero. Failures are failures now.
+  Future<Result<WalletAccountStatementModel>> getWalletStatement(String ownerPersonId) {
+    return _apiClient.get<WalletAccountStatementModel>(
+      ApiEndpoints.accountStatement(ownerPersonId),
+      fromJson: (json) =>
+          WalletAccountStatementModel.fromJson(json as Map<String, dynamic>),
+    );
   }
 
   /// فراخوانی متد آغاز تراکنش با درگاه PayPing v3
   /// کلید درگاه (ApiKey) به صورت امن از تنظیمات سرور (appsettings) واکشی می‌شود
+  ///
+  /// AGENTS rule 8: [idempotencyKey] is REQUIRED and must be stable for the whole logical attempt — the caller
+  /// generates it once and reuses it on every retry. A key derived from the clock (the old fallback) gave every retry
+  /// a fresh key, which turned a retry into a second real transaction.
   Future<Result<PaymentInitiationModel>> initiateOnlinePayment({
     required int amountTomans,
+    required String idempotencyKey,
     String? invoiceId,
     String? payerMobile,
     String? description,
     String gateway = 'PayPing',
     String? callbackUrl,
     String? apiKey,
-    String? idempotencyKey,
   }) async {
-    final key = idempotencyKey ?? 'IDEMP-PAY-${DateTime.now().millisecondsSinceEpoch}';
     final payload = {
       'amountTomans': amountTomans,
       'amountRials': amountTomans * 10,
@@ -304,13 +296,14 @@ class PaymentRepository {
       'gateway': gateway,
       if (callbackUrl != null) 'callbackUrl': callbackUrl,
       if (apiKey != null && apiKey.isNotEmpty) 'apiKey': apiKey,
-      'idempotencyKey': key,
+      'idempotencyKey': idempotencyKey,
     };
 
     try {
-      final response = await _apiClient.post<PaymentInitiationModel>(
+      final response = await _apiClient.postWithHeaders<PaymentInitiationModel>(
         ApiEndpoints.initiatePayment,
         data: payload,
+        headers: {'Idempotency-Key': idempotencyKey},
         fromJson: (json) => PaymentInitiationModel.fromJson(json as Map<String, dynamic>),
       );
 
@@ -323,27 +316,30 @@ class PaymentRepository {
 
   /// تایید نهایی و وریفای تراکنش درگاه PayPing v3
   /// کلید درگاه به صورت پیش‌فرض از تنظیمات سمت سرور (appsettings) خوانده می‌شود
+  ///
+  /// AGENTS rule 8: [idempotencyKey] is REQUIRED and stable per verification attempt (the server replays the stored
+  /// answer for the same key instead of settling twice).
   Future<Result<PaymentVerificationModel>> verifyOnlinePayment({
     required String paymentCode,
     required String refId,
     required int amountTomans,
+    required String idempotencyKey,
     String? apiKey,
-    String? idempotencyKey,
   }) async {
-    final key = idempotencyKey ?? 'IDEMP-VERF-${DateTime.now().millisecondsSinceEpoch}';
     final payload = {
       'paymentCode': paymentCode,
       'refId': refId,
       'amountTomans': amountTomans,
       'amountRials': amountTomans * 10,
       if (apiKey != null && apiKey.isNotEmpty) 'apiKey': apiKey,
-      'idempotencyKey': key,
+      'idempotencyKey': idempotencyKey,
     };
 
     try {
-      final response = await _apiClient.post<PaymentVerificationModel>(
+      final response = await _apiClient.postWithHeaders<PaymentVerificationModel>(
         ApiEndpoints.verifyPayment,
         data: payload,
+        headers: {'Idempotency-Key': idempotencyKey},
         fromJson: (json) => PaymentVerificationModel.fromJson(json as Map<String, dynamic>),
       );
 
