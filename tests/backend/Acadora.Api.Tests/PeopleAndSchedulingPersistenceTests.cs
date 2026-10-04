@@ -383,4 +383,211 @@ public class PeopleAndSchedulingPersistenceTests : IClassFixture<AcadoraApiTestF
         var persistedSessions = await readDb.ClassSessions.Where(s => s.ClassGroupId == classGroupAId).ToListAsync();
         Assert.Equal(3, persistedSessions.Count);
     }
+
+    // ===========================================================================
+    // Rule 4 (Phase 3): حذف نرم — ردیف‌ها باید فیزیکی باقی بمانند و DeletedAtUtc پر شود
+    // ===========================================================================
+
+    [Fact]
+    public async Task DeleteGuardianLink_SoftDeletes_RowSurvivesWithDeletedAtUtc()
+    {
+        var token = await GetAdminTokenAsync();
+
+        var studentRes = await _client.SendAsync(Authorized(HttpMethod.Post, "/api/v1/people/students", token, new
+        {
+            firstName = "حسین",
+            lastName = "تست‌حذف‌نرم",
+            mobile = "09121150001"
+        }));
+        Assert.Equal(HttpStatusCode.Created, studentRes.StatusCode);
+        var studentId = (await studentRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("personId").GetGuid();
+
+        var guardianRes = await _client.SendAsync(Authorized(HttpMethod.Post, "/api/v1/people/guardians", token, new
+        {
+            firstName = "فاطمه",
+            lastName = "تست‌حذف‌نرم",
+            mobile = "09121150002"
+        }));
+        Assert.Equal(HttpStatusCode.Created, guardianRes.StatusCode);
+        var guardianId = (await guardianRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("guardianPersonId").GetGuid();
+
+        var linkRes = await _client.SendAsync(Authorized(HttpMethod.Post, $"/api/v1/people/students/{studentId}/guardians", token, new
+        {
+            guardianPersonId = guardianId,
+            studentPersonId = studentId,
+            relationship = "مادر",
+            isPrimaryContact = true,
+            canPickup = true,
+            hasFinancialAccess = true,
+            hasEducationalAccess = true,
+            isEmergencyContact = true,
+            canConsentMedia = false,
+            priorityOrder = 1,
+            notes = "برای آزمون حذف نرم"
+        }));
+        Assert.Equal(HttpStatusCode.Created, linkRes.StatusCode);
+
+        var deleteRes = await _client.SendAsync(Authorized(HttpMethod.Delete, $"/api/v1/people/students/{studentId}/guardians/{guardianId}", token));
+        Assert.Equal(HttpStatusCode.OK, deleteRes.StatusCode);
+
+        // Rule 4: ردیف باید فیزیکی باقی بماند
+        using (var readScope = _factory.Services.CreateScope())
+        {
+            var readDb = readScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var row = await readDb.GuardianStudentLinks.IgnoreQueryFilters().SingleOrDefaultAsync(l => l.StudentPersonId == studentId && l.GuardianPersonId == guardianId);
+            Assert.NotNull(row);
+            Assert.NotNull(row!.DeletedAtUtc);
+        }
+
+        // بعد از حذف نرم، لینک دیگر در لیست دیده نمی‌شود (fail-closed query filter)
+        var listAfter = await _client.SendAsync(Authorized(HttpMethod.Get, $"/api/v1/people/students/{studentId}/guardians", token));
+        Assert.Equal(HttpStatusCode.OK, listAfter.StatusCode);
+        var listAfterJson = await listAfter.Content.ReadFromJsonAsync<JsonElement>();
+        var remaining = listAfterJson.EnumerateArray().Where(l => l.GetProperty("guardianPersonId").GetGuid() == guardianId).ToList();
+        Assert.Empty(remaining);
+
+        // دوباره DELETE → یافت نشد (فیلتر fail-closed)
+        var deleteAgain = await _client.SendAsync(Authorized(HttpMethod.Delete, $"/api/v1/people/students/{studentId}/guardians/{guardianId}", token));
+        Assert.Equal(HttpStatusCode.NotFound, deleteAgain.StatusCode);
+
+        // وصل مجدد همان ولی → باید 201 دهد نه 409 (دومبار با حذف نرم رفع شد)
+        var relinkRes = await _client.SendAsync(Authorized(HttpMethod.Post, $"/api/v1/people/students/{studentId}/guardians", token, new
+        {
+            guardianPersonId = guardianId,
+            studentPersonId = studentId,
+            relationship = "مادر",
+            isPrimaryContact = true,
+            canPickup = true,
+            hasFinancialAccess = true,
+            hasEducationalAccess = true,
+            isEmergencyContact = true,
+            canConsentMedia = false,
+            priorityOrder = 1
+        }));
+        Assert.Equal(HttpStatusCode.Created, relinkRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteAssignment_SoftDeletes_RowSurvivesWithDeletedAtUtc_And404OnMissingRow()
+    {
+        var token = await GetAdminTokenAsync();
+
+        Guid classGroupId, courseId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var branch = Branch.Create(DbSeeder.DemoTenantId, "شعبه تست تکلیف", "BR-HW4", "آدرس", "02100000071").Value;
+            db.Branches.Add(branch);
+            var teacherPerson = Person.Create(DbSeeder.DemoTenantId, "استاد", "تست‌تکلیف", PersonType.Teacher,
+                PhoneNumber.Create("09121230071").Value).Value;
+            db.Persons.Add(teacherPerson);
+            var category = CourseCategory.Create(DbSeeder.DemoTenantId, "دسته تست تکلیف", "cat-hw4-test").Value;
+            db.CourseCategories.Add(category);
+            var course = Course.Create(DbSeeder.DemoTenantId, "دوره تست تکلیف", "CRS-HW4", category.Id, "توضیح").Value;
+            db.Courses.Add(course);
+            var level = CourseLevel.Create(DbSeeder.DemoTenantId, course.Id, "سطح تست تکلیف", "LVL-HW4", 1, 10, Money.FromTomans(1_000_000)).Value;
+            db.CourseLevels.Add(level);
+            var classGroup = ClassGroup.Create(DbSeeder.DemoTenantId, branch.Id, level.Id, teacherPerson.Id,
+                "کلاس تست تکلیف", "CLS-HW4", 5, 15, DateTime.UtcNow.Date.AddDays(7)).Value;
+            db.ClassGroups.Add(classGroup);
+            await db.SaveChangesAsync();
+            classGroupId = classGroup.Id;
+            courseId = course.Id;
+        }
+
+        var createRes = await _client.SendAsync(Authorized(HttpMethod.Post, "/api/v1/academic/assignments", token, new
+        {
+            classGroupId,
+            courseId,
+            title = "تکلیف آزمون حذف نرم",
+            description = "برای آزمون قانون ۴",
+            dueDateUtc = DateTime.UtcNow.AddDays(7)
+        }));
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var assignmentId = (await createRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var deleteRes = await _client.SendAsync(Authorized(HttpMethod.Delete, $"/api/v1/academic/assignments/{assignmentId}", token));
+        Assert.Equal(HttpStatusCode.OK, deleteRes.StatusCode);
+
+        // Rule 4: ردیف باید فیزیکی باقی بماند
+        using (var readScope = _factory.Services.CreateScope())
+        {
+            var readDb = readScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var row = await readDb.HomeworkAssignments.IgnoreQueryFilters().SingleOrDefaultAsync(x => x.Id == assignmentId);
+            Assert.NotNull(row);
+            Assert.NotNull(row!.DeletedAtUtc);
+        }
+
+        // GET پس از حذف نرم → 404 (fail-closed)
+        var getAfter = await _client.SendAsync(Authorized(HttpMethod.Get, $"/api/v1/academic/assignments/{assignmentId}", token));
+        Assert.Equal(HttpStatusCode.NotFound, getAfter.StatusCode);
+
+        // حذف ردیف ناموجود → 404 واقعی (قبلاً 200 جعلی بود)
+        var missingId = Guid.NewGuid();
+        var missingRes = await _client.SendAsync(Authorized(HttpMethod.Delete, $"/api/v1/academic/assignments/{missingId}", token));
+        Assert.Equal(HttpStatusCode.NotFound, missingRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteEvaluation_SoftDeletes_RowSurvivesWithDeletedAtUtc_And404OnMissingRow_And400OnBadId()
+    {
+        var token = await GetAdminTokenAsync();
+
+        Guid studentId, classGroupId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var branch = Branch.Create(DbSeeder.DemoTenantId, "شعبه تست کارنامه", "BR-EV4", "آدرس", "02100000072").Value;
+            db.Branches.Add(branch);
+            var studentPerson = Person.Create(DbSeeder.DemoTenantId, "هنرجو", "تست‌کارنامه", PersonType.Student,
+                PhoneNumber.Create("09121230072").Value).Value;
+            db.Persons.Add(studentPerson);
+            var teacherPerson = Person.Create(DbSeeder.DemoTenantId, "استاد", "تست‌کارنامه", PersonType.Teacher,
+                PhoneNumber.Create("09121230073").Value).Value;
+            db.Persons.Add(teacherPerson);
+            var category = CourseCategory.Create(DbSeeder.DemoTenantId, "دسته تست کارنامه", "cat-ev4-test").Value;
+            db.CourseCategories.Add(category);
+            var course = Course.Create(DbSeeder.DemoTenantId, "دوره تست کارنامه", "CRS-EV4", category.Id, "توضیح").Value;
+            db.Courses.Add(course);
+            var level = CourseLevel.Create(DbSeeder.DemoTenantId, course.Id, "سطح تست کارنامه", "LVL-EV4", 1, 10, Money.FromTomans(1_000_000)).Value;
+            db.CourseLevels.Add(level);
+            var classGroup = ClassGroup.Create(DbSeeder.DemoTenantId, branch.Id, level.Id, teacherPerson.Id,
+                "کلاس تست کارنامه", "CLS-EV4", 5, 15, DateTime.UtcNow.Date.AddDays(7)).Value;
+            db.ClassGroups.Add(classGroup);
+            await db.SaveChangesAsync();
+            studentId = studentPerson.Id;
+            classGroupId = classGroup.Id;
+        }
+
+        var createRes = await _client.SendAsync(Authorized(HttpMethod.Post, "/api/v1/academic/evaluations", token, new
+        {
+            studentId = studentId.ToString(),
+            classId = classGroupId.ToString(),
+            termJalali = "ترم آزمون حذف نرم",
+            gpaOutOf100 = 92.5
+        }));
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var reportCardId = (await createRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("reportCardId").GetGuid();
+
+        var deleteRes = await _client.SendAsync(Authorized(HttpMethod.Delete, $"/api/v1/academic/evaluations/{reportCardId}", token));
+        Assert.Equal(HttpStatusCode.OK, deleteRes.StatusCode);
+
+        // Rule 4: ردیف باید فیزیکی باقی بماند
+        using (var readScope = _factory.Services.CreateScope())
+        {
+            var readDb = readScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var row = await readDb.ProgressReportCards.IgnoreQueryFilters().SingleOrDefaultAsync(r => r.Id == reportCardId);
+            Assert.NotNull(row);
+            Assert.NotNull(row!.DeletedAtUtc);
+        }
+
+        // حذف ردیف ناموجود → 404 واقعی (قبلاً 200 جعلی بود)
+        var missingId = Guid.NewGuid();
+        var missingRes = await _client.SendAsync(Authorized(HttpMethod.Delete, $"/api/v1/academic/evaluations/{missingId}", token));
+        Assert.Equal(HttpStatusCode.NotFound, missingRes.StatusCode);
+
+        // شناسه غیر GUID → 400 (قبلاً 200 جعلی بود)
+        var badRes = await _client.SendAsync(Authorized(HttpMethod.Delete, "/api/v1/academic/evaluations/not-a-guid", token));
+        Assert.Equal(HttpStatusCode.BadRequest, badRes.StatusCode);
+    }
 }

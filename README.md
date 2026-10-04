@@ -62,23 +62,23 @@ docker-compose up -d --build
 ```powershell
 # پیش‌نیاز: Docker Desktop باید روشن باشد (۲۴ تست API از Testcontainers/PostgreSQL استفاده می‌کنند)
 
-# اجرای تست‌های بک‌اند (290 Domain + 385 API = 675 Tests)
+# اجرای تست‌های بک‌اند (290 Domain + 390 API = 680 Tests)
 cd tests/backend
 dotnet test --nologo
 
-# اجرای تست‌های کلاینت موبایل (293 Tests)
+# اجرای تست‌های کلاینت موبایل (287 Tests)
 cd ../../src/mobile/acadora_mobile
 flutter test
 ```
 
 ---
 
-## وضعیت آزمون‌ها (968/968 Passed)
+## وضعیت آزمون‌ها (967/967 Passed)
 
 | بخش | تست‌های پاس‌شده | درصد موفقیت |
 |---|---|---|
 | Domain Tests (Acadora.Domain.Tests) | **290 / 290** | 100% Green |
-| API & Integration Tests (Acadora.Api.Tests، شامل ۲۴ تست Testcontainers) | **385 / 385** | 100% Green |
-| Flutter Tests (ویجت‌ها، کنترلرها و تجربه‌های چندپوسته) | **293 / 293** | 100% Green |
-| **مجموع کل آزمون‌های سیستم** | **968 / 968** | **100% Green** |
+| API & Integration Tests (Acadora.Api.Tests، شامل ۲۴ تست Testcontainers) | **390 / 390** | 100% Green |
+| Flutter Tests (ویجت‌ها، کنترلرها و تجربه‌های چندپوسته) | **287 / 287** | 100% Green |
+| **مجموع کل آزمون‌های سیستم** | **967 / 967** | **100% Green** |
 

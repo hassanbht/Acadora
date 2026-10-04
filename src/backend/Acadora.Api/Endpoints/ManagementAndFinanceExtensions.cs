@@ -678,10 +678,15 @@ public static class ManagementAndFinanceExtensions
                 a = await db.HomeworkAssignments.FirstOrDefaultAsync(x => x.Id == gid && x.TenantId == tenant.TenantId);
             }
 
+            // Rule 4 (Phase 3): حذف نرم به‌جای Remove فیزیکی؛ قبلاً ردیف واقعاً پاک می‌شد.
             if (a != null)
             {
-                db.HomeworkAssignments.Remove(a);
+                a.SoftDelete(DateTime.UtcNow);
                 await db.SaveChangesAsync();
+            }
+            else
+            {
+                return Results.NotFound(new { error = "assignment.not_found", message = "تکلیف یافت نشد" });
             }
 
             return Results.Ok(new { message = "تکلیف با موفقیت حذف گردید" });
@@ -1060,9 +1065,18 @@ public static class ManagementAndFinanceExtensions
                 var entity = await db.ProgressReportCards.FirstOrDefaultAsync(r => r.Id == gid && r.TenantId == tenant.TenantId);
                 if (entity != null)
                 {
-                    db.ProgressReportCards.Remove(entity);
+                    // Rule 4 (Phase 3): حذف نرم به‌جای Remove فیزیکی؛ قبلاً ردیف واقعاً پاک می‌شد.
+                    entity.SoftDelete(DateTime.UtcNow);
                     await db.SaveChangesAsync();
                 }
+                else
+                {
+                    return Results.NotFound(new { error = "report_card.not_found", message = "کارنامه یافت نشد" });
+                }
+            }
+            else
+            {
+                return Results.BadRequest(new { error = "report_card.invalid_id", message = "شناسهٔ کارنامه معتبر نیست" });
             }
 
             return Results.Ok(new { message = "کارنامه مهارتی با موفقیت حذف گردید" });

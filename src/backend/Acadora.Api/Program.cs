@@ -2321,13 +2321,14 @@ people.MapPut("/students/{studentId:guid}/guardians/{guardianId:guid}", async (G
     return Results.Ok(new { message = "مجوزهای دسترسی ولی با موفقیت به‌روزرسانی شد" });
 }).RequireCapability(AppPermissions.GuardiansManage).RequireStudentScope("studentId");
 
-people.MapDelete("/students/{studentId:guid}/guardians/{guardianId:guid}", async (Guid studentId, Guid guardianId, AppDbContext db, ITenantContext tenant) =>
+people.MapDelete("/students/{studentId:guid}/guardians/{guardianId:guid}", async (Guid studentId, Guid guardianId, AppDbContext db, ITenantContext tenant, IClock clock) =>
 {
     var link = await db.GuardianStudentLinks.FirstOrDefaultAsync(l => l.StudentPersonId == studentId && l.GuardianPersonId == guardianId);
     if (link == null)
         return Results.NotFound(new { error = "ارتباط ولی و هنرجو یافت نشد" });
 
-    db.GuardianStudentLinks.Remove(link);
+    // Rule 4 (Phase 3): حذف نرم به‌جای Remove فیزیکی؛ قبلاً ردیف واقعاً پاک می‌شد.
+    link.SoftDelete(clock.UtcNow);
     await db.SaveChangesAsync();
     return Results.Ok(new { message = "ارتباط ولی و هنرجو حذف گردید" });
 }).RequireCapability(AppPermissions.GuardiansManage).RequireStudentScope("studentId");
@@ -7601,17 +7602,37 @@ certificates.MapGet("/{id:guid}", async (Guid id, AppDbContext db, ITenantContex
     });
 }).RequireCapability(AppPermissions.CoursesRead);
 
-certificates.MapPost("/{id:guid}/revoke", (Guid id, RevokeCertificateDto dto, IValidator<RevokeCertificateDto> validator, ITenantContext tenant) =>
+certificates.MapPost("/{id:guid}/revoke", async (Guid id, RevokeCertificateDto dto, IValidator<RevokeCertificateDto> validator, AppDbContext db, ITenantContext tenant, WebhookDispatcherEngine webhooks, ITenantCacheService cache, IClock clock) =>
 {
     var validation = validator.Validate(dto);
     if (!validation.IsValid)
         return Results.BadRequest(validation.ToDictionary());
 
+    // Phase 2 (Rule 11): ابطال واقعی روی ردیف موجود persist می‌شود (Certificate.Revoke)؛ قبلاً فقط 200 جعلی برمی‌گرداند.
+    var cert = await db.Certificates.FirstOrDefaultAsync(c => c.Id == id);
+    if (cert == null)
+        return Results.NotFound(new { error = "certificate.not_found", message = "گواهینامه یافت نشد" });
+
+    var revokeResult = cert.Revoke(dto.Reason, clock.UtcNow);
+    if (revokeResult.IsFailure)
+        return Results.Conflict(new { error = revokeResult.Error });
+
+    await db.SaveChangesAsync();
+    await cache.RemoveByPrefixAsync("certificates:");
+    await DispatchWebhookEventAsync(db, webhooks, tenant.TenantId, "certificate.revoked", new
+    {
+        certificateId = cert.Id,
+        verificationCode = cert.VerificationCode,
+        studentPersonId = cert.StudentPersonId,
+        revocationReason = cert.RevocationReason
+    });
+
     return Results.Ok(new
     {
-        certificateId = id,
-        status = CertificateStatus.Revoked.ToString(),
-        revocationReason = dto.Reason,
+        certificateId = cert.Id,
+        status = cert.Status.ToString(),
+        revocationReason = cert.RevocationReason,
+        revokedAtUtc = cert.RevokedAtUtc,
         message = "گواهینامه با موفقیت باطل گردید"
     });
 }).RequireCapability(AppPermissions.CoursesManage);

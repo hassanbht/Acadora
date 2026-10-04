@@ -339,4 +339,71 @@ public class SpecializedFeaturesTests : IClassFixture<AcadoraApiTestFactory>
             Assert.Equal(0, await db.Enrollments.CountAsync(e => e.ClassGroupId == classGroupId));
         }
     }
+
+    [Fact]
+    public async Task CertificateRevoke_PersistsOnExistingRow_AndVerifyReflectsIt()
+    {
+        var token = await GetAdminTokenAsync();
+        var code = "CERT-REV-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        Guid certId;
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var cert = Certificate.Issue(
+                DbSeeder.DemoTenantId,
+                Guid.NewGuid(),
+                "هنرجوی تست ابطال",
+                Guid.NewGuid(),
+                "دوره تست ابطال",
+                "خوب (B)",
+                scorePercent: 75.0,
+                customCode: code).Value;
+            db.Certificates.Add(cert);
+            await db.SaveChangesAsync();
+            certId = cert.Id;
+        }
+
+        // ابطال روی ردیف واقعی باید persist شود (قبلاً فقط 200 جعلی برمی‌گشت)
+        var revokeRes = await _client.SendAsync(new HttpRequestMessage(HttpMethod.Post, $"/api/v1/certificates/{certId}/revoke")
+        {
+            Content = JsonContent.Create(new { reason = "ابطال تستی" }),
+            Headers = { Authorization = new AuthenticationHeaderValue("Bearer", token) }
+        });
+        var revokeBody = await revokeRes.Content.ReadAsStringAsync();
+        Assert.True(revokeRes.StatusCode == HttpStatusCode.OK, $"Status={revokeRes.StatusCode} Body={revokeBody}");
+
+        var revokeJson = JsonSerializer.Deserialize<JsonElement>(revokeBody);
+        Assert.Equal("Revoked", revokeJson.GetProperty("status").GetString());
+        Assert.Equal("ابطال تستی", revokeJson.GetProperty("revocationReason").GetString());
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var stored = await db.Certificates.AsNoTracking().FirstOrDefaultAsync(c => c.Id == certId);
+            Assert.NotNull(stored);
+            Assert.Equal(CertificateStatus.Revoked, stored!.Status);
+            Assert.Equal("ابطال تستی", stored.RevocationReason);
+            Assert.NotNull(stored.RevokedAtUtc);
+        }
+
+        // استعلام عمومی هم باید وضعیت باطل‌شده را بازتاب دهد
+        var verifyRes = await _client.GetAsync($"/api/v1/certificates/verify/{code}");
+        Assert.Equal(HttpStatusCode.OK, verifyRes.StatusCode);
+        var verifyJson = JsonSerializer.Deserialize<JsonElement>(await verifyRes.Content.ReadAsStringAsync());
+        Assert.False(verifyJson.GetProperty("isValid").GetBoolean());
+        Assert.Equal("Revoked", verifyJson.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task CertificateRevoke_UnknownId_ReturnsNotFound_NotFakeOk()
+    {
+        var token = await GetAdminTokenAsync();
+        var res = await _client.SendAsync(new HttpRequestMessage(HttpMethod.Post, $"/api/v1/certificates/{Guid.NewGuid()}/revoke")
+        {
+            Content = JsonContent.Create(new { reason = "هیچ" }),
+            Headers = { Authorization = new AuthenticationHeaderValue("Bearer", token) }
+        });
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+    }
 }
