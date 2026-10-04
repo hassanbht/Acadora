@@ -227,6 +227,8 @@ Jobs run in every API process, so run **one replica**.
   data or merchant/terminal/key/IV; PayPing: API key), then `POST /api/v1/finance/gateways/test`. The credentials
   are encrypted with `PAYMENT_ENCRYPTION_KEY` and are never returned by `GET /gateways/config`.
 - A tenant without a config gets `503 payment.gateway_not_configured`. It never falls back to another tenant.
+- Standing up a **pilot academy from scratch** (secrets, migrate-only, onboarding, OTP login, SMS config, smoke):
+  [`pilot-golive-checklist.md`](pilot-golive-checklist.md).
 
 ## 14. Secret rotation
 
