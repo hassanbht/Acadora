@@ -609,56 +609,439 @@ class _CreateLeaveDialogState extends ConsumerState<_CreateLeaveDialog> {
                         valueListenable: _selectedClassId,
                         builder: (context, selectedClassId, _) {
                           return DropdownButtonFormField<String>(
+                            isExpanded: true,
                             value: selectedClassId,
                             decoration: const InputDecoration(
-                              labelText: 'انتخاب کلاس',
+                              labelText: 'انتخاب کلاس و دوره آموزشی',
                               prefixIcon: Icon(Icons.class_),
                               border: OutlineInputBorder(),
                             ),
                             items: widget.classes.map((c) {
                               return DropdownMenuItem(
                                 value: c.id,
-                                child: Text('${c.title} - ${c.courseTitle}'),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 4),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              c.courseTitle.isNotEmpty
+                                                  ? '${c.courseTitle} (${c.title})'
+                                                  : c.title,
+                                              style: const TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          if (c.code.isNotEmpty) ...[
+                                            const SizedBox(width: 6),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                  horizontal: 5, vertical: 1),
+                                              decoration: BoxDecoration(
+                                                color: Colors.blue.shade50,
+                                                borderRadius:
+                                                    BorderRadius.circular(4),
+                                              ),
+                                              child: Text(
+                                                c.code,
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Colors.blue.shade900,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.person,
+                                              size: 13,
+                                              color: Color(0xFF0D9488)),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            'استاد: ${c.teacherName}',
+                                            style: const TextStyle(
+                                                fontSize: 11,
+                                                color: Colors.black87),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          const Icon(Icons.access_time,
+                                              size: 13,
+                                              color: Color(0xFF0D9488)),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              '${c.scheduleDaysFormatted} (${c.scheduleTimeFormatted})',
+                                              style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: Colors.grey.shade700),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               );
                             }).toList(),
-                            onChanged: (value) =>
-                                _selectedClassId.value = value,
+                            selectedItemBuilder: (context) {
+                              return widget.classes.map((c) {
+                                return Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Text(
+                                    '${c.courseTitle} (${c.title}) • ${c.scheduleDaysFormatted} (${c.scheduleTimeFormatted})',
+                                    style: const TextStyle(fontSize: 12),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                );
+                              }).toList();
+                            },
+                            onChanged: (value) {
+                              _selectedClassId.value = value;
+                              if (value != null) {
+                                final cls = widget.classes
+                                    .where((c) => c.id == value)
+                                    .firstOrNull;
+                                final upcoming = RequestsRepository.instance
+                                    .getUpcomingSessionsForClass(
+                                  classId: value,
+                                  courseTitle: cls?.courseTitle,
+                                );
+                                if (upcoming.isNotEmpty) {
+                                  _selectedDate.value = upcoming.first.date;
+                                  _sessionNumber.value =
+                                      upcoming.first.sessionNumber;
+                                }
+                              }
+                            },
                             validator: (value) => value == null
                                 ? 'لطفاً کلاس را انتخاب کنید'
                                 : null,
                           );
                         },
                       ),
-                      const SizedBox(height: 16),
 
-                      // Date selection
+                      // خلاصه کلاس انتخاب‌شده
+                      ValueListenableBuilder<String?>(
+                        valueListenable: _selectedClassId,
+                        builder: (context, selectedClassId, _) {
+                          final selectedClass = widget.classes
+                              .where((c) => c.id == selectedClassId)
+                              .firstOrNull;
+                          if (selectedClass == null) return const SizedBox.shrink();
+
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0D9488).withOpacity(0.06),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.2)),
+                              ),
+                              child: Wrap(
+                                spacing: 14,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.person, size: 14, color: Color(0xFF0D9488)),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'استاد: ${selectedClass.teacherName}',
+                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                      ),
+                                    ],
+                                  ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.calendar_month, size: 14, color: Color(0xFF0D9488)),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        selectedClass.scheduleDaysFormatted,
+                                        style: const TextStyle(fontSize: 11),
+                                      ),
+                                    ],
+                                  ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.access_time, size: 14, color: Color(0xFF0D9488)),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        selectedClass.scheduleTimeFormatted,
+                                        style: const TextStyle(fontSize: 11),
+                                      ),
+                                    ],
+                                  ),
+                                  if (selectedClass.roomName.isNotEmpty)
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.meeting_room_outlined, size: 14, color: Color(0xFF0D9488)),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          'اتاق: ${selectedClass.roomName}',
+                                          style: const TextStyle(fontSize: 11),
+                                        ),
+                                      ],
+                                    ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Upcoming sessions selector for chosen class
+                      ValueListenableBuilder<String?>(
+                        valueListenable: _selectedClassId,
+                        builder: (context, selectedClassId, _) {
+                          if (selectedClassId == null) {
+                            return const SizedBox.shrink();
+                          }
+                          final cls = widget.classes
+                              .where((c) => c.id == selectedClassId)
+                              .firstOrNull;
+                          final upcoming = RequestsRepository.instance
+                              .getUpcomingSessionsForClass(
+                            classId: selectedClassId,
+                            courseTitle: cls?.courseTitle,
+                          );
+                          if (upcoming.isEmpty) return const SizedBox.shrink();
+
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.event_available,
+                                      size: 16, color: Color(0xFF0D9488)),
+                                  const SizedBox(width: 6),
+                                  const Text(
+                                    'جلسات آتی این کلاس (انتخاب سریع):',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                      color: Color(0xFF0F766E),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              ValueListenableBuilder<DateTime?>(
+                                valueListenable: _selectedDate,
+                                builder: (context, selDate, _) {
+                                  final selDateJalali = selDate != null
+                                      ? JalaliUtils.formatJalali(selDate)
+                                      : '';
+                                  return SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    child: Row(
+                                      children: upcoming.map((sess) {
+                                        final isSelected =
+                                            selDateJalali == sess.dateJalali &&
+                                                _sessionNumber.value ==
+                                                    sess.sessionNumber;
+                                        return Padding(
+                                          padding:
+                                              const EdgeInsets.only(left: 8),
+                                          child: InkWell(
+                                            onTap: () {
+                                              _selectedDate.value = sess.date;
+                                              _sessionNumber.value =
+                                                  sess.sessionNumber;
+                                            },
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 7),
+                                              decoration: BoxDecoration(
+                                                color: isSelected
+                                                    ? const Color(0xFF0D9488)
+                                                    : Colors.white,
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                                border: Border.all(
+                                                  color: isSelected
+                                                      ? const Color(0xFF0D9488)
+                                                      : Colors.grey.shade300,
+                                                  width: isSelected ? 1.5 : 1,
+                                                ),
+                                                boxShadow: isSelected
+                                                    ? [
+                                                        BoxShadow(
+                                                          color: const Color(
+                                                                  0xFF0D9488)
+                                                              .withOpacity(
+                                                                  0.25),
+                                                          blurRadius: 4,
+                                                          offset: const Offset(
+                                                              0, 2),
+                                                        )
+                                                      ]
+                                                    : null,
+                                              ),
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        isSelected
+                                                            ? Icons.check_circle
+                                                            : Icons.schedule,
+                                                        size: 13,
+                                                        color: isSelected
+                                                            ? Colors.white
+                                                            : const Color(
+                                                                0xFF0D9488),
+                                                      ),
+                                                      const SizedBox(width: 4),
+                                                      Text(
+                                                        'جلسه ${JalaliUtils.toPersianDigits(sess.sessionNumber.toString())} (${sess.dayName})',
+                                                        style: TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          fontSize: 11,
+                                                          color: isSelected
+                                                              ? Colors.white
+                                                              : Colors.black87,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 3),
+                                                  Text(
+                                                    '${sess.dateJalali} • ${sess.time}',
+                                                    style: TextStyle(
+                                                      fontSize: 10,
+                                                      color: isSelected
+                                                          ? Colors.white
+                                                              .withOpacity(0.9)
+                                                          : Colors
+                                                              .grey.shade700,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      }).toList(),
+                                    ),
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+                          );
+                        },
+                      ),
+
+                      // Date selection with Jalali Calendar Picker
                       ValueListenableBuilder<DateTime?>(
                         valueListenable: _selectedDate,
                         builder: (context, selectedDate, _) {
                           return InkWell(
                             onTap: () async {
-                              final picked = await showDatePicker(
-                                context: context,
-                                initialDate: DateTime.now(),
-                                firstDate: DateTime.now()
-                                    .subtract(const Duration(days: 30)),
-                                lastDate: DateTime.now()
-                                    .add(const Duration(days: 90)),
+                              final initialStr = selectedDate != null
+                                  ? JalaliUtils.formatJalali(selectedDate)
+                                  : null;
+                              final picked =
+                                  await JalaliUtils.showJalaliDatePicker(
+                                context,
+                                initialDate: initialStr,
                               );
                               if (picked != null) {
-                                _selectedDate.value = picked;
+                                final parsed =
+                                    JalaliUtils.tryParseJalali(picked);
+                                if (parsed != null) {
+                                  _selectedDate.value = parsed;
+                                  if (_selectedClassId.value != null) {
+                                    final cls = widget.classes
+                                        .where((c) =>
+                                            c.id == _selectedClassId.value)
+                                        .firstOrNull;
+                                    final upcoming = RequestsRepository.instance
+                                        .getUpcomingSessionsForClass(
+                                      classId: _selectedClassId.value!,
+                                      courseTitle: cls?.courseTitle,
+                                    );
+                                    final matched = upcoming
+                                        .where((s) => s.dateJalali == picked)
+                                        .firstOrNull;
+                                    if (matched != null) {
+                                      _sessionNumber.value =
+                                          matched.sessionNumber;
+                                    }
+                                  }
+                                }
                               }
                             },
                             child: InputDecorator(
-                              decoration: const InputDecoration(
-                                labelText: 'تاریخ مرخصی',
-                                prefixIcon: Icon(Icons.calendar_today),
-                                border: OutlineInputBorder(),
+                              decoration: InputDecoration(
+                                labelText: 'تاریخ مرخصی (تقویم شمسی)',
+                                prefixIcon: const Icon(Icons.calendar_month,
+                                    color: Color(0xFF0D9488)),
+                                suffixIcon: IconButton(
+                                  icon: const Icon(Icons.edit_calendar,
+                                      color: Color(0xFF0D9488)),
+                                  tooltip: 'انتخاب از تقویم',
+                                  onPressed: () async {
+                                    final initialStr = selectedDate != null
+                                        ? JalaliUtils.formatJalali(selectedDate)
+                                        : null;
+                                    final picked =
+                                        await JalaliUtils.showJalaliDatePicker(
+                                      context,
+                                      initialDate: initialStr,
+                                    );
+                                    if (picked != null) {
+                                      final parsed =
+                                          JalaliUtils.tryParseJalali(picked);
+                                      if (parsed != null) {
+                                        _selectedDate.value = parsed;
+                                      }
+                                    }
+                                  },
+                                ),
+                                border: const OutlineInputBorder(),
                               ),
                               child: Text(
                                 selectedDate != null
-                                    ? JalaliUtils.formatJalali(selectedDate)
-                                    : 'تاریخ را انتخاب کنید',
+                                    ? '${JalaliUtils.getDayNameFromDate(selectedDate)}، ${JalaliUtils.formatJalali(selectedDate)}'
+                                    : 'برای انتخاب تاریخ از تقویم شمسی کلیک کنید',
+                                style: TextStyle(
+                                  fontWeight: selectedDate != null
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                  color: selectedDate != null
+                                      ? Colors.black87
+                                      : Colors.grey.shade600,
+                                ),
                               ),
                             ),
                           );
@@ -670,24 +1053,48 @@ class _CreateLeaveDialogState extends ConsumerState<_CreateLeaveDialog> {
                       ValueListenableBuilder<int>(
                         valueListenable: _sessionNumber,
                         builder: (context, sessionNumber, _) {
-                          return Row(
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('شماره جلسه: '),
-                              const SizedBox(width: 8),
-                              ...List.generate(5, (i) => i + 1).map((sessionNum) {
-                                return Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 4),
-                                  child: ChoiceChip(
-                                    label: Text(JalaliUtils.toPersianDigits(
-                                        sessionNum.toString())),
-                                    selected: sessionNumber == sessionNum,
-                                    onSelected: (selected) {
-                                      if (selected) _sessionNumber.value = sessionNum;
-                                    },
+                              Row(
+                                children: [
+                                  const Text('شماره جلسه: ',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13)),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      child: Row(
+                                        children: List.generate(8, (i) => i + 1)
+                                            .map((sessionNum) {
+                                          final isSel =
+                                              sessionNumber == sessionNum;
+                                          return Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 3),
+                                            child: ChoiceChip(
+                                              label: Text(
+                                                  'جلسه ${JalaliUtils.toPersianDigits(sessionNum.toString())}'),
+                                              selected: isSel,
+                                              selectedColor: const Color(
+                                                      0xFF0D9488)
+                                                  .withOpacity(0.2),
+                                              onSelected: (selected) {
+                                                if (selected) {
+                                                  _sessionNumber.value =
+                                                      sessionNum;
+                                                }
+                                              },
+                                            ),
+                                          );
+                                        }).toList(),
+                                      ),
+                                    ),
                                   ),
-                                );
-                              }),
+                                ],
+                              ),
                             ],
                           );
                         },
@@ -948,36 +1355,229 @@ class _EditLeaveDialogState extends ConsumerState<_EditLeaveDialog> {
                           style: const TextStyle(fontWeight: FontWeight.w500),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
 
-                      // Date selection
+                      // Upcoming sessions selector for this class
+                      Builder(
+                        builder: (context) {
+                          final upcoming = RequestsRepository.instance
+                              .getUpcomingSessionsForClass(
+                            classId: widget.leave.classId,
+                            courseTitle: widget.leave.courseTitle,
+                          );
+                          if (upcoming.isEmpty) return const SizedBox.shrink();
+
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.event_available,
+                                      size: 16, color: Color(0xFF0D9488)),
+                                  const SizedBox(width: 6),
+                                  const Text(
+                                    'جلسات آتی این کلاس (انتخاب سریع):',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                      color: Color(0xFF0F766E),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              ValueListenableBuilder<DateTime?>(
+                                valueListenable: _selectedDate,
+                                builder: (context, selDate, _) {
+                                  final selDateJalali = selDate != null
+                                      ? JalaliUtils.formatJalali(selDate)
+                                      : '';
+                                  return SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    child: Row(
+                                      children: upcoming.map((sess) {
+                                        final isSelected =
+                                            selDateJalali == sess.dateJalali &&
+                                                _sessionNumber.value ==
+                                                    sess.sessionNumber;
+                                        return Padding(
+                                          padding:
+                                              const EdgeInsets.only(left: 8),
+                                          child: InkWell(
+                                            onTap: () {
+                                              _selectedDate.value = sess.date;
+                                              _sessionNumber.value =
+                                                  sess.sessionNumber;
+                                            },
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 7),
+                                              decoration: BoxDecoration(
+                                                color: isSelected
+                                                    ? const Color(0xFF0D9488)
+                                                    : Colors.white,
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                                border: Border.all(
+                                                  color: isSelected
+                                                      ? const Color(0xFF0D9488)
+                                                      : Colors.grey.shade300,
+                                                  width: isSelected ? 1.5 : 1,
+                                                ),
+                                                boxShadow: isSelected
+                                                    ? [
+                                                        BoxShadow(
+                                                          color: const Color(
+                                                                  0xFF0D9488)
+                                                              .withOpacity(
+                                                                  0.25),
+                                                          blurRadius: 4,
+                                                          offset: const Offset(
+                                                              0, 2),
+                                                        )
+                                                      ]
+                                                    : null,
+                                              ),
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        isSelected
+                                                            ? Icons.check_circle
+                                                            : Icons.schedule,
+                                                        size: 13,
+                                                        color: isSelected
+                                                            ? Colors.white
+                                                            : const Color(
+                                                                0xFF0D9488),
+                                                      ),
+                                                      const SizedBox(width: 4),
+                                                      Text(
+                                                        'جلسه ${JalaliUtils.toPersianDigits(sess.sessionNumber.toString())} (${sess.dayName})',
+                                                        style: TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          fontSize: 11,
+                                                          color: isSelected
+                                                              ? Colors.white
+                                                              : Colors.black87,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 3),
+                                                  Text(
+                                                    '${sess.dateJalali} • ${sess.time}',
+                                                    style: TextStyle(
+                                                      fontSize: 10,
+                                                      color: isSelected
+                                                          ? Colors.white
+                                                              .withOpacity(0.9)
+                                                          : Colors
+                                                              .grey.shade700,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      }).toList(),
+                                    ),
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+                          );
+                        },
+                      ),
+
+                      // Date selection with Jalali Calendar Picker
                       ValueListenableBuilder<DateTime?>(
                         valueListenable: _selectedDate,
                         builder: (context, selectedDate, _) {
                           return InkWell(
                             onTap: () async {
-                              final picked = await showDatePicker(
-                                context: context,
-                                initialDate: DateTime.now(),
-                                firstDate: DateTime.now()
-                                    .subtract(const Duration(days: 30)),
-                                lastDate: DateTime.now()
-                                    .add(const Duration(days: 90)),
+                              final initialStr = selectedDate != null
+                                  ? JalaliUtils.formatJalali(selectedDate)
+                                  : null;
+                              final picked =
+                                  await JalaliUtils.showJalaliDatePicker(
+                                context,
+                                initialDate: initialStr,
                               );
                               if (picked != null) {
-                                _selectedDate.value = picked;
+                                final parsed =
+                                    JalaliUtils.tryParseJalali(picked);
+                                if (parsed != null) {
+                                  _selectedDate.value = parsed;
+                                  final upcoming = RequestsRepository.instance
+                                      .getUpcomingSessionsForClass(
+                                    classId: widget.leave.classId,
+                                    courseTitle: widget.leave.courseTitle,
+                                  );
+                                  final matched = upcoming
+                                      .where((s) => s.dateJalali == picked)
+                                      .firstOrNull;
+                                  if (matched != null) {
+                                    _sessionNumber.value =
+                                        matched.sessionNumber;
+                                  }
+                                }
                               }
                             },
                             child: InputDecorator(
-                              decoration: const InputDecoration(
-                                labelText: 'تاریخ مرخصی',
-                                prefixIcon: Icon(Icons.calendar_today),
-                                border: OutlineInputBorder(),
+                              decoration: InputDecoration(
+                                labelText: 'تاریخ مرخصی (تقویم شمسی)',
+                                prefixIcon: const Icon(Icons.calendar_month,
+                                    color: Color(0xFF0D9488)),
+                                suffixIcon: IconButton(
+                                  icon: const Icon(Icons.edit_calendar,
+                                      color: Color(0xFF0D9488)),
+                                  tooltip: 'انتخاب از تقویم',
+                                  onPressed: () async {
+                                    final initialStr = selectedDate != null
+                                        ? JalaliUtils.formatJalali(selectedDate)
+                                        : null;
+                                    final picked =
+                                        await JalaliUtils.showJalaliDatePicker(
+                                      context,
+                                      initialDate: initialStr,
+                                    );
+                                    if (picked != null) {
+                                      final parsed =
+                                          JalaliUtils.tryParseJalali(picked);
+                                      if (parsed != null) {
+                                        _selectedDate.value = parsed;
+                                      }
+                                    }
+                                  },
+                                ),
+                                border: const OutlineInputBorder(),
                               ),
                               child: Text(
                                 selectedDate != null
-                                    ? JalaliUtils.formatJalali(selectedDate)
-                                    : 'تاریخ را انتخاب کنید',
+                                    ? '${JalaliUtils.getDayNameFromDate(selectedDate)}، ${JalaliUtils.formatJalali(selectedDate)}'
+                                    : 'برای انتخاب تاریخ از تقویم شمسی کلیک کنید',
+                                style: TextStyle(
+                                  fontWeight: selectedDate != null
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                  color: selectedDate != null
+                                      ? Colors.black87
+                                      : Colors.grey.shade600,
+                                ),
                               ),
                             ),
                           );
@@ -989,24 +1589,48 @@ class _EditLeaveDialogState extends ConsumerState<_EditLeaveDialog> {
                       ValueListenableBuilder<int>(
                         valueListenable: _sessionNumber,
                         builder: (context, sessionNumber, _) {
-                          return Row(
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('شماره جلسه: '),
-                              const SizedBox(width: 8),
-                              ...List.generate(5, (i) => i + 1).map((sessionNum) {
-                                return Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 4),
-                                  child: ChoiceChip(
-                                    label: Text(JalaliUtils.toPersianDigits(
-                                        sessionNum.toString())),
-                                    selected: sessionNumber == sessionNum,
-                                    onSelected: (selected) {
-                                      if (selected) _sessionNumber.value = sessionNum;
-                                    },
+                              Row(
+                                children: [
+                                  const Text('شماره جلسه: ',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13)),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      child: Row(
+                                        children: List.generate(8, (i) => i + 1)
+                                            .map((sessionNum) {
+                                          final isSel =
+                                              sessionNumber == sessionNum;
+                                          return Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 3),
+                                            child: ChoiceChip(
+                                              label: Text(
+                                                  'جلسه ${JalaliUtils.toPersianDigits(sessionNum.toString())}'),
+                                              selected: isSel,
+                                              selectedColor: const Color(
+                                                      0xFF0D9488)
+                                                  .withOpacity(0.2),
+                                              onSelected: (selected) {
+                                                if (selected) {
+                                                  _sessionNumber.value =
+                                                      sessionNum;
+                                                }
+                                              },
+                                            ),
+                                          );
+                                        }).toList(),
+                                      ),
+                                    ),
                                   ),
-                                );
-                              }),
+                                ],
+                              ),
                             ],
                           );
                         },

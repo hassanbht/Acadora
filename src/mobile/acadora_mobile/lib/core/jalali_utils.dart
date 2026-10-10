@@ -14,6 +14,30 @@ class JalaliUtils {
     return '${jalali.year}/${_pad(jalali.month)}/${_pad(jalali.day)} - ${_pad(dateTime.hour)}:${_pad(dateTime.minute)}';
   }
 
+  /// تبدیل و پارس رشته تاریخ شمسی (مانند ۱۴۰۵/۰۶/۲۸ یا 1405/06/28) به شیء DateTime
+  static DateTime? tryParseJalali(String? jalaliString) {
+    if (jalaliString == null || jalaliString.trim().isEmpty) return null;
+    try {
+      final clean = toEnglishDigits(jalaliString.trim());
+      final parts = clean.split(RegExp(r'[/\\-]'));
+      if (parts.length != 3) return null;
+      final y = int.parse(parts[0]);
+      final m = int.parse(parts[1]);
+      final d = int.parse(parts[2]);
+      if (y < 1200 || y > 1500 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+      return Jalali(y, m, d).toDateTime();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// تبدیل شیء DateTime به نام فارسی روز هفته (شنبه تا جمعه)
+  static String getDayNameFromDate(DateTime dateTime) {
+    final j = Jalali.fromDateTime(dateTime);
+    final idx = (j.weekDay - 1).clamp(0, 6);
+    return weekDayNamesPersian[idx];
+  }
+
   /// نام روزهای هفته با ترتیب هفته ایرانی (شنبه=۰ تا جمعه=۶)
   static const List<String> weekDayNamesPersian = [
     'شنبه',

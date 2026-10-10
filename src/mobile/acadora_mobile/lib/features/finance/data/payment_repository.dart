@@ -83,6 +83,7 @@ class InvoiceModel {
   final String title;
   final String invoiceNumber;
   final String? studentPersonId;
+  final String? billingAccountId;
   final int totalAmountTomans;
   final int paidAmountTomans;
   final int remainingAmountTomans;
@@ -98,6 +99,7 @@ class InvoiceModel {
     this.title = '',
     required this.invoiceNumber,
     this.studentPersonId,
+    this.billingAccountId,
     required this.totalAmountTomans,
     required this.paidAmountTomans,
     required this.remainingAmountTomans,
@@ -114,6 +116,7 @@ class InvoiceModel {
     String? title,
     String? invoiceNumber,
     String? studentPersonId,
+    String? billingAccountId,
     int? totalAmountTomans,
     int? paidAmountTomans,
     int? remainingAmountTomans,
@@ -129,6 +132,7 @@ class InvoiceModel {
       title: title ?? this.title,
       invoiceNumber: invoiceNumber ?? this.invoiceNumber,
       studentPersonId: studentPersonId ?? this.studentPersonId,
+      billingAccountId: billingAccountId ?? this.billingAccountId,
       totalAmountTomans: totalAmountTomans ?? this.totalAmountTomans,
       paidAmountTomans: paidAmountTomans ?? this.paidAmountTomans,
       remainingAmountTomans: remainingAmountTomans ?? this.remainingAmountTomans,
@@ -148,6 +152,7 @@ class InvoiceModel {
       id: json['invoiceId']?.toString() ?? '',
       invoiceNumber: json['invoiceNumber'] as String? ?? '',
       studentPersonId: json['studentPersonId']?.toString(),
+      billingAccountId: json['billingAccountId']?.toString(),
       totalAmountTomans: (json['totalTomans'] as num?)?.toInt() ?? 0,
       paidAmountTomans: (json['paidTomans'] as num?)?.toInt() ?? 0,
       remainingAmountTomans: (json['remainingTomans'] as num?)?.toInt() ?? 0,
@@ -162,6 +167,7 @@ class InvoiceModel {
       title: json['title'] as String? ?? '',
       invoiceNumber: json['invoiceNumber'] as String? ?? 'INV-100',
       studentPersonId: json['studentPersonId']?.toString(),
+      billingAccountId: json['billingAccountId']?.toString(),
       totalAmountTomans: (json['totalAmountTomans'] as num?)?.toInt() ?? 0,
       paidAmountTomans: (json['paidAmountTomans'] as num?)?.toInt() ?? 0,
       remainingAmountTomans: (json['remainingAmountTomans'] as num?)?.toInt() ?? 0,
@@ -347,6 +353,49 @@ class PaymentRepository {
       return response;
     } catch (_) {
       return Result.failure(const AppError(code: 'network.timeout', message: 'network.timeout'));
+    }
+  }
+
+  /// ثبت فیش واریز / رسید پرداخت دستی برای فاکتور
+  Future<Result<Map<String, dynamic>>> submitManualReceipt({
+    required String invoiceId,
+    required String trackingNumber,
+    required String receiptAttachmentPath,
+    String? billingAccountId,
+    String? studentPersonId,
+    int? amountRials,
+    String method = 'BankTransfer',
+    String? cardLast4Digits,
+    String? notes,
+  }) async {
+    final payload = {
+      'invoiceId': invoiceId,
+      if (billingAccountId != null && billingAccountId.isNotEmpty)
+        'billingAccountId': billingAccountId,
+      if (studentPersonId != null && studentPersonId.isNotEmpty)
+        'studentPersonId': studentPersonId,
+      if (amountRials != null && amountRials > 0)
+        'amountRials': amountRials,
+      'method': method,
+      'trackingNumber': trackingNumber,
+      'paidAtUtc': DateTime.now().toUtc().toIso8601String(),
+      if (cardLast4Digits != null && cardLast4Digits.isNotEmpty)
+        'cardLast4Digits': cardLast4Digits,
+      'receiptAttachmentPath': receiptAttachmentPath,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
+    };
+
+    try {
+      final response = await _apiClient.post<Map<String, dynamic>>(
+        ApiEndpoints.manualReceipts,
+        data: payload,
+        fromJson: (json) => json is Map<String, dynamic> ? json : <String, dynamic>{},
+      );
+      return response;
+    } catch (e) {
+      return Result.failure(
+        AppError(code: 'receipt_submit_failed', message: e.toString()),
+      );
     }
   }
 }

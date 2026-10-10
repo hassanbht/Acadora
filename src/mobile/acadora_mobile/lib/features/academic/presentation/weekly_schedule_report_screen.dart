@@ -1006,7 +1006,7 @@ class _WeeklyScheduleReportScreenState
                       final ClassSchedulePatternModel p = slot['pattern'];
 
                       return Container(
-                        width: 280,
+                        width: 290,
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: Colors.white,
@@ -1029,49 +1029,97 @@ class _WeeklyScheduleReportScreenState
                               children: [
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 2),
+                                      horizontal: 8, vertical: 3),
                                   decoration: BoxDecoration(
                                     color: const Color(0xFF0D9488),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
-                                  child: Text(
-                                    '${p.startTime} - ${p.endTime}',
-                                    style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.access_time,
+                                          size: 12, color: Colors.white),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '${JalaliUtils.toPersianDigits(p.startTime)} الی ${JalaliUtils.toPersianDigits(p.endTime)}',
+                                        style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                Text(
-                                  p.roomName,
-                                  style: const TextStyle(
-                                      fontSize: 11,
-                                      color: Colors.grey,
-                                      fontWeight: FontWeight.bold),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.grey.shade100,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.meeting_room_outlined,
+                                          size: 12, color: Colors.grey),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        p.roomName.isNotEmpty ? p.roomName : c.roomName,
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            color: Colors.grey.shade700,
+                                            fontWeight: FontWeight.bold),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 8),
+                            // عنوان دوره و کلاس
                             Text(
-                              c.title,
+                              c.courseTitle.isNotEmpty
+                                  ? '${c.courseTitle} (${c.title})'
+                                  : c.title,
                               style: const TextStyle(
                                   fontWeight: FontWeight.bold, fontSize: 13),
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 6),
                             Row(
                               children: [
                                 const Icon(Icons.person,
-                                    size: 14, color: Colors.purple),
+                                    size: 14, color: Color(0xFF0D9488)),
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
-                                    c.teacherName,
+                                    'استاد: ${c.teacherName}',
                                     style: const TextStyle(
                                         fontSize: 11, color: Colors.black87),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
+                                if (c.code.isNotEmpty) ...[
+                                  const SizedBox(width: 4),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 5, vertical: 1),
+                                    decoration: BoxDecoration(
+                                      color: Colors.blue.shade50,
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      c.code,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: Colors.blue.shade900,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ],
@@ -1108,27 +1156,35 @@ class _WeeklyScheduleReportScreenState
                   children: [
                     Row(
                       children: [
-                        Text(
-                          item.title,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 14),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: Colors.blue.shade50,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
+                        Expanded(
                           child: Text(
-                            item.code,
-                            style: TextStyle(
-                                fontSize: 10,
-                                color: Colors.blue.shade900,
-                                fontWeight: FontWeight.bold),
+                            item.courseTitle.isNotEmpty
+                                ? '${item.courseTitle} (${item.title})'
+                                : item.title,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 14),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (item.code.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: Colors.blue.shade50,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              item.code,
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  color: Colors.blue.shade900,
+                                  fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 4),

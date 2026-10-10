@@ -226,6 +226,9 @@ class _CreateEditAssignmentDialogState
     final selectedCourseTitle = formState.selectedCourseTitle.isNotEmpty
         ? formState.selectedCourseTitle
         : (classesMap.isNotEmpty ? classesMap.values.first : '');
+    final selectedClassObj = academicRepo.classes
+        .where((c) => c.id == selectedClassId)
+        .firstOrNull;
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -282,7 +285,7 @@ class _CreateEditAssignmentDialogState
                         border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12)),
                       ),
-                      items: classesMap.isEmpty
+                      items: academicRepo.classes.isEmpty
                           ? [
                               DropdownMenuItem<String>(
                                 value: selectedClassId.isNotEmpty ? selectedClassId : 'cls-101',
@@ -295,22 +298,180 @@ class _CreateEditAssignmentDialogState
                                 ),
                               ),
                             ]
-                          : classesMap.entries
-                              .map((e) => DropdownMenuItem<String>(
-                                    value: e.key,
-                                    child: Text(e.value,
-                                        style: const TextStyle(fontSize: 13),
-                                        overflow: TextOverflow.ellipsis),
+                          : academicRepo.classes
+                              .map((c) => DropdownMenuItem<String>(
+                                    value: c.id,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 4),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  '${c.courseTitle} (${c.title})',
+                                                  style: const TextStyle(
+                                                      fontWeight: FontWeight.bold,
+                                                      fontSize: 13),
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              if (c.code.isNotEmpty) ...[
+                                                const SizedBox(width: 6),
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                      horizontal: 5, vertical: 1),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFF0D9488)
+                                                        .withOpacity(0.12),
+                                                    borderRadius: BorderRadius.circular(4),
+                                                  ),
+                                                  child: Text(
+                                                    c.code,
+                                                    style: const TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight: FontWeight.bold,
+                                                      color: Color(0xFF0D9488),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Row(
+                                            children: [
+                                              const Icon(Icons.person,
+                                                  size: 13, color: Colors.purple),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                'استاد: ${c.teacherName.isNotEmpty ? c.teacherName : "تعیین نشده"}',
+                                                style: TextStyle(
+                                                    fontSize: 11,
+                                                    color: Colors.grey.shade700),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              const Icon(Icons.access_time,
+                                                  size: 13, color: Color(0xFF0D9488)),
+                                              const SizedBox(width: 4),
+                                              Expanded(
+                                                child: Text(
+                                                  '${c.scheduleDaysFormatted} (${c.scheduleTimeFormatted})',
+                                                  style: TextStyle(
+                                                      fontSize: 11,
+                                                      color: Colors.grey.shade700),
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ))
                               .toList(),
-                      onChanged: classesMap.isEmpty
+                      selectedItemBuilder: academicRepo.classes.isEmpty
+                          ? null
+                          : (context) {
+                              return academicRepo.classes.map((c) {
+                                return Text(
+                                  '${c.courseTitle} (${c.title}) • استاد: ${c.teacherName} • ${c.scheduleDaysFormatted} (${c.scheduleTimeFormatted})',
+                                  style: const TextStyle(
+                                      fontSize: 12, fontWeight: FontWeight.w600),
+                                  overflow: TextOverflow.ellipsis,
+                                );
+                              }).toList();
+                            },
+                      onChanged: academicRepo.classes.isEmpty
                           ? null
                           : (val) {
                               if (val != null) {
-                                formNotifier.setClass(val, classesMap[val] ?? '');
+                                final matched = academicRepo.classes
+                                    .where((c) => c.id == val)
+                                    .firstOrNull;
+                                formNotifier.setClass(
+                                    val, matched?.fullTitle ?? classesMap[val] ?? '');
                               }
                             },
                     ),
+
+                    if (selectedClassObj != null) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0D9488).withOpacity(0.06),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: const Color(0xFF0D9488).withOpacity(0.2),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.info_outline,
+                                size: 16, color: Color(0xFF0D9488)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Wrap(
+                                spacing: 12,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.person,
+                                          size: 13, color: Colors.purple),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'استاد مدرس: ${selectedClassObj.teacherName.isNotEmpty ? selectedClassObj.teacherName : "مشخص نشده"}',
+                                        style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.black87),
+                                      ),
+                                    ],
+                                  ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.access_time,
+                                          size: 13, color: Color(0xFF0D9488)),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'زمان‌بندی: ${selectedClassObj.scheduleDaysFormatted} • ${selectedClassObj.scheduleTimeFormatted}',
+                                        style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFF0F766E)),
+                                      ),
+                                    ],
+                                  ),
+                                  if (selectedClassObj.roomName.isNotEmpty)
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.meeting_room,
+                                            size: 13, color: Colors.indigo),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          'محل تشکیل: ${selectedClassObj.roomName}',
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              color: Colors.grey.shade700),
+                                        ),
+                                      ],
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 14),
 
                     // شماره جلسه و حداکثر نمره

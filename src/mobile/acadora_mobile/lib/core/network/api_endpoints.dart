@@ -76,6 +76,7 @@ class ApiEndpoints {
   static const String expenses = '/api/v1/finance/expenses';
   static String invoiceReceipt(String id) =>
       '/api/v1/finance/invoices/$id/receipt';
+  static const String manualReceipts = '/api/v1/finance/payments/receipts';
   static const String initiatePayment = '/api/v1/finance/payments/initiate';
   static const String verifyPayment = '/api/v1/finance/payments/verify';
   // Phase 2 (P0): the old `wallet = '/api/v1/finance/wallet'` pointed at a route that does not exist on the server

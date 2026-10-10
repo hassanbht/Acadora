@@ -161,6 +161,26 @@ class ClassGroupItem {
     final room = p.roomName.isNotEmpty ? ' (${p.roomName})' : '';
     return '$start الی $end$room';
   }
+
+  /// عنوان کامل دوره و کلاس به همراه کد
+  String get fullTitle {
+    final codePart = code.isNotEmpty ? ' [$code]' : '';
+    return '$courseTitle ($title)$codePart';
+  }
+
+  /// شرح کامل زمان‌بندی و استاد
+  String get fullScheduleWithTeacher {
+    final teacher = teacherName.isNotEmpty ? 'استاد: $teacherName' : 'استاد تعیین نشده';
+    final schedule = schedulePatterns.isNotEmpty
+        ? '$scheduleDaysFormatted ($scheduleTimeFormatted)'
+        : 'زمان‌بندی تعیین نشده';
+    return '$teacher • $schedule';
+  }
+
+  /// برچسب تفصیلی کامل برای دراپ‌داون‌ها و لیست‌های انتخابی
+  String get detailedDropdownLabel {
+    return '$fullTitle • $fullScheduleWithTeacher';
+  }
 }
 
 class AcademicRepository extends ChangeNotifier {

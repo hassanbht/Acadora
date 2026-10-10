@@ -663,22 +663,44 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
             ? parentState.activeChildSchedule.first.title
             : '');
 
+    final scheduleMap = {
+      for (final s in parentState.activeChildSchedule) s.title: s,
+    };
+
     final courseOptions =
         parentState.activeChildSchedule.map((s) => s.title).toSet().toList();
     if (selectedCourse.isNotEmpty && !courseOptions.contains(selectedCourse)) {
       courseOptions.add(selectedCourse);
     }
 
+    final selectedScheduleItem = scheduleMap[selectedCourse];
+    final initialClassId = isEditing
+        ? existingRequest.classId
+        : (selectedScheduleItem?.courseId ?? '');
+
+    List<UpcomingClassSession> upcomingSessions = _requestsRepo.getUpcomingSessionsForClass(
+      classId: initialClassId,
+      courseTitle: selectedCourse,
+    );
+
     final dateCtrl = TextEditingController(
       text: isEditing
           ? existingRequest.sessionDateJalali
-          : JalaliUtils.formatJalali(DateTime.now()),
+          : (upcomingSessions.isNotEmpty
+              ? upcomingSessions.first.dateJalali
+              : JalaliUtils.formatJalali(DateTime.now())),
     );
     final timeCtrl = TextEditingController(
-      text: isEditing ? existingRequest.sessionTime : '',
+      text: isEditing
+          ? existingRequest.sessionTime
+          : (upcomingSessions.isNotEmpty ? upcomingSessions.first.time : ''),
     );
     final sessionNumCtrl = TextEditingController(
-      text: isEditing ? existingRequest.sessionNumber.toString() : '',
+      text: isEditing
+          ? existingRequest.sessionNumber.toString()
+          : (upcomingSessions.isNotEmpty
+              ? upcomingSessions.first.sessionNumber.toString()
+              : '1'),
     );
     final descCtrl = TextEditingController(
       text: isEditing ? existingRequest.description : '',
@@ -732,29 +754,296 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
 
                 // دوره / کلاس
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   value: courseOptions.contains(selectedCourse)
                       ? selectedCourse
                       : (courseOptions.isNotEmpty ? courseOptions.first : null),
                   decoration: InputDecoration(
-                    labelText: 'کلاس / دوره آموزشی',
+                    labelText: 'کلاس / دوره آموزشی ثبت‌نام‌شده',
                     hintText: courseOptions.isEmpty ? 'کلاسی برای این هنرجو ثبت نشده' : null,
+                    prefixIcon: const Icon(Icons.class_outlined, color: Color(0xFF0D9488)),
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
-                  items: courseOptions
-                      .map((c) => DropdownMenuItem(
-                          value: c,
-                          child: Text(c, style: const TextStyle(fontSize: 12))))
-                      .toList(),
+                  items: courseOptions.map((c) {
+                    final item = scheduleMap[c];
+                    return DropdownMenuItem(
+                      value: c,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              c,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            if (item != null) ...[
+                              const SizedBox(height: 2),
+                              Row(
+                                children: [
+                                  const Icon(Icons.person,
+                                      size: 13, color: Color(0xFF0D9488)),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'استاد: ${item.teacherName}',
+                                    style: const TextStyle(
+                                        fontSize: 11, color: Colors.black87),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  const Icon(Icons.access_time,
+                                      size: 13, color: Color(0xFF0D9488)),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      item.weeklyTime,
+                                      style: TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.grey.shade700),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                  selectedItemBuilder: (context) {
+                    return courseOptions.map((c) {
+                      final item = scheduleMap[c];
+                      return Align(
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          item != null
+                              ? '$c • استاد: ${item.teacherName} • ${item.weeklyTime}'
+                              : c,
+                          style: const TextStyle(fontSize: 12),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }).toList();
+                  },
                   onChanged: courseOptions.isEmpty
                       ? null
                       : (val) {
-                          if (val != null) setModalState(() => selectedCourse = val);
+                          if (val != null) {
+                            setModalState(() {
+                              selectedCourse = val;
+                              final item = scheduleMap[val];
+                              final classId = item?.courseId ?? '';
+                              upcomingSessions = _requestsRepo.getUpcomingSessionsForClass(
+                                classId: classId,
+                                courseTitle: val,
+                              );
+                              if (upcomingSessions.isNotEmpty) {
+                                dateCtrl.text = upcomingSessions.first.dateJalali;
+                                timeCtrl.text = upcomingSessions.first.time;
+                                sessionNumCtrl.text = upcomingSessions.first.sessionNumber.toString();
+                              }
+                            });
+                          }
                         },
                 ),
+
+                // خلاصه کلاس انتخاب‌شده
+                if (scheduleMap[selectedCourse] != null) ...[
+                  Builder(
+                    builder: (context) {
+                      final item = scheduleMap[selectedCourse]!;
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0D9488).withOpacity(0.06),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.2)),
+                          ),
+                          child: Wrap(
+                            spacing: 14,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.person, size: 14, color: Color(0xFF0D9488)),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'استاد: ${item.teacherName}',
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                  ),
+                                ],
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.schedule, size: 14, color: Color(0xFF0D9488)),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    item.weeklyTime,
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                ],
+                              ),
+                              if (item.roomName.isNotEmpty)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.meeting_room_outlined, size: 14, color: Color(0xFF0D9488)),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'مکان: ${item.roomName}',
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
                 const SizedBox(height: 12),
 
-                // تاریخ و ساعت جلسه
+                // بخش جلسات آتی کلاس
+                if (upcomingSessions.isNotEmpty) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0D9488).withOpacity(0.06),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                          color: const Color(0xFF0D9488).withOpacity(0.2)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.event_available,
+                                size: 17, color: Color(0xFF0D9488)),
+                            const SizedBox(width: 6),
+                            const Text(
+                              'جلسات آتی این کلاس (انتخاب سریع):',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                                color: Color(0xFF0F766E),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: upcomingSessions.map((session) {
+                              final isSelected = dateCtrl.text.trim() == session.dateJalali &&
+                                  (sessionNumCtrl.text.trim() ==
+                                          session.sessionNumber.toString() ||
+                                      sessionNumCtrl.text.trim().isEmpty);
+                              return Padding(
+                                padding: const EdgeInsets.only(left: 8),
+                                child: InkWell(
+                                  onTap: () {
+                                    setModalState(() {
+                                      dateCtrl.text = session.dateJalali;
+                                      timeCtrl.text = session.time;
+                                      sessionNumCtrl.text =
+                                          session.sessionNumber.toString();
+                                    });
+                                  },
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 7),
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? const Color(0xFF0D9488)
+                                          : Colors.white,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: isSelected
+                                            ? const Color(0xFF0D9488)
+                                            : Colors.grey.shade300,
+                                        width: isSelected ? 1.5 : 1,
+                                      ),
+                                      boxShadow: isSelected
+                                          ? [
+                                              BoxShadow(
+                                                color: const Color(0xFF0D9488)
+                                                    .withOpacity(0.25),
+                                                blurRadius: 4,
+                                                offset: const Offset(0, 2),
+                                              )
+                                            ]
+                                          : null,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              isSelected
+                                                  ? Icons.check_circle
+                                                  : Icons.schedule,
+                                              size: 13,
+                                              color: isSelected
+                                                  ? Colors.white
+                                                  : const Color(0xFF0D9488),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              'جلسه ${JalaliUtils.toPersianDigits(session.sessionNumber.toString())} (${session.dayName})',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 11,
+                                                color: isSelected
+                                                    ? Colors.white
+                                                    : Colors.black87,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          '${session.dateJalali} • ${session.time}',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            color: isSelected
+                                                ? Colors.white.withOpacity(0.9)
+                                                : Colors.grey.shade700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+
+                // تاریخ و شماره جلسه با انتخاب از تقویم شمسی
                 Row(
                   children: [
                     Expanded(
@@ -764,6 +1053,35 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
                         decoration: InputDecoration(
                           labelText: 'تاریخ جلسه (شمسی)',
                           hintText: '۱۴۰۵/۰۶/۲۸',
+                          prefixIcon: const Icon(Icons.calendar_today,
+                              size: 18, color: Color(0xFF0D9488)),
+                          suffixIcon: IconButton(
+                            icon: const Icon(Icons.calendar_month,
+                                color: Color(0xFF0D9488)),
+                            tooltip: 'انتخاب از تقویم شمسی',
+                            onPressed: () async {
+                              final picked =
+                                  await JalaliUtils.showJalaliDatePicker(
+                                context,
+                                initialDate: dateCtrl.text.isNotEmpty
+                                    ? dateCtrl.text
+                                    : null,
+                              );
+                              if (picked != null) {
+                                setModalState(() {
+                                  dateCtrl.text = picked;
+                                  final matched = upcomingSessions
+                                      .where((s) => s.dateJalali == picked)
+                                      .firstOrNull;
+                                  if (matched != null) {
+                                    sessionNumCtrl.text =
+                                        matched.sessionNumber.toString();
+                                    timeCtrl.text = matched.time;
+                                  }
+                                });
+                              }
+                            },
+                          ),
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12)),
                         ),
@@ -783,6 +1101,33 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 12),
+
+                // ساعت برگزاری جلسه
+                TextField(
+                  controller: timeCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'ساعت جلسه (اختیاری)',
+                    hintText: '۱۶:۰۰ الی ۱۸:۰۰',
+                    prefixIcon: const Icon(Icons.access_time, size: 18),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.more_time),
+                      tooltip: 'انتخاب ساعت',
+                      onPressed: () async {
+                        final pickedTime =
+                            await JalaliUtils.showPersianTimePicker(
+                          context,
+                          initialValue: timeCtrl.text,
+                        );
+                        if (pickedTime != null) {
+                          setModalState(() => timeCtrl.text = pickedTime);
+                        }
+                      },
+                    ),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
                 ),
                 const SizedBox(height: 12),
 
@@ -842,9 +1187,18 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
                             JalaliUtils.toEnglishDigits(sessionNumCtrl.text)) ??
                         1;
 
+                    final matchedItem = scheduleMap[selectedCourse];
+                    final currentClassId = isEditing
+                        ? existingRequest.classId
+                        : (matchedItem?.courseId ?? '');
+                    final currentTeacher = isEditing
+                        ? existingRequest.teacherName
+                        : (matchedItem?.teacherName ?? '');
+
                     if (isEditing) {
                       final updated = existingRequest.copyWith(
                         courseTitle: selectedCourse,
+                        teacherName: currentTeacher.isNotEmpty ? currentTeacher : null,
                         sessionDateJalali: dateCtrl.text.trim(),
                         sessionTime: timeCtrl.text.trim(),
                         sessionNumber: sessNum,
@@ -863,9 +1217,9 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
                         studentName: child?.fullName ?? '',
                         parentId: currentUser?.userId ?? '',
                         parentName: currentUser?.fullName ?? '',
-                        classId: '',
+                        classId: currentClassId,
                         courseTitle: selectedCourse,
-                        teacherName: '',
+                        teacherName: currentTeacher,
                         sessionDateJalali: dateCtrl.text.trim(),
                         sessionTime: timeCtrl.text.trim(),
                         sessionNumber: sessNum,

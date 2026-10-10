@@ -93,7 +93,7 @@ class _TeacherAssignmentsScreenState
       body: Column(
         children: [
           // ۱. نوار مشخصات استاد و انتخاب کلاس
-          _buildHeader(teacherName, assignments.length, classesMap, selectedClassId),
+          _buildHeader(teacherName, assignments.length, academicRepo.classes, selectedClassId),
 
           // ۲. نوار جستجو و فیلتر وضعیت
           Padding(
@@ -199,7 +199,9 @@ class _TeacherAssignmentsScreenState
     );
   }
 
-  Widget _buildHeader(String teacherName, int totalAssignments, Map<String, String> classesMap, String selectedClassId) {
+  Widget _buildHeader(String teacherName, int totalAssignments, List<ClassGroupItem> classes, String selectedClassId) {
+    final selectedClass = classes.where((c) => c.id == selectedClassId).firstOrNull;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       decoration: BoxDecoration(
@@ -265,7 +267,7 @@ class _TeacherAssignmentsScreenState
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               const SizedBox(width: 8),
               Expanded(
-                child: classesMap.isEmpty
+                child: classes.isEmpty
                     ? const Padding(
                         padding: EdgeInsets.symmetric(vertical: 4),
                         child: Text(
@@ -276,17 +278,71 @@ class _TeacherAssignmentsScreenState
                     : SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         child: Row(
-                          children: classesMap.entries.map((e) {
-                            final isSelected = selectedClassId == e.key;
+                          children: classes.map((c) {
+                            final isSelected = selectedClassId == c.id;
                             return Padding(
                               padding: const EdgeInsets.only(left: 8),
                               child: ChoiceChip(
-                                label: Text(e.value,
-                                    style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: isSelected
-                                            ? FontWeight.bold
-                                            : FontWeight.normal)),
+                                label: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          c.courseTitle.isNotEmpty
+                                              ? '${c.courseTitle} (${c.title})'
+                                              : c.title,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: isSelected
+                                                ? FontWeight.bold
+                                                : FontWeight.w600,
+                                            color: isSelected
+                                                ? const Color(0xFF0F766E)
+                                                : Colors.black87,
+                                          ),
+                                        ),
+                                        if (c.code.isNotEmpty) ...[
+                                          const SizedBox(width: 4),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 4, vertical: 1),
+                                            decoration: BoxDecoration(
+                                              color: isSelected
+                                                  ? Colors.teal.shade50
+                                                  : Colors.grey.shade100,
+                                              borderRadius:
+                                                  BorderRadius.circular(3),
+                                            ),
+                                            child: Text(
+                                              c.code,
+                                              style: TextStyle(
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.bold,
+                                                color: isSelected
+                                                    ? const Color(0xFF0F766E)
+                                                    : Colors.grey.shade700,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'استاد: ${c.teacherName} • ${c.scheduleDaysFormatted} (${c.scheduleTimeFormatted})',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: isSelected
+                                            ? const Color(0xFF0F766E)
+                                                .withOpacity(0.9)
+                                            : Colors.grey.shade600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                                 selected: isSelected,
                                 selectedColor:
                                     const Color(0xFF0D9488).withOpacity(0.15),
@@ -297,7 +353,7 @@ class _TeacherAssignmentsScreenState
                                 ),
                                 onSelected: (val) {
                                   if (val) {
-                                    ref.read(teacherAssignmentsSelectedClassProvider.notifier).state = e.key;
+                                    ref.read(teacherAssignmentsSelectedClassProvider.notifier).state = c.id;
                                   }
                                 },
                               ),
@@ -308,6 +364,34 @@ class _TeacherAssignmentsScreenState
               ),
             ],
           ),
+          if (selectedClass != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0D9488).withOpacity(0.06),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.18)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline, size: 14, color: Color(0xFF0D9488)),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'کلاس فعال: ${selectedClass.courseTitle} (${selectedClass.title}) • استاد: ${selectedClass.teacherName} • زمان: ${selectedClass.scheduleDaysFormatted} (${selectedClass.scheduleTimeFormatted}) • مکان: ${selectedClass.roomName}',
+                      style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF0F766E),
+                          fontWeight: FontWeight.w600),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

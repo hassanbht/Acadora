@@ -281,10 +281,7 @@ class _TeacherReportCardsManagementScreenState
                         : classes
                             .map((c) => Padding(
                                   padding: const EdgeInsets.only(left: 8),
-                                  child: _buildClassChip(
-                                      c.id,
-                                      '${c.courseTitle} (${c.title})',
-                                      effectiveClassId),
+                                  child: _buildClassChip(c, effectiveClassId),
                                 ))
                             .toList(),
                   ),
@@ -292,18 +289,94 @@ class _TeacherReportCardsManagementScreenState
               ),
             ],
           ),
+          if (classes.any((c) => c.id == effectiveClassId)) ...[
+            const SizedBox(height: 10),
+            Builder(
+              builder: (context) {
+                final selectedClass = classes.firstWhere((c) => c.id == effectiveClassId);
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0D9488).withOpacity(0.06),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.18)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline, size: 14, color: Color(0xFF0D9488)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'کلاس فعال: ${selectedClass.courseTitle} (${selectedClass.title}) • استاد: ${selectedClass.teacherName} • زمان: ${selectedClass.scheduleDaysFormatted} (${selectedClass.scheduleTimeFormatted}) • مکان: ${selectedClass.roomName}',
+                          style: const TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF0F766E),
+                              fontWeight: FontWeight.w600),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildClassChip(String classId, String title, String currentClassId) {
-    final isSelected = currentClassId == classId;
+  Widget _buildClassChip(ClassGroupItem c, String currentClassId) {
+    final isSelected = currentClassId == c.id;
     return ChoiceChip(
-      label: Text(title,
-          style: TextStyle(
-              fontSize: 11,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+      label: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                c.courseTitle.isNotEmpty ? '${c.courseTitle} (${c.title})' : c.title,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                  color: isSelected ? const Color(0xFF0F766E) : Colors.black87,
+                ),
+              ),
+              if (c.code.isNotEmpty) ...[
+                const SizedBox(width: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: isSelected ? Colors.teal.shade50 : Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  child: Text(
+                    c.code,
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.bold,
+                      color: isSelected ? const Color(0xFF0F766E) : Colors.grey.shade700,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'استاد: ${c.teacherName} • ${c.scheduleDaysFormatted} (${c.scheduleTimeFormatted})',
+            style: TextStyle(
+              fontSize: 10,
+              color: isSelected
+                  ? const Color(0xFF0F766E).withOpacity(0.9)
+                  : Colors.grey.shade600,
+            ),
+          ),
+        ],
+      ),
       selected: isSelected,
       selectedColor: const Color(0xFF0D9488).withOpacity(0.15),
       labelStyle: TextStyle(
@@ -312,7 +385,7 @@ class _TeacherReportCardsManagementScreenState
       onSelected: (val) {
         if (val) {
           ref.read(teacherReportCardsSelectedClassIdProvider.notifier).state =
-              classId;
+              c.id;
         }
       },
     );

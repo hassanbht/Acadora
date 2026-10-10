@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
@@ -283,6 +284,33 @@ class AvailableMakeupSlotModel {
   });
 }
 
+// ─── مدل جلسه آتی کلاس جهت ثبت مرخصی ─────────────────────────────────────
+class UpcomingClassSession {
+  final String? sessionId;
+  final String classId;
+  final String courseTitle;
+  final int sessionNumber;
+  final DateTime date;
+  final String dateJalali;
+  final String dayName;
+  final String time;
+  final String? topic;
+  final String? roomName;
+
+  const UpcomingClassSession({
+    this.sessionId,
+    required this.classId,
+    required this.courseTitle,
+    required this.sessionNumber,
+    required this.date,
+    required this.dateJalali,
+    required this.dayName,
+    required this.time,
+    this.topic,
+    this.roomName,
+  });
+}
+
 // ─── مخزن مرکزی درخواست‌های مرخصی و جلسات جبرانی ─────────────────────────────
 final requestsRepositoryProvider = Provider<RequestsRepository>((ref) {
   final client = ref.watch(apiClientProvider);
@@ -457,6 +485,113 @@ class RequestsRepository extends ChangeNotifier {
       if (courseIdOrTitle.isEmpty) return true;
       return slot.courseTitle.contains(courseIdOrTitle) || slot.classId == courseIdOrTitle;
     }).toList();
+  }
+
+  /// واکشی یا تولید جلسات آتی یک کلاس برای انتخاب سریع در فرم‌های مرخصی
+  List<UpcomingClassSession> getUpcomingSessionsForClass({
+    required String classId,
+    String? courseTitle,
+    int count = 6,
+  }) {
+    final result = <UpcomingClassSession>[];
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+
+    // ۱. بررسی تطبیق با کلاس‌های موجود در AcademicRepository
+    final academicClasses = AcademicRepository.instance.classes;
+    final matchingClass = academicClasses.cast<ClassGroupItem?>().firstWhere(
+      (c) =>
+          c != null &&
+          (c.id == classId ||
+              c.title == classId ||
+              c.courseTitle == courseTitle ||
+              (courseTitle != null && c.title == courseTitle)),
+      orElse: () => null,
+    );
+
+    final title = matchingClass?.courseTitle ??
+        matchingClass?.title ??
+        courseTitle ??
+        'کلاس آموزشی';
+    final patterns = matchingClass?.schedulePatterns ??
+        const <ClassSchedulePatternModel>[];
+
+    // اگر کلاس دارای الگوهای زمان‌بندی هفتگی باشد
+    if (patterns.isNotEmpty) {
+      var currentJ = Jalali.now();
+      int sessionNum = 1;
+
+      // تلاش برای تخمین شماره جلسه بر اساس تاریخ شروع
+      if (matchingClass != null && matchingClass.startDateJalali.isNotEmpty) {
+        final startDate =
+            JalaliUtils.tryParseJalali(matchingClass.startDateJalali);
+        if (startDate != null && startDate.isBefore(now)) {
+          final diffDays = now.difference(startDate).inDays;
+          final weeklySessions = patterns.length.clamp(1, 7);
+          final passedWeeks = (diffDays / 7).floor();
+          sessionNum = (passedWeeks * weeklySessions) + 1;
+        }
+      }
+
+      int checkedDays = 0;
+      while (result.length < count && checkedDays < 70) {
+        final currentWeekDay = (currentJ.weekDay - 1) % 7; // شنبه=۰ تا جمعه=۶
+        for (final p in patterns) {
+          if (p.dayOfWeek == currentWeekDay) {
+            final dt = currentJ.toDateTime();
+            if (!dt.isBefore(todayStart)) {
+              final jalaliStr =
+                  '${JalaliUtils.toPersianDigits(currentJ.year.toString())}/${JalaliUtils.toPersianDigits(currentJ.month.toString().padLeft(2, '0'))}/${JalaliUtils.toPersianDigits(currentJ.day.toString().padLeft(2, '0'))}';
+              final timeStr = p.startTime.isNotEmpty && p.endTime.isNotEmpty
+                  ? '${p.startTime} الی ${p.endTime}'
+                  : p.startTime;
+              result.add(UpcomingClassSession(
+                classId: matchingClass?.id ?? classId,
+                courseTitle: title,
+                sessionNumber: sessionNum,
+                date: dt,
+                dateJalali: jalaliStr,
+                dayName: p.dayName.isNotEmpty
+                    ? p.dayName
+                    : JalaliUtils.weekDayNamesPersian[currentWeekDay],
+                time: timeStr,
+                roomName: p.roomName.isNotEmpty
+                    ? p.roomName
+                    : matchingClass?.roomName,
+              ));
+              sessionNum++;
+              if (result.length >= count) break;
+            }
+          }
+        }
+        currentJ = currentJ.addDays(1);
+        checkedDays++;
+      }
+    }
+
+    // اگر هیچ جلسه‌ای از روی الگو پیدا نشد، به صورت دوره‌ای برای هفته‌های آتی تولید کن
+    if (result.isEmpty) {
+      var j = Jalali.now();
+      for (int i = 0; i < count; i++) {
+        final futureJ = j.addDays(i * 7);
+        final dt = futureJ.toDateTime();
+        final weekDay = (futureJ.weekDay - 1).clamp(0, 6);
+        final jalaliStr =
+            '${JalaliUtils.toPersianDigits(futureJ.year.toString())}/${JalaliUtils.toPersianDigits(futureJ.month.toString().padLeft(2, '0'))}/${JalaliUtils.toPersianDigits(futureJ.day.toString().padLeft(2, '0'))}';
+        result.add(UpcomingClassSession(
+          classId: matchingClass?.id ?? classId,
+          courseTitle: title,
+          sessionNumber: i + 1,
+          date: dt,
+          dateJalali: jalaliStr,
+          dayName: JalaliUtils.weekDayNamesPersian[weekDay],
+          time: '۱۶:۰۰ الی ۱۸:۰۰',
+          roomName: matchingClass?.roomName ?? 'کلاس تخصصی',
+        ));
+      }
+    }
+
+    return result;
   }
 
   // ─── عملیات درخواست‌های مرخصی ─────────────────────────────────────────────

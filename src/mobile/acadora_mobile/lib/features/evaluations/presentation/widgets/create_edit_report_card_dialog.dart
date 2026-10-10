@@ -392,11 +392,94 @@ class _CreateEditReportCardDialogState
                           : classes
                               .map((c) => DropdownMenuItem<String>(
                                     value: c.id,
-                                    child: Text('${c.courseTitle} (${c.title})',
-                                        style: const TextStyle(fontSize: 13),
-                                        overflow: TextOverflow.ellipsis),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 4),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  '${c.courseTitle} (${c.title})',
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              if (c.code.isNotEmpty) ...[
+                                                const SizedBox(width: 6),
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                      horizontal: 5, vertical: 1),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.blue.shade50,
+                                                    borderRadius:
+                                                        BorderRadius.circular(4),
+                                                  ),
+                                                  child: Text(
+                                                    c.code,
+                                                    style: TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight: FontWeight.bold,
+                                                      color: Colors.blue.shade900,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Row(
+                                            children: [
+                                              const Icon(Icons.person,
+                                                  size: 13,
+                                                  color: Color(0xFF0D9488)),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                'استاد: ${c.teacherName}',
+                                                style: const TextStyle(
+                                                    fontSize: 11,
+                                                    color: Colors.black87),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              const Icon(Icons.access_time,
+                                                  size: 13,
+                                                  color: Color(0xFF0D9488)),
+                                              const SizedBox(width: 4),
+                                              Expanded(
+                                                child: Text(
+                                                  '${c.scheduleDaysFormatted} (${c.scheduleTimeFormatted})',
+                                                  style: TextStyle(
+                                                      fontSize: 11,
+                                                      color: Colors.grey.shade700),
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ))
                               .toList(),
+                      selectedItemBuilder: classes.isEmpty
+                          ? null
+                          : (context) {
+                              return classes.map((c) {
+                                return Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Text(
+                                    '${c.courseTitle} (${c.title}) • استاد: ${c.teacherName} • ${c.scheduleTimeFormatted}',
+                                    style: const TextStyle(fontSize: 12),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                );
+                              }).toList();
+                            },
                       onChanged: (val) {
                         if (val != null) {
                           setState(() {
@@ -406,6 +489,79 @@ class _CreateEditReportCardDialogState
                             _loadStudentsForClass(val);
                           });
                         }
+                      },
+                    ),
+
+                    // کارت خلاصه مشخصات کلاس انتخاب‌شده
+                    Builder(
+                      builder: (context) {
+                        final selectedClassObj = classes.where((c) => c.id == _selectedClassId).firstOrNull ??
+                            (classes.isNotEmpty ? classes.first : null);
+                        if (selectedClassObj == null) return const SizedBox.shrink();
+
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0D9488).withOpacity(0.06),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: const Color(0xFF0D9488).withOpacity(0.2)),
+                            ),
+                            child: Wrap(
+                              spacing: 14,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.person, size: 14, color: Color(0xFF0D9488)),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'استاد: ${selectedClassObj.teacherName}',
+                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                    ),
+                                  ],
+                                ),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.calendar_month, size: 14, color: Color(0xFF0D9488)),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      selectedClassObj.scheduleDaysFormatted,
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                  ],
+                                ),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.access_time, size: 14, color: Color(0xFF0D9488)),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      selectedClassObj.scheduleTimeFormatted,
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                  ],
+                                ),
+                                if (selectedClassObj.roomName.isNotEmpty)
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.meeting_room_outlined, size: 14, color: Color(0xFF0D9488)),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'اتاق: ${selectedClassObj.roomName}',
+                                        style: const TextStyle(fontSize: 11),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
                       },
                     ),
 
