@@ -26,6 +26,7 @@ class CashierSettlementModel {
   final int discrepancyRials;
   final SettlementStatus status;
   final String? managerNote;
+  final DateTime? createdAtUtc;
 
   const CashierSettlementModel({
     required this.id,
@@ -41,6 +42,7 @@ class CashierSettlementModel {
     required this.discrepancyRials,
     required this.status,
     this.managerNote,
+    this.createdAtUtc,
   });
 
   factory CashierSettlementModel.fromJson(Map<String, dynamic> json) {
@@ -63,12 +65,15 @@ class CashierSettlementModel {
     final discrepancy =
         (json['discrepancyRials'] as num?)?.toInt() ?? (actual - expected);
 
+    final rawCreated = json['createdAtUtc'] ?? json['createdAt'];
+    DateTime? createdAtUtc;
+    if (rawCreated != null) {
+      createdAtUtc = DateTime.tryParse(rawCreated.toString());
+    }
+
     String jalaliDate = json['jalaliDate']?.toString() ?? '';
-    if (jalaliDate.isEmpty && json['createdAt'] != null) {
-      try {
-        final dt = DateTime.tryParse(json['createdAt'].toString());
-        if (dt != null) jalaliDate = JalaliUtils.formatJalali(dt);
-      } catch (_) {}
+    if (jalaliDate.isEmpty && createdAtUtc != null) {
+      jalaliDate = JalaliUtils.formatJalali(createdAtUtc);
     }
 
     return CashierSettlementModel(
@@ -86,6 +91,7 @@ class CashierSettlementModel {
       discrepancyRials: discrepancy,
       status: status,
       managerNote: json['managerNote']?.toString(),
+      createdAtUtc: createdAtUtc,
     );
   }
 
@@ -99,6 +105,7 @@ class CashierSettlementModel {
         'expectedTotalRials': expectedTotalRials,
         'actualSubmittedRials': actualSubmittedRials,
         'discrepancyRials': discrepancyRials,
+        if (createdAtUtc != null) 'createdAtUtc': createdAtUtc!.toIso8601String(),
       };
 
   CashierSettlementModel copyWith({
@@ -115,6 +122,7 @@ class CashierSettlementModel {
     int? discrepancyRials,
     SettlementStatus? status,
     String? managerNote,
+    DateTime? createdAtUtc,
   }) {
     return CashierSettlementModel(
       id: id ?? this.id,
@@ -131,6 +139,7 @@ class CashierSettlementModel {
       discrepancyRials: discrepancyRials ?? this.discrepancyRials,
       status: status ?? this.status,
       managerNote: managerNote ?? this.managerNote,
+      createdAtUtc: createdAtUtc ?? this.createdAtUtc,
     );
   }
 }

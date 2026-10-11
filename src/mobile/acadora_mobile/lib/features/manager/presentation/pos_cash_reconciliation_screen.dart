@@ -125,13 +125,127 @@ class _PosCashReconciliationScreenState
                             ),
                           ),
 
+                          // Previous Settlement Information Card
+                          if (recon.lastSettlementJalali != null) ...[
+                            const SizedBox(height: 12),
+                            Card(
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                side: BorderSide(color: Colors.teal.shade200),
+                              ),
+                              color: const Color(0xFFF0FDFA),
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        const Row(
+                                          children: [
+                                            Icon(Icons.history_toggle_off, color: Color(0xFF0F766E), size: 18),
+                                            SizedBox(width: 8),
+                                            Text(
+                                              'اطلاعات آخرین تسویه شیفت ثبت‌شده',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 12,
+                                                color: Color(0xFF0F766E),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        InkWell(
+                                          onTap: () {
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute(builder: (_) => const CashierSettlementReportScreen()),
+                                            );
+                                          },
+                                          child: const Row(
+                                            children: [
+                                              Text(
+                                                'مشاهده تاریخچه تسویه‌ها',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: Color(0xFF0D9488),
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                              Icon(Icons.chevron_left, size: 16, color: Color(0xFF0D9488)),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          'زمان تسویه قبلی: ${recon.lastSettlementJalali!}',
+                                          style: TextStyle(fontSize: 11, color: Colors.grey.shade800),
+                                        ),
+                                        if (recon.lastSettlementCashier != null && recon.lastSettlementCashier!.isNotEmpty)
+                                          Text(
+                                            'مسئول: ${recon.lastSettlementCashier!}',
+                                            style: TextStyle(fontSize: 11, color: Colors.grey.shade800),
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          'مبلغ تسویه‌شده قبلی: ${JalaliUtils.toPersianDigits(JalaliUtils.formatNumber(recon.lastSettlementAmountTomans))} تومان',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFF0F766E),
+                                          ),
+                                        ),
+                                        Text(
+                                          recon.lastSettlementDiscrepancyTomans == 0
+                                              ? 'تراز بدون مغایرت (منطبق)'
+                                              : 'مغایرت: ${JalaliUtils.toPersianDigits(JalaliUtils.formatNumber(recon.lastSettlementDiscrepancyTomans.abs()))} ت (${recon.lastSettlementDiscrepancyTomans > 0 ? "مازاد" : "کسری"})',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: recon.lastSettlementDiscrepancyTomans == 0
+                                                ? Colors.green.shade700
+                                                : Colors.amber.shade900,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+
                           const SizedBox(height: 20),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text(
-                                'گزارش فروش و صندوق شیفت جاری',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'گزارش فروش و صندوق شیفت فعال جاری',
+                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    recon.lastSettlementJalali != null
+                                        ? 'مبنای محاسبه: تراکنش‌های ثبت‌شده پس از آخرین تسویه'
+                                        : 'مبنای محاسبه: کل تراکنش‌های تسویه‌نشده تا اکنون',
+                                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                                  ),
+                                ],
                               ),
                               Text(
                                 'تاریخ: ${JalaliUtils.toPersianDigits(JalaliUtils.formatJalali(DateTime.now()))}',
@@ -163,9 +277,9 @@ class _PosCashReconciliationScreenState
                                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                                         ),
                                         Text(
-                                          recon.totalPosTransactionsCount > 0
-                                              ? '${JalaliUtils.toPersianDigits(recon.totalPosTransactionsCount.toString())} تراکنش موفق بانکی ثبت‌شده'
-                                              : 'بدون تراکنش کارت‌خوان ثبت‌شده در شیفت جاری',
+                                          recon.shiftItems.where((i) => i.paymentMethod == 'pos').isNotEmpty
+                                              ? '${JalaliUtils.toPersianDigits(recon.shiftItems.where((i) => i.paymentMethod == 'pos').length.toString())} تراکنش موفق بانکی جدید در این شیفت'
+                                              : 'بدون تراکنش کارت‌خوان جدید پس از آخرین تسویه',
                                           style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                                         ),
                                       ],
@@ -208,7 +322,9 @@ class _PosCashReconciliationScreenState
                                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                                         ),
                                         Text(
-                                          'موجودی فیزیکی در صندوق منشی',
+                                          recon.shiftItems.where((i) => i.paymentMethod == 'cash').isNotEmpty
+                                              ? '${JalaliUtils.toPersianDigits(recon.shiftItems.where((i) => i.paymentMethod == 'cash').length.toString())} دریافت نقدی جدید در کشوی صندوق'
+                                              : 'بدون دریافت نقد جدید در این شیفت',
                                           style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                                         ),
                                       ],
@@ -242,9 +358,9 @@ class _PosCashReconciliationScreenState
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text('مجموع وصولی شیفت:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                  const Text('مجموع وصولی شیفت جاری:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                                   Text(
-                                    '${JalaliUtils.toPersianDigits(JalaliUtils.formatNumber(recon.totalPosAmountTomans + recon.totalCashAmountTomans))} تومان',
+                                    '${JalaliUtils.toPersianDigits(JalaliUtils.formatNumber(recon.systemTotalAmountTomans))} تومان',
                                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF0F766E)),
                                   ),
                                 ],
@@ -252,70 +368,110 @@ class _PosCashReconciliationScreenState
                             ),
                           ),
 
-                          // Discrepancy & Shift Status Summary if settled
-                          if (recon.isSettled) ...[
-                            const SizedBox(height: 16),
-                            Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: recon.discrepancyTomans == 0 ? Colors.green.shade50 : Colors.amber.shade50,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: recon.discrepancyTomans == 0 ? Colors.green.shade200 : Colors.amber.shade300,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        recon.discrepancyTomans == 0 ? Icons.check_circle : Icons.warning_amber_rounded,
-                                        color: recon.discrepancyTomans == 0 ? Colors.green.shade700 : Colors.amber.shade900,
-                                        size: 20,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          recon.discrepancyTomans == 0
-                                              ? 'تراز صندوق و کارت‌خوان کاملاً منطبق و تایید شد'
-                                              : 'مغایرت صندوق: ${JalaliUtils.toPersianDigits(JalaliUtils.formatNumber(recon.discrepancyTomans.abs()))} تومان (${recon.discrepancyTomans > 0 ? "مازاد" : "کسری"})',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 12,
-                                            color: recon.discrepancyTomans == 0 ? Colors.green.shade900 : Colors.amber.shade900,
-                                          ),
+                          // Active Shift Transactions List (if any)
+                          if (recon.shiftItems.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            Card(
+                              elevation: 1,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          'ریز فاکتورها و ثبت‌نام‌های این شیفت (${JalaliUtils.toPersianDigits(recon.shiftItems.length.toString())} مورد)',
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    'جمع رول فیزیکی POS: ${JalaliUtils.toPersianDigits(JalaliUtils.formatNumber(recon.actualPosSlipAmountTomans))} تومان • نقد شمارش‌شده: ${JalaliUtils.toPersianDigits(JalaliUtils.formatNumber(recon.actualCashCountTomans))} تومان',
-                                    style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
-                                  ),
-                                  if (recon.supervisorName != null) ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'تاییدکننده شیفت: ${recon.supervisorName!} (${recon.settledAtJalali ?? ""})',
-                                      style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+                                        const Icon(Icons.receipt_long, size: 18, color: Color(0xFF0D9488)),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    ListView.separated(
+                                      shrinkWrap: true,
+                                      physics: const NeverScrollableScrollPhysics(),
+                                      itemCount: recon.shiftItems.length,
+                                      separatorBuilder: (_, __) => Divider(height: 1, color: Colors.grey.shade200),
+                                      itemBuilder: (context, idx) {
+                                        final it = recon.shiftItems[idx];
+                                        final isPos = it.paymentMethod == 'pos';
+                                        return ListTile(
+                                          dense: true,
+                                          contentPadding: EdgeInsets.zero,
+                                          leading: CircleAvatar(
+                                            radius: 14,
+                                            backgroundColor: isPos ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                                            child: Icon(
+                                              isPos ? Icons.credit_card : Icons.payments_outlined,
+                                              size: 14,
+                                              color: isPos ? const Color(0xFF16A34A) : const Color(0xFFD97706),
+                                            ),
+                                          ),
+                                          title: Text(
+                                            it.studentName != null && it.studentName!.isNotEmpty
+                                                ? '${it.studentName!} (${it.invoiceNumber})'
+                                                : it.invoiceNumber,
+                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                          ),
+                                          subtitle: Text(
+                                            '${isPos ? "کارتخوان POS" : "نقد صندوق"} • ${it.timeJalali}',
+                                            style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+                                          ),
+                                          trailing: Text(
+                                            '${JalaliUtils.toPersianDigits(JalaliUtils.formatNumber(it.amountTomans))} تومان',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                              color: isPos ? const Color(0xFF16A34A) : const Color(0xFFD97706),
+                                            ),
+                                          ),
+                                        );
+                                      },
                                     ),
                                   ],
-                                ],
+                                ),
+                              ),
+                            ),
+                          ] else ...[
+                            const SizedBox(height: 12),
+                            Card(
+                              elevation: 0,
+                              color: Colors.grey.shade100,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: BorderSide(color: Colors.grey.shade300),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.check_circle_outline, color: Colors.green.shade700, size: 20),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        recon.lastSettlementJalali != null
+                                            ? 'کلیه تراکنش‌های قبلی در تسویه قبلی (${recon.lastSettlementJalali!}) بسته شده‌اند و تاکنون تراکنش جدیدی در این شیفت ثبت نشده است.'
+                                            : 'شیفت فعال است و هنوز تراکنش جدیدی ثبت نشده است.',
+                                        style: TextStyle(fontSize: 11, color: Colors.grey.shade800),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ],
 
                           const SizedBox(height: 24),
 
-                          // Settle Shift Action Button
+                          // Action Buttons
                           Row(
                             children: [
                               Expanded(
                                 child: OutlinedButton.icon(
-                                  onPressed: recon.isSettled
-                                      ? null
-                                      : () => _showShiftSettlementDialog(context, ref, recon),
+                                  onPressed: () => _showShiftSettlementDialog(context, ref, recon),
                                   icon: const Icon(Icons.tune, size: 18),
                                   label: const Text('مغایرت‌گیری تفصیلی', style: TextStyle(fontSize: 12)),
                                   style: OutlinedButton.styleFrom(
@@ -327,23 +483,11 @@ class _PosCashReconciliationScreenState
                               const SizedBox(width: 8),
                               Expanded(
                                 child: ElevatedButton.icon(
-                                  onPressed: recon.isSettled
-                                      ? null
-                                      : () async {
-                                          final res = await ref.read(managerControllerProvider.notifier).settleDailyShift();
-                                          if (res.isSuccess && context.mounted) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              const SnackBar(
-                                                backgroundColor: Color(0xFF10B981),
-                                                content: Text('شیفت کاری و تراکنش‌های کارت‌خوان با موفقیت تسویه و بسته شد.'),
-                                              ),
-                                            );
-                                          }
-                                        },
-                                  icon: Icon(recon.isSettled ? Icons.check_circle : Icons.lock_clock_outlined, size: 18),
-                                  label: Text(
-                                    recon.isSettled ? 'تسویه شده و شیفت بسته شد' : 'بستن شیفت و چاپ گزارش تسویه',
-                                    style: const TextStyle(fontSize: 12),
+                                  onPressed: () => _showShiftSettlementDialog(context, ref, recon),
+                                  icon: const Icon(Icons.lock_clock_outlined, size: 18),
+                                  label: const Text(
+                                    'بستن شیفت و ثبت تسویه',
+                                    style: TextStyle(fontSize: 12),
                                   ),
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: const Color(0xFF0D9488),
@@ -399,11 +543,36 @@ class _PosCashReconciliationScreenState
             ),
             content: SingleChildScrollView(
               child: SizedBox(
-                width: 440,
+                width: 460,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Shift Timeframe Info
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.teal.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.teal.shade200),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.info_outline, size: 16, color: Color(0xFF0F766E)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              recon.lastSettlementJalali != null
+                                  ? 'مبنای محاسبه شیفت جاری: از آخرین تسویه در ${recon.lastSettlementJalali!} تا اکنون'
+                                  : 'مبنای محاسبه شیفت جاری: کل تراکنش‌های تسویه‌نشده تا اکنون',
+                              style: const TextStyle(fontSize: 11, color: Color(0xFF0F766E), fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
                     // System Totals Info Box
                     Container(
                       padding: const EdgeInsets.all(12),
@@ -416,7 +585,7 @@ class _PosCashReconciliationScreenState
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text('مجموع سیستمی کارت‌خوان:', style: TextStyle(fontSize: 11)),
+                              const Text('مجموع سیستمی کارت‌خوان شیفت:', style: TextStyle(fontSize: 11)),
                               Text(
                                 '${JalaliUtils.toPersianDigits(JalaliUtils.formatNumber(recon.totalPosAmountTomans))} تومان',
                                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
@@ -427,7 +596,7 @@ class _PosCashReconciliationScreenState
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text('مجموع سیستمی نقد ثبت‌شده:', style: TextStyle(fontSize: 11)),
+                              const Text('مجموع سیستمی نقد شیفت:', style: TextStyle(fontSize: 11)),
                               Text(
                                 '${JalaliUtils.toPersianDigits(JalaliUtils.formatNumber(recon.totalCashAmountTomans))} تومان',
                                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
@@ -448,6 +617,64 @@ class _PosCashReconciliationScreenState
                         ],
                       ),
                     ),
+
+                    // Shift Breakdown in Dialog if items exist
+                    if (recon.shiftItems.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        'ریز تراکنش‌های این شیفت (${JalaliUtils.toPersianDigits(recon.shiftItems.length.toString())} مورد):',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                      ),
+                      const SizedBox(height: 6),
+                      Container(
+                        constraints: const BoxConstraints(maxHeight: 130),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Colors.grey.shade300),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: recon.shiftItems.length,
+                          separatorBuilder: (_, __) => Divider(height: 1, color: Colors.grey.shade200),
+                          itemBuilder: (context, idx) {
+                            final it = recon.shiftItems[idx];
+                            final isPos = it.paymentMethod == 'pos';
+                            return ListTile(
+                              dense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                              leading: CircleAvatar(
+                                radius: 12,
+                                backgroundColor: isPos ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                                child: Icon(
+                                  isPos ? Icons.credit_card : Icons.payments_outlined,
+                                  size: 13,
+                                  color: isPos ? const Color(0xFF16A34A) : const Color(0xFFD97706),
+                                ),
+                              ),
+                              title: Text(
+                                it.studentName != null && it.studentName!.isNotEmpty
+                                    ? '${it.studentName!} (${it.invoiceNumber})'
+                                    : it.invoiceNumber,
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                              ),
+                              subtitle: Text(
+                                '${isPos ? "کارت‌خوان" : "نقد"} • ${it.timeJalali}',
+                                style: TextStyle(fontSize: 9, color: Colors.grey.shade600),
+                              ),
+                              trailing: Text(
+                                '${JalaliUtils.toPersianDigits(JalaliUtils.formatNumber(it.amountTomans))} ت',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: isPos ? const Color(0xFF16A34A) : const Color(0xFFD97706),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+
                     const SizedBox(height: 14),
 
                     TextField(
@@ -627,7 +854,7 @@ class _PosCashReconciliationScreenState
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         backgroundColor: Color(0xFF10B981),
-                        content: Text('شیفت کاری و مغایرت‌گیری با موفقیت تسویه و ثبت گردید.'),
+                        content: Text('شیفت کاری و مغایرت‌گیری با موفقیت تسویه و در سرور ثبت گردید.'),
                       ),
                     );
                   }
@@ -654,5 +881,3 @@ class _PosCashReconciliationScreenState
     return 'کارمند اداری';
   }
 }
-
-

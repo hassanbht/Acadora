@@ -118,21 +118,12 @@ class ManagerController extends StateNotifier<ManagerState> {
     );
 
     if (result.isSuccess) {
-      final nowStr = 'تسویه شده در تاریخ ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, "0")}';
-      final updatedRecon = state.reconciliation?.copyWith(
-        isSettled: true,
-        settlementStatusJalali: 'شیفت کاری با موفقیت بسته و تسویه شد',
-        actualPosSlipAmountTomans: actualPos,
-        actualCashCountTomans: actualCash,
-        notes: notes,
-        supervisorName: supervisorName ?? 'مدیریت کشیک',
-        settledAtJalali: nowStr,
-      );
-
+      await loadAllData();
       state = state.copyWith(
         isSettledSuccess: true,
-        reconciliation: updatedRecon,
       );
+    } else {
+      state = state.copyWith(errorMessage: result.error.message);
     }
     return result;
   }

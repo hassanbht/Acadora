@@ -130,6 +130,26 @@ class ExpenseItemModel {
   }
 }
 
+class ShiftTransactionItem {
+  final String id;
+  final String invoiceNumber;
+  final String? studentName;
+  final int amountTomans;
+  final String paymentMethod; // 'pos' or 'cash'
+  final DateTime? dateTimeUtc;
+  final String timeJalali;
+
+  const ShiftTransactionItem({
+    required this.id,
+    required this.invoiceNumber,
+    this.studentName,
+    required this.amountTomans,
+    required this.paymentMethod,
+    this.dateTimeUtc,
+    required this.timeJalali,
+  });
+}
+
 class PosReconciliationModel {
   final String terminalId;
   final String? terminalTitle;
@@ -146,6 +166,14 @@ class PosReconciliationModel {
   final String settlementStatusJalali;
   final bool isSettled;
 
+  // اطلاعات آخرین تسویه ثبت‌شده قبلی (مبنای شروع شیفت فعال جاری)
+  final DateTime? lastSettlementTimeUtc;
+  final String? lastSettlementJalali;
+  final String? lastSettlementCashier;
+  final int lastSettlementAmountTomans;
+  final int lastSettlementDiscrepancyTomans;
+  final List<ShiftTransactionItem> shiftItems;
+
   PosReconciliationModel({
     required this.terminalId,
     this.terminalTitle,
@@ -161,6 +189,12 @@ class PosReconciliationModel {
     this.settledAtJalali,
     required this.settlementStatusJalali,
     required this.isSettled,
+    this.lastSettlementTimeUtc,
+    this.lastSettlementJalali,
+    this.lastSettlementCashier,
+    this.lastSettlementAmountTomans = 0,
+    this.lastSettlementDiscrepancyTomans = 0,
+    this.shiftItems = const [],
   })  : actualPosSlipAmountTomans =
             actualPosSlipAmountTomans ?? totalPosAmountTomans,
         actualCashCountTomans = actualCashCountTomans ?? totalCashAmountTomans,
@@ -189,6 +223,12 @@ class PosReconciliationModel {
     String? notes,
     String? supervisorName,
     String? settledAtJalali,
+    DateTime? lastSettlementTimeUtc,
+    String? lastSettlementJalali,
+    String? lastSettlementCashier,
+    int? lastSettlementAmountTomans,
+    int? lastSettlementDiscrepancyTomans,
+    List<ShiftTransactionItem>? shiftItems,
   }) {
     final newActualPos =
         actualPosSlipAmountTomans ?? this.actualPosSlipAmountTomans;
@@ -216,6 +256,17 @@ class PosReconciliationModel {
       settlementStatusJalali:
           settlementStatusJalali ?? this.settlementStatusJalali,
       isSettled: isSettled ?? this.isSettled,
+      lastSettlementTimeUtc:
+          lastSettlementTimeUtc ?? this.lastSettlementTimeUtc,
+      lastSettlementJalali:
+          lastSettlementJalali ?? this.lastSettlementJalali,
+      lastSettlementCashier:
+          lastSettlementCashier ?? this.lastSettlementCashier,
+      lastSettlementAmountTomans:
+          lastSettlementAmountTomans ?? this.lastSettlementAmountTomans,
+      lastSettlementDiscrepancyTomans:
+          lastSettlementDiscrepancyTomans ?? this.lastSettlementDiscrepancyTomans,
+      shiftItems: shiftItems ?? this.shiftItems,
     );
   }
 }
@@ -407,10 +458,41 @@ class ManagerRepository {
       }
     } catch (_) {}
 
-    // ۳. دریافت فاکتورها و دریافتی‌های واقعی ثبت‌شده در سیستم
-    int totalInvoicesCount = 0;
-    int invoicePosTotalTomans = 0;
-    int invoiceCashTotalTomans = 0;
+    // استخراج اطلاعات آخرین تسویه ثبت‌شده (مبنای شروع شیفت فعال جاری)
+    DateTime? lastSettlementTimeUtc;
+    String? lastSettlementJalali;
+    String? lastSettlementCashier;
+    int lastSettlementAmountTomans = 0;
+    int lastSettlementDiscrepancyTomans = 0;
+
+    if (settlements.isNotEmpty) {
+      final latest = settlements.first as Map<String, dynamic>;
+      final rawCreated = latest['createdAtUtc'] ?? latest['createdAt'];
+      if (rawCreated != null) {
+        lastSettlementTimeUtc = DateTime.tryParse(rawCreated.toString());
+      }
+      lastSettlementJalali = latest['jalaliDate']?.toString();
+      if ((lastSettlementJalali == null || lastSettlementJalali.isEmpty) && lastSettlementTimeUtc != null) {
+        final local = lastSettlementTimeUtc.toLocal();
+        lastSettlementJalali = '${JalaliUtils.formatJalali(local)} ساعت ${local.hour.toString().padLeft(2, "0")}:${local.minute.toString().padLeft(2, "0")}';
+      }
+      lastSettlementCashier = latest['cashierName']?.toString() ?? latest['staffName']?.toString();
+      final expRials = (latest['expectedTotalRials'] as num?)?.toInt() ??
+          (((latest['posAmountRials'] as num?)?.toInt() ?? 0) + ((latest['cashAmountRials'] as num?)?.toInt() ?? 0));
+      lastSettlementAmountTomans = expRials ~/ 10;
+      final discRials = (latest['discrepancyRials'] as num?)?.toInt() ?? 0;
+      lastSettlementDiscrepancyTomans = discRials ~/ 10;
+
+      if (latest['branchId'] != null && latest['branchId'].toString().isNotEmpty) {
+        terminalId = latest['branchId'].toString();
+      }
+    }
+
+    // ۳. دریافت فاکتورها و تراکنش‌های واقعی ثبت‌شده در سیستم
+    int currentShiftPosTotalTomans = 0;
+    int currentShiftCashTotalTomans = 0;
+    final List<ShiftTransactionItem> shiftItems = [];
+
     try {
       final invoicesRes = await _apiClient.get<List<dynamic>>(
         ApiEndpoints.invoices,
@@ -421,69 +503,58 @@ class ManagerRepository {
           if (item is Map<String, dynamic>) {
             final paidTomans = (item['paidAmountTomans'] as num?)?.toInt() ??
                 (((item['paidAmountRials'] as num?)?.toInt() ?? 0) ~/ 10);
-            if (paidTomans > 0) {
-              totalInvoicesCount++;
-              final method =
-                  item['paymentMethod']?.toString().toLowerCase() ?? '';
-              if (method.contains('cash') || method.contains('نقد')) {
-                invoiceCashTotalTomans += paidTomans;
-              } else {
-                invoicePosTotalTomans += paidTomans;
+            if (paidTomans <= 0) continue;
+
+            // تشخیص زمان فاکتور
+            DateTime? invTime;
+            final rawDate = item['paidAtUtc'] ?? item['updatedAtUtc'] ?? item['createdAtUtc'];
+            if (rawDate != null) {
+              invTime = DateTime.tryParse(rawDate.toString());
+            }
+
+            // فیلتر زمانی: فقط فاکتورهایی که پس از تاریخ آخرین تسویه ثبت شده‌اند در شیفت جاری محاسبه می‌شوند!
+            if (lastSettlementTimeUtc != null && invTime != null) {
+              if (!invTime.isAfter(lastSettlementTimeUtc)) {
+                continue; // تراکنش قبل از آخرین تسویه است، بنابراین قبلاً تسویه شده و نادیده گرفته می‌شود.
               }
             }
+
+            final method = item['paymentMethod']?.toString().toLowerCase() ?? '';
+            final isCash = method.contains('cash') || method.contains('نقد');
+            if (isCash) {
+              currentShiftCashTotalTomans += paidTomans;
+            } else {
+              currentShiftPosTotalTomans += paidTomans;
+            }
+
+            String timeJalali = '';
+            if (invTime != null) {
+              final local = invTime.toLocal();
+              timeJalali = '${JalaliUtils.formatJalali(local)} ساعت ${local.hour.toString().padLeft(2, "0")}:${local.minute.toString().padLeft(2, "0")}';
+            }
+
+            shiftItems.add(ShiftTransactionItem(
+              id: item['id']?.toString() ?? '',
+              invoiceNumber: item['invoiceNumber']?.toString() ?? 'فاکتور #${(item["id"]?.toString() ?? "").padRight(8).substring(0, 8)}',
+              studentName: item['studentFullName']?.toString() ?? item['studentName']?.toString(),
+              amountTomans: paidTomans,
+              paymentMethod: isCash ? 'cash' : 'pos',
+              dateTimeUtc: invTime,
+              timeJalali: timeJalali,
+            ));
           }
         }
       }
     } catch (_) {}
 
-    // ۴. استخراج مقادیر واقعی بر اساس داده‌های ذخیره‌شده
-    int finalPosTomans = 0;
-    int finalCashTomans = 0;
-    int finalPosTxCount = 0;
-    bool isSettled = false;
-    String settlementStatus = 'در انتظار ثبت تراکنش و بستن شیفت';
-    String? supervisorName;
-    String? settledAtJalali;
-    String? notes;
-    int? actualPosSlip;
-    int? actualCashCount;
-    int? discrepancy;
-
-    if (settlements.isNotEmpty) {
-      final latest = settlements.first as Map<String, dynamic>;
-      final posRials = (latest['posAmountRials'] as num?)?.toInt() ?? 0;
-      final cashRials = (latest['cashAmountRials'] as num?)?.toInt() ?? 0;
-      final submittedRials =
-          (latest['actualSubmittedRials'] as num?)?.toInt() ?? 0;
-      final discRials = (latest['discrepancyRials'] as num?)?.toInt() ?? 0;
-
-      finalPosTomans = posRials ~/ 10;
-      finalCashTomans = cashRials ~/ 10;
-      actualPosSlip =
-          submittedRials > 0 ? (submittedRials ~/ 10) : finalPosTomans;
-      discrepancy = discRials ~/ 10;
-
-      final statusStr = latest['status']?.toString().toLowerCase() ?? '';
-      isSettled = statusStr == 'approved' || statusStr == 'settled';
-      settlementStatus = isSettled
-          ? 'شیفت کاری با موفقیت بسته و تسویه شد'
-          : 'تسویه شیفت ثبت‌شده (در انتظار تایید مدیریت)';
-      supervisorName = latest['cashierName']?.toString() ??
-          latest['staffName']?.toString();
-      settledAtJalali = latest['jalaliDate']?.toString();
-      notes = latest['managerNote']?.toString();
-      if (latest['branchId'] != null &&
-          latest['branchId'].toString().isNotEmpty) {
-        terminalId = latest['branchId'].toString();
-      }
-      finalPosTxCount = finalPosTomans > 0
-          ? (totalInvoicesCount > 0 ? totalInvoicesCount : 1)
-          : 0;
-    } else if (invoicePosTotalTomans > 0 || invoiceCashTotalTomans > 0) {
-      finalPosTomans = invoicePosTotalTomans;
-      finalCashTomans = invoiceCashTotalTomans;
-      finalPosTxCount = totalInvoicesCount;
-      settlementStatus = 'در حال کار (شیفت فعال - تسویه‌نشده)';
+    final currentShiftTxCount = shiftItems.length;
+    final String settlementStatus;
+    if (currentShiftTxCount > 0) {
+      settlementStatus = 'شیفت فعال در حال کار (${JalaliUtils.toPersianDigits(currentShiftTxCount.toString())} تراکنش جدید پس از آخرین تسویه)';
+    } else if (lastSettlementJalali != null) {
+      settlementStatus = 'شیفت جاری فعال (بدون تراکنش جدید پس از تسویه در $lastSettlementJalali)';
+    } else {
+      settlementStatus = 'شیفت فعال — در انتظار ثبت تراکنش‌های کارتخوان و صندوق';
     }
 
     return Result.success(
@@ -491,17 +562,20 @@ class ManagerRepository {
         terminalId: terminalId,
         terminalTitle: terminalTitle,
         bankName: bankName,
-        totalPosTransactionsCount: finalPosTxCount,
-        totalPosAmountTomans: finalPosTomans,
-        totalCashAmountTomans: finalCashTomans,
-        actualPosSlipAmountTomans: actualPosSlip,
-        actualCashCountTomans: actualCashCount,
-        discrepancyTomans: discrepancy,
-        notes: notes,
-        supervisorName: supervisorName,
-        settledAtJalali: settledAtJalali,
+        totalPosTransactionsCount: currentShiftTxCount,
+        totalPosAmountTomans: currentShiftPosTotalTomans,
+        totalCashAmountTomans: currentShiftCashTotalTomans,
+        actualPosSlipAmountTomans: currentShiftPosTotalTomans,
+        actualCashCountTomans: currentShiftCashTotalTomans,
+        discrepancyTomans: 0,
         settlementStatusJalali: settlementStatus,
-        isSettled: isSettled,
+        isSettled: false,
+        lastSettlementTimeUtc: lastSettlementTimeUtc,
+        lastSettlementJalali: lastSettlementJalali,
+        lastSettlementCashier: lastSettlementCashier,
+        lastSettlementAmountTomans: lastSettlementAmountTomans,
+        lastSettlementDiscrepancyTomans: lastSettlementDiscrepancyTomans,
+        shiftItems: shiftItems,
       ),
     );
   }
@@ -515,7 +589,8 @@ class ManagerRepository {
     String? notes,
     String? supervisorName,
   }) async {
-    final nowJalali = JalaliUtils.formatJalali(DateTime.now());
+    final now = DateTime.now();
+    final nowJalali = '${JalaliUtils.formatJalali(now)} ساعت ${now.hour.toString().padLeft(2, "0")}:${now.minute.toString().padLeft(2, "0")}';
     final totalExpected = expectedPosAmountTomans + expectedCashAmountTomans;
     final totalActual = actualPosSlipAmountTomans + actualCashCountTomans;
     final discrepancyTomans = totalActual - totalExpected;

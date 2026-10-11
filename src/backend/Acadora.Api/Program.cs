@@ -5373,16 +5373,37 @@ finance.MapGet("/invoices", async (AppDbContext db, ITenantContext tenant, IAcce
         .OrderByDescending(i => i.CreatedAtUtc)
         .ToListAsync();
 
+    var studentIds = list.Select(i => i.StudentPersonId).Distinct().ToList();
+    var students = await db.Persons.AsNoTracking()
+        .Where(p => studentIds.Contains(p.Id))
+        .ToDictionaryAsync(p => p.Id, p => $"{p.FirstName} {p.LastName}".Trim());
+
+    var invoiceIds = list.Select(i => i.Id).ToList();
+    var verifiedPayments = await db.PaymentTransactions.AsNoTracking()
+        .Where(p => invoiceIds.Contains(p.InvoiceId) && p.Status == PaymentStatus.Verified)
+        .Select(p => new { p.InvoiceId, p.GatewayProvider, p.CreatedAtUtc })
+        .ToListAsync();
+
+    var paymentMethods = verifiedPayments
+        .OrderByDescending(p => p.CreatedAtUtc)
+        .GroupBy(p => p.InvoiceId)
+        .ToDictionary(g => g.Key, g => g.First().GatewayProvider);
+
     return Results.Ok(list.Select(i => new
     {
         id = i.Id,
         invoiceNumber = i.InvoiceNumber,
         studentPersonId = i.StudentPersonId,
+        studentFullName = students.TryGetValue(i.StudentPersonId, out var sName) ? sName : string.Empty,
         totalAmountTomans = i.TotalAmount.ToTomans(),
         paidAmountTomans = i.PaidAmount.ToTomans(),
         remainingAmountTomans = i.RemainingAmount.ToTomans(),
         status = i.Status.ToString(),
-        dueDate = i.DueDateUtc.HasValue ? i.DueDateUtc.Value.ToString("yyyy-MM-dd") : ""
+        dueDate = i.DueDateUtc.HasValue ? i.DueDateUtc.Value.ToString("yyyy-MM-dd") : "",
+        createdAtUtc = i.CreatedAtUtc,
+        updatedAtUtc = i.UpdatedAtUtc,
+        paidAtUtc = i.UpdatedAtUtc ?? i.CreatedAtUtc,
+        paymentMethod = paymentMethods.TryGetValue(i.Id, out var gw) ? gw : (i.PaidAmount.Rials > 0 ? "POS" : "")
     }));
 }).RequireCapability(AppPermissions.FinanceRead);
 
