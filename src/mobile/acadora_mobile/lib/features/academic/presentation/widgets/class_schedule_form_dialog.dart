@@ -915,9 +915,16 @@ class _ClassScheduleFormDialogState
                               horizontal: 14, vertical: 12),
                         ),
                         items: uniqueCourses.map((c) {
+                          final tInfo = _repo.getTeachersFormattedForCourse(c.id);
+                          final sInfo = _repo.getScheduleFormattedForCourse(c.id);
+                          final details = [
+                            c.code,
+                            if (tInfo.isNotEmpty) tInfo,
+                            if (sInfo.isNotEmpty) sInfo,
+                          ].join(' • ');
                           return DropdownMenuItem<String?>(
                             value: c.id,
-                            child: Text('${c.title} (${c.code})',
+                            child: Text('${c.title} ($details)',
                                 overflow: TextOverflow.ellipsis),
                           );
                         }).toList(),
@@ -957,40 +964,88 @@ class _ClassScheduleFormDialogState
                 ),
                 const SizedBox(height: 8),
 
-                // نوار خلاصه ظرفیت و شهریه مصوب دوره
+                // نوار خلاصه ظرفیت، شهریه مصوب، استاد و ساعت دوره
                 if (effectiveCourseId != null) ...[
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0D9488).withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                          color: const Color(0xFF0D9488).withOpacity(0.2)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.people_alt_outlined,
-                            size: 18, color: Color(0xFF0D9488)),
-                        const SizedBox(width: 8),
-                        Text(
-                          'ظرفیت پایه دوره: ${JalaliUtils.toPersianDigits(courseCap.toString())} نفر',
-                          style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF0D9488)),
-                        ),
-                        const Spacer(),
-                        Text(
-                          courseFee > 0
-                              ? 'شهریه مصوب: ${JalaliUtils.formatPrice(courseFee)} تومان'
-                              : 'شهریه: تعیین‌نشده',
-                          style: TextStyle(
-                              fontSize: 12, color: Colors.teal.shade900),
-                        ),
-                      ],
-                    ),
-                  ),
+                  Builder(builder: (context) {
+                    final tInfo = _repo.getTeachersFormattedForCourse(effectiveCourseId);
+                    final sInfo = _repo.getScheduleFormattedForCourse(effectiveCourseId);
+                    return Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0D9488).withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                            color: const Color(0xFF0D9488).withOpacity(0.2)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.people_alt_outlined,
+                                  size: 18, color: Color(0xFF0D9488)),
+                              const SizedBox(width: 8),
+                              Text(
+                                'ظرفیت پایه دوره: ${JalaliUtils.toPersianDigits(courseCap.toString())} نفر',
+                                style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF0D9488)),
+                              ),
+                              const Spacer(),
+                              Text(
+                                courseFee > 0
+                                    ? 'شهریه مصوب: ${JalaliUtils.formatPrice(courseFee)} تومان'
+                                    : 'شهریه: تعیین‌نشده',
+                                style: TextStyle(
+                                    fontSize: 12, color: Colors.teal.shade900),
+                              ),
+                            ],
+                          ),
+                          if (tInfo.isNotEmpty || sInfo.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 4,
+                              children: [
+                                if (tInfo.isNotEmpty)
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.person, size: 14, color: Colors.teal.shade800),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'استاد دوره: $tInfo',
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.teal.shade900),
+                                      ),
+                                    ],
+                                  ),
+                                if (sInfo.isNotEmpty)
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.access_time, size: 14, color: Colors.teal.shade800),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'زمان‌بندی: $sInfo',
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.teal.shade900),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  }),
                 ] else ...[
                   Container(
                     padding:

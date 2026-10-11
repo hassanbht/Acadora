@@ -406,10 +406,17 @@ class _QuickCreateLeadDialogState extends ConsumerState<QuickCreateLeadDialog> {
                               horizontal: 14, vertical: 12),
                         ),
                         items: availableCourses.map((c) {
+                          final tInfo = AcademicRepository.instance.getTeachersFormattedForCourse(c.id);
+                          final sInfo = AcademicRepository.instance.getScheduleFormattedForCourse(c.id);
+                          final extra = [
+                            c.code,
+                            if (tInfo.isNotEmpty) tInfo,
+                            if (sInfo.isNotEmpty) sInfo,
+                          ].join(' • ');
                           return DropdownMenuItem<String>(
                             value: c.title,
                             child: Text(
-                              '${c.title} (${c.code})',
+                              '${c.title} ($extra)',
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 13),
                             ),

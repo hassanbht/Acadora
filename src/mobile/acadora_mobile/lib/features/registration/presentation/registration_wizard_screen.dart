@@ -7,6 +7,7 @@ import '../../../core/result.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/registration_wizard_controller.dart';
 import '../data/registration_repository.dart';
+import '../../academic/data/academic_repository.dart';
 import 'online_checkout_sheet.dart';
 import 'registration_detail_screen.dart';
 
@@ -433,10 +434,11 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
     final course = s.selectedCourse;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       DropdownButtonFormField<String?>(
-        value: s.selectedBranchId,
+        value: s.selectedBranchId ?? (s.branches.length == 1 ? s.branches.first.id : null),
         decoration: InputDecoration(labelText: l.reg_branch),
         items: [
-          DropdownMenuItem<String?>(value: null, child: Text(l.reg_all_branches)),
+          if (s.branches.length > 1)
+            DropdownMenuItem<String?>(value: null, child: Text(l.reg_all_branches)),
           for (final b in s.branches) DropdownMenuItem<String?>(value: b.id, child: Text(b.name)),
         ],
         onChanged: _c.selectBranch,
@@ -444,13 +446,23 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
       if (s.courses.isEmpty && s.status != RegistrationUiStatus.loading)
         Padding(padding: const EdgeInsets.all(8), child: TextButton(onPressed: () => _c.selectBranch(s.selectedBranchId), child: Text(l.reg_retry))),
       for (final c in s.courses)
-        RadioListTile<String>(
-          value: c.id,
-          groupValue: s.selectedCourseId,
-          title: Text(c.title),
-          subtitle: c.departmentName == null ? null : Text(c.departmentName!),
-          onChanged: (_) => _c.selectCourse(c.id),
-        ),
+        Builder(builder: (context) {
+          final academicRepo = ref.read(academicRepositoryProvider);
+          final tInfo = academicRepo.getTeachersFormattedForCourse(c.id);
+          final sInfo = academicRepo.getScheduleFormattedForCourse(c.id);
+          final detailsList = [
+            if (c.departmentName != null && c.departmentName!.isNotEmpty) c.departmentName!,
+            if (tInfo.isNotEmpty) 'استاد: $tInfo',
+            if (sInfo.isNotEmpty) 'ساعت: $sInfo',
+          ];
+          return RadioListTile<String>(
+            value: c.id,
+            groupValue: s.selectedCourseId,
+            title: Text(c.title),
+            subtitle: detailsList.isEmpty ? null : Text(detailsList.join(' • ')),
+            onChanged: (_) => _c.selectCourse(c.id),
+          );
+        }),
       if (course != null && course.levels.length > 1)
         DropdownButtonFormField<String?>(
           value: s.selectedLevelId,

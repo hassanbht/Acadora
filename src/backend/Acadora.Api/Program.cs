@@ -3597,6 +3597,32 @@ classes.MapGet("/", async (Guid? branchId, Guid? courseLevelId, AppDbContext db,
         var teacherPersonIds = list.Select(c => c.TeacherPersonId).Distinct().ToList();
         var teachers = await db.Persons.AsNoTracking().Where(p => teacherPersonIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
 
+        var missingTeacherIds = teacherPersonIds.Where(id => !teachers.ContainsKey(id)).ToList();
+        if (missingTeacherIds.Count > 0)
+        {
+            var userTeachers = await db.Users.AsNoTracking()
+                .Where(u => missingTeacherIds.Contains(u.Id))
+                .Join(db.Persons.AsNoTracking(), u => u.PersonId, p => p.Id, (u, p) => new { u.Id, Person = p })
+                .ToListAsync();
+            foreach (var ut in userTeachers)
+            {
+                teachers[ut.Id] = ut.Person;
+            }
+
+            var stillMissing = missingTeacherIds.Where(id => !teachers.ContainsKey(id)).ToList();
+            if (stillMissing.Count > 0)
+            {
+                var profileTeachers = await db.TeacherProfiles.AsNoTracking()
+                    .Where(t => stillMissing.Contains(t.Id))
+                    .Join(db.Persons.AsNoTracking(), t => t.PersonId, p => p.Id, (t, p) => new { t.Id, Person = p })
+                    .ToListAsync();
+                foreach (var pt in profileTeachers)
+                {
+                    teachers[pt.Id] = pt.Person;
+                }
+            }
+        }
+
         var roomIds = list.Where(c => c.RoomId.HasValue).Select(c => c.RoomId!.Value).Distinct().ToList();
         var patternRoomIds = list
             .SelectMany(c => c.SchedulePatterns.Select(p => p.RoomId))
@@ -3631,7 +3657,7 @@ classes.MapGet("/", async (Guid? branchId, Guid? courseLevelId, AppDbContext db,
                 maxCapacity = c.MaxCapacity,
                 branchId = c.BranchId,
                 teacherPersonId = c.TeacherPersonId,
-                teacherName = teacherPerson?.FullName ?? "استاد دوره",
+                teacherName = (!string.IsNullOrWhiteSpace(teacherPerson?.FullName)) ? teacherPerson.FullName : "تعیین‌نشده",
                 roomId = c.RoomId,
                 roomName = room?.Name ?? "اتاق اصلی",
                 durationHours = c.DurationHours,

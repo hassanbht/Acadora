@@ -331,16 +331,21 @@ class _TeacherAssignmentsScreenState
                                       ],
                                     ),
                                     const SizedBox(height: 2),
-                                    Text(
-                                      'استاد: ${c.teacherName} • ${c.scheduleDaysFormatted} (${c.scheduleTimeFormatted})',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        color: isSelected
-                                            ? const Color(0xFF0F766E)
-                                                .withOpacity(0.9)
-                                            : Colors.grey.shade600,
-                                      ),
-                                    ),
+                                    Builder(builder: (context) {
+                                      final tName = (c.teacherName.isNotEmpty && c.teacherName != 'استاد دوره')
+                                          ? c.teacherName
+                                          : (ref.read(academicRepositoryProvider).teachers.where((t) => t.id == c.teacherId).firstOrNull?.fullName ?? (teacherName.isNotEmpty ? teacherName : 'تعیین نشده'));
+                                      return Text(
+                                        'استاد: $tName • ${c.scheduleDaysFormatted} (${c.scheduleTimeFormatted})',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          color: isSelected
+                                              ? const Color(0xFF0F766E)
+                                                  .withOpacity(0.9)
+                                              : Colors.grey.shade600,
+                                        ),
+                                      );
+                                    }),
                                   ],
                                 ),
                                 selected: isSelected,
@@ -603,11 +608,19 @@ class _TeacherAssignmentsScreenState
   }
 
   void _openCreateDialog(String teacherName) {
+    final selClassId = ref.read(teacherAssignmentsSelectedClassProvider);
+    final academicRepo = ref.read(academicRepositoryProvider);
+    final selClass = academicRepo.classes.where((c) => c.id == selClassId).firstOrNull;
+    final effTeacher = (teacherName.isNotEmpty && teacherName != 'استاد دوره')
+        ? teacherName
+        : (selClass != null && selClass.teacherName.isNotEmpty && selClass.teacherName != 'استاد دوره'
+            ? selClass.teacherName
+            : (academicRepo.teachers.where((t) => t.id == selClass?.teacherId).firstOrNull?.fullName ?? ''));
     showDialog(
       context: context,
       builder: (ctx) => CreateEditAssignmentDialog(
-        defaultClassId: ref.read(teacherAssignmentsSelectedClassProvider),
-        instructorName: teacherName,
+        defaultClassId: selClassId,
+        instructorName: effTeacher,
       ),
     );
   }

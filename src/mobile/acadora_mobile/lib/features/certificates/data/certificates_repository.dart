@@ -70,7 +70,7 @@ class CourseCertificateModel {
       courseHours: (json['courseHours'] is num)
           ? (json['courseHours'] as num).toInt()
           : 36,
-      instructorName: json['instructorName']?.toString() ?? 'استاد دوره',
+      instructorName: (json['instructorName']?.toString().isNotEmpty == true && json['instructorName']?.toString() != 'استاد دوره') ? json['instructorName']!.toString() : 'تعیین‌نشده',
       grade: json['grade']?.toString() ?? 'ممتاز (A+)',
       scorePercent: (json['scorePercent'] is num)
           ? (json['scorePercent'] as num).toDouble()

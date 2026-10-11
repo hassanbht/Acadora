@@ -7,6 +7,7 @@ import '../../../../core/widgets/rich_text_editor.dart';
 import '../../data/assignments_repository.dart';
 import '../../application/assignments_controller.dart';
 import '../../../academic/data/academic_repository.dart';
+import '../../../auth/application/auth_controller.dart';
 
 
 class CreateAssignmentFormState {
@@ -209,6 +210,43 @@ class _CreateEditAssignmentDialogState
     }
   }
 
+  String _resolveTeacherName(ClassGroupItem? c) {
+    if (c == null) {
+      if (widget.instructorName != null &&
+          widget.instructorName!.trim().isNotEmpty &&
+          widget.instructorName!.trim() != 'استاد دوره') {
+        return widget.instructorName!.trim();
+      }
+      return 'تعیین نشده';
+    }
+    final raw = c.teacherName.trim();
+    if (raw.isNotEmpty &&
+        raw != 'استاد دوره' &&
+        raw != 'مدرس نامشخص' &&
+        raw != 'تعیین نشده' &&
+        raw != 'تعیین‌نشده') {
+      return raw;
+    }
+    final academicRepo = ref.read(academicRepositoryProvider);
+    final matched = academicRepo.teachers.where((t) => t.id == c.teacherId).firstOrNull;
+    if (matched != null && matched.fullName.trim().isNotEmpty) {
+      return matched.fullName.trim();
+    }
+    if (c.assistantTeacherName != null && c.assistantTeacherName!.trim().isNotEmpty) {
+      return c.assistantTeacherName!.trim();
+    }
+    if (widget.instructorName != null &&
+        widget.instructorName!.trim().isNotEmpty &&
+        widget.instructorName!.trim() != 'استاد دوره') {
+      return widget.instructorName!.trim();
+    }
+    final user = ref.read(authControllerProvider).session?.user;
+    if (user != null && user.fullName.trim().isNotEmpty && user.role.toLowerCase() == 'teacher') {
+      return user.fullName.trim();
+    }
+    return 'تعیین نشده';
+  }
+
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.existingAssignment != null;
@@ -347,7 +385,7 @@ class _CreateEditAssignmentDialogState
                                                   size: 13, color: Colors.purple),
                                               const SizedBox(width: 4),
                                               Text(
-                                                'استاد: ${c.teacherName.isNotEmpty ? c.teacherName : "تعیین نشده"}',
+                                                'استاد: ${_resolveTeacherName(c)}',
                                                 style: TextStyle(
                                                     fontSize: 11,
                                                     color: Colors.grey.shade700),
@@ -377,7 +415,7 @@ class _CreateEditAssignmentDialogState
                           : (context) {
                               return academicRepo.classes.map((c) {
                                 return Text(
-                                  '${c.courseTitle} (${c.title}) • استاد: ${c.teacherName} • ${c.scheduleDaysFormatted} (${c.scheduleTimeFormatted})',
+                                  '${c.courseTitle} (${c.title}) • استاد: ${_resolveTeacherName(c)} • ${c.scheduleDaysFormatted} (${c.scheduleTimeFormatted})',
                                   style: const TextStyle(
                                       fontSize: 12, fontWeight: FontWeight.w600),
                                   overflow: TextOverflow.ellipsis,
@@ -427,7 +465,7 @@ class _CreateEditAssignmentDialogState
                                           size: 13, color: Colors.purple),
                                       const SizedBox(width: 4),
                                       Text(
-                                        'استاد مدرس: ${selectedClassObj.teacherName.isNotEmpty ? selectedClassObj.teacherName : "مشخص نشده"}',
+                                        'استاد مدرس: ${_resolveTeacherName(selectedClassObj)}',
                                         style: const TextStyle(
                                             fontSize: 11,
                                             fontWeight: FontWeight.bold,
@@ -1123,16 +1161,23 @@ class _CreateEditAssignmentDialogState
 
     try {
       final controller = ref.read(assignmentsControllerProvider.notifier);
-      final instructor = widget.instructorName ?? '';
-      final sessionNum = int.tryParse(_sessionNumCtrl.text.trim()) ?? 1;
-      final maxScore = int.tryParse(_maxScoreCtrl.text.trim()) ?? 100;
-
       final academicRepo = ref.read(academicRepositoryProvider);
       final effectiveClassId = formState.selectedClassId.trim().isNotEmpty
           ? formState.selectedClassId.trim()
           : (widget.defaultClassId != null && widget.defaultClassId!.isNotEmpty
               ? widget.defaultClassId!
               : (academicRepo.classes.isNotEmpty ? academicRepo.classes.first.id : 'cls-101'));
+      final targetClass = academicRepo.classes.where((c) => c.id == effectiveClassId).firstOrNull;
+      final resolvedInstructor = _resolveTeacherName(targetClass);
+      final instructor = (resolvedInstructor != 'تعیین نشده')
+          ? resolvedInstructor
+          : ((widget.instructorName != null &&
+                  widget.instructorName!.trim().isNotEmpty &&
+                  widget.instructorName!.trim() != 'استاد دوره')
+              ? widget.instructorName!.trim()
+              : '');
+      final sessionNum = int.tryParse(_sessionNumCtrl.text.trim()) ?? 1;
+      final maxScore = int.tryParse(_maxScoreCtrl.text.trim()) ?? 100;
 
       final effectiveCourseTitle = formState.selectedCourseTitle.trim().isNotEmpty
           ? formState.selectedCourseTitle.trim()

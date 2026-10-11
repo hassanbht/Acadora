@@ -355,6 +355,79 @@ class AcademicRepository extends ChangeNotifier {
 
   List<String> get courseTitles => _courses.map((c) => c.title).toList();
 
+  /// دریافت لیست کلاس‌های منتسب به یک دوره
+  List<ClassGroupItem> getClassesForCourse(String courseId) {
+    return _classGroups.where((c) => c.courseId == courseId).toList();
+  }
+
+  /// دریافت لیست جزئیات اجرایی (offerings) منتسب به یک دوره
+  List<CourseOfferingDetailItem> getOfferingsForCourse(String courseId) {
+    return _offerings.where((o) => o.courseId == courseId).toList();
+  }
+
+  /// دریافت اسامی یکتای اساتید و مربیان این دوره
+  String getTeachersFormattedForCourse(String courseId) {
+    final teachers = <String>{};
+    for (final c in _classGroups.where((c) => c.courseId == courseId)) {
+      final name = c.teacherName.trim();
+      if (name.isNotEmpty &&
+          name != 'استاد دوره' &&
+          name != 'مدرس نامشخص' &&
+          name != 'تعیین نشده' &&
+          name != 'تعیین‌نشده') {
+        teachers.add(name);
+      }
+      if (c.assistantTeacherName != null && c.assistantTeacherName!.trim().isNotEmpty) {
+        teachers.add('${c.assistantTeacherName!.trim()} (دستیار)');
+      }
+    }
+    for (final o in _offerings.where((o) => o.courseId == courseId)) {
+      final name = o.teacherName.trim();
+      if (name.isNotEmpty &&
+          name != 'استاد دوره' &&
+          name != 'مدرس نامشخص' &&
+          name != 'تعیین نشده' &&
+          name != 'تعیین‌نشده') {
+        teachers.add(name);
+      }
+    }
+    if (teachers.isEmpty) return 'تعیین نشده';
+    return teachers.join('، ');
+  }
+
+  /// دریافت اطلاعات کامل زمان‌بندی و ساعت تشکیل این دوره
+  String getScheduleFormattedForCourse(String courseId) {
+    final schedules = <String>{};
+    for (final c in _classGroups.where((c) => c.courseId == courseId)) {
+      if (c.schedulePatterns.isNotEmpty) {
+        schedules.add('${c.scheduleDaysFormatted} (${c.scheduleTimeFormatted})');
+      }
+    }
+    for (final o in _offerings.where((o) => o.courseId == courseId)) {
+      if (o.schedulePatterns != null && o.schedulePatterns!.isNotEmpty) {
+        final days = o.schedulePatterns!
+            .map((p) => JalaliUtils.toPersianDayName(p.dayName.isNotEmpty ? p.dayName : p.dayOfWeek))
+            .join(' و ');
+        final p = o.schedulePatterns!.first;
+        final start = JalaliUtils.toPersianDigits(p.startTime);
+        final end = JalaliUtils.toPersianDigits(p.endTime);
+        final room = p.roomName.isNotEmpty ? ' [${p.roomName}]' : '';
+        schedules.add('$days ($start الی $end$room)');
+      }
+    }
+    if (schedules.isEmpty) return 'تعیین نشده';
+    return schedules.join(' | ');
+  }
+
+  /// شرح کامل دوره شامل عنوان، کد، استاد و ساعت برگزاری جهت استفاده در لیست‌ها و دراپ‌داون‌ها
+  String getFullCourseInfoLabel(CourseItem course) {
+    final teachers = getTeachersFormattedForCourse(course.id);
+    final schedule = getScheduleFormattedForCourse(course.id);
+    final teacherPart = teachers != 'تعیین نشده' ? ' • استاد: $teachers' : '';
+    final schedulePart = schedule != 'تعیین نشده' ? ' • زمان: $schedule' : '';
+    return '${course.title} (${course.code})$teacherPart$schedulePart';
+  }
+
   void resetForTesting() {
     _teachers.clear();
     _courses.clear();
@@ -1505,7 +1578,17 @@ class AcademicRepository extends ChangeNotifier {
         final courseId = item['courseId']?.toString() ?? '';
         final courseTitle = item['courseTitle'] as String? ?? title;
         final teacherId = item['teacherPersonId']?.toString() ?? '';
-        final teacherName = item['teacherName'] as String? ?? 'استاد دوره';
+        var teacherName = (item['teacherName'] as String?)?.trim() ?? '';
+        if (teacherName.isEmpty || teacherName == 'استاد دوره' || teacherName == 'تعیین‌نشده') {
+          final matchedTeacher = _teachers.where((t) => t.id == teacherId).firstOrNull;
+          if (matchedTeacher != null && matchedTeacher.fullName.isNotEmpty) {
+            teacherName = matchedTeacher.fullName;
+          } else if (item['assistantTeacherName'] != null && (item['assistantTeacherName'] as String).trim().isNotEmpty) {
+            teacherName = (item['assistantTeacherName'] as String).trim();
+          } else {
+            teacherName = 'تعیین نشده';
+          }
+        }
         final assistantTeacherName = item['assistantTeacherName'] as String?;
         final roomName = item['roomName'] as String? ?? 'اتاق اصلی';
         final durationHours = (item['durationHours'] as num?)?.toInt() ?? 36;

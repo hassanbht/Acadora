@@ -233,7 +233,23 @@ class RegistrationWizardController extends StateNotifier<RegistrationWizardState
     final branches = await _repo.branches();
     if (!mounted) return;
     if (branches.isFailure) return _fail(branches.error);
-    state = state.copyWith(branches: branches.value, status: state.status == RegistrationUiStatus.empty ? RegistrationUiStatus.empty : RegistrationUiStatus.idle);
+    final branchList = branches.value;
+
+    // انتخاب خودکار شعبه: در صورت تک‌شعبه یا وجود شعبه مرکزی، شعبه پیش‌فرض بلافاصله ست می‌شود
+    String? defaultBranchId;
+    if (branchList.isNotEmpty) {
+      final central = branchList.where((b) => b.name.contains('مرکزی') || b.name.toLowerCase().contains('main') || b.name.toLowerCase().contains('central')).firstOrNull;
+      defaultBranchId = (branchList.length == 1) ? branchList.first.id : (central?.id ?? branchList.first.id);
+    }
+
+    state = state.copyWith(
+      branches: branchList,
+      selectedBranchId: defaultBranchId,
+      status: state.status == RegistrationUiStatus.empty ? RegistrationUiStatus.empty : RegistrationUiStatus.idle,
+    );
+
+    // بارگذاری آنی دوره‌های مربوط به شعبه انتخاب‌شده
+    await selectBranch(defaultBranchId);
   }
 
   // ── Step 1: student ──────────────────────────────────────────────────────────────────────────
@@ -267,19 +283,60 @@ class RegistrationWizardController extends StateNotifier<RegistrationWizardState
 
   // ── Step 2: branch → course/level → offering ──────────────────────────────────────────────────
   Future<void> selectBranch(String? branchId) async {
-    _changed(state.copyWith(selectedBranchId: branchId, courses: const [], classes: const [], clearClass: true, clearLevel: true, clearOffering: true));
+    String? effectiveBranchId = branchId;
+    if (effectiveBranchId == null && state.branches.isNotEmpty) {
+      if (state.branches.length == 1) {
+        effectiveBranchId = state.branches.first.id;
+      } else {
+        final central = state.branches.where((b) => b.name.contains('مرکزی') || b.name.toLowerCase().contains('main')).firstOrNull;
+        if (central != null) effectiveBranchId = central.id;
+      }
+    }
+
+    _changed(state.copyWith(selectedBranchId: effectiveBranchId, courses: const [], classes: const [], clearClass: true, clearLevel: true, clearOffering: true));
     state = state.copyWith(status: RegistrationUiStatus.loading);
-    final res = await _repo.courses(branchId: branchId);
+    final res = await _repo.courses(branchId: effectiveBranchId);
     if (!mounted) return;
     if (res.isFailure) return _fail(res.error);
     state = state.copyWith(courses: res.value, status: res.value.isEmpty ? RegistrationUiStatus.empty : RegistrationUiStatus.idle);
   }
 
   Future<void> selectCourse(String courseId, {String? levelId, String? offeringId}) async {
-    _changed(state.copyWith(selectedCourseId: courseId, selectedLevelId: levelId, clearLevel: levelId == null,
-        selectedOfferingId: offeringId, clearOffering: offeringId == null, classes: const [], clearClass: true));
+    final course = state.courses.where((c) => c.id == courseId).firstOrNull ?? state.selectedCourse;
+
+    final effLevelId = levelId ?? (course != null && course.levels.length == 1 ? course.levels.first.id : null);
+    final effOfferingId = offeringId ?? (course != null && course.offerings.length == 1 ? course.offerings.first.id : null);
+
+    // همگام‌سازی خودکار شعبه: در صورت انتخاب ارائه دارای شعبه، یا تک‌شعبه بودن سامانه
+    String? effectiveBranchId = state.selectedBranchId;
+    if (effOfferingId != null && course != null) {
+      final off = course.offerings.where((o) => o.id == effOfferingId).firstOrNull;
+      if (off != null && off.branchId.isNotEmpty) {
+        effectiveBranchId = off.branchId;
+      }
+    }
+    if (effectiveBranchId == null && state.branches.isNotEmpty) {
+      final central = state.branches.where((b) => b.name.contains('مرکزی') || b.name.toLowerCase().contains('main')).firstOrNull;
+      effectiveBranchId = (state.branches.length == 1) ? state.branches.first.id : (central?.id ?? state.branches.first.id);
+    }
+
+    _changed(state.copyWith(
+      selectedBranchId: effectiveBranchId,
+      selectedCourseId: courseId,
+      selectedLevelId: effLevelId,
+      clearLevel: effLevelId == null,
+      selectedOfferingId: effOfferingId,
+      clearOffering: effOfferingId == null,
+      classes: const [],
+      clearClass: true,
+    ));
     state = state.copyWith(status: RegistrationUiStatus.loading);
-    final res = await _repo.classes(courseId: courseId, courseLevelId: levelId, courseOfferingId: offeringId, branchId: state.selectedBranchId);
+    final res = await _repo.classes(
+      courseId: courseId,
+      courseLevelId: effLevelId,
+      courseOfferingId: effOfferingId,
+      branchId: effectiveBranchId,
+    );
     if (!mounted) return;
     if (res.isFailure) return _fail(res.error);
     state = state.copyWith(classes: res.value, status: res.value.isEmpty ? RegistrationUiStatus.empty : RegistrationUiStatus.idle);

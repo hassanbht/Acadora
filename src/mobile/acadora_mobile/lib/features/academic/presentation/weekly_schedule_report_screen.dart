@@ -1093,13 +1093,18 @@ class _WeeklyScheduleReportScreenState
                                     size: 14, color: Color(0xFF0D9488)),
                                 const SizedBox(width: 4),
                                 Expanded(
-                                  child: Text(
-                                    'استاد: ${c.teacherName}',
-                                    style: const TextStyle(
-                                        fontSize: 11, color: Colors.black87),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                                  child: Builder(builder: (context) {
+                                    final tName = (c.teacherName.isNotEmpty && c.teacherName != 'استاد دوره')
+                                        ? c.teacherName
+                                        : (_repo.teachers.where((t) => t.id == c.teacherId).firstOrNull?.fullName ?? (c.teacherName.isNotEmpty ? c.teacherName : 'تعیین‌نشده'));
+                                    return Text(
+                                      'استاد: $tName',
+                                      style: const TextStyle(
+                                          fontSize: 11, color: Colors.black87),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    );
+                                  }),
                                 ),
                                 if (c.code.isNotEmpty) ...[
                                   const SizedBox(width: 4),
@@ -1188,10 +1193,18 @@ class _WeeklyScheduleReportScreenState
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      'استاد: ${item.teacherName} • اتاق: ${item.roomName}',
-                      style: const TextStyle(color: Colors.grey, fontSize: 12),
-                    ),
+                    Builder(builder: (context) {
+                      final tName = (item.teacherName.isNotEmpty && item.teacherName != 'استاد دوره')
+                          ? item.teacherName
+                          : (_repo.teachers.where((t) => t.id == item.teacherId).firstOrNull?.fullName ?? (item.teacherName.isNotEmpty ? item.teacherName : 'تعیین‌نشده'));
+                      final asst = (item.assistantTeacherName != null && item.assistantTeacherName!.trim().isNotEmpty)
+                          ? ' (دستیار: ${item.assistantTeacherName})'
+                          : '';
+                      return Text(
+                        'استاد: $tName$asst • اتاق: ${item.roomName}',
+                        style: const TextStyle(color: Colors.grey, fontSize: 12),
+                      );
+                    }),
                   ],
                 ),
               ),

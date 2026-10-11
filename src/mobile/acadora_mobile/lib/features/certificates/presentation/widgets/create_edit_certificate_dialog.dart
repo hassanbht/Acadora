@@ -52,8 +52,11 @@ class CertificateCourseOption {
     final classPart =
         classTitle != null && classTitle!.isNotEmpty ? ' ($classTitle)' : '';
     final hoursPart = durationHours > 0 ? ' • $durationHours ساعت' : '';
+    final tName = (primaryTeacherName.isNotEmpty && primaryTeacherName != 'استاد دوره')
+        ? primaryTeacherName
+        : '';
     final teacherPart =
-        primaryTeacherName.isNotEmpty ? ' • مدرس: $primaryTeacherName' : '';
+        tName.isNotEmpty ? ' • مدرس: $tName' : '';
     return '$statusBadge $courseTitle$classPart$hoursPart$teacherPart';
   }
 }
@@ -208,7 +211,9 @@ class _CreateEditCertificateDialogState
         classId: cg.id,
         classTitle: cg.title,
         durationHours: cg.durationHours > 0 ? cg.durationHours : 36,
-        primaryTeacherName: cg.teacherName,
+        primaryTeacherName: (cg.teacherName.isNotEmpty && cg.teacherName != 'استاد دوره')
+            ? cg.teacherName
+            : (academicRepo.teachers.where((t) => t.id == cg.teacherId).firstOrNull?.fullName ?? ''),
         assistantTeacherName: cg.assistantTeacherName,
         startDateJalali: cg.startDateJalali,
         endDateJalali: cg.endDateJalali,
@@ -219,16 +224,18 @@ class _CreateEditCertificateDialogState
     // ۲. استخراج از دوره‌های عمومی در صورتی که کلاسی نداشتند
     for (final c in academicRepo.courses) {
       if (!options.any((o) => o.courseId == c.id || o.courseTitle == c.title)) {
-        String teacherName = '';
-        final offering = academicRepo.getOfferingByCourseId(c.id);
-        if (offering != null && offering.teacherName.trim().isNotEmpty) {
-          teacherName = offering.teacherName.trim();
-        } else {
-          final matchedCls = academicRepo.classes
-              .where((cg) => cg.courseId == c.id || cg.courseTitle == c.title)
-              .firstOrNull;
-          if (matchedCls != null && matchedCls.teacherName.trim().isNotEmpty) {
-            teacherName = matchedCls.teacherName.trim();
+        String teacherName = academicRepo.getTeachersFormattedForCourse(c.id);
+        if (teacherName.isEmpty || teacherName == 'استاد دوره') {
+          final offering = academicRepo.getOfferingByCourseId(c.id);
+          if (offering != null && offering.teacherName.trim().isNotEmpty && offering.teacherName != 'استاد دوره') {
+            teacherName = offering.teacherName.trim();
+          } else {
+            final matchedCls = academicRepo.classes
+                .where((cg) => cg.courseId == c.id || cg.courseTitle == c.title)
+                .firstOrNull;
+            if (matchedCls != null && matchedCls.teacherName.trim().isNotEmpty && matchedCls.teacherName != 'استاد دوره') {
+              teacherName = matchedCls.teacherName.trim();
+            }
           }
         }
 
@@ -236,7 +243,7 @@ class _CreateEditCertificateDialogState
           courseId: c.id,
           courseTitle: c.title,
           durationHours: 36,
-          primaryTeacherName: teacherName,
+          primaryTeacherName: teacherName == 'استاد دوره' ? '' : teacherName,
           isCompleted: false,
         ));
       }

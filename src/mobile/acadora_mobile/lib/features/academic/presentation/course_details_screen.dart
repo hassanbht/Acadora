@@ -287,10 +287,15 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                                 spacing: 16,
                                 runSpacing: 8,
                                 children: [
-                                  _buildInfoChip(
-                                      Icons.person,
-                                      'استاد: ${item.teacherName}',
-                                      Colors.purple),
+                                  Builder(builder: (context) {
+                                    final tName = (item.teacherName.isNotEmpty && item.teacherName != 'استاد دوره')
+                                        ? item.teacherName
+                                        : (_repo.teachers.where((t) => t.id == item.teacherId).firstOrNull?.fullName ?? (item.teacherName.isNotEmpty ? item.teacherName : 'تعیین‌نشده'));
+                                    return _buildInfoChip(
+                                        Icons.person,
+                                        'استاد: $tName',
+                                        Colors.purple);
+                                  }),
                                   if (item.assistantTeacherName != null &&
                                       item.assistantTeacherName!.trim().isNotEmpty)
                                     _buildInfoChip(
@@ -319,7 +324,7 @@ class _CourseDetailsScreenState extends ConsumerState<CourseDetailsScreen> {
                                       item.schedulePatterns!.isNotEmpty)
                                     _buildInfoChip(
                                         Icons.schedule,
-                                        'جلسات: ${item.schedulePatterns!.map((p) => JalaliUtils.toPersianDayName(p.dayName)).join("، ")}',
+                                        'جلسات: ${item.schedulePatterns!.map((p) => "${JalaliUtils.toPersianDayName(p.dayName)} (${JalaliUtils.toPersianDigits(p.startTime)} الی ${JalaliUtils.toPersianDigits(p.endTime)})").join("، ")}',
                                         Colors.deepOrange),
                                 ],
                               ),

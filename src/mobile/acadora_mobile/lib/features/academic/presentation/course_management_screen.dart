@@ -820,6 +820,149 @@ class _CourseManagementScreenState
                                   ),
                                 ],
                               ),
+                              // Teacher & Schedule information
+                              Builder(builder: (context) {
+                                final teachersFormatted =
+                                    academicRepo.getTeachersFormattedForCourse(item.id);
+                                final scheduleFormatted =
+                                    academicRepo.getScheduleFormattedForCourse(item.id);
+                                final relatedClasses =
+                                    academicRepo.getClassesForCourse(item.id);
+                                final isConfigured =
+                                    teachersFormatted != 'تعیین نشده' ||
+                                    scheduleFormatted != 'تعیین نشده';
+
+                                return Container(
+                                  margin: const EdgeInsets.only(top: 10),
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: isConfigured
+                                        ? const Color(0xFF0D9488).withOpacity(0.06)
+                                        : Colors.amber.shade50.withOpacity(0.6),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: isConfigured
+                                          ? const Color(0xFF0D9488).withOpacity(0.2)
+                                          : Colors.amber.shade200,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.person,
+                                            size: 16,
+                                            color: isConfigured
+                                                ? Colors.purple.shade700
+                                                : Colors.amber.shade800,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: RichText(
+                                              text: TextSpan(
+                                                style: const TextStyle(
+                                                    fontFamily: 'Vazirmatn',
+                                                    fontSize: 13,
+                                                    color: Colors.black87),
+                                                children: [
+                                                  const TextSpan(
+                                                    text: 'استاد / مدرس دوره: ',
+                                                    style: TextStyle(
+                                                        fontWeight: FontWeight.bold),
+                                                  ),
+                                                  TextSpan(
+                                                    text: teachersFormatted,
+                                                    style: TextStyle(
+                                                      fontWeight: isConfigured
+                                                          ? FontWeight.bold
+                                                          : FontWeight.normal,
+                                                      color: isConfigured
+                                                          ? Colors.purple.shade900
+                                                          : Colors.grey.shade700,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.access_time_filled,
+                                            size: 16,
+                                            color: isConfigured
+                                                ? const Color(0xFF0D9488)
+                                                : Colors.amber.shade800,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: RichText(
+                                              text: TextSpan(
+                                                style: const TextStyle(
+                                                    fontFamily: 'Vazirmatn',
+                                                    fontSize: 13,
+                                                    color: Colors.black87),
+                                                children: [
+                                                  const TextSpan(
+                                                    text: 'روزها و ساعت برگزاری: ',
+                                                    style: TextStyle(
+                                                        fontWeight: FontWeight.bold),
+                                                  ),
+                                                  TextSpan(
+                                                    text: scheduleFormatted,
+                                                    style: TextStyle(
+                                                      fontWeight: isConfigured
+                                                          ? FontWeight.w600
+                                                          : FontWeight.normal,
+                                                      color: isConfigured
+                                                          ? const Color(0xFF0F766E)
+                                                          : Colors.grey.shade700,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      if (relatedClasses.isNotEmpty) ...[
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          crossAxisAlignment: CrossAxisAlignment.center,
+                                          children: [
+                                            Icon(Icons.meeting_room_outlined,
+                                                size: 15, color: Colors.blueGrey.shade700),
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: Text(
+                                                'کلاس‌های دایر: ${relatedClasses.map((c) => "${c.title}${c.roomName.isNotEmpty ? ' (${c.roomName})' : ''}").join(" • ")}',
+                                                style: TextStyle(
+                                                    fontSize: 12,
+                                                    color: Colors.blueGrey.shade800),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                      if (!isConfigured) ...[
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          'برای تخصیص استاد و ساعت برگزاری، دکمه «تعریف جزئیات» را انتخاب فرمایید.',
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              color: Colors.amber.shade900),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                );
+                              }),
                               if (item.description != null &&
                                   item.description!.isNotEmpty) ...[
                                 const SizedBox(height: 8),

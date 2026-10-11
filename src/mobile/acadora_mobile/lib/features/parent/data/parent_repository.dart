@@ -85,7 +85,7 @@ class ChildCourseScheduleModel {
     return ChildCourseScheduleModel(
       courseId: json['id']?.toString() ?? json['courseId']?.toString() ?? '',
       title: json['title'] as String? ?? 'کلاس آکادمی',
-      teacherName: json['teacherName'] as String? ?? 'استاد دوره',
+      teacherName: (json['teacherName'] as String?)?.isNotEmpty == true ? (json['teacherName'] as String) : 'تعیین‌نشده',
       weeklyTime: json['startDateJalali'] != null
           ? 'شروع: ${json['startDateJalali']} • ${json['durationHours'] ?? 36} ساعت'
           : 'روزهای زوج • ۱۶:۰۰ الی ۱۸:۰۰',
