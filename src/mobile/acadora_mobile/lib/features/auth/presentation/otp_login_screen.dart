@@ -189,6 +189,10 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
                       padding: const EdgeInsets.all(4),
                       child: TabBar(
                         controller: _tabController,
+                        indicatorSize: TabBarIndicatorSize.tab,
+                        dividerColor: Colors.transparent,
+                        overlayColor: WidgetStateProperty.all(Colors.transparent),
+                        splashFactory: NoSplash.splashFactory,
                         indicator: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(12),
@@ -206,12 +210,24 @@ class _OtpLoginScreenState extends ConsumerState<OtpLoginScreen>
                             fontWeight: FontWeight.bold, fontSize: 13),
                         tabs: const [
                           Tab(
-                            icon: Icon(Icons.login, size: 18),
-                            text: ' ورود ',
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.login_rounded, size: 18),
+                                SizedBox(width: 8),
+                                Text(' ورود '),
+                              ],
+                            ),
                           ),
                           Tab(
-                            icon: Icon(Icons.person_add, size: 18),
-                            text: ' ثبت نام ',
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.person_add_rounded, size: 18),
+                                SizedBox(width: 8),
+                                Text(' ثبت نام '),
+                              ],
+                            ),
                           ),
                         ],
                       ),

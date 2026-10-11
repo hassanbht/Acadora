@@ -12,7 +12,8 @@ import 'online_checkout_sheet.dart';
 import 'registration_detail_screen.dart';
 
 /// Phase 3 — the registration wizard for reception/admin, students and guardians (same server rules for all).
-/// Logical steps: Student → Course/Offering → Class → Details → Price/Discount → Payment plan → Review.
+/// Modern Tab-View interface with separated, card-based sections:
+/// 1. Student → 2. Course/Offering → 3. Class → 4. Details → 5. Price/Discount → 6. Payment plan → 7. Review.
 /// Every amount on screen comes from the server quote/registration; business rules are never evaluated here.
 class RegistrationWizardScreen extends ConsumerStatefulWidget {
   const RegistrationWizardScreen({super.key, this.mode = RegistrationMode.staff});
@@ -23,13 +24,35 @@ class RegistrationWizardScreen extends ConsumerStatefulWidget {
   ConsumerState<RegistrationWizardScreen> createState() => _RegistrationWizardScreenState();
 }
 
-class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScreen> {
+class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
   final _search = TextEditingController();
   final _coupon = TextEditingController();
   final _referral = TextEditingController();
   final _manualAmount = TextEditingController();
   final _manualReason = TextEditingController();
   final _studentFormKey = GlobalKey<FormState>();
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: RegistrationStep.values.length, vsync: this);
+    Future.microtask(() => ref.read(registrationWizardControllerProvider.notifier).start(widget.mode));
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _search.dispose();
+    _coupon.dispose();
+    _referral.dispose();
+    _manualAmount.dispose();
+    _manualReason.dispose();
+    super.dispose();
+  }
+
+  RegistrationWizardController get _c => ref.read(registrationWizardControllerProvider.notifier);
 
   void _showWarningSnackBar(BuildContext context, String message) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -49,7 +72,7 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
         ),
         backgroundColor: Colors.red.shade800,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         duration: const Duration(seconds: 4),
       ),
     );
@@ -146,23 +169,29 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
     return true;
   }
 
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(() => ref.read(registrationWizardControllerProvider.notifier).start(widget.mode));
-  }
+  Future<void> _handleContinue() async {
+    final s = ref.read(registrationWizardControllerProvider);
+    final steps = RegistrationStep.values;
 
-  @override
-  void dispose() {
-    _search.dispose();
-    _coupon.dispose();
-    _referral.dispose();
-    _manualAmount.dispose();
-    _manualReason.dispose();
-    super.dispose();
-  }
+    if (s.step == RegistrationStep.review) {
+      await _c.submit();
+      return;
+    }
 
-  RegistrationWizardController get _c => ref.read(registrationWizardControllerProvider.notifier);
+    if (!_validateCurrentStep(context, s)) {
+      return;
+    }
+
+    final nextIndex = s.step.index + 1;
+    if (nextIndex < steps.length) {
+      final next = steps[nextIndex];
+      if (next == RegistrationStep.pricing || next == RegistrationStep.review) {
+        await _c.requestQuote();
+      }
+      _c.goTo(next);
+      _tabController.animateTo(nextIndex);
+    }
+  }
 
   String _toman(AppLocalizations l, int rials) => l.reg_amount_toman(JalaliUtils.formatNumber(rials ~/ 10));
 
@@ -171,67 +200,177 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
     return d == null ? '' : JalaliUtils.formatJalali(d.toLocal());
   }
 
+  String _stepTitle(AppLocalizations l, RegistrationStep step) => switch (step) {
+        RegistrationStep.student => l.reg_step_student,
+        RegistrationStep.course => l.reg_step_course,
+        RegistrationStep.classSelection => l.reg_step_class,
+        RegistrationStep.details => l.reg_step_details,
+        RegistrationStep.pricing => l.reg_step_pricing,
+        RegistrationStep.paymentPlan => l.reg_step_plan,
+        RegistrationStep.review => l.reg_step_review,
+      };
+
+  IconData _stepIcon(RegistrationStep step) => switch (step) {
+        RegistrationStep.student => Icons.person_rounded,
+        RegistrationStep.course => Icons.school_rounded,
+        RegistrationStep.classSelection => Icons.meeting_room_rounded,
+        RegistrationStep.details => Icons.description_rounded,
+        RegistrationStep.pricing => Icons.calculate_rounded,
+        RegistrationStep.paymentPlan => Icons.payments_rounded,
+        RegistrationStep.review => Icons.fact_check_rounded,
+      };
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
     final s = ref.watch(registrationWizardControllerProvider);
+    final steps = RegistrationStep.values;
+
+    // Listen to external controller step changes to keep TabController in sync
+    ref.listen<RegistrationWizardState>(
+      registrationWizardControllerProvider,
+      (prev, next) {
+        if (prev?.step != next.step && _tabController.index != next.step.index) {
+          _tabController.animateTo(next.step.index);
+        }
+      },
+    );
 
     if (s.status == RegistrationUiStatus.success && s.result != null) {
-      return Scaffold(appBar: AppBar(title: Text(l.reg_title)), body: _ResultView(detail: s.result!, mode: s.mode, toman: (r) => _toman(l, r), date: _date));
+      return Scaffold(
+        appBar: AppBar(title: Text(l.reg_title)),
+        body: _ResultView(
+          detail: s.result!,
+          mode: s.mode,
+          toman: (r) => _toman(l, r),
+          date: _date,
+        ),
+      );
     }
 
-    final steps = RegistrationStep.values;
+    final currentIndex = s.step.index;
+
     return Scaffold(
-      appBar: AppBar(title: Text(l.reg_title)),
+      appBar: AppBar(
+        title: Text(l.reg_title),
+        elevation: 0,
+        scrolledUnderElevation: 1,
+      ),
       body: Column(
         children: [
-          if (s.status == RegistrationUiStatus.loading || s.status == RegistrationUiStatus.submitting) const LinearProgressIndicator(),
-          if (s.error != null) _ErrorBanner(error: s.error!, status: s.status, onRetry: s.status == RegistrationUiStatus.businessError ? null : () => _c.goTo(s.step)),
+          if (s.status == RegistrationUiStatus.loading || s.status == RegistrationUiStatus.submitting)
+            const LinearProgressIndicator(minHeight: 3),
+          if (s.error != null)
+            _ErrorBanner(
+              error: s.error!,
+              status: s.status,
+              onRetry: s.status == RegistrationUiStatus.businessError ? null : () => _c.goTo(s.step),
+            ),
+
+          // Modern Step Progress & Header
+          _buildProgressHeader(context, l, s, steps),
+
+          // Scrollable Step Tabs
+          _buildStepTabBar(context, l, s, steps),
+
+          // Step Content Views
           Expanded(
-            child: Stepper(
-              currentStep: s.step.index,
-              onStepTapped: (i) {
-                if (i > s.step.index) {
-                  if (!_validateCurrentStep(context, s)) return;
-                }
-                _c.goTo(steps[i]);
-              },
-              onStepContinue: () async {
-                if (s.step == RegistrationStep.review) {
-                  await _c.submit();
-                  return;
-                }
+            child: TabBarView(
+              controller: _tabController,
+              physics: const NeverScrollableScrollPhysics(), // Disallow swiping to enforce field validation
+              children: [
+                _buildTabWrapper(_studentStep(l, s)),
+                _buildTabWrapper(_courseStep(l, s)),
+                _buildTabWrapper(_classStep(l, s)),
+                _buildTabWrapper(_detailsStep(l, s)),
+                _buildTabWrapper(_pricingStep(l, s)),
+                _buildTabWrapper(_planStep(l, s)),
+                _buildTabWrapper(_reviewStep(l, s)),
+              ],
+            ),
+          ),
+        ],
+      ),
 
-                if (!_validateCurrentStep(context, s)) {
-                  return;
-                }
+      // Fixed Modern Bottom Action Bar
+      bottomNavigationBar: _buildBottomActionBar(context, l, s, steps, currentIndex),
+    );
+  }
 
-                final next = steps[s.step.index + 1];
-                if (next == RegistrationStep.pricing || next == RegistrationStep.review) await _c.requestQuote();
-                _c.goTo(next);
-              },
-              onStepCancel: s.step.index == 0 ? null : () => _c.goTo(steps[s.step.index - 1]),
-              controlsBuilder: (context, details) => Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Row(children: [
-                  FilledButton(
-                    key: const Key('reg-wizard-continue'),
-                    onPressed: s.status == RegistrationUiStatus.submitting ? null : details.onStepContinue,
-                    child: Text(s.step == RegistrationStep.review ? l.reg_submit : l.reg_next),
+  Widget _buildTabWrapper(Widget content) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      child: content,
+    );
+  }
+
+  Widget _buildProgressHeader(
+    BuildContext context,
+    AppLocalizations l,
+    RegistrationWizardState s,
+    List<RegistrationStep> steps,
+  ) {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+    final progress = (s.step.index + 1) / steps.length;
+    final percent = ((s.step.index + 1) * 100 ~/ steps.length);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        border: Border(
+          bottom: BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.2)),
+        ),
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      'گام ${JalaliUtils.toPersianDigits('${s.step.index + 1}')} از ${JalaliUtils.toPersianDigits('${steps.length}')}',
+                      style: TextStyle(
+                        color: primary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 8),
-                  if (details.onStepCancel != null) TextButton(onPressed: details.onStepCancel, child: Text(l.reg_back)),
-                ]),
+                  Text(
+                    _stepTitle(l, s.step),
+                    style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                ],
               ),
-              steps: [
-                Step(title: Text(l.reg_step_student), isActive: s.step.index >= 0, content: _studentStep(l, s)),
-                Step(title: Text(l.reg_step_course), isActive: s.step.index >= 1, content: _courseStep(l, s)),
-                Step(title: Text(l.reg_step_class), isActive: s.step.index >= 2, content: _classStep(l, s)),
-                Step(title: Text(l.reg_step_details), isActive: s.step.index >= 3, content: _detailsStep(l, s)),
-                Step(title: Text(l.reg_step_pricing), isActive: s.step.index >= 4, content: _pricingStep(l, s)),
-                Step(title: Text(l.reg_step_plan), isActive: s.step.index >= 5, content: _planStep(l, s)),
-                Step(title: Text(l.reg_step_review), isActive: s.step.index >= 6, content: _reviewStep(l, s)),
-              ],
+              Text(
+                '${JalaliUtils.toPersianDigits('$percent')}٪ تکمیل شده',
+                style: TextStyle(
+                  color: primary,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 4,
+              backgroundColor: theme.colorScheme.outlineVariant.withValues(alpha: 0.2),
+              valueColor: AlwaysStoppedAnimation<Color>(primary),
             ),
           ),
         ],
@@ -239,352 +378,1556 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
     );
   }
 
-  // ── Step 1 ──────────────────────────────────────────────────────────────────────────────────
-  Widget _studentStep(AppLocalizations l, RegistrationWizardState s) {
-    if (s.mode == RegistrationMode.student) return ListTile(leading: const Icon(Icons.person), title: Text(l.reg_self_student));
-    if (s.mode == RegistrationMode.guardian) {
-      if (s.studentResults.isEmpty) return Text(s.status == RegistrationUiStatus.loading ? l.reg_loading : l.reg_empty);
-      return Column(children: [
-        Align(alignment: AlignmentDirectional.centerStart, child: Text(l.reg_select_child)),
-        for (final child in s.studentResults)
-          RadioListTile<String>(
-            value: child.personId,
-            groupValue: s.selectedStudent?.personId,
-            title: Text(child.fullName),
-            onChanged: (_) => _c.selectStudent(child),
-          ),
-      ]);
-    }
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SegmentedButton<bool>(
-        segments: [
-          ButtonSegment(value: false, label: Text(l.reg_existing_student), icon: const Icon(Icons.search)),
-          ButtonSegment(value: true, label: Text(l.reg_new_student), icon: const Icon(Icons.person_add)),
+  Widget _buildStepTabBar(
+    BuildContext context,
+    AppLocalizations l,
+    RegistrationWizardState s,
+    List<RegistrationStep> steps,
+  ) {
+    final theme = Theme.of(context);
+
+    return Container(
+      color: theme.colorScheme.surface,
+      child: TabBar(
+        controller: _tabController,
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        dividerColor: theme.colorScheme.outlineVariant.withValues(alpha: 0.2),
+        indicatorColor: Colors.transparent,
+        overlayColor: WidgetStateProperty.all(Colors.transparent),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        onTap: (targetIndex) async {
+          final currentIndex = s.step.index;
+          if (targetIndex > currentIndex) {
+            if (!_validateCurrentStep(context, s)) {
+              _tabController.index = currentIndex;
+              return;
+            }
+            // Sequential validation check when jumping ahead
+            for (var i = currentIndex; i < targetIndex; i++) {
+              final stepAtI = steps[i];
+              final simulatedState = s.copyWith(step: stepAtI);
+              if (!_validateCurrentStep(context, simulatedState)) {
+                _tabController.index = currentIndex;
+                return;
+              }
+            }
+          }
+
+          final targetStep = steps[targetIndex];
+          if (targetStep == RegistrationStep.pricing || targetStep == RegistrationStep.review) {
+            await _c.requestQuote();
+          }
+          _c.goTo(targetStep);
+        },
+        tabs: [
+          for (var i = 0; i < steps.length; i++)
+            _buildTabPill(
+              context: context,
+              index: i,
+              label: _stepTitle(l, steps[i]),
+              icon: _stepIcon(steps[i]),
+              isCurrent: i == s.step.index,
+              isCompleted: i < s.step.index,
+            ),
         ],
-        selected: {s.useNewStudent},
-        onSelectionChanged: (v) => _c.useNewStudent(v.first),
       ),
-      const SizedBox(height: 12),
-      if (!s.useNewStudent) ...[
-        TextField(
-          controller: _search,
-          decoration: InputDecoration(labelText: l.reg_search_student_hint, prefixIcon: const Icon(Icons.search)),
-          onSubmitted: _c.searchStudents,
+    );
+  }
+
+  Widget _buildTabPill({
+    required BuildContext context,
+    required int index,
+    required String label,
+    required IconData icon,
+    required bool isCurrent,
+    required bool isCompleted,
+  }) {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+
+    final bgColor = isCurrent
+        ? primary.withValues(alpha: 0.12)
+        : (isCompleted ? Colors.teal.withValues(alpha: 0.08) : Colors.transparent);
+    final borderColor = isCurrent
+        ? primary
+        : (isCompleted ? Colors.teal.shade300 : theme.colorScheme.outlineVariant.withValues(alpha: 0.5));
+    final textColor = isCurrent
+        ? primary
+        : (isCompleted ? Colors.teal.shade800 : theme.colorScheme.onSurfaceVariant);
+
+    return Tab(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: borderColor, width: isCurrent ? 1.5 : 1),
         ),
-        if (s.status == RegistrationUiStatus.empty) Padding(padding: const EdgeInsets.all(8), child: Text(l.reg_empty)),
-        for (final st in s.studentResults)
-          RadioListTile<String>(
-            value: st.personId,
-            groupValue: s.selectedStudent?.personId,
-            title: Text(st.fullName),
-            subtitle: Text([if (st.nationalCodeLast4 != null) '••••${st.nationalCodeLast4}', if (st.mobileLast4 != null) '•••${st.mobileLast4}'].join('  ')),
-            onChanged: (_) => _c.selectStudent(st),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 20,
+              height: 20,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isCurrent
+                    ? primary
+                    : (isCompleted ? Colors.teal : theme.colorScheme.outlineVariant.withValues(alpha: 0.8)),
+              ),
+              child: isCompleted
+                  ? const Icon(Icons.check, size: 12, color: Colors.white)
+                  : Text(
+                      JalaliUtils.toPersianDigits('${index + 1}'),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: isCurrent ? Colors.white : theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+            ),
+            const SizedBox(width: 6),
+            Icon(icon, size: 16, color: textColor),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: isCurrent ? FontWeight.bold : FontWeight.w500,
+                color: textColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomActionBar(
+    BuildContext context,
+    AppLocalizations l,
+    RegistrationWizardState s,
+    List<RegistrationStep> steps,
+    int currentIndex,
+  ) {
+    final theme = Theme.of(context);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, -3),
           ),
-      ] else ...[
-        Form(
-          key: _studentFormKey,
+        ],
+      ),
+      child: SafeArea(
+        child: Row(
+          children: [
+            if (currentIndex > 0) ...[
+              OutlinedButton.icon(
+                onPressed: () {
+                  final prev = steps[currentIndex - 1];
+                  _c.goTo(prev);
+                  _tabController.animateTo(prev.index);
+                },
+                icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                label: Text(l.reg_back),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: FilledButton(
+                key: const Key('reg-wizard-continue'),
+                onPressed: s.status == RegistrationUiStatus.submitting ? null : _handleContinue,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: s.status == RegistrationUiStatus.submitting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            s.step == RegistrationStep.review ? l.reg_submit : l.reg_next,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            s.step == RegistrationStep.review
+                                ? Icons.check_circle_rounded
+                                : Icons.arrow_forward_rounded,
+                            size: 18,
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Step 1: هنرجو (Student) ───────────────────────────────────────────────────────────────
+  Widget _studentStep(AppLocalizations l, RegistrationWizardState s) {
+    final theme = Theme.of(context);
+
+    if (s.mode == RegistrationMode.student) {
+      return Card(
+        elevation: 1,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TextFormField(
-                initialValue: s.newFirstName,
-                autovalidateMode: AutovalidateMode.onUserInteraction,
-                decoration: InputDecoration(
-                  labelText: '${l.reg_first_name} *',
-                  prefixIcon: const Icon(Icons.person_outline),
-                ),
-                validator: (v) => (v == null || v.trim().isEmpty) ? 'لطفاً نام هنرجو را وارد نمایید' : null,
-                onChanged: (v) => _c.updateNewStudent(firstName: v),
+              CircleAvatar(
+                radius: 32,
+                backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.15),
+                child: Icon(Icons.person_rounded, size: 36, color: theme.colorScheme.primary),
               ),
-              const SizedBox(height: 8),
-              TextFormField(
-                initialValue: s.newLastName,
-                autovalidateMode: AutovalidateMode.onUserInteraction,
-                decoration: InputDecoration(
-                  labelText: '${l.reg_last_name} *',
-                  prefixIcon: const Icon(Icons.person_outline),
-                ),
-                validator: (v) => (v == null || v.trim().isEmpty) ? 'لطفاً نام خانوادگی هنرجو را وارد نمایید' : null,
-                onChanged: (v) => _c.updateNewStudent(lastName: v),
+              const SizedBox(height: 12),
+              Text(
+                l.reg_self_student,
+                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
-              const SizedBox(height: 8),
-              TextFormField(
-                initialValue: s.newMobile,
-                keyboardType: TextInputType.phone,
-                autovalidateMode: AutovalidateMode.onUserInteraction,
-                inputFormatters: [
-                  const IranDigitsOnlyFormatter(maxLength: 11),
-                ],
-                decoration: InputDecoration(
-                  labelText: l.reg_mobile_optional,
-                  hintText: '۰۹۱۲۳۴۵۶۷۸۹',
-                  prefixIcon: const Icon(Icons.phone_android),
-                ),
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) return null;
-                  return JalaliUtils.validateIranianMobile(v, isRequired: false);
-                },
-                onChanged: (v) => _c.updateNewStudent(mobile: v),
+              const SizedBox(height: 6),
+              Text(
+                'اطلاعات هویتی شما به عنوان هنرجو در سیستم ثبت و اعمال خواهد شد.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
-              const SizedBox(height: 8),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(l.reg_birth_date_optional),
-                subtitle: Text(s.newBirthDateUtc == null ? '—' : JalaliUtils.formatJalali(s.newBirthDateUtc!)),
-                trailing: const Icon(Icons.calendar_month),
-                onTap: () async {
-                  final picked = await JalaliUtils.showJalaliDatePicker(context, minYear: 1320, maxYear: Jalali.now().year);
-                  if (picked == null) return;
-                  final parts = JalaliUtils.toEnglishDigits(picked).split('/').map(int.tryParse).toList();
-                  if (parts.length == 3 && parts.every((p) => p != null)) {
-                    final g = Jalali(parts[0]!, parts[1]!, parts[2]!).toDateTime();
-                    _c.updateNewStudent(birthDateUtc: DateTime.utc(g.year, g.month, g.day));
-                  }
-                },
-              ),
-              const SizedBox(height: 8),
-              TextFormField(
-                initialValue: s.newNationalCode,
-                keyboardType: TextInputType.number,
-                autovalidateMode: AutovalidateMode.onUserInteraction,
-                inputFormatters: [
-                  const IranDigitsOnlyFormatter(maxLength: 10),
-                ],
-                decoration: InputDecoration(
-                  labelText: l.reg_national_code_optional,
-                  hintText: 'کد ۱۰ رقمی کارت ملی',
-                  prefixIcon: const Icon(Icons.credit_card),
-                ),
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) return null;
-                  return JalaliUtils.validateIranianNationalCode(v, isRequired: false);
-                },
-                onChanged: (v) => _c.updateNewStudent(nationalCode: v),
-              ),
-              const SizedBox(height: 16),
-              Text(l.reg_guardian_section, style: Theme.of(context).textTheme.titleSmall),
-              Text(l.reg_guardian_hint, style: Theme.of(context).textTheme.bodySmall),
-              const SizedBox(height: 8),
-              TextFormField(
-                initialValue: s.guardianFirstName,
-                decoration: InputDecoration(
-                  labelText: l.reg_first_name,
-                  prefixIcon: const Icon(Icons.person_outline),
-                ),
-                onChanged: (v) => _c.updateGuardian(firstName: v),
-              ),
-              const SizedBox(height: 8),
-              TextFormField(
-                initialValue: s.guardianLastName,
-                decoration: InputDecoration(
-                  labelText: l.reg_last_name,
-                  prefixIcon: const Icon(Icons.person_outline),
-                ),
-                onChanged: (v) => _c.updateGuardian(lastName: v),
-              ),
-              const SizedBox(height: 8),
-              TextFormField(
-                initialValue: s.guardianMobile,
-                keyboardType: TextInputType.phone,
-                autovalidateMode: AutovalidateMode.onUserInteraction,
-                inputFormatters: [
-                  const IranDigitsOnlyFormatter(maxLength: 11),
-                ],
-                decoration: InputDecoration(
-                  labelText: l.reg_guardian_mobile,
-                  hintText: '۰۹۱۲۳۴۵۶۷۸۹',
-                  prefixIcon: const Icon(Icons.phone_android),
-                ),
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) return null;
-                  return JalaliUtils.validateIranianMobile(v, isRequired: false);
-                },
-                onChanged: (v) => _c.updateGuardian(mobile: v),
-              ),
-              const SizedBox(height: 8),
-              TextFormField(
-                key: const Key('reg-guardian-national-code'),
-                initialValue: s.guardianNationalCode,
-                keyboardType: TextInputType.number,
-                autovalidateMode: AutovalidateMode.onUserInteraction,
-                inputFormatters: [
-                  const IranDigitsOnlyFormatter(maxLength: 10),
-                ],
-                decoration: InputDecoration(
-                  labelText: l.reg_guardian_national_code_optional,
-                  prefixIcon: const Icon(Icons.credit_card),
-                ),
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) return null;
-                  return JalaliUtils.validateIranianNationalCode(v, isRequired: false);
-                },
-                onChanged: (v) => _c.updateGuardian(nationalCode: v),
-              ),
-              const SizedBox(height: 8),
-              Text(l.reg_family_login_hint, style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
         ),
-      ],
-    ]);
-  }
+      );
+    }
 
-  // ── Step 2 ──────────────────────────────────────────────────────────────────────────────────
-  Widget _courseStep(AppLocalizations l, RegistrationWizardState s) {
-    final course = s.selectedCourse;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      DropdownButtonFormField<String?>(
-        value: s.selectedBranchId ?? (s.branches.length == 1 ? s.branches.first.id : null),
-        decoration: InputDecoration(labelText: l.reg_branch),
-        items: [
-          if (s.branches.length > 1)
-            DropdownMenuItem<String?>(value: null, child: Text(l.reg_all_branches)),
-          for (final b in s.branches) DropdownMenuItem<String?>(value: b.id, child: Text(b.name)),
+    if (s.mode == RegistrationMode.guardian) {
+      if (s.studentResults.isEmpty) {
+        return Card(
+          elevation: 1,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Center(
+              child: Text(
+                s.status == RegistrationUiStatus.loading ? l.reg_loading : l.reg_empty,
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          ),
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(
+              children: [
+                Icon(Icons.family_restroom_rounded, color: theme.colorScheme.primary, size: 20),
+                const SizedBox(width: 8),
+                Text(
+                  l.reg_select_child,
+                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+          ),
+          for (final child in s.studentResults)
+            Card(
+              elevation: s.selectedStudent?.personId == child.personId ? 2 : 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(
+                  color: s.selectedStudent?.personId == child.personId
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                  width: s.selectedStudent?.personId == child.personId ? 1.5 : 1,
+                ),
+              ),
+              margin: const EdgeInsets.only(bottom: 8),
+              child: RadioListTile<String>(
+                value: child.personId,
+                groupValue: s.selectedStudent?.personId,
+                title: Text(child.fullName, style: const TextStyle(fontWeight: FontWeight.bold)),
+                secondary: CircleAvatar(
+                  backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.1),
+                  child: Icon(Icons.school_rounded, color: theme.colorScheme.primary, size: 20),
+                ),
+                onChanged: (_) => _c.selectStudent(child),
+              ),
+            ),
         ],
-        onChanged: _c.selectBranch,
-      ),
-      if (s.courses.isEmpty && s.status != RegistrationUiStatus.loading)
-        Padding(padding: const EdgeInsets.all(8), child: TextButton(onPressed: () => _c.selectBranch(s.selectedBranchId), child: Text(l.reg_retry))),
-      for (final c in s.courses)
-        Builder(builder: (context) {
-          final academicRepo = ref.read(academicRepositoryProvider);
-          final tInfo = academicRepo.getTeachersFormattedForCourse(c.id);
-          final sInfo = academicRepo.getScheduleFormattedForCourse(c.id);
-          final detailsList = [
-            if (c.departmentName != null && c.departmentName!.isNotEmpty) c.departmentName!,
-            if (tInfo.isNotEmpty) 'استاد: $tInfo',
-            if (sInfo.isNotEmpty) 'ساعت: $sInfo',
-          ];
-          return RadioListTile<String>(
-            value: c.id,
-            groupValue: s.selectedCourseId,
-            title: Text(c.title),
-            subtitle: detailsList.isEmpty ? null : Text(detailsList.join(' • ')),
-            onChanged: (_) => _c.selectCourse(c.id),
-          );
-        }),
-      if (course != null && course.levels.length > 1)
-        DropdownButtonFormField<String?>(
-          value: s.selectedLevelId,
-          decoration: InputDecoration(labelText: l.reg_level),
-          items: [
-            DropdownMenuItem<String?>(value: null, child: Text(l.reg_any)),
-            for (final lv in course.levels) DropdownMenuItem<String?>(value: lv.id, child: Text(lv.name)),
-          ],
-          onChanged: (v) => _c.selectCourse(course.id, levelId: v, offeringId: s.selectedOfferingId),
-        ),
-      if (course != null && course.offerings.isNotEmpty)
-        DropdownButtonFormField<String?>(
-          value: s.selectedOfferingId,
-          decoration: InputDecoration(labelText: l.reg_offering),
-          items: [
-            DropdownMenuItem<String?>(value: null, child: Text(l.reg_any)),
-            for (final o in course.offerings)
-              DropdownMenuItem<String?>(value: o.id, child: Text('${_date(o.startDateUtc)} — ${_toman(l, o.totalPriceRials)}')),
-          ],
-          onChanged: (v) => _c.selectCourse(course.id, levelId: s.selectedLevelId, offeringId: v),
-        ),
-    ]);
-  }
+      );
+    }
 
-  // ── Step 3 ──────────────────────────────────────────────────────────────────────────────────
-  Widget _classStep(AppLocalizations l, RegistrationWizardState s) {
-    if (s.selectedCourseId == null) return Text(l.reg_err_class_required);
-    if (s.classes.isEmpty) return Text(s.status == RegistrationUiStatus.loading ? l.reg_loading : l.reg_empty);
-    return Column(children: [
-      for (final cls in s.classes)
-        Card(
-          child: RadioListTile<String>(
-            value: cls.id,
-            groupValue: s.selectedClassId,
-            onChanged: (_) => _c.selectClass(cls.id),
-            title: Text('${cls.title} — ${cls.levelTitle}'),
-            subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(cls.branchName),
-              if (cls.teacherName != null) Text(l.reg_teacher(cls.teacherName!)),
-              if (cls.roomName != null) Text(l.reg_room(cls.roomName!)),
-              if (cls.schedule.isNotEmpty)
-                Text(cls.schedule.map((sch) => JalaliUtils.formatScheduleString(sch)).join('، ')),
-              Text('${_date(cls.startDateUtc)}${cls.endDateUtc != null ? ' – ${_date(cls.endDateUtc)}' : ''}'),
-              Text(l.reg_seats(cls.capacity, cls.availableSeats)),
-              Text(_toman(l, cls.priceRials), style: const TextStyle(fontWeight: FontWeight.bold)),
-              if (cls.isFull) Chip(label: Text(l.reg_class_full)),
-            ]),
+    // Staff Mode
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(
+                value: false,
+                label: Text(l.reg_existing_student),
+                icon: const Icon(Icons.search),
+              ),
+              ButtonSegment(
+                value: true,
+                label: Text(l.reg_new_student),
+                icon: const Icon(Icons.person_add),
+              ),
+            ],
+            selected: {s.useNewStudent},
+            onSelectionChanged: (v) => _c.useNewStudent(v.first),
           ),
         ),
-      if (s.selectedClass?.isFull == true || s.status == RegistrationUiStatus.classFull)
-        CheckboxListTile(value: s.joinWaitlistIfFull, onChanged: (v) => _c.setJoinWaitlist(v ?? false), title: Text(l.reg_join_waitlist)),
-    ]);
-  }
-
-  // ── Step 4 ──────────────────────────────────────────────────────────────────────────────────
-  Widget _detailsStep(AppLocalizations l, RegistrationWizardState s) => Column(children: [
-        if (s.selectedCourse?.requireApproval == true) ListTile(leading: const Icon(Icons.verified_user), title: Text(l.reg_approval_hint)),
-        TextFormField(initialValue: s.notes, maxLines: 2, decoration: InputDecoration(labelText: l.reg_notes), onChanged: _c.setNotes),
-      ]);
-
-  // ── Step 5 ──────────────────────────────────────────────────────────────────────────────────
-  Widget _pricingStep(AppLocalizations l, RegistrationWizardState s) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (s.selectedCourse?.allowDiscount != false) ...[
-          TextField(controller: _coupon, decoration: InputDecoration(labelText: l.reg_coupon_code), onChanged: _c.setCoupon),
-          TextField(key: const Key('reg-referral'), controller: _referral, decoration: InputDecoration(labelText: l.reg_referral_code), onChanged: _c.setReferral),
-          if (s.mode == RegistrationMode.staff) ...[
-            TextField(
-              controller: _manualAmount,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: l.reg_manual_discount),
-              onChanged: (v) => _c.setManualDiscount(int.tryParse(JalaliUtils.toEnglishDigits(v.trim())), _manualReason.text),
+        const SizedBox(height: 16),
+        if (!s.useNewStudent) ...[
+          // Search existing student
+          Card(
+            elevation: 1,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: _search,
+                    decoration: InputDecoration(
+                      labelText: l.reg_search_student_hint,
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _search.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                _search.clear();
+                                _c.searchStudents('');
+                              },
+                            )
+                          : null,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onSubmitted: _c.searchStudents,
+                    onChanged: (v) {
+                      if (v.trim().length >= 2) _c.searchStudents(v);
+                    },
+                  ),
+                  if (s.status == RegistrationUiStatus.empty)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Center(child: Text(l.reg_empty, style: theme.textTheme.bodyMedium)),
+                    ),
+                  if (s.studentResults.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text('نتایج جستجو:', style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    for (final st in s.studentResults)
+                      Card(
+                        elevation: 0,
+                        color: s.selectedStudent?.personId == st.personId
+                            ? theme.colorScheme.primary.withValues(alpha: 0.08)
+                            : theme.colorScheme.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(
+                            color: s.selectedStudent?.personId == st.personId
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        margin: const EdgeInsets.only(bottom: 6),
+                        child: RadioListTile<String>(
+                          value: st.personId,
+                          groupValue: s.selectedStudent?.personId,
+                          title: Text(st.fullName, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          subtitle: Text(
+                            [
+                              if (st.nationalCodeLast4 != null) 'کد ملی: ••••${st.nationalCodeLast4}',
+                              if (st.mobileLast4 != null) 'موبایل: •••${st.mobileLast4}',
+                            ].join('   |   '),
+                          ),
+                          onChanged: (_) => _c.selectStudent(st),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
             ),
-            TextField(
-              controller: _manualReason,
-              decoration: InputDecoration(labelText: l.reg_manual_discount_reason),
-              onChanged: (v) => _c.setManualDiscount(int.tryParse(JalaliUtils.toEnglishDigits(_manualAmount.text.trim())), v),
+          ),
+          if (s.selectedStudent != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.green.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.green.shade400),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.check_circle_rounded, color: Colors.green, size: 24),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'هنرجوی انتخاب‌شده: ${s.selectedStudent!.fullName}',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        ),
+                        Text(
+                          'شناسه: ${s.selectedStudent!.personId}',
+                          style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
-        ],
-        const SizedBox(height: 8),
-        OutlinedButton.icon(onPressed: _c.requestQuote, icon: const Icon(Icons.calculate), label: Text(l.reg_get_quote)),
-        if (s.quote != null) _QuoteView(quote: s.quote!, toman: (r) => _toman(l, r), date: _date),
-      ]);
+        ] else ...[
+          // New student registration form
+          Form(
+            key: _studentFormKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Card 1: Student Information
+                Card(
+                  elevation: 1,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.person_outline_rounded, color: theme.colorScheme.primary, size: 20),
+                            const SizedBox(width: 8),
+                            Text(
+                              'مشخصات فردی هنرجو',
+                              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          initialValue: s.newFirstName,
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
+                          decoration: InputDecoration(
+                            labelText: '${l.reg_first_name} *',
+                            prefixIcon: const Icon(Icons.person_outline),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          validator: (v) => (v == null || v.trim().isEmpty) ? 'لطفاً نام هنرجو را وارد نمایید' : null,
+                          onChanged: (v) => _c.updateNewStudent(firstName: v),
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          initialValue: s.newLastName,
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
+                          decoration: InputDecoration(
+                            labelText: '${l.reg_last_name} *',
+                            prefixIcon: const Icon(Icons.person_outline),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          validator: (v) => (v == null || v.trim().isEmpty) ? 'لطفاً نام خانوادگی هنرجو را وارد نمایید' : null,
+                          onChanged: (v) => _c.updateNewStudent(lastName: v),
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          initialValue: s.newMobile,
+                          keyboardType: TextInputType.phone,
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
+                          inputFormatters: [
+                            const IranDigitsOnlyFormatter(maxLength: 11),
+                          ],
+                          decoration: InputDecoration(
+                            labelText: l.reg_mobile_optional,
+                            hintText: '۰۹۱۲۳۴۵۶۷۸۹',
+                            prefixIcon: const Icon(Icons.phone_android),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          validator: (v) {
+                            if (v == null || v.trim().isEmpty) return null;
+                            return JalaliUtils.validateIranianMobile(v, isRequired: false);
+                          },
+                          onChanged: (v) => _c.updateNewStudent(mobile: v),
+                        ),
+                        const SizedBox(height: 12),
+                        InkWell(
+                          onTap: () async {
+                            final picked = await JalaliUtils.showJalaliDatePicker(
+                              context,
+                              minYear: 1320,
+                              maxYear: Jalali.now().year,
+                            );
+                            if (picked == null) return;
+                            final parts = JalaliUtils.toEnglishDigits(picked).split('/').map(int.tryParse).toList();
+                            if (parts.length == 3 && parts.every((p) => p != null)) {
+                              final g = Jalali(parts[0]!, parts[1]!, parts[2]!).toDateTime();
+                              _c.updateNewStudent(birthDateUtc: DateTime.utc(g.year, g.month, g.day));
+                            }
+                          },
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                            decoration: BoxDecoration(
+                              border: Border.all(color: theme.colorScheme.outlineVariant),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.calendar_month, color: Colors.grey),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        l.reg_birth_date_optional,
+                                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        s.newBirthDateUtc == null ? 'انتخاب تاریخ تولد' : JalaliUtils.formatJalali(s.newBirthDateUtc!),
+                                        style: TextStyle(
+                                          fontWeight: s.newBirthDateUtc != null ? FontWeight.bold : FontWeight.normal,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const Icon(Icons.chevron_left, color: Colors.grey),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          initialValue: s.newNationalCode,
+                          keyboardType: TextInputType.number,
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
+                          inputFormatters: [
+                            const IranDigitsOnlyFormatter(maxLength: 10),
+                          ],
+                          decoration: InputDecoration(
+                            labelText: l.reg_national_code_optional,
+                            hintText: 'کد ۱۰ رقمی کارت ملی',
+                            prefixIcon: const Icon(Icons.credit_card),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          validator: (v) {
+                            if (v == null || v.trim().isEmpty) return null;
+                            return JalaliUtils.validateIranianNationalCode(v, isRequired: false);
+                          },
+                          onChanged: (v) => _c.updateNewStudent(nationalCode: v),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
 
-  // ── Step 6 ──────────────────────────────────────────────────────────────────────────────────
-  Widget _planStep(AppLocalizations l, RegistrationWizardState s) {
-    final allowInstallment = s.selectedCourse?.allowInstallment != false;
-    return Column(children: [
-      RadioListTile<String>(value: 'Full', groupValue: s.paymentPlan, title: Text(l.reg_plan_full), onChanged: (v) => _c.setPaymentPlan(v!)),
-      if (allowInstallment)
-        RadioListTile<String>(value: 'Installments', groupValue: s.paymentPlan, title: Text(l.reg_plan_installments), onChanged: (v) => _c.setPaymentPlan(v!)),
-      if (s.paymentPlan == 'Installments')
-        DropdownButtonFormField<int>(
-          value: s.installmentCount,
-          decoration: InputDecoration(labelText: l.reg_installment_count),
-          items: [for (var i = 2; i <= 12; i++) DropdownMenuItem(value: i, child: Text(JalaliUtils.toPersianDigits('$i')))],
-          onChanged: (v) => _c.setPaymentPlan('Installments', installments: v),
-        ),
-      if (s.mode == RegistrationMode.staff)
-        RadioListTile<String>(value: 'PayLater', groupValue: s.paymentPlan, title: Text(l.reg_plan_pay_later), onChanged: (v) => _c.setPaymentPlan(v!)),
-    ]);
+                // Card 2: Guardian Information
+                Card(
+                  elevation: 1,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.family_restroom_rounded, color: theme.colorScheme.primary, size: 20),
+                            const SizedBox(width: 8),
+                            Text(
+                              l.reg_guardian_section,
+                              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          l.reg_guardian_hint,
+                          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          initialValue: s.guardianFirstName,
+                          decoration: InputDecoration(
+                            labelText: l.reg_first_name,
+                            prefixIcon: const Icon(Icons.person_outline),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          onChanged: (v) => _c.updateGuardian(firstName: v),
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          initialValue: s.guardianLastName,
+                          decoration: InputDecoration(
+                            labelText: l.reg_last_name,
+                            prefixIcon: const Icon(Icons.person_outline),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          onChanged: (v) => _c.updateGuardian(lastName: v),
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          initialValue: s.guardianMobile,
+                          keyboardType: TextInputType.phone,
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
+                          inputFormatters: [
+                            const IranDigitsOnlyFormatter(maxLength: 11),
+                          ],
+                          decoration: InputDecoration(
+                            labelText: l.reg_guardian_mobile,
+                            hintText: '۰۹۱۲۳۴۵۶۷۸۹',
+                            prefixIcon: const Icon(Icons.phone_android),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          validator: (v) {
+                            if (v == null || v.trim().isEmpty) return null;
+                            return JalaliUtils.validateIranianMobile(v, isRequired: false);
+                          },
+                          onChanged: (v) => _c.updateGuardian(mobile: v),
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          key: const Key('reg-guardian-national-code'),
+                          initialValue: s.guardianNationalCode,
+                          keyboardType: TextInputType.number,
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
+                          inputFormatters: [
+                            const IranDigitsOnlyFormatter(maxLength: 10),
+                          ],
+                          decoration: InputDecoration(
+                            labelText: l.reg_guardian_national_code_optional,
+                            prefixIcon: const Icon(Icons.credit_card),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          validator: (v) {
+                            if (v == null || v.trim().isEmpty) return null;
+                            return JalaliUtils.validateIranianNationalCode(v, isRequired: false);
+                          },
+                          onChanged: (v) => _c.updateGuardian(nationalCode: v),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Icon(Icons.info_outline, size: 16, color: theme.colorScheme.primary),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                l.reg_family_login_hint,
+                                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
   }
 
-  // ── Step 7 ──────────────────────────────────────────────────────────────────────────────────
+  // ── Step 2: دوره و سطح (Course & Offering) ────────────────────────────────────────────────
+  Widget _courseStep(AppLocalizations l, RegistrationWizardState s) {
+    final theme = Theme.of(context);
+    final course = s.selectedCourse;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Branch Selector Card
+        Card(
+          elevation: 1,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.location_on_outlined, color: theme.colorScheme.primary, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      l.reg_branch,
+                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String?>(
+                  value: s.selectedBranchId ?? (s.branches.length == 1 ? s.branches.first.id : null),
+                  decoration: InputDecoration(
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  ),
+                  items: [
+                    if (s.branches.length > 1)
+                      DropdownMenuItem<String?>(value: null, child: Text(l.reg_all_branches)),
+                    for (final b in s.branches) DropdownMenuItem<String?>(value: b.id, child: Text(b.name)),
+                  ],
+                  onChanged: _c.selectBranch,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Courses List Section
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          child: Row(
+            children: [
+              Icon(Icons.school_outlined, color: theme.colorScheme.primary, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'انتخاب دوره آموزشی',
+                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+
+        if (s.courses.isEmpty && s.status != RegistrationUiStatus.loading)
+          Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Center(
+                child: Column(
+                  children: [
+                    const Icon(Icons.sentiment_dissatisfied_outlined, size: 36, color: Colors.grey),
+                    const SizedBox(height: 8),
+                    Text(l.reg_empty, style: theme.textTheme.bodyMedium),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: () => _c.selectBranch(s.selectedBranchId),
+                      icon: const Icon(Icons.refresh),
+                      label: Text(l.reg_retry),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+        for (final c in s.courses)
+          Builder(builder: (context) {
+            final academicRepo = ref.read(academicRepositoryProvider);
+            final tInfo = academicRepo.getTeachersFormattedForCourse(c.id);
+            final sInfo = academicRepo.getScheduleFormattedForCourse(c.id);
+            final isSelected = s.selectedCourseId == c.id;
+
+            return Card(
+              elevation: isSelected ? 2 : 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(
+                  color: isSelected
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                  width: isSelected ? 1.8 : 1,
+                ),
+              ),
+              color: isSelected
+                  ? theme.colorScheme.primary.withValues(alpha: 0.05)
+                  : theme.colorScheme.surface,
+              margin: const EdgeInsets.only(bottom: 10),
+              child: RadioListTile<String>(
+                value: c.id,
+                groupValue: s.selectedCourseId,
+                title: Text(
+                  c.title,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
+                  ),
+                ),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      if (c.departmentName != null && c.departmentName!.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.5),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            c.departmentName!,
+                            style: TextStyle(fontSize: 11, color: theme.colorScheme.onSecondaryContainer),
+                          ),
+                        ),
+                      if (tInfo.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text('استاد: $tInfo', style: const TextStyle(fontSize: 11)),
+                        ),
+                      if (sInfo.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text('زمان: $sInfo', style: const TextStyle(fontSize: 11)),
+                        ),
+                    ],
+                  ),
+                ),
+                onChanged: (_) => _c.selectCourse(c.id),
+              ),
+            );
+          }),
+
+        if (course != null && course.levels.length > 1) ...[
+          const SizedBox(height: 12),
+          Card(
+            elevation: 1,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.layers_outlined, color: theme.colorScheme.primary, size: 20),
+                      const SizedBox(width: 8),
+                      Text(l.reg_level, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String?>(
+                    value: s.selectedLevelId,
+                    decoration: InputDecoration(
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    ),
+                    items: [
+                      DropdownMenuItem<String?>(value: null, child: Text(l.reg_any)),
+                      for (final lv in course.levels) DropdownMenuItem<String?>(value: lv.id, child: Text(lv.name)),
+                    ],
+                    onChanged: (v) => _c.selectCourse(course.id, levelId: v, offeringId: s.selectedOfferingId),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+
+        if (course != null && course.offerings.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Card(
+            elevation: 1,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.event_note_outlined, color: theme.colorScheme.primary, size: 20),
+                      const SizedBox(width: 8),
+                      Text(l.reg_offering, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String?>(
+                    value: s.selectedOfferingId,
+                    decoration: InputDecoration(
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    ),
+                    items: [
+                      DropdownMenuItem<String?>(value: null, child: Text(l.reg_any)),
+                      for (final o in course.offerings)
+                        DropdownMenuItem<String?>(
+                          value: o.id,
+                          child: Text('${_date(o.startDateUtc)} — ${_toman(l, o.totalPriceRials)}'),
+                        ),
+                    ],
+                    onChanged: (v) => _c.selectCourse(course.id, levelId: s.selectedLevelId, offeringId: v),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  // ── Step 3: کلاس آموزشی (Class Selection) ──────────────────────────────────────────────────
+  Widget _classStep(AppLocalizations l, RegistrationWizardState s) {
+    final theme = Theme.of(context);
+
+    if (s.selectedCourseId == null) {
+      return Card(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Center(
+            child: Column(
+              children: [
+                Icon(Icons.info_outline, size: 40, color: theme.colorScheme.primary),
+                const SizedBox(height: 12),
+                Text(l.reg_err_class_required, style: theme.textTheme.titleSmall, textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    _c.goTo(RegistrationStep.course);
+                    _tabController.animateTo(1);
+                  },
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  label: const Text('انتقال به انتخاب دوره'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (s.classes.isEmpty) {
+      return Card(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Center(
+            child: Text(
+              s.status == RegistrationUiStatus.loading ? l.reg_loading : l.reg_empty,
+              style: theme.textTheme.bodyMedium,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            'کلاس‌های فعال دوره:',
+            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+          ),
+        ),
+        for (final cls in s.classes)
+          Builder(builder: (context) {
+            final isSelected = s.selectedClassId == cls.id;
+            return Card(
+              elevation: isSelected ? 2 : 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(
+                  color: isSelected
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                  width: isSelected ? 1.8 : 1,
+                ),
+              ),
+              color: isSelected
+                  ? theme.colorScheme.primary.withValues(alpha: 0.04)
+                  : theme.colorScheme.surface,
+              margin: const EdgeInsets.only(bottom: 12),
+              child: RadioListTile<String>(
+                value: cls.id,
+                groupValue: s.selectedClassId,
+                onChanged: (_) => _c.selectClass(cls.id),
+                title: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${cls.title} — ${cls.levelTitle}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    if (cls.isFull)
+                      Chip(
+                        label: Text(l.reg_class_full, style: const TextStyle(fontSize: 10, color: Colors.white)),
+                        backgroundColor: Colors.red.shade700,
+                        padding: EdgeInsets.zero,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                  ],
+                ),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.location_on_outlined, size: 15, color: Colors.grey),
+                          const SizedBox(width: 4),
+                          Text(cls.branchName, style: const TextStyle(fontSize: 12)),
+                          if (cls.roomName != null) ...[
+                            const SizedBox(width: 8),
+                            const Text('•'),
+                            const SizedBox(width: 8),
+                            Text(l.reg_room(cls.roomName!), style: const TextStyle(fontSize: 12)),
+                          ],
+                        ],
+                      ),
+                      if (cls.teacherName != null) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const Icon(Icons.person_pin_outlined, size: 15, color: Colors.grey),
+                            const SizedBox(width: 4),
+                            Text(l.reg_teacher(cls.teacherName!), style: const TextStyle(fontSize: 12)),
+                          ],
+                        ),
+                      ],
+                      if (cls.schedule.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const Icon(Icons.access_time_rounded, size: 15, color: Colors.grey),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                cls.schedule.map((sch) => JalaliUtils.formatScheduleString(sch)).join('، '),
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(Icons.calendar_today_outlined, size: 15, color: Colors.grey),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${_date(cls.startDateUtc)}${cls.endDateUtc != null ? ' تا ${_date(cls.endDateUtc)}' : ''}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: cls.availableSeats > 0
+                                  ? Colors.green.withValues(alpha: 0.1)
+                                  : Colors.red.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              l.reg_seats(cls.capacity, cls.availableSeats),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: cls.availableSeats > 0 ? Colors.green.shade800 : Colors.red.shade800,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            _toman(l, cls.priceRials),
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+        if (s.selectedClass?.isFull == true || s.status == RegistrationUiStatus.classFull)
+          Card(
+            color: Colors.amber.shade50,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: Colors.amber.shade400),
+            ),
+            child: CheckboxListTile(
+              value: s.joinWaitlistIfFull,
+              onChanged: (v) => _c.setJoinWaitlist(v ?? false),
+              title: Text(l.reg_join_waitlist, style: TextStyle(color: Colors.amber.shade900, fontWeight: FontWeight.bold)),
+              secondary: Icon(Icons.hourglass_top_rounded, color: Colors.amber.shade800),
+            ),
+          ),
+      ],
+    );
+  }
+
+  // ── Step 4: جزئیات و یادداشت (Details & Notes) ─────────────────────────────────────────────
+  Widget _detailsStep(AppLocalizations l, RegistrationWizardState s) {
+    final theme = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (s.selectedCourse?.requireApproval == true) ...[
+          Card(
+            color: Colors.blue.shade50,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: Colors.blue.shade300),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Icon(Icons.verified_user_rounded, color: Colors.blue.shade700, size: 28),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      l.reg_approval_hint,
+                      style: TextStyle(color: Colors.blue.shade900, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+
+        Card(
+          elevation: 1,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.description_outlined, color: theme.colorScheme.primary, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      l.reg_notes,
+                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'در صورت وجود توضیحات خاص یا شرایط ویژه، در این بخش یادداشت فرمایید:',
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  initialValue: s.notes,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    hintText: 'توضیحات مربوط به ثبت‌نام هنرجو...',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onChanged: _c.setNotes,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── Step 5: شهریه و تخفیف (Pricing & Quote) ────────────────────────────────────────────────
+  Widget _pricingStep(AppLocalizations l, RegistrationWizardState s) {
+    final theme = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (s.selectedCourse?.allowDiscount != false) ...[
+          Card(
+            elevation: 1,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.discount_outlined, color: theme.colorScheme.primary, size: 20),
+                      const SizedBox(width: 8),
+                      Text('تخفیف و معرف', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _coupon,
+                    decoration: InputDecoration(
+                      labelText: l.reg_coupon_code,
+                      prefixIcon: const Icon(Icons.confirmation_number_outlined),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onChanged: _c.setCoupon,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('reg-referral'),
+                    controller: _referral,
+                    decoration: InputDecoration(
+                      labelText: l.reg_referral_code,
+                      prefixIcon: const Icon(Icons.people_outline),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onChanged: _c.setReferral,
+                  ),
+                  if (s.mode == RegistrationMode.staff) ...[
+                    const SizedBox(height: 14),
+                    const Divider(),
+                    const SizedBox(height: 8),
+                    Text(
+                      'تخفیف دستی پرسنل (اختیاری)',
+                      style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _manualAmount,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: '${l.reg_manual_discount} (ریال)',
+                        prefixIcon: const Icon(Icons.money_off_outlined),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onChanged: (v) => _c.setManualDiscount(
+                        int.tryParse(JalaliUtils.toEnglishDigits(v.trim())),
+                        _manualReason.text,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _manualReason,
+                      decoration: InputDecoration(
+                        labelText: l.reg_manual_discount_reason,
+                        prefixIcon: const Icon(Icons.edit_note_outlined),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onChanged: (v) => _c.setManualDiscount(
+                        int.tryParse(JalaliUtils.toEnglishDigits(_manualAmount.text.trim())),
+                        v,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _c.requestQuote,
+            icon: const Icon(Icons.calculate_rounded),
+            label: Text(l.reg_get_quote, style: const TextStyle(fontWeight: FontWeight.bold)),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+        ),
+
+        if (s.quote != null) ...[
+          const SizedBox(height: 16),
+          _QuoteView(quote: s.quote!, toman: (r) => _toman(l, r), date: _date),
+        ],
+      ],
+    );
+  }
+
+  // ── Step 6: شیوه پرداخت (Payment Plan) ─────────────────────────────────────────────────────
+  Widget _planStep(AppLocalizations l, RegistrationWizardState s) {
+    final theme = Theme.of(context);
+    final allowInstallment = s.selectedCourse?.allowInstallment != false;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            'شیوه پرداخت شهریه:',
+            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+          ),
+        ),
+
+        // Full Payment Card
+        Card(
+          elevation: s.paymentPlan == 'Full' ? 2 : 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(
+              color: s.paymentPlan == 'Full'
+                  ? theme.colorScheme.primary
+                  : theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+              width: s.paymentPlan == 'Full' ? 1.8 : 1,
+            ),
+          ),
+          color: s.paymentPlan == 'Full'
+              ? theme.colorScheme.primary.withValues(alpha: 0.04)
+              : theme.colorScheme.surface,
+          margin: const EdgeInsets.only(bottom: 10),
+          child: RadioListTile<String>(
+            value: 'Full',
+            groupValue: s.paymentPlan,
+            title: Text(l.reg_plan_full, style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('تسویه کامل و یکجای کل مبلغ شهریه'),
+            secondary: Icon(Icons.payment_rounded, color: theme.colorScheme.primary),
+            onChanged: (v) => _c.setPaymentPlan(v!),
+          ),
+        ),
+
+        // Installments Card
+        if (allowInstallment) ...[
+          Card(
+            elevation: s.paymentPlan == 'Installments' ? 2 : 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(
+                color: s.paymentPlan == 'Installments'
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                width: s.paymentPlan == 'Installments' ? 1.8 : 1,
+              ),
+            ),
+            color: s.paymentPlan == 'Installments'
+                ? theme.colorScheme.primary.withValues(alpha: 0.04)
+                : theme.colorScheme.surface,
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Column(
+              children: [
+                RadioListTile<String>(
+                  value: 'Installments',
+                  groupValue: s.paymentPlan,
+                  title: Text(l.reg_plan_installments, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('پرداخت بخشی به عنوان پیش‌پرداخت و مابقی در اقساط ماهانه'),
+                  secondary: Icon(Icons.calendar_month_rounded, color: theme.colorScheme.primary),
+                  onChanged: (v) => _c.setPaymentPlan(v!),
+                ),
+                if (s.paymentPlan == 'Installments')
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: DropdownButtonFormField<int>(
+                      value: s.installmentCount,
+                      decoration: InputDecoration(
+                        labelText: l.reg_installment_count,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      ),
+                      items: [
+                        for (var i = 2; i <= 12; i++)
+                          DropdownMenuItem(
+                            value: i,
+                            child: Text('${JalaliUtils.toPersianDigits('$i')} قسط'),
+                          )
+                      ],
+                      onChanged: (v) => _c.setPaymentPlan('Installments', installments: v),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+
+        // Pay Later Card (Staff Only)
+        if (s.mode == RegistrationMode.staff)
+          Card(
+            elevation: s.paymentPlan == 'PayLater' ? 2 : 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(
+                color: s.paymentPlan == 'PayLater'
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                width: s.paymentPlan == 'PayLater' ? 1.8 : 1,
+              ),
+            ),
+            color: s.paymentPlan == 'PayLater'
+                ? theme.colorScheme.primary.withValues(alpha: 0.04)
+                : theme.colorScheme.surface,
+            margin: const EdgeInsets.only(bottom: 10),
+            child: RadioListTile<String>(
+              value: 'PayLater',
+              groupValue: s.paymentPlan,
+              title: Text(l.reg_plan_pay_later, style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('ثبت درخواست ثبت‌نام و تسویه حساب مالی در آینده'),
+              secondary: const Icon(Icons.schedule_rounded, color: Colors.orange),
+              onChanged: (v) => _c.setPaymentPlan(v!),
+            ),
+          ),
+      ],
+    );
+  }
+
+  // ── Step 7: بازبینی نهایی (Review & Submit) ────────────────────────────────────────────────
   Widget _reviewStep(AppLocalizations l, RegistrationWizardState s) {
+    final theme = Theme.of(context);
     final cls = s.selectedClass;
     final studentName = s.mode == RegistrationMode.student
         ? l.reg_self_student
-        : s.useNewStudent ? '${s.newFirstName} ${s.newLastName}' : (s.selectedStudent?.fullName ?? '—');
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      ListTile(title: Text(l.reg_summary_student), subtitle: Text(studentName)),
-      if (cls != null) ...[
-        ListTile(title: Text(l.reg_course), subtitle: Text('${cls.courseTitle} — ${cls.levelTitle}')),
-        ListTile(title: Text(l.reg_step_class), subtitle: Text('${cls.title} — ${cls.branchName}${cls.teacherName != null ? '\n${l.reg_teacher(cls.teacherName!)}' : ''}')),
-        if (cls.schedule.isNotEmpty)
-          ListTile(
-            title: Text(l.reg_summary_schedule),
-            subtitle: Text(cls.schedule.map((sch) => JalaliUtils.formatScheduleString(sch)).join('، ')),
+        : s.useNewStudent
+            ? '${s.newFirstName} ${s.newLastName}'
+            : (s.selectedStudent?.fullName ?? '—');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Summary: Student
+        Card(
+          elevation: 1,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.1),
+                  child: Icon(Icons.person, color: theme.colorScheme.primary),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(l.reg_summary_student, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+                      const SizedBox(height: 2),
+                      Text(studentName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Summary: Course & Class
+        if (cls != null)
+          Card(
+            elevation: 1,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.school_outlined, color: theme.colorScheme.primary, size: 20),
+                      const SizedBox(width: 8),
+                      Text('اطلاعات دوره و کلاس', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  const Divider(height: 20),
+                  _reviewRow(l.reg_course, '${cls.courseTitle} — ${cls.levelTitle}'),
+                  const SizedBox(height: 8),
+                  _reviewRow(
+                    l.reg_step_class,
+                    '${cls.title} (${cls.branchName})${cls.teacherName != null ? '\n${l.reg_teacher(cls.teacherName!)}' : ''}',
+                  ),
+                  if (cls.schedule.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _reviewRow(
+                      l.reg_summary_schedule,
+                      cls.schedule.map((sch) => JalaliUtils.formatScheduleString(sch)).join('، '),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        const SizedBox(height: 12),
+
+        // Summary: Financial Quote
+        if (s.quote != null)
+          _QuoteView(quote: s.quote!, toman: (r) => _toman(l, r), date: _date)
+        else
+          Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Center(
+                child: TextButton.icon(
+                  onPressed: _c.requestQuote,
+                  icon: const Icon(Icons.calculate_outlined),
+                  label: Text(l.reg_get_quote),
+                ),
+              ),
+            ),
           ),
       ],
-      if (s.quote != null) _QuoteView(quote: s.quote!, toman: (r) => _toman(l, r), date: _date) else Text(l.reg_get_quote),
-    ]);
+    );
+  }
+
+  Widget _reviewRow(String label, String value) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 100,
+          child: Text(label, style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant)),
+        ),
+        Expanded(
+          child: Text(value, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+        ),
+      ],
+    );
   }
 }
 
@@ -598,30 +1941,97 @@ class _QuoteView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    Widget row(String label, int rials, {bool bold = false}) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(children: [
-            Expanded(child: Text(label)),
-            Text(toman(rials), style: TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
-          ]),
+    final theme = Theme.of(context);
+
+    Widget row(String label, int rials, {bool bold = false, Color? color}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+                    fontSize: bold ? 14 : 13,
+                    color: color,
+                  ),
+                ),
+              ),
+              Text(
+                toman(rials),
+                style: TextStyle(
+                  fontWeight: bold ? FontWeight.bold : FontWeight.w600,
+                  fontSize: bold ? 15 : 13,
+                  color: color ?? (bold ? theme.colorScheme.primary : null),
+                ),
+              ),
+            ],
+          ),
         );
+
     return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4)),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(l.reg_price_from_server, style: Theme.of(context).textTheme.bodySmall),
-          row(l.reg_base_price, quote.basePriceRials),
-          if (quote.registrationFeeRials > 0) row(l.reg_registration_fee, quote.registrationFeeRials),
-          if (quote.materialFeeRials > 0) row(l.reg_material_fee, quote.materialFeeRials),
-          if (quote.discountRials > 0) row(l.reg_discount, quote.discountRials),
-          const Divider(),
-          row(l.reg_final_amount, quote.finalAmountRials, bold: true),
-          if (quote.installments.isNotEmpty) ...[
-            row(l.reg_due_now, quote.amountDueNowRials),
-            row(l.reg_remaining, quote.remainingAfterFirstPaymentRials),
-            for (final i in quote.installments) Text(l.reg_installment_line(i.number, toman(i.amountRials), date(i.dueDateUtc))),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.receipt_long_rounded, color: theme.colorScheme.primary, size: 20),
+                const SizedBox(width: 8),
+                Text(
+                  'صورت‌حساب و پیش‌نمایش شهریه',
+                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const Spacer(),
+                Text(
+                  l.reg_price_from_server,
+                  style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+            const Divider(height: 20),
+            row(l.reg_base_price, quote.basePriceRials),
+            if (quote.registrationFeeRials > 0) row(l.reg_registration_fee, quote.registrationFeeRials),
+            if (quote.materialFeeRials > 0) row(l.reg_material_fee, quote.materialFeeRials),
+            if (quote.discountRials > 0) row(l.reg_discount, quote.discountRials, color: Colors.green.shade700),
+            const Divider(height: 20),
+            row(l.reg_final_amount, quote.finalAmountRials, bold: true),
+            if (quote.installments.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('برنامه پرداخت اقساطی:', style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6),
+                    row(l.reg_due_now, quote.amountDueNowRials),
+                    row(l.reg_remaining, quote.remainingAfterFirstPaymentRials),
+                    const Divider(height: 12),
+                    for (final i in quote.installments)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Text(
+                          l.reg_installment_line(i.number, toman(i.amountRials), date(i.dueDateUtc)),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ],
-        ]),
+        ),
       ),
     );
   }
@@ -648,39 +2058,166 @@ class _ResultView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      Icon(detail.isApproved ? Icons.check_circle : Icons.hourglass_top, size: 56, color: detail.isApproved ? Colors.green : Colors.orange),
-      Text(l.reg_success_title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
-      Text(l.reg_number(detail.registrationNumber), textAlign: TextAlign.center),
-      Chip(label: Text(_status(l))),
-      ListTile(title: Text(detail.studentName), subtitle: Text('${detail.courseTitle} — ${detail.classTitle}\n${detail.branchName}')),
-      ListTile(title: Text(l.reg_final_amount), trailing: Text(toman(detail.finalAmountRials))),
-      if (detail.invoiceNumber != null) ListTile(title: Text(l.reg_invoice_number(detail.invoiceNumber!)), trailing: Text(toman(detail.invoiceRemainingRials))),
-      for (final i in detail.installments) Text(l.reg_installment_line(i.number, toman(i.amountRials), date(i.dueDateUtc))),
-      if (detail.isPendingPayment) Card(child: ListTile(leading: const Icon(Icons.payments), title: Text(l.reg_payment_pending_hint))),
-      if (detail.isWaitlisted) Card(child: ListTile(leading: const Icon(Icons.schedule), title: Text(l.reg_waitlist_hint))),
-      if (detail.status == 'PendingApproval') Card(child: ListTile(leading: const Icon(Icons.verified_user), title: Text(l.reg_approval_hint))),
-      if (mode == RegistrationMode.staff && detail.familyLogins.isNotEmpty) FamilyLoginsCard(logins: detail.familyLogins),
-      const SizedBox(height: 12),
-      // Phase 4 (P1): the family can pay online right away (amount, gateway and result are the server's). A contract
-      // that still needs a signature is handled on the detail screen (the server refuses payment before signing).
-      if (detail.isPendingPayment && detail.invoiceId != null && mode != RegistrationMode.staff && detail.contractStatus != 'PendingSignature')
-        FilledButton.icon(
-          key: const Key('reg-result-pay'),
-          onPressed: () => OnlineCheckoutSheet.show(context, invoiceId: detail.invoiceId!, onFinished: () => ref.read(registrationWizardControllerProvider.notifier).refreshResult())
-              .then((_) => ref.read(registrationWizardControllerProvider.notifier).refreshResult()),
-          icon: const Icon(Icons.payment),
-          label: Text(l.reg_action_pay),
+    final theme = Theme.of(context);
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          elevation: 2,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                CircleAvatar(
+                  radius: 36,
+                  backgroundColor: detail.isApproved ? Colors.green.shade50 : Colors.orange.shade50,
+                  child: Icon(
+                    detail.isApproved ? Icons.check_circle_rounded : Icons.hourglass_top_rounded,
+                    size: 48,
+                    color: detail.isApproved ? Colors.green : Colors.orange,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  l.reg_success_title,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  l.reg_number(detail.registrationNumber),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Chip(
+                  label: Text(_status(l), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  backgroundColor: detail.isApproved ? Colors.green.shade100 : Colors.orange.shade100,
+                  side: BorderSide.none,
+                ),
+              ],
+            ),
+          ),
         ),
-      OutlinedButton.icon(
-        key: const Key('reg-result-details'),
-        onPressed: () => RegistrationDetailScreen.open(context, detail.id),
-        icon: const Icon(Icons.receipt_long),
-        label: Text(l.reg_open_details),
-      ),
-      const SizedBox(height: 8),
-      FilledButton(onPressed: () => ref.invalidate(registrationWizardControllerProvider), child: Text(l.reg_new_registration)),
-    ]);
+        const SizedBox(height: 12),
+
+        Card(
+          elevation: 1,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const CircleAvatar(child: Icon(Icons.person)),
+                  title: Text(detail.studentName, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text('${detail.courseTitle} — ${detail.classTitle}\n${detail.branchName}'),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l.reg_final_amount),
+                  trailing: Text(
+                    toman(detail.finalAmountRials),
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: theme.colorScheme.primary),
+                  ),
+                ),
+                if (detail.invoiceNumber != null)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(l.reg_invoice_number(detail.invoiceNumber!)),
+                    trailing: Text(toman(detail.invoiceRemainingRials), style: const TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                for (final i in detail.installments)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(l.reg_installment_line(i.number, toman(i.amountRials), date(i.dueDateUtc))),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        if (detail.isPendingPayment)
+          Card(
+            color: Colors.amber.shade50,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Colors.amber.shade300)),
+            child: ListTile(
+              leading: Icon(Icons.payments, color: Colors.amber.shade800),
+              title: Text(l.reg_payment_pending_hint, style: TextStyle(color: Colors.amber.shade900)),
+            ),
+          ),
+        if (detail.isWaitlisted)
+          Card(
+            color: Colors.blue.shade50,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Colors.blue.shade300)),
+            child: ListTile(
+              leading: Icon(Icons.schedule, color: Colors.blue.shade800),
+              title: Text(l.reg_waitlist_hint, style: TextStyle(color: Colors.blue.shade900)),
+            ),
+          ),
+        if (detail.status == 'PendingApproval')
+          Card(
+            color: Colors.purple.shade50,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Colors.purple.shade300)),
+            child: ListTile(
+              leading: Icon(Icons.verified_user, color: Colors.purple.shade800),
+              title: Text(l.reg_approval_hint, style: TextStyle(color: Colors.purple.shade900)),
+            ),
+          ),
+
+        if (mode == RegistrationMode.staff && detail.familyLogins.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          FamilyLoginsCard(logins: detail.familyLogins),
+        ],
+
+        const SizedBox(height: 16),
+        if (detail.isPendingPayment && detail.invoiceId != null && mode != RegistrationMode.staff && detail.contractStatus != 'PendingSignature')
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: FilledButton.icon(
+              key: const Key('reg-result-pay'),
+              onPressed: () => OnlineCheckoutSheet.show(
+                context,
+                invoiceId: detail.invoiceId!,
+                onFinished: () => ref.read(registrationWizardControllerProvider.notifier).refreshResult(),
+              ).then((_) => ref.read(registrationWizardControllerProvider.notifier).refreshResult()),
+              icon: const Icon(Icons.payment),
+              label: Text(l.reg_action_pay),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ),
+        OutlinedButton.icon(
+          key: const Key('reg-result-details'),
+          onPressed: () => RegistrationDetailScreen.open(context, detail.id),
+          icon: const Icon(Icons.receipt_long),
+          label: Text(l.reg_open_details),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        const SizedBox(height: 10),
+        FilledButton.tonal(
+          onPressed: () => ref.invalidate(registrationWizardControllerProvider),
+          child: Text(l.reg_new_registration),
+        ),
+      ],
+    );
   }
 }
 
@@ -697,30 +2234,55 @@ class FamilyLoginsCard extends StatelessWidget {
     final theme = Theme.of(context);
     return Card(
       key: const Key('reg-family-logins'),
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const Icon(Icons.key),
-            const SizedBox(width: 8),
-            Expanded(child: Text(l.reg_family_logins_title, style: theme.textTheme.titleSmall)),
-          ]),
-          const SizedBox(height: 8),
-          for (final login in logins)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(login.isGuardian ? Icons.family_restroom : Icons.school),
-              title: Text('${login.isGuardian ? l.reg_family_login_guardian : l.reg_family_login_student} — ${login.fullName}'),
-              subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SelectableText(l.reg_family_login_username(JalaliUtils.toPersianDigits(login.username))),
-                if (login.initialPassword != null)
-                  SelectableText(l.reg_family_login_password(JalaliUtils.toPersianDigits(login.initialPassword!)))
-                else
-                  Text(l.reg_family_login_existing),
-              ]),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.key_rounded, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                Expanded(child: Text(l.reg_family_logins_title, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold))),
+              ],
             ),
-          Text(l.reg_family_login_change_hint, style: theme.textTheme.bodySmall),
-        ]),
+            const Divider(height: 16),
+            for (final login in logins)
+              Card(
+                elevation: 0,
+                color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.1),
+                    child: Icon(login.isGuardian ? Icons.family_restroom : Icons.school, color: theme.colorScheme.primary),
+                  ),
+                  title: Text(
+                    '${login.isGuardian ? l.reg_family_login_guardian : l.reg_family_login_student} — ${login.fullName}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 4),
+                      SelectableText(l.reg_family_login_username(JalaliUtils.toPersianDigits(login.username))),
+                      if (login.initialPassword != null)
+                        SelectableText(
+                          l.reg_family_login_password(JalaliUtils.toPersianDigits(login.initialPassword!)),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        )
+                      else
+                        Text(l.reg_family_login_existing),
+                    ],
+                  ),
+                ),
+              ),
+            Text(l.reg_family_login_change_hint, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          ],
+        ),
       ),
     );
   }
@@ -746,7 +2308,12 @@ class _ErrorBanner extends StatelessWidget {
     return MaterialBanner(
       leading: Icon(icon),
       content: Text(registrationErrorText(l, error)),
-      actions: [if (onRetry != null) TextButton(onPressed: onRetry, child: Text(l.reg_retry)) else const SizedBox.shrink()],
+      actions: [
+        if (onRetry != null)
+          TextButton(onPressed: onRetry, child: Text(l.reg_retry))
+        else
+          const SizedBox.shrink(),
+      ],
     );
   }
 }
