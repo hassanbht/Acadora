@@ -36,6 +36,7 @@ import '../features/requests/presentation/requests_approval_center_screen.dart';
 import '../features/requests/presentation/teacher_leave_approval_screen.dart';
 import '../features/requests/data/requests_repository.dart';
 import '../features/evaluations/presentation/teacher_report_cards_management_screen.dart';
+import '../features/evaluations/presentation/student_report_card_screen.dart';
 import '../features/assignments/presentation/teacher_assignments_screen.dart';
 import '../features/certificates/presentation/course_certificates_management_screen.dart';
 import '../features/attendance/data/safety_alert_repository.dart';
@@ -199,15 +200,18 @@ class _StudentShellState extends ConsumerState<StudentShell> {
     // Phase 1: فقط ثبت‌نام‌های خود هنرجو از سرور (قبلاً همه کلاس‌های آموزشگاه نمایش داده می‌شد).
     final enrollmentsAsync = ref.watch(myStudentEnrollmentsProvider);
     final enrollmentsResult = enrollmentsAsync.valueOrNull;
-    final myEnrollments = enrollmentsResult != null && enrollmentsResult.isSuccess
-        ? enrollmentsResult.value.where((e) => e.isActive).toList()
-        : const <MyEnrollmentModel>[];
-    final enrollmentsError = enrollmentsResult != null && !enrollmentsResult.isSuccess
-        ? enrollmentsResult.error.message
-        : null;
+    final myEnrollments =
+        enrollmentsResult != null && enrollmentsResult.isSuccess
+            ? enrollmentsResult.value.where((e) => e.isActive).toList()
+            : const <MyEnrollmentModel>[];
+    final enrollmentsError =
+        enrollmentsResult != null && !enrollmentsResult.isSuccess
+            ? enrollmentsResult.error.message
+            : null;
     final authState = ref.watch(authControllerProvider);
     final studentName = authState.session?.user.fullName ?? '';
-    final activeCourseTitle = myEnrollments.isNotEmpty ? myEnrollments.first.classTitle : '';
+    final activeCourseTitle =
+        myEnrollments.isNotEmpty ? myEnrollments.first.classTitle : '';
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -265,7 +269,40 @@ class _StudentShellState extends ConsumerState<StudentShell> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => const RegistrationWizardScreen(mode: RegistrationMode.student),
+                  builder: (context) => const RegistrationWizardScreen(
+                      mode: RegistrationMode.student),
+                ),
+              );
+            },
+          ),
+        ),
+        Card(
+          margin: const EdgeInsets.only(bottom: 12),
+          elevation: 1,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: const Color(0xFFD97706).withOpacity(0.3)),
+          ),
+          color: const Color(0xFFD97706).withOpacity(0.04),
+          child: ListTile(
+            leading: CircleAvatar(
+              backgroundColor: const Color(0xFFD97706).withOpacity(0.12),
+              child: const Icon(Icons.workspace_premium_outlined,
+                  color: Color(0xFFD97706)),
+            ),
+            title: const Text('کارنامه توصیفی و رشد مهارتی هنرجو',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+            subtitle: const Text(
+                'مشاهده نمرات شایستگی، بازخورد اساتید و گواهی رسمی سطح',
+                style: TextStyle(fontSize: 11)),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 14),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => StudentReportCardScreen(
+                    studentId: authState.session?.user.personId.toString(),
+                  ),
                 ),
               );
             },
@@ -310,7 +347,8 @@ class _StudentShellState extends ConsumerState<StudentShell> {
                     : 'شروع: ${JalaliUtils.formatJalali(enrollment.classStartDateUtc!.toLocal())}'),
                 trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                 // Phase 4 (P2/P3): full server view (level, teacher, branch, schedule, attendance, financial state).
-                onTap: () => EnrollmentDetailScreen.open(context, enrollment.enrollmentId),
+                onTap: () => EnrollmentDetailScreen.open(
+                    context, enrollment.enrollmentId),
               ),
             ),
           ),
@@ -1041,7 +1079,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => const RegistrationWizardScreen(mode: RegistrationMode.staff),
+                    builder: (context) => const RegistrationWizardScreen(
+                        mode: RegistrationMode.staff),
                   ),
                 );
               },
@@ -1067,7 +1106,8 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => const RegistrationWizardScreen(mode: RegistrationMode.staff),
+                    builder: (context) => const RegistrationWizardScreen(
+                        mode: RegistrationMode.staff),
                   ),
                 );
               },
@@ -1383,7 +1423,6 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                 MaterialPageRoute(
                     builder: (_) => const TeacherLeaveApprovalScreen())),
           ),
-
           _ModuleItem(
             title: 'تکالیف و تمرین‌های کلاسی',
             subtitle: 'تعریف تمرین، مهلت و ثبت بازخورد',

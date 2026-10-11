@@ -1,4 +1,4 @@
-﻿using Acadora.Api.Authorization;
+using Acadora.Api.Authorization;
 using Acadora.Api.Security;
 using Acadora.Infrastructure.Persistence;
 using Acadora.Infrastructure.Services;
@@ -942,6 +942,33 @@ public static class ManagementAndFinanceExtensions
 
             var list = await query.OrderByDescending(r => r.GeneratedAtUtc).ToListAsync();
 
+            // Enrich missing student names, course titles, instructor names if not in cached json
+            var sIds = list.Select(r => r.StudentPersonId).Distinct().ToList();
+            var cIds = list.Select(r => r.ClassGroupId).Distinct().ToList();
+
+            var studentMap = await db.Persons.AsNoTracking()
+                .Where(p => sIds.Contains(p.Id))
+                .ToDictionaryAsync(p => p.Id, p => $"{p.FirstName} {p.LastName}".Trim());
+
+            var classMap = await db.ClassGroups.AsNoTracking()
+                .Where(c => cIds.Contains(c.Id))
+                .ToDictionaryAsync(c => c.Id, c => new { c.CourseLevelId, c.TeacherPersonId, c.Title });
+
+            var levelIds = classMap.Values.Select(c => c.CourseLevelId).Distinct().ToList();
+            var levels = await db.CourseLevels.AsNoTracking()
+                .Where(l => levelIds.Contains(l.Id))
+                .ToDictionaryAsync(l => l.Id, l => l.CourseId);
+
+            var courseIds = levels.Values.Distinct().ToList();
+            var courseMap = await db.Courses.AsNoTracking()
+                .Where(c => courseIds.Contains(c.Id))
+                .ToDictionaryAsync(c => c.Id, c => c.Title);
+
+            var teacherPersonIds = classMap.Values.Select(c => c.TeacherPersonId).Distinct().ToList();
+            var teacherMap = await db.Persons.AsNoTracking()
+                .Where(p => teacherPersonIds.Contains(p.Id))
+                .ToDictionaryAsync(p => p.Id, p => $"{p.FirstName} {p.LastName}".Trim());
+
             var result = list.Select(r =>
             {
                 SaveReportCardDto? cached = null;
@@ -954,16 +981,35 @@ public static class ManagementAndFinanceExtensions
                     catch { }
                 }
 
+                classMap.TryGetValue(r.ClassGroupId, out var classInfo);
+                string? classCourseTitle = null;
+                if (classInfo != null && levels.TryGetValue(classInfo.CourseLevelId, out var crsId) && courseMap.TryGetValue(crsId, out var ct))
+                {
+                    classCourseTitle = ct;
+                }
+
+                string resolvedCourseTitle = !string.IsNullOrWhiteSpace(cached?.CourseTitle) && cached.CourseTitle != "دوره آموزشی"
+                    ? cached.CourseTitle
+                    : (classCourseTitle ?? classInfo?.Title ?? "دوره آموزشی");
+
+                string resolvedStudentName = !string.IsNullOrWhiteSpace(cached?.StudentName) && cached.StudentName != "هنرجو"
+                    ? cached.StudentName
+                    : (studentMap.TryGetValue(r.StudentPersonId, out var sn) ? sn : "هنرجو");
+
+                string resolvedInstructor = !string.IsNullOrWhiteSpace(cached?.InstructorName) && cached.InstructorName != "استاد"
+                    ? cached.InstructorName
+                    : (classInfo != null && teacherMap.TryGetValue(classInfo.TeacherPersonId, out var tn) ? tn : (teacherName ?? "استاد"));
+
                 return new
                 {
                     reportCardId = cached?.ReportCardId ?? r.Id.ToString(),
                     studentId = cached?.StudentId ?? r.StudentPersonId.ToString(),
-                    studentName = cached?.StudentName ?? "هنرجو",
+                    studentName = resolvedStudentName,
                     classId = cached?.ClassId ?? r.ClassGroupId.ToString(),
-                    courseTitle = cached?.CourseTitle ?? "دوره آموزشی",
-                    instructorName = cached?.InstructorName ?? (teacherName ?? "استاد"),
+                    courseTitle = resolvedCourseTitle,
+                    instructorName = resolvedInstructor,
                     termJalali = cached?.TermJalali ?? r.TermTitle,
-                    overallGrade = cached?.OverallGrade ?? "عالی",
+                    overallGrade = cached?.OverallGrade ?? (r.AverageGradePercent >= 85 ? "عالی" : r.AverageGradePercent >= 70 ? "خیلی خوب" : "نیاز به تلاش"),
                     gpaOutOf100 = cached?.GpaOutOf100 ?? r.AverageGradePercent,
                     evalDateJalali = cached?.EvalDateJalali ?? "",
                     skills = cached?.Skills ?? new List<SkillMetricDto>(),
@@ -977,8 +1023,97 @@ public static class ManagementAndFinanceExtensions
                 };
             }).ToList();
 
+            // Phase 1: فقط برای هنرجو و ولی، کارنامه‌های منتشر شده نمایش داده می‌شوند
+            if (evaluationScope.IsStudent || evaluationScope.IsGuardian)
+            {
+                result = result.Where(r => r.isPublishedToParents).ToList();
+            }
+
             return Results.Ok(result);
-        }).RequireCapability(AppPermissions.StudentsRead);
+        }).RequireAuthorization();
+
+        evaluations.MapGet("/{id}", async (
+            string id,
+            AppDbContext db,
+            ITenantContext tenant,
+            HttpContext httpContext) =>
+        {
+            if (!Guid.TryParse(id, out var gid))
+                return Results.BadRequest(new { error = "report_card.invalid_id", message = "شناسه کارنامه نامعتبر است" });
+
+            var r = await db.ProgressReportCards.AsNoTracking().FirstOrDefaultAsync(x => x.Id == gid && x.TenantId == tenant.TenantId);
+            if (r == null)
+                return Results.NotFound(new { error = "report_card.not_found", message = "کارنامه یافت نشد" });
+
+            var evaluationScope = httpContext.RequestServices.GetRequiredService<IAccessScope>();
+            if (!await evaluationScope.CanAccessStudentAsync(db, r.StudentPersonId, GuardianAccess.Educational))
+                return ScopeEndpointFilters.OutOfScope("report_card.not_found", "کارنامه یافت نشد");
+
+            SaveReportCardDto? cached = null;
+            if (!string.IsNullOrWhiteSpace(r.TeacherSummaryNotes) && r.TeacherSummaryNotes.TrimStart().StartsWith("{"))
+            {
+                try
+                {
+                    cached = System.Text.Json.JsonSerializer.Deserialize<SaveReportCardDto>(r.TeacherSummaryNotes);
+                }
+                catch { }
+            }
+
+            var isPublished = cached?.IsPublishedToParents ?? true;
+            if ((evaluationScope.IsStudent || evaluationScope.IsGuardian) && !isPublished)
+                return ScopeEndpointFilters.OutOfScope("report_card.not_found", "کارنامه یافت نشد");
+
+            var student = await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == r.StudentPersonId);
+            var classGrp = await db.ClassGroups.AsNoTracking().FirstOrDefaultAsync(c => c.Id == r.ClassGroupId);
+            string? courseTitle = null;
+            string? teacherName = null;
+            if (classGrp != null)
+            {
+                var lvl = await db.CourseLevels.AsNoTracking().FirstOrDefaultAsync(l => l.Id == classGrp.CourseLevelId);
+                if (lvl != null)
+                {
+                    courseTitle = await db.Courses.AsNoTracking().Where(c => c.Id == lvl.CourseId).Select(c => c.Title).FirstOrDefaultAsync();
+                }
+                var teacher = await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == classGrp.TeacherPersonId);
+                if (teacher != null) teacherName = $"{teacher.FirstName} {teacher.LastName}".Trim();
+            }
+
+            string resolvedCourseTitle = !string.IsNullOrWhiteSpace(cached?.CourseTitle) && cached.CourseTitle != "دوره آموزشی"
+                ? cached.CourseTitle
+                : (courseTitle ?? classGrp?.Title ?? "دوره آموزشی");
+
+            string resolvedStudentName = !string.IsNullOrWhiteSpace(cached?.StudentName) && cached.StudentName != "هنرجو"
+                ? cached.StudentName
+                : (student != null ? $"{student.FirstName} {student.LastName}".Trim() : "هنرجو");
+
+            string resolvedInstructor = !string.IsNullOrWhiteSpace(cached?.InstructorName) && cached.InstructorName != "استاد"
+                ? cached.InstructorName
+                : (teacherName ?? "استاد");
+
+            var dto = new
+            {
+                reportCardId = cached?.ReportCardId ?? r.Id.ToString(),
+                studentId = cached?.StudentId ?? r.StudentPersonId.ToString(),
+                studentName = resolvedStudentName,
+                classId = cached?.ClassId ?? r.ClassGroupId.ToString(),
+                courseTitle = resolvedCourseTitle,
+                instructorName = resolvedInstructor,
+                termJalali = cached?.TermJalali ?? r.TermTitle,
+                overallGrade = cached?.OverallGrade ?? (r.AverageGradePercent >= 85 ? "عالی" : r.AverageGradePercent >= 70 ? "خیلی خوب" : "نیاز به تلاش"),
+                gpaOutOf100 = cached?.GpaOutOf100 ?? r.AverageGradePercent,
+                evalDateJalali = cached?.EvalDateJalali ?? "",
+                skills = cached?.Skills ?? new List<SkillMetricDto>(),
+                strengths = cached?.Strengths ?? new List<string>(),
+                areasToImprove = cached?.AreasToImprove ?? new List<string>(),
+                overallFeedback = cached?.OverallFeedback ?? (r.TeacherSummaryNotes ?? ""),
+                teacherSignatureSeal = cached?.TeacherSignatureSeal ?? "SEAL-DIGITAL-TEACHER-OFFICIAL",
+                isPublishedToParents = isPublished,
+                createdAt = r.CreatedAtUtc,
+                updatedAt = r.UpdatedAtUtc ?? r.CreatedAtUtc
+            };
+
+            return Results.Ok(dto);
+        }).RequireAuthorization();
 
         evaluations.MapPost("", async (
             SaveReportCardDto dto,

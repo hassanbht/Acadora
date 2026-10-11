@@ -228,6 +228,7 @@ class EvaluationsRepository extends ChangeNotifier {
         queryParameters: {
           if (classId != null) 'classId': classId,
           if (studentId != null) 'studentId': studentId,
+          if (teacherName != null) 'teacherName': teacherName,
         },
         fromJson: (json) {
           if (json is List) {
@@ -240,10 +241,11 @@ class EvaluationsRepository extends ChangeNotifier {
         _reportCards.clear();
         _reportCards.addAll(res.value);
         notifyListeners();
-        return res;
       }
-    } catch (_) {}
-    return Result.success(getAllReportCards(teacherName: teacherName, classId: classId, studentId: studentId));
+      return res;
+    } catch (e) {
+      return Result.failure(AppError(code: 'evaluations.fetch_error', message: e.toString()));
+    }
   }
 
   Future<Result<List<ReportCardModel>>> getStudentReportCards(String studentId) async {

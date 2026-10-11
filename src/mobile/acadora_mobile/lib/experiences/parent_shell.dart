@@ -74,7 +74,9 @@ class _ParentShellState extends ConsumerState<ParentShell> {
         0 => _buildHomeView(),
         1 => const InvoicesAndWalletScreen(autoFetch: true),
         2 => const ParentRequestsScreen(),
-        _ => const StudentReportCardScreen(),
+        _ => StudentReportCardScreen(
+            studentId: ref.watch(parentControllerProvider).activeChild?.studentId,
+          ),
       },
       bottomNavigationBar: NavigationBar(
         selectedIndex: selectedNavIndex,

@@ -222,4 +222,56 @@ public class FamilyLoginTests : IClassFixture<Phase3RegistrationFixture>
         }
         Assert.Equal(HttpStatusCode.Unauthorized, (await LoginRawAsync(mobile, InitialPassword, otherSlug)).StatusCode);
     }
+
+    [Fact]
+    public async Task StudentAndGuardian_CanReadPublishedReportCards_Without403()
+    {
+        var studentMobile = Mobile();
+        var guardianMobile = Mobile();
+        var reg = await RegisterFamilyAsync(
+            new { firstName = "مهدی", lastName = "خانواده‌کارنامه-۱", mobile = studentMobile, nationalCode = NationalCode() },
+            new { firstName = "احمد", lastName = "خانواده‌کارنامه-۱", mobile = guardianMobile, nationalCode = NationalCode(), relationship = "Father" });
+
+        var studentPersonId = reg.GetProperty("student").GetProperty("id").GetGuid();
+        var classId = D.ClassA;
+
+        // Persist a progress report card for this student
+        Guid reportCardId;
+        using (var scope = _f.Factory.Services.CreateScope())
+        {
+            var db = _f.Db(scope);
+            var card = Acadora.Modules.Academic.Domain.ProgressReportCard.Generate(
+                D.TenantA,
+                studentPersonId,
+                classId,
+                "ترم پاییز",
+                attendancePercentage: 95.0,
+                averageGradePercent: 90.0,
+                totalAssessmentsCount: 5,
+                teacherSummaryNotes: "{\"reportCardId\":\"" + Guid.NewGuid() + "\",\"courseTitle\":\"نقاشی\",\"isPublishedToParents\":true}"
+            );
+            db.ProgressReportCards.Add(card);
+            await db.SaveChangesAsync();
+            reportCardId = card.Id;
+        }
+
+        var (studentToken, _) = await LoginAsync(studentMobile);
+        var (guardianToken, _) = await LoginAsync(guardianMobile);
+
+        // Student reads evaluations -> 200 OK (previously 403 Forbidden!)
+        var studentRes = await GetWithTokenAsync("/api/v1/academic/evaluations", studentToken);
+        Assert.Equal(HttpStatusCode.OK, studentRes.StatusCode);
+        var studentCards = await studentRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(studentCards.GetArrayLength() >= 1);
+
+        // Guardian reads evaluations -> 200 OK (previously 403 Forbidden!)
+        var guardianRes = await GetWithTokenAsync("/api/v1/academic/evaluations", guardianToken);
+        Assert.Equal(HttpStatusCode.OK, guardianRes.StatusCode);
+        var guardianCards = await guardianRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(guardianCards.GetArrayLength() >= 1);
+
+        // Anonymous reads -> 401 Unauthorized
+        var anonRes = await _f.Factory.CreateClient().GetAsync("/api/v1/academic/evaluations");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonRes.StatusCode);
+    }
 }

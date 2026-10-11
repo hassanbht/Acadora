@@ -7766,7 +7766,7 @@ assessments.MapGet("/report-cards/{studentId:guid}", async (Guid studentId, AppD
         rows);
 
     return Results.Ok(reportCard);
-}).RequireCapability(AppPermissions.StudentsRead).RequireStudentScope("studentId", GuardianAccess.Educational);
+}).RequireAuthorization().RequireStudentScope("studentId", GuardianAccess.Educational);
 
 // Feedback & NPS
 var feedback = app.MapGroup("/api/v1/feedback").WithTags("Assessments & Feedback");

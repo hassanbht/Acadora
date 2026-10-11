@@ -72,19 +72,20 @@ class EvaluationsController extends StateNotifier<EvaluationsState> {
     );
   }
 
-  Future<void> loadAllReportCards({String? teacherName, String? classId}) async {
-    state = state.copyWith(isLoading: true);
-    await _repository.fetchReportCards(teacherName: teacherName, classId: classId);
-    final list = _repository.getAllReportCards(teacherName: teacherName, classId: classId);
+  Future<void> loadAllReportCards({String? teacherName, String? classId, String? studentId}) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    final res = await _repository.fetchReportCards(teacherName: teacherName, classId: classId, studentId: studentId);
+    final list = _repository.getAllReportCards(teacherName: teacherName, classId: classId, studentId: studentId);
     state = state.copyWith(
       isLoading: false,
       reportCards: list,
       selectedReportCard: list.isNotEmpty ? list.first : null,
+      errorMessage: res.isFailure ? res.error.message : null,
     );
   }
 
   Future<void> loadStudentReportCards(String studentId) async {
-    state = state.copyWith(isLoading: true);
+    state = state.copyWith(isLoading: true, errorMessage: null);
     final result = await _repository.getStudentReportCards(studentId);
     if (result.isSuccess) {
       final list = result.value;
@@ -92,6 +93,11 @@ class EvaluationsController extends StateNotifier<EvaluationsState> {
         isLoading: false,
         reportCards: list,
         selectedReportCard: list.isNotEmpty ? list.first : null,
+      );
+    } else {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: result.error.message,
       );
     }
   }
