@@ -1242,6 +1242,9 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
             final tInfo = academicRepo.getTeachersFormattedForCourse(c.id);
             final sInfo = academicRepo.getScheduleFormattedForCourse(c.id);
             final isSelected = s.selectedCourseId == c.id;
+            final tuitionRials = c.basePriceRials > 0
+                ? c.basePriceRials
+                : (academicRepo.getTuitionFeeByCourseId(c.id) * 10);
 
             return Card(
               elevation: isSelected ? 2 : 0,
@@ -1261,12 +1264,36 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
               child: RadioListTile<String>(
                 value: c.id,
                 groupValue: s.selectedCourseId,
-                title: Text(
-                  c.title,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
-                  ),
+                title: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        c.title,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    if (tuitionRials > 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? theme.colorScheme.primary.withValues(alpha: 0.12)
+                              : theme.colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          _toman(l, tuitionRials),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 subtitle: Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -1338,7 +1365,11 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
                     ),
                     items: [
                       DropdownMenuItem<String?>(value: null, child: Text(l.reg_any)),
-                      for (final lv in course.levels) DropdownMenuItem<String?>(value: lv.id, child: Text(lv.name)),
+                      for (final lv in course.levels)
+                        DropdownMenuItem<String?>(
+                          value: lv.id,
+                          child: Text(lv.tuitionRials > 0 ? '${lv.name} (${_toman(l, lv.tuitionRials)})' : lv.name),
+                        ),
                     ],
                     onChanged: (v) => _c.selectCourse(course.id, levelId: v, offeringId: s.selectedOfferingId),
                   ),
@@ -1564,14 +1595,21 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
                               ),
                             ),
                           ),
-                          Text(
-                            _toman(l, cls.priceRials),
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                              color: theme.colorScheme.primary,
-                            ),
-                          ),
+                          Builder(builder: (context) {
+                            final effectiveClassPrice = cls.priceRials > 0
+                                ? cls.priceRials
+                                : ((s.selectedCourse?.basePriceRials ?? 0) > 0
+                                    ? s.selectedCourse!.basePriceRials
+                                    : (ref.read(academicRepositoryProvider).getTuitionFeeByCourseId(s.selectedCourseId ?? '') * 10));
+                            return Text(
+                              _toman(l, effectiveClassPrice),
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                color: theme.colorScheme.primary,
+                              ),
+                            );
+                          }),
                         ],
                       ),
                     ],
@@ -1822,10 +1860,73 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
   // ── Step 5: شهریه و تخفیف (Pricing & Quote) ────────────────────────────────────────────────
   Widget _pricingStep(AppLocalizations l, RegistrationWizardState s) {
     final theme = Theme.of(context);
+    final academicRepo = ref.read(academicRepositoryProvider);
+    final fallbackCourseRials = (s.selectedCourse?.basePriceRials ?? 0) > 0
+        ? s.selectedCourse!.basePriceRials
+        : (s.selectedCourseId != null ? (academicRepo.getTuitionFeeByCourseId(s.selectedCourseId!) * 10) : 0);
+    final effectiveTuitionRials = (s.selectedClass?.priceRials ?? 0) > 0
+        ? s.selectedClass!.priceRials
+        : fallbackCourseRials;
+    final isLoadingQuote = s.status == RegistrationUiStatus.loading;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // کارت نمایش شهریه مصوب دوره و کلاس
+        Card(
+          elevation: 1,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: theme.colorScheme.primary.withValues(alpha: 0.25)),
+          ),
+          color: theme.colorScheme.primaryContainer.withValues(alpha: 0.2),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.payments_rounded, color: theme.colorScheme.primary, size: 24),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.selectedClass != null
+                            ? '${s.selectedClass!.courseTitle} — ${s.selectedClass!.title}'
+                            : (s.selectedCourse?.title ?? 'شهریه مصوب دوره'),
+                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        s.selectedClass != null ? 'سطح: ${s.selectedClass!.levelTitle}' : 'شهریه پایه و مصوب',
+                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  _toman(l, effectiveTuitionRials),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+
         if (s.selectedCourse?.allowDiscount != false) ...[
           Card(
             elevation: 1,
@@ -1909,9 +2010,14 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
-            onPressed: _c.requestQuote,
-            icon: const Icon(Icons.calculate_rounded),
-            label: Text(l.reg_get_quote, style: const TextStyle(fontWeight: FontWeight.bold)),
+            onPressed: isLoadingQuote ? null : _c.requestQuote,
+            icon: isLoadingQuote
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.calculate_rounded),
+            label: Text(
+              isLoadingQuote ? 'در حال استعلام از سرور...' : l.reg_get_quote,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -1921,7 +2027,68 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
 
         if (s.quote != null) ...[
           const SizedBox(height: 16),
-          _QuoteView(quote: s.quote!, toman: (r) => _toman(l, r), date: _date),
+          _QuoteView(
+            quote: s.quote!,
+            toman: (r) => _toman(l, r),
+            date: _date,
+            fallbackBasePriceRials: effectiveTuitionRials,
+          ),
+        ] else ...[
+          const SizedBox(height: 16),
+          Card(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.receipt_long_rounded, color: theme.colorScheme.primary, size: 20),
+                      const SizedBox(width: 8),
+                      Text(
+                        'پیش‌نمایش شهریه',
+                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(l.reg_base_price, style: const TextStyle(fontSize: 13)),
+                      Text(
+                        _toman(l, effectiveTuitionRials),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(l.reg_final_amount, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      Text(
+                        _toman(l, effectiveTuitionRials),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ],
     );
@@ -2055,6 +2222,13 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
   Widget _reviewStep(AppLocalizations l, RegistrationWizardState s) {
     final theme = Theme.of(context);
     final cls = s.selectedClass;
+    final academicRepo = ref.read(academicRepositoryProvider);
+    final fallbackCourseRials = (s.selectedCourse?.basePriceRials ?? 0) > 0
+        ? s.selectedCourse!.basePriceRials
+        : (s.selectedCourseId != null ? (academicRepo.getTuitionFeeByCourseId(s.selectedCourseId!) * 10) : 0);
+    final effectiveTuitionRials = (cls?.priceRials ?? 0) > 0
+        ? cls!.priceRials
+        : fallbackCourseRials;
     final studentName = s.mode == RegistrationMode.student
         ? l.reg_self_student
         : s.useNewStudent
@@ -2124,6 +2298,10 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
                       cls.schedule.map((sch) => JalaliUtils.formatScheduleString(sch)).join('، '),
                     ),
                   ],
+                  if (effectiveTuitionRials > 0) ...[
+                    const SizedBox(height: 8),
+                    _reviewRow('شهریه مصوب دوره', _toman(l, effectiveTuitionRials)),
+                  ],
                 ],
               ),
             ),
@@ -2132,7 +2310,12 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
 
         // Summary: Financial Quote
         if (s.quote != null)
-          _QuoteView(quote: s.quote!, toman: (r) => _toman(l, r), date: _date)
+          _QuoteView(
+            quote: s.quote!,
+            toman: (r) => _toman(l, r),
+            date: _date,
+            fallbackBasePriceRials: effectiveTuitionRials,
+          )
         else
           Card(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -2169,16 +2352,29 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
 }
 
 class _QuoteView extends StatelessWidget {
-  const _QuoteView({required this.quote, required this.toman, required this.date});
+  const _QuoteView({
+    required this.quote,
+    required this.toman,
+    required this.date,
+    this.fallbackBasePriceRials,
+  });
 
   final RegistrationQuote quote;
   final String Function(int) toman;
   final String Function(String?) date;
+  final int? fallbackBasePriceRials;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
+
+    final effectiveBase = quote.basePriceRials > 0
+        ? quote.basePriceRials
+        : (fallbackBasePriceRials != null && fallbackBasePriceRials! > 0 ? fallbackBasePriceRials! : 0);
+    final effectiveFinal = quote.finalAmountRials > 0
+        ? quote.finalAmountRials
+        : (effectiveBase > 0 ? (effectiveBase - quote.discountRials).clamp(0, 999999999999) : 0);
 
     Widget row(String label, int rials, {bool bold = false, Color? color}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -2233,12 +2429,12 @@ class _QuoteView extends StatelessWidget {
               ],
             ),
             const Divider(height: 20),
-            row(l.reg_base_price, quote.basePriceRials),
+            row(l.reg_base_price, effectiveBase),
             if (quote.registrationFeeRials > 0) row(l.reg_registration_fee, quote.registrationFeeRials),
             if (quote.materialFeeRials > 0) row(l.reg_material_fee, quote.materialFeeRials),
             if (quote.discountRials > 0) row(l.reg_discount, quote.discountRials, color: Colors.green.shade700),
             const Divider(height: 20),
-            row(l.reg_final_amount, quote.finalAmountRials, bold: true),
+            row(l.reg_final_amount, effectiveFinal, bold: true),
             if (quote.installments.isNotEmpty) ...[
               const SizedBox(height: 12),
               Container(

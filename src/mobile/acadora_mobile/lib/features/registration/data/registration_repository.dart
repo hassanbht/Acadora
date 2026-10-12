@@ -131,7 +131,17 @@ class RegistrationRepository {
 
 final registrationRepositoryProvider = Provider<RegistrationRepository>((ref) => RegistrationRepository(ref.watch(apiClientProvider)));
 
-int _int(dynamic v) => v is int ? v : int.tryParse(v?.toString() ?? '') ?? 0;
+int _int(dynamic v) {
+  if (v is int) return v;
+  if (v is num) return v.toInt();
+  if (v == null) return 0;
+  final str = v.toString().trim();
+  final asInt = int.tryParse(str);
+  if (asInt != null) return asInt;
+  final asDouble = double.tryParse(str);
+  if (asDouble != null) return asDouble.toInt();
+  return 0;
+}
 String? _str(dynamic v) => v?.toString();
 
 class RegistrationStudentOption {
@@ -151,12 +161,22 @@ class RegistrationStudentOption {
 }
 
 class CatalogOption {
-  const CatalogOption({required this.id, required this.name});
+  const CatalogOption({required this.id, required this.name, this.tuitionRials = 0});
   final String id;
   final String name;
+  final int tuitionRials;
 
-  factory CatalogOption.fromJson(Map<String, dynamic> j) =>
-      CatalogOption(id: j['id'].toString(), name: (j['name'] ?? j['title'] ?? '').toString());
+  factory CatalogOption.fromJson(Map<String, dynamic> j) {
+    int tuition = _int(j['tuitionRials'] ?? j['priceRials']);
+    if (tuition == 0 && (j['tuitionFeeTomans'] != null || j['tuitionTomans'] != null)) {
+      tuition = _int(j['tuitionFeeTomans'] ?? j['tuitionTomans']) * 10;
+    }
+    return CatalogOption(
+      id: (j['id'] ?? '').toString(),
+      name: (j['name'] ?? j['title'] ?? '').toString(),
+      tuitionRials: tuition,
+    );
+  }
 }
 
 class CatalogOffering {
@@ -185,6 +205,7 @@ class CatalogCourse {
     this.requireApproval = false,
     this.allowInstallment = true,
     this.allowDiscount = true,
+    this.basePriceRials = 0,
   });
 
   final String id;
@@ -196,18 +217,34 @@ class CatalogCourse {
   final bool requireApproval;
   final bool allowInstallment;
   final bool allowDiscount;
+  final int basePriceRials;
 
-  factory CatalogCourse.fromJson(Map<String, dynamic> j) => CatalogCourse(
-        id: j['id'].toString(),
-        title: j['title']?.toString() ?? '',
-        departmentName: (j['department'] as Map<String, dynamic>?)?['name']?.toString(),
-        levels: (j['levels'] as List? ?? const []).map((e) => CatalogOption.fromJson(e as Map<String, dynamic>)).toList(),
-        offerings: (j['offerings'] as List? ?? const []).map((e) => CatalogOffering.fromJson(e as Map<String, dynamic>)).toList(),
-        requirePlacement: j['requirePlacement'] == true,
-        requireApproval: j['requireApproval'] == true,
-        allowInstallment: j['allowInstallment'] != false,
-        allowDiscount: j['allowDiscount'] != false,
-      );
+  factory CatalogCourse.fromJson(Map<String, dynamic> j) {
+    final levels = (j['levels'] as List? ?? const []).map((e) => CatalogOption.fromJson(e as Map<String, dynamic>)).toList();
+    final offerings = (j['offerings'] as List? ?? const []).map((e) => CatalogOffering.fromJson(e as Map<String, dynamic>)).toList();
+    int basePrice = _int(j['basePriceRials'] ?? j['priceRials'] ?? j['tuitionFeeRials']);
+    if (basePrice == 0 && (j['tuitionFeeTomans'] != null || j['tuitionTomans'] != null)) {
+      basePrice = _int(j['tuitionFeeTomans'] ?? j['tuitionTomans']) * 10;
+    }
+    if (basePrice == 0 && offerings.isNotEmpty && offerings.first.totalPriceRials > 0) {
+      basePrice = offerings.first.totalPriceRials;
+    }
+    if (basePrice == 0 && levels.isNotEmpty && levels.first.tuitionRials > 0) {
+      basePrice = levels.first.tuitionRials;
+    }
+    return CatalogCourse(
+      id: j['id'].toString(),
+      title: j['title']?.toString() ?? '',
+      departmentName: (j['department'] as Map<String, dynamic>?)?['name']?.toString(),
+      levels: levels,
+      offerings: offerings,
+      requirePlacement: j['requirePlacement'] == true,
+      requireApproval: j['requireApproval'] == true,
+      allowInstallment: j['allowInstallment'] != false,
+      allowDiscount: j['allowDiscount'] != false,
+      basePriceRials: basePrice,
+    );
+  }
 }
 
 class ClassOption {
@@ -245,38 +282,44 @@ class ClassOption {
   final bool isFull;
   final int priceRials;
 
-  factory ClassOption.fromJson(Map<String, dynamic> j) => ClassOption(
-        id: j['id'].toString(),
-        title: j['title']?.toString() ?? '',
-        status: j['status']?.toString() ?? '',
-        courseTitle: (j['course'] as Map<String, dynamic>?)?['title']?.toString() ?? '',
-        levelTitle: (j['level'] as Map<String, dynamic>?)?['title']?.toString() ?? '',
-        branchName: (j['branch'] as Map<String, dynamic>?)?['name']?.toString() ?? '',
-        teacherName: _str(j['teacherName']),
-        roomName: _str(j['roomName']),
-        schedule: (j['schedule'] as List? ?? const [])
-            .map((s) {
-              if (s is Map<String, dynamic>) {
-                final day = JalaliUtils.toPersianDayName(s['dayOfWeek']);
-                final start = s['startTime'] != null ? JalaliUtils.toPersianDigits(s['startTime'].toString()) : '';
-                final end = s['endTime'] != null ? JalaliUtils.toPersianDigits(s['endTime'].toString()) : '';
-                if (start.isNotEmpty && end.isNotEmpty) {
-                  return '$day $start الی $end';
-                } else if (start.isNotEmpty) {
-                  return '$day ساعت $start';
-                }
-                return day;
+  factory ClassOption.fromJson(Map<String, dynamic> j) {
+    int price = _int(j['priceRials'] ?? j['totalPriceRials'] ?? j['basePriceRials']);
+    if (price == 0 && (j['tuitionFeeTomans'] != null || j['tuitionTomans'] != null)) {
+      price = _int(j['tuitionFeeTomans'] ?? j['tuitionTomans']) * 10;
+    }
+    return ClassOption(
+      id: j['id'].toString(),
+      title: j['title']?.toString() ?? '',
+      status: j['status']?.toString() ?? '',
+      courseTitle: (j['course'] as Map<String, dynamic>?)?['title']?.toString() ?? '',
+      levelTitle: (j['level'] as Map<String, dynamic>?)?['title']?.toString() ?? '',
+      branchName: (j['branch'] as Map<String, dynamic>?)?['name']?.toString() ?? '',
+      teacherName: _str(j['teacherName']),
+      roomName: _str(j['roomName']),
+      schedule: (j['schedule'] as List? ?? const [])
+          .map((s) {
+            if (s is Map<String, dynamic>) {
+              final day = JalaliUtils.toPersianDayName(s['dayOfWeek']);
+              final start = s['startTime'] != null ? JalaliUtils.toPersianDigits(s['startTime'].toString()) : '';
+              final end = s['endTime'] != null ? JalaliUtils.toPersianDigits(s['endTime'].toString()) : '';
+              if (start.isNotEmpty && end.isNotEmpty) {
+                return '$day $start الی $end';
+              } else if (start.isNotEmpty) {
+                return '$day ساعت $start';
               }
-              return JalaliUtils.formatScheduleString(s?.toString() ?? '');
-            })
-            .toList(),
-        startDateUtc: _str(j['startDateUtc']),
-        endDateUtc: _str(j['endDateUtc']),
-        capacity: _int(j['capacity']),
-        availableSeats: _int(j['availableSeats']),
-        isFull: j['isFull'] == true,
-        priceRials: _int(j['priceRials']),
-      );
+              return day;
+            }
+            return JalaliUtils.formatScheduleString(s?.toString() ?? '');
+          })
+          .toList(),
+      startDateUtc: _str(j['startDateUtc']),
+      endDateUtc: _str(j['endDateUtc']),
+      capacity: _int(j['capacity']),
+      availableSeats: _int(j['availableSeats']),
+      isFull: j['isFull'] == true,
+      priceRials: price,
+    );
+  }
 }
 
 class InstallmentLine {
@@ -329,6 +372,31 @@ class RegistrationQuote {
   final List<InstallmentLine> installments;
   final String? pricingErrorCode;
   final String? pricingErrorMessage;
+
+  /// Returns a copy with fallback base price when the server quote base price is zero.
+  RegistrationQuote withFallbackBasePrice(int fallbackRials) {
+    if (basePriceRials > 0 || fallbackRials <= 0) return this;
+    final sub = fallbackRials + registrationFeeRials + materialFeeRials;
+    final fin = (sub - discountRials).clamp(0, 999999999999);
+    final due = (amountDueNowRials > 0 && amountDueNowRials != finalAmountRials) ? amountDueNowRials : fin;
+    return RegistrationQuote(
+      eligible: eligible,
+      issues: issues,
+      isFull: isFull,
+      availableSeats: availableSeats,
+      basePriceRials: fallbackRials,
+      registrationFeeRials: registrationFeeRials,
+      materialFeeRials: materialFeeRials,
+      subtotalRials: sub,
+      discountRials: discountRials,
+      finalAmountRials: fin,
+      amountDueNowRials: due,
+      remainingAfterFirstPaymentRials: remainingAfterFirstPaymentRials,
+      installments: installments,
+      pricingErrorCode: pricingErrorCode,
+      pricingErrorMessage: pricingErrorMessage,
+    );
+  }
 
   factory RegistrationQuote.fromJson(Map<String, dynamic> j) {
     final p = j['pricing'] as Map<String, dynamic>?;

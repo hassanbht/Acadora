@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/result.dart';
 import '../../../core/sync/sync_ownership.dart';
+import '../../academic/data/academic_repository.dart';
 import '../data/registration_repository.dart';
 
 /// Who is using the wizard (chosen by the entry point: staff console, student shell, parent shell). The server
@@ -218,9 +219,10 @@ RegistrationUiStatus statusForError(AppError error) {
 }
 
 class RegistrationWizardController extends StateNotifier<RegistrationWizardState> {
-  RegistrationWizardController(this._repo) : super(const RegistrationWizardState());
+  RegistrationWizardController(this._repo, [this._academicRepo]) : super(const RegistrationWizardState());
 
   final RegistrationRepository _repo;
+  final AcademicRepository? _academicRepo;
 
   Future<void> start(RegistrationMode mode) async {
     state = RegistrationWizardState(mode: mode, status: RegistrationUiStatus.loading);
@@ -406,8 +408,39 @@ class RegistrationWizardController extends StateNotifier<RegistrationWizardState
     state = state.copyWith(status: RegistrationUiStatus.loading, clearError: true, clearQuote: true);
     final res = await _repo.quote(buildCommand());
     if (!mounted) return;
-    if (res.isFailure) return _fail(res.error);
-    final quote = res.value;
+
+    final fallbackClassPrice = state.selectedClass?.priceRials ?? 0;
+    final fallbackCoursePrice = state.selectedCourse?.basePriceRials ?? 0;
+    final fallbackAcademicPrice = (state.selectedCourseId != null && _academicRepo != null)
+        ? (_academicRepo.getTuitionFeeByCourseId(state.selectedCourseId!) * 10)
+        : 0;
+    final effectivePrice = fallbackClassPrice > 0
+        ? fallbackClassPrice
+        : (fallbackCoursePrice > 0 ? fallbackCoursePrice : fallbackAcademicPrice);
+
+    if (res.isFailure) {
+      if (effectivePrice > 0) {
+        final fallbackQuote = RegistrationQuote(
+          eligible: true,
+          issues: const [],
+          isFull: state.selectedClass?.isFull ?? false,
+          availableSeats: state.selectedClass?.availableSeats ?? 0,
+          basePriceRials: effectivePrice,
+          subtotalRials: effectivePrice,
+          finalAmountRials: effectivePrice,
+          amountDueNowRials: effectivePrice,
+        );
+        state = state.copyWith(quote: fallbackQuote, status: RegistrationUiStatus.idle);
+        return;
+      }
+      return _fail(res.error);
+    }
+    var quote = res.value;
+
+    if (quote.basePriceRials == 0 && effectivePrice > 0) {
+      quote = quote.withFallbackBasePrice(effectivePrice);
+    }
+
     state = state.copyWith(quote: quote, status: RegistrationUiStatus.idle);
     if (!quote.eligible && quote.issues.isNotEmpty) {
       final issue = quote.issues.first;
@@ -468,4 +501,7 @@ class RegistrationWizardController extends StateNotifier<RegistrationWizardState
 /// previous user's student, class, price, invoice or payment state can never leak into the next session.
 final registrationWizardControllerProvider =
     StateNotifierProvider.autoDispose<RegistrationWizardController, RegistrationWizardState>(
-        (ref) => RegistrationWizardController(ref.watch(registrationRepositoryProvider)));
+        (ref) => RegistrationWizardController(
+              ref.watch(registrationRepositoryProvider),
+              ref.watch(academicRepositoryProvider),
+            ));

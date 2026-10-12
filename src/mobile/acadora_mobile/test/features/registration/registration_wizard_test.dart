@@ -54,10 +54,28 @@ class _FakeRegistrationApi extends ApiClient {
         'waitlist': null,
       };
 
+  Map<String, dynamic>? customQuote;
+
   @override
   Future<Result<T>> get<T>(String path, {Map<String, dynamic>? queryParameters, required T Function(dynamic json) fromJson}) async {
     requests.add((path: path, data: queryParameters, headers: null));
     if (path.endsWith('/catalog/branches')) return Result.success(fromJson([{'id': 'b1', 'name': 'شعبه الف'}]));
+    if (path.endsWith('/catalog/classes')) {
+      return Result.success(fromJson([
+        {
+          'id': 'class-1',
+          'title': 'کلاس الف',
+          'status': 'Open',
+          'courseTitle': 'عکاسی',
+          'levelTitle': 'مقدماتی',
+          'branchName': 'شعبه الف',
+          'capacity': 10,
+          'availableSeats': 5,
+          'isFull': false,
+          'priceRials': 75000000,
+        }
+      ]));
+    }
     if (path == '/api/v1/me/guardian') {
       return Result.success(fromJson({'children': [{'studentPersonId': 'child-1', 'fullName': 'فرزند یک'}]}));
     }
@@ -67,7 +85,7 @@ class _FakeRegistrationApi extends ApiClient {
   @override
   Future<Result<T>> post<T>(String path, {dynamic data, required T Function(dynamic json) fromJson}) async {
     requests.add((path: path, data: data, headers: null));
-    if (path.endsWith('/quote')) return Result.success(fromJson(quoteJson()));
+    if (path.endsWith('/quote')) return Result.success(fromJson(customQuote ?? quoteJson()));
     return Result.success(fromJson(detailJson('Cancelled')));
   }
 
@@ -126,6 +144,36 @@ void main() {
       // Changing a selection invalidates the server quote (must be re-requested, never recomputed locally).
       controller().setCoupon('OFF10');
       expect(state().quote, isNull);
+    });
+
+    test('server quote with 0 base price falls back to class or course approved tuition', () async {
+      await prepareStaffSelection();
+      await controller().selectCourse('course-1');
+      controller().selectClass('class-1');
+      api.customQuote = {
+        'eligible': true,
+        'issues': <dynamic>[],
+        'capacity': 10,
+        'availableSeats': 4,
+        'isFull': false,
+        'pricing': {
+          'basePriceRials': 0,
+          'registrationFeeRials': 0,
+          'materialFeeRials': 0,
+          'subtotalRials': 0,
+          'discountRials': 0,
+          'finalAmountRials': 0,
+          'amountDueNowRials': 0,
+          'remainingAfterFirstPaymentRials': 0,
+          'plan': 'Full',
+          'installments': <dynamic>[],
+        },
+        'pricingError': null,
+      };
+      await controller().requestQuote();
+      expect(state().quote, isNotNull);
+      expect(state().quote!.basePriceRials, 75000000);
+      expect(state().quote!.finalAmountRials, 75000000);
     });
 
     test('submit sends an Idempotency-Key, a retry of the same command reuses it, a changed command gets a new one', () async {
