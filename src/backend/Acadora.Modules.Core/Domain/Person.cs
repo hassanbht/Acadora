@@ -74,7 +74,8 @@ public sealed class Person : AggregateRoot<Guid>
         string? email,
         string? address,
         string? emergencyContact,
-        string? photoUrl)
+        string? photoUrl,
+        DateTime? utcNow = null)
     {
         if (string.IsNullOrWhiteSpace(firstName))
             return Error.Validation("person.firstname_empty", "نام الزامی است");
@@ -84,13 +85,14 @@ public sealed class Person : AggregateRoot<Guid>
         FirstName = firstName.Trim();
         LastName = lastName.Trim();
         MobilePhone = mobilePhone;
-        NationalCode = nationalCode?.Trim();
+        NationalCode = string.IsNullOrWhiteSpace(nationalCode) ? null : nationalCode.Trim();
         BirthDateUtc = birthDateUtc;
-        Email = email?.Trim().ToLowerInvariant();
-        Address = address?.Trim();
-        EmergencyContact = emergencyContact?.Trim();
-        PhotoUrl = photoUrl?.Trim();
-        UpdatedAtUtc = DateTime.UtcNow;
+        Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim().ToLowerInvariant();
+        Address = string.IsNullOrWhiteSpace(address) ? null : address.Trim();
+        EmergencyContact = string.IsNullOrWhiteSpace(emergencyContact) ? null : emergencyContact.Trim();
+        PhotoUrl = string.IsNullOrWhiteSpace(photoUrl) ? null : photoUrl.Trim();
+        // Phase 7 (person directory): callers pass IClock time; the fallback keeps legacy callers compiling.
+        UpdatedAtUtc = utcNow ?? DateTime.UtcNow;
 
         return Result.Success();
     }

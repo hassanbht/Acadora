@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../l10n/app_localizations.dart';
+import '../../../people/presentation/person_directory_screen.dart';
 import '../../../registration/application/registration_list_controller.dart';
 import '../../../registration/application/registration_wizard_controller.dart';
 import '../../../registration/presentation/registration_detail_screen.dart';
@@ -34,7 +35,17 @@ class _RegisteredEnrollmentsScreenState extends ConsumerState<RegisteredEnrollme
     final s = ref.watch(registrationListControllerProvider);
     final c = ref.read(registrationListControllerProvider.notifier);
     return Scaffold(
-      appBar: AppBar(title: Text(l.reglist_title), actions: [IconButton(tooltip: l.reg_refresh, onPressed: () => c.load(status: s.status), icon: const Icon(Icons.refresh))]),
+      appBar: AppBar(
+        title: Text(l.reglist_title),
+        actions: [
+          IconButton(
+            tooltip: 'بانک اشخاص و هنرجویان (Person)',
+            icon: const Icon(Icons.people_alt_outlined),
+            onPressed: () => PersonDirectoryScreen.open(context, registeredOnly: true),
+          ),
+          IconButton(tooltip: l.reg_refresh, onPressed: () => c.load(status: s.status), icon: const Icon(Icons.refresh)),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
           await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RegistrationWizardScreen(mode: RegistrationMode.staff)));
@@ -74,11 +85,19 @@ class _RegisteredEnrollmentsScreenState extends ConsumerState<RegisteredEnrollme
                             return Center(child: TextButton(onPressed: s.loading ? null : c.loadMore, child: Text(l.reglist_load_more)));
                           }
                           final r = s.items[i];
+                          final hasStudentName = r.studentFullName != null && r.studentFullName!.isNotEmpty;
                           return Card(
                             margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                             child: ListTile(
-                              title: Text('${r.courseTitle} — ${r.classTitle}'),
-                              subtitle: Text('${l.reg_number(r.registrationNumber)}\n${regDate(r.createdAtUtc)}'),
+                              title: Text(
+                                hasStudentName
+                                    ? '${r.studentFullName} — ${r.courseTitle}'
+                                    : '${r.courseTitle} — ${r.classTitle}',
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              subtitle: Text(
+                                '${hasStudentName ? '${r.classTitle} | ' : ''}${l.reg_number(r.registrationNumber)}\n${regDate(r.createdAtUtc)}',
+                              ),
                               isThreeLine: true,
                               trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                                 Text(regStatusLabel(l, r.status)),

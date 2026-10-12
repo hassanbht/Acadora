@@ -362,6 +362,8 @@ app.MapStorageEndpoints();
 app.MapMeEndpoints(); // Phase 1: /api/v1/me/* (self-service with server-side identity)
 app.MapPhase2ScopeEndpoints(); // Phase 2: unassigned-student intake, scoped placement / renewal-offer reads
 app.MapRegistrationEndpoints();
+app.MapRegistrationFormEndpoints(); // Registration Form Settings per Academy/Tenant
+app.MapPersonDirectoryEndpoints(); // Person directory: registered people + person table view/edit (scoped, audited)
 app.MapEnrollmentViewEndpoints(); // Phase 3: single Registration → Enrollment workflow (docs/registration-domain-decision.md)
 
 // Management, Finance, Coupons, Assignments, Certificates & Reconciliation Extensions

@@ -8,6 +8,10 @@ import '../../../l10n/app_localizations.dart';
 import '../application/registration_wizard_controller.dart';
 import '../data/registration_repository.dart';
 import '../../academic/data/academic_repository.dart';
+import '../../forms/data/forms_repository.dart';
+import '../../forms/presentation/registration_form_settings_screen.dart';
+import '../../people/presentation/person_directory_screen.dart';
+import '../../staff/presentation/screens/registered_enrollments_screen.dart';
 import 'online_checkout_sheet.dart';
 import 'registration_detail_screen.dart';
 
@@ -38,7 +42,10 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
   void initState() {
     super.initState();
     _tabController = TabController(length: RegistrationStep.values.length, vsync: this);
-    Future.microtask(() => ref.read(registrationWizardControllerProvider.notifier).start(widget.mode));
+    Future.microtask(() {
+      ref.read(registrationWizardControllerProvider.notifier).start(widget.mode);
+      ref.read(formsRepositoryProvider).getRegistrationFieldConfigsAsync();
+    });
   }
 
   @override
@@ -80,6 +87,9 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
 
   bool _validateCurrentStep(BuildContext context, RegistrationWizardState s) {
     final l10n = AppLocalizations.of(context);
+    final formRepo = ref.read(formsRepositoryProvider);
+    final fieldConfigs = formRepo.getRegistrationFieldConfigs();
+
     if (s.step == RegistrationStep.student) {
       if (s.mode == RegistrationMode.staff) {
         if (s.useNewStudent) {
@@ -88,20 +98,34 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
             return false;
           }
 
-          if (s.newFirstName.trim().isEmpty) {
+          final isFirstNameRequired = fieldConfigs.isFieldRequired('student.first_name', defaultValue: true);
+          if (isFirstNameRequired && s.newFirstName.trim().isEmpty) {
             _showWarningSnackBar(context, 'لطفاً نام هنرجو را وارد نمایید.');
             return false;
           }
 
-          if (s.newLastName.trim().isEmpty) {
+          final isLastNameRequired = fieldConfigs.isFieldRequired('student.last_name', defaultValue: true);
+          if (isLastNameRequired && s.newLastName.trim().isEmpty) {
             _showWarningSnackBar(context, 'لطفاً نام خانوادگی هنرجو را وارد نمایید.');
             return false;
           }
 
+          // تاریخ تولد هنرجو
+          final isBirthDateRequired = fieldConfigs.isFieldRequired('student.birth_date', defaultValue: false);
+          if (isBirthDateRequired && s.newBirthDateUtc == null) {
+            _showWarningSnackBar(context, 'لطفاً تاریخ تولد هنرجو را مشخص فرمایید.');
+            return false;
+          }
+
           // اعتبارسنجی کد ملی هنرجو
+          final isNationalIdRequired = fieldConfigs.isFieldRequired('student.national_id', defaultValue: false);
           final nationalCode = s.newNationalCode.trim();
+          if (isNationalIdRequired && nationalCode.isEmpty) {
+            _showWarningSnackBar(context, 'کد ملی هنرجو الزامی است.');
+            return false;
+          }
           if (nationalCode.isNotEmpty) {
-            final nationalCodeError = JalaliUtils.validateIranianNationalCode(nationalCode, isRequired: false);
+            final nationalCodeError = JalaliUtils.validateIranianNationalCode(nationalCode, isRequired: isNationalIdRequired);
             if (nationalCodeError != null) {
               _showWarningSnackBar(context, 'کد ملی هنرجو: $nationalCodeError');
               return false;
@@ -109,9 +133,14 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
           }
 
           // اعتبارسنجی شماره همراه هنرجو
+          final isMobileRequired = fieldConfigs.isFieldRequired('student.mobile', defaultValue: false);
           final mobile = s.newMobile.trim();
+          if (isMobileRequired && mobile.isEmpty) {
+            _showWarningSnackBar(context, 'شماره همراه هنرجو الزامی است.');
+            return false;
+          }
           if (mobile.isNotEmpty) {
-            final mobileError = JalaliUtils.validateIranianMobile(mobile, isRequired: false);
+            final mobileError = JalaliUtils.validateIranianMobile(mobile, isRequired: isMobileRequired);
             if (mobileError != null) {
               _showWarningSnackBar(context, 'شماره همراه هنرجو: $mobileError');
               return false;
@@ -119,18 +148,30 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
           }
 
           // اعتبارسنجی شماره همراه ولی
+          final isGuardianMobileRequired = fieldConfigs.isFieldRequired('guardian.mobile', defaultValue: true);
           final guardianMobile = s.guardianMobile.trim();
+          if (isGuardianMobileRequired && guardianMobile.isEmpty &&
+              (s.guardianFirstName.trim().isNotEmpty || s.guardianLastName.trim().isNotEmpty)) {
+            _showWarningSnackBar(context, 'لطفاً شماره همراه ولی/سرپرست را وارد فرمایید.');
+            return false;
+          }
           if (guardianMobile.isNotEmpty) {
-            final guardianMobileError = JalaliUtils.validateIranianMobile(guardianMobile, isRequired: false);
+            final guardianMobileError = JalaliUtils.validateIranianMobile(guardianMobile, isRequired: isGuardianMobileRequired);
             if (guardianMobileError != null) {
               _showWarningSnackBar(context, 'شماره همراه ولی/سرپرست: $guardianMobileError');
               return false;
             }
           }
 
+          final isGuardianNationalIdRequired = fieldConfigs.isFieldRequired('guardian.national_id', defaultValue: false);
           final guardianNationalCode = s.guardianNationalCode.trim();
+          if (isGuardianNationalIdRequired && guardianNationalCode.isEmpty &&
+              (s.guardianFirstName.trim().isNotEmpty || s.guardianLastName.trim().isNotEmpty)) {
+            _showWarningSnackBar(context, 'کد ملی ولی/سرپرست الزامی است.');
+            return false;
+          }
           if (guardianNationalCode.isNotEmpty) {
-            final error = JalaliUtils.validateIranianNationalCode(guardianNationalCode, isRequired: false);
+            final error = JalaliUtils.validateIranianNationalCode(guardianNationalCode, isRequired: isGuardianNationalIdRequired);
             if (error != null) {
               _showWarningSnackBar(context, '${l10n.reg_guardian_national_code_optional}: $error');
               return false;
@@ -163,6 +204,12 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
     } else if (s.step == RegistrationStep.classSelection) {
       if (s.selectedClassId == null) {
         _showWarningSnackBar(context, 'لطفاً کلاس آموزشی مورد نظر را انتخاب نمایید.');
+        return false;
+      }
+    } else if (s.step == RegistrationStep.details) {
+      final isNotesRequired = fieldConfigs.isFieldRequired('custom.notes', defaultValue: false);
+      if (isNotesRequired && s.notes.trim().isEmpty) {
+        _showWarningSnackBar(context, 'تکمیل بخش توضیحات و یادداشت ثبت‌نام برای این آموزشگاه الزامی است.');
         return false;
       }
     }
@@ -256,6 +303,27 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
         title: Text(l.reg_title),
         elevation: 0,
         scrolledUnderElevation: 1,
+        actions: [
+          IconButton(
+            tooltip: 'تنظیمات فیلدهای فرم ثبت‌نام آموزشگاه',
+            icon: const Icon(Icons.tune_rounded),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const RegistrationFormSettingsScreen()),
+            ),
+          ),
+          IconButton(
+            tooltip: 'مشاهده و ویرایش ثبت‌نام‌ها',
+            icon: const Icon(Icons.folder_shared_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const RegisteredEnrollmentsScreen()),
+            ),
+          ),
+          IconButton(
+            tooltip: 'بانک اشخاص (Person)',
+            icon: const Icon(Icons.people_alt_outlined),
+            onPressed: () => PersonDirectoryScreen.open(context),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -586,6 +654,8 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
   // ── Step 1: هنرجو (Student) ───────────────────────────────────────────────────────────────
   Widget _studentStep(AppLocalizations l, RegistrationWizardState s) {
     final theme = Theme.of(context);
+    final formRepo = ref.read(formsRepositoryProvider);
+    final configs = formRepo.getRegistrationFieldConfigs();
 
     if (s.mode == RegistrationMode.student) {
       return Card(
@@ -837,11 +907,11 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
                           initialValue: s.newFirstName,
                           autovalidateMode: AutovalidateMode.onUserInteraction,
                           decoration: InputDecoration(
-                            labelText: '${l.reg_first_name} *',
+                            labelText: '${configs.fieldLabel('student.first_name', l.reg_first_name)}${configs.isFieldRequired('student.first_name', defaultValue: true) ? ' *' : ''}',
                             prefixIcon: const Icon(Icons.person_outline),
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                           ),
-                          validator: (v) => (v == null || v.trim().isEmpty) ? 'لطفاً نام هنرجو را وارد نمایید' : null,
+                          validator: (v) => configs.isFieldRequired('student.first_name', defaultValue: true) && (v == null || v.trim().isEmpty) ? 'لطفاً نام هنرجو را وارد نمایید' : null,
                           onChanged: (v) => _c.updateNewStudent(firstName: v),
                         ),
                         const SizedBox(height: 12),
@@ -849,102 +919,114 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
                           initialValue: s.newLastName,
                           autovalidateMode: AutovalidateMode.onUserInteraction,
                           decoration: InputDecoration(
-                            labelText: '${l.reg_last_name} *',
+                            labelText: '${configs.fieldLabel('student.last_name', l.reg_last_name)}${configs.isFieldRequired('student.last_name', defaultValue: true) ? ' *' : ''}',
                             prefixIcon: const Icon(Icons.person_outline),
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                           ),
-                          validator: (v) => (v == null || v.trim().isEmpty) ? 'لطفاً نام خانوادگی هنرجو را وارد نمایید' : null,
+                          validator: (v) => configs.isFieldRequired('student.last_name', defaultValue: true) && (v == null || v.trim().isEmpty) ? 'لطفاً نام خانوادگی هنرجو را وارد نمایید' : null,
                           onChanged: (v) => _c.updateNewStudent(lastName: v),
                         ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          initialValue: s.newMobile,
-                          keyboardType: TextInputType.phone,
-                          autovalidateMode: AutovalidateMode.onUserInteraction,
-                          inputFormatters: [
-                            const IranDigitsOnlyFormatter(maxLength: 11),
-                          ],
-                          decoration: InputDecoration(
-                            labelText: l.reg_mobile_optional,
-                            hintText: '۰۹۱۲۳۴۵۶۷۸۹',
-                            prefixIcon: const Icon(Icons.phone_android),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                          validator: (v) {
-                            if (v == null || v.trim().isEmpty) return null;
-                            return JalaliUtils.validateIranianMobile(v, isRequired: false);
-                          },
-                          onChanged: (v) => _c.updateNewStudent(mobile: v),
-                        ),
-                        const SizedBox(height: 12),
-                        InkWell(
-                          onTap: () async {
-                            final picked = await JalaliUtils.showJalaliDatePicker(
-                              context,
-                              minYear: 1320,
-                              maxYear: Jalali.now().year,
-                            );
-                            if (picked == null) return;
-                            final parts = JalaliUtils.toEnglishDigits(picked).split('/').map(int.tryParse).toList();
-                            if (parts.length == 3 && parts.every((p) => p != null)) {
-                              final g = Jalali(parts[0]!, parts[1]!, parts[2]!).toDateTime();
-                              _c.updateNewStudent(birthDateUtc: DateTime.utc(g.year, g.month, g.day));
-                            }
-                          },
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                            decoration: BoxDecoration(
-                              border: Border.all(color: theme.colorScheme.outlineVariant),
-                              borderRadius: BorderRadius.circular(12),
+                        if (configs.isFieldEnabled('student.mobile', defaultValue: true)) ...[
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            initialValue: s.newMobile,
+                            keyboardType: TextInputType.phone,
+                            autovalidateMode: AutovalidateMode.onUserInteraction,
+                            inputFormatters: [
+                              const IranDigitsOnlyFormatter(maxLength: 11),
+                            ],
+                            decoration: InputDecoration(
+                              labelText: '${configs.fieldLabel('student.mobile', 'شماره همراه هنرجو')}${configs.isFieldRequired('student.mobile', defaultValue: false) ? ' *' : ' (اختیاری)'}',
+                              hintText: '۰۹۱۲۳۴۵۶۷۸۹',
+                              prefixIcon: const Icon(Icons.phone_android),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                             ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.calendar_month, color: Colors.grey),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        l.reg_birth_date_optional,
-                                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        s.newBirthDateUtc == null ? 'انتخاب تاریخ تولد' : JalaliUtils.formatJalali(s.newBirthDateUtc!),
-                                        style: TextStyle(
-                                          fontWeight: s.newBirthDateUtc != null ? FontWeight.bold : FontWeight.normal,
+                            validator: (v) {
+                              if (configs.isFieldRequired('student.mobile', defaultValue: false) && (v == null || v.trim().isEmpty)) {
+                                return 'شماره همراه هنرجو الزامی است';
+                              }
+                              if (v == null || v.trim().isEmpty) return null;
+                              return JalaliUtils.validateIranianMobile(v, isRequired: configs.isFieldRequired('student.mobile', defaultValue: false));
+                            },
+                            onChanged: (v) => _c.updateNewStudent(mobile: v),
+                          ),
+                        ],
+                        if (configs.isFieldEnabled('student.birth_date', defaultValue: true)) ...[
+                          const SizedBox(height: 12),
+                          InkWell(
+                            onTap: () async {
+                              final picked = await JalaliUtils.showJalaliDatePicker(
+                                context,
+                                minYear: 1320,
+                                maxYear: Jalali.now().year,
+                              );
+                              if (picked == null) return;
+                              final parts = JalaliUtils.toEnglishDigits(picked).split('/').map(int.tryParse).toList();
+                              if (parts.length == 3 && parts.every((p) => p != null)) {
+                                final g = Jalali(parts[0]!, parts[1]!, parts[2]!).toDateTime();
+                                _c.updateNewStudent(birthDateUtc: DateTime.utc(g.year, g.month, g.day));
+                              }
+                            },
+                            borderRadius: BorderRadius.circular(12),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                              decoration: BoxDecoration(
+                                border: Border.all(color: theme.colorScheme.outlineVariant),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.calendar_month, color: Colors.grey),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${configs.fieldLabel('student.birth_date', 'تاریخ تولد هنرجو')}${configs.isFieldRequired('student.birth_date', defaultValue: false) ? ' *' : ' (اختیاری)'}',
+                                          style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          s.newBirthDateUtc == null ? 'انتخاب تاریخ تولد' : JalaliUtils.formatJalali(s.newBirthDateUtc!),
+                                          style: TextStyle(
+                                            fontWeight: s.newBirthDateUtc != null ? FontWeight.bold : FontWeight.normal,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                const Icon(Icons.chevron_left, color: Colors.grey),
-                              ],
+                                  const Icon(Icons.chevron_left, color: Colors.grey),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          initialValue: s.newNationalCode,
-                          keyboardType: TextInputType.number,
-                          autovalidateMode: AutovalidateMode.onUserInteraction,
-                          inputFormatters: [
-                            const IranDigitsOnlyFormatter(maxLength: 10),
-                          ],
-                          decoration: InputDecoration(
-                            labelText: l.reg_national_code_optional,
-                            hintText: 'کد ۱۰ رقمی کارت ملی',
-                            prefixIcon: const Icon(Icons.credit_card),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ],
+                        if (configs.isFieldEnabled('student.national_id', defaultValue: true)) ...[
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            initialValue: s.newNationalCode,
+                            keyboardType: TextInputType.number,
+                            autovalidateMode: AutovalidateMode.onUserInteraction,
+                            inputFormatters: [
+                              const IranDigitsOnlyFormatter(maxLength: 10),
+                            ],
+                            decoration: InputDecoration(
+                              labelText: '${configs.fieldLabel('student.national_id', 'کد ملی هنرجو')}${configs.isFieldRequired('student.national_id', defaultValue: false) ? ' *' : ' (اختیاری)'}',
+                              hintText: 'کد ۱۰ رقمی کارت ملی',
+                              prefixIcon: const Icon(Icons.credit_card),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            validator: (v) {
+                              if (configs.isFieldRequired('student.national_id', defaultValue: false) && (v == null || v.trim().isEmpty)) {
+                                return 'کد ملی هنرجو الزامی است';
+                              }
+                              if (v == null || v.trim().isEmpty) return null;
+                              return JalaliUtils.validateIranianNationalCode(v, isRequired: configs.isFieldRequired('student.national_id', defaultValue: false));
+                            },
+                            onChanged: (v) => _c.updateNewStudent(nationalCode: v),
                           ),
-                          validator: (v) {
-                            if (v == null || v.trim().isEmpty) return null;
-                            return JalaliUtils.validateIranianNationalCode(v, isRequired: false);
-                          },
-                          onChanged: (v) => _c.updateNewStudent(nationalCode: v),
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -1004,37 +1086,45 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
                             const IranDigitsOnlyFormatter(maxLength: 11),
                           ],
                           decoration: InputDecoration(
-                            labelText: l.reg_guardian_mobile,
+                            labelText: '${configs.fieldLabel('guardian.mobile', l.reg_guardian_mobile)}${configs.isFieldRequired('guardian.mobile', defaultValue: true) ? ' *' : ' (اختیاری)'}',
                             hintText: '۰۹۱۲۳۴۵۶۷۸۹',
                             prefixIcon: const Icon(Icons.phone_android),
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                           ),
                           validator: (v) {
+                            if (configs.isFieldRequired('guardian.mobile', defaultValue: true) && (v == null || v.trim().isEmpty)) {
+                              return 'شماره همراه سرپرست الزامی است';
+                            }
                             if (v == null || v.trim().isEmpty) return null;
-                            return JalaliUtils.validateIranianMobile(v, isRequired: false);
+                            return JalaliUtils.validateIranianMobile(v, isRequired: configs.isFieldRequired('guardian.mobile', defaultValue: true));
                           },
                           onChanged: (v) => _c.updateGuardian(mobile: v),
                         ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          key: const Key('reg-guardian-national-code'),
-                          initialValue: s.guardianNationalCode,
-                          keyboardType: TextInputType.number,
-                          autovalidateMode: AutovalidateMode.onUserInteraction,
-                          inputFormatters: [
-                            const IranDigitsOnlyFormatter(maxLength: 10),
-                          ],
-                          decoration: InputDecoration(
-                            labelText: l.reg_guardian_national_code_optional,
-                            prefixIcon: const Icon(Icons.credit_card),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        if (configs.isFieldEnabled('guardian.national_id', defaultValue: true)) ...[
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            key: const Key('reg-guardian-national-code'),
+                            initialValue: s.guardianNationalCode,
+                            keyboardType: TextInputType.number,
+                            autovalidateMode: AutovalidateMode.onUserInteraction,
+                            inputFormatters: [
+                              const IranDigitsOnlyFormatter(maxLength: 10),
+                            ],
+                            decoration: InputDecoration(
+                              labelText: '${configs.fieldLabel('guardian.national_id', l.reg_guardian_national_code_optional)}${configs.isFieldRequired('guardian.national_id', defaultValue: false) ? ' *' : ' (اختیاری)'}',
+                              prefixIcon: const Icon(Icons.credit_card),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            validator: (v) {
+                              if (configs.isFieldRequired('guardian.national_id', defaultValue: false) && (v == null || v.trim().isEmpty)) {
+                                return 'کد ملی سرپرست الزامی است';
+                              }
+                              if (v == null || v.trim().isEmpty) return null;
+                              return JalaliUtils.validateIranianNationalCode(v, isRequired: configs.isFieldRequired('guardian.national_id', defaultValue: false));
+                            },
+                            onChanged: (v) => _c.updateGuardian(nationalCode: v),
                           ),
-                          validator: (v) {
-                            if (v == null || v.trim().isEmpty) return null;
-                            return JalaliUtils.validateIranianNationalCode(v, isRequired: false);
-                          },
-                          onChanged: (v) => _c.updateGuardian(nationalCode: v),
-                        ),
+                        ],
                         const SizedBox(height: 8),
                         Row(
                           children: [
@@ -1509,8 +1599,101 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
   }
 
   // ── Step 4: جزئیات و یادداشت (Details & Notes) ─────────────────────────────────────────────
+  void _appendDetailToNotes(String label, String value, String currentNotes) {
+    if (value.trim().isEmpty) return;
+    final line = '$label: $value';
+    if (!currentNotes.contains(label)) {
+      _c.setNotes(currentNotes.isEmpty ? line : '$currentNotes\n$line');
+    }
+  }
+
+  Widget _buildConfiguredSectionCard({
+    required ThemeData theme,
+    required String title,
+    required IconData icon,
+    required List<RegistrationFieldConfigModel> fields,
+    required String notes,
+    required void Function(String label, String value) onValueSaved,
+  }) {
+    return Card(
+      elevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: theme.colorScheme.primary, size: 20),
+                const SizedBox(width: 8),
+                Text(
+                  title,
+                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            for (final f in fields) ...[
+              if (f.type == FormFieldType.checkbox)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    '${f.label}${f.isRequired ? ' *' : ''}',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  value: notes.contains('${f.label}: بله'),
+                  activeColor: theme.colorScheme.primary,
+                  onChanged: (val) {
+                    onValueSaved(f.label, val ? 'بله' : 'خیر');
+                  },
+                )
+              else if (f.type == FormFieldType.dropdown && f.options != null && f.options!.isNotEmpty)
+                DropdownButtonFormField<String>(
+                  decoration: InputDecoration(
+                    labelText: '${f.label}${f.isRequired ? ' *' : ''}',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  ),
+                  items: f.options!.map((opt) {
+                    return DropdownMenuItem<String>(
+                      value: opt,
+                      child: Text(opt),
+                    );
+                  }).toList(),
+                  onChanged: (val) {
+                    if (val != null) onValueSaved(f.label, val);
+                  },
+                )
+              else
+                TextFormField(
+                  keyboardType: f.type == FormFieldType.number ? TextInputType.number : TextInputType.text,
+                  decoration: InputDecoration(
+                    labelText: '${f.label}${f.isRequired ? ' *' : ''}',
+                    hintText: f.placeholder,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onChanged: (val) {
+                    onValueSaved(f.label, val);
+                  },
+                ),
+              const SizedBox(height: 12),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _detailsStep(AppLocalizations l, RegistrationWizardState s) {
     final theme = Theme.of(context);
+    final formRepo = ref.read(formsRepositoryProvider);
+    final configs = formRepo.getRegistrationFieldConfigs();
+
+    final eduFields = configs.where((f) => f.isEnabled && f.sectionKey == 'educational').toList();
+    final equipFields = configs.where((f) => f.isEnabled && f.sectionKey == 'equipment').toList();
+    final medFields = configs.where((f) => f.isEnabled && f.sectionKey == 'medical').toList();
+    final customFields = configs.where((f) => f.isEnabled && f.sectionKey == 'custom' && f.fieldId != 'custom.notes').toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1541,43 +1724,97 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
           const SizedBox(height: 16),
         ],
 
-        Card(
-          elevation: 1,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.description_outlined, color: theme.colorScheme.primary, size: 20),
-                    const SizedBox(width: 8),
-                    Text(
-                      l.reg_notes,
-                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'در صورت وجود توضیحات خاص یا شرایط ویژه، در این بخش یادداشت فرمایید:',
-                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  initialValue: s.notes,
-                  maxLines: 4,
-                  decoration: InputDecoration(
-                    hintText: 'توضیحات مربوط به ثبت‌نام هنرجو...',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        // بخش سوابق آموزشی و مدرسه (در صورت فعال بودن فیلدها)
+        if (eduFields.isNotEmpty) ...[
+          _buildConfiguredSectionCard(
+            theme: theme,
+            title: 'سوابق آموزشی و مدرسه',
+            icon: Icons.school_outlined,
+            fields: eduFields,
+            notes: s.notes,
+            onValueSaved: (label, val) => _appendDetailToNotes(label, val, s.notes),
+          ),
+          const SizedBox(height: 16),
+        ],
+
+        // بخش تجهیزات و ابزار کار (در صورت فعال بودن فیلدها)
+        if (equipFields.isNotEmpty) ...[
+          _buildConfiguredSectionCard(
+            theme: theme,
+            title: 'تجهیزات و ابزار کار هنرجو',
+            icon: Icons.handyman_outlined,
+            fields: equipFields,
+            notes: s.notes,
+            onValueSaved: (label, val) => _appendDetailToNotes(label, val, s.notes),
+          ),
+          const SizedBox(height: 16),
+        ],
+
+        // بخش پزشکی و سلامت (در صورت فعال بودن فیلدها)
+        if (medFields.isNotEmpty) ...[
+          _buildConfiguredSectionCard(
+            theme: theme,
+            title: 'اطلاعات پزشکی، سلامت و حساسیت‌ها',
+            icon: Icons.medical_services_outlined,
+            fields: medFields,
+            notes: s.notes,
+            onValueSaved: (label, val) => _appendDetailToNotes(label, val, s.notes),
+          ),
+          const SizedBox(height: 16),
+        ],
+
+        // بخش فیلدهای سفارشی آموزشگاه (در صورت تعریف فیلد)
+        if (customFields.isNotEmpty) ...[
+          _buildConfiguredSectionCard(
+            theme: theme,
+            title: 'اطلاعات اختصاصی آموزشگاه',
+            icon: Icons.tune_rounded,
+            fields: customFields,
+            notes: s.notes,
+            onValueSaved: (label, val) => _appendDetailToNotes(label, val, s.notes),
+          ),
+          const SizedBox(height: 16),
+        ],
+
+        // یادداشت و توضیحات
+        if (configs.isFieldEnabled('custom.notes', defaultValue: true))
+          Card(
+            elevation: 1,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.description_outlined, color: theme.colorScheme.primary, size: 20),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${configs.fieldLabel('custom.notes', l.reg_notes)}${configs.isFieldRequired('custom.notes', defaultValue: false) ? ' *' : ''}',
+                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                    ],
                   ),
-                  onChanged: _c.setNotes,
-                ),
-              ],
+                  const SizedBox(height: 8),
+                  Text(
+                    'در صورت وجود توضیحات خاص یا شرایط ویژه، در این بخش یادداشت فرمایید:',
+                    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    initialValue: s.notes,
+                    maxLines: 4,
+                    decoration: InputDecoration(
+                      hintText: configs.fieldPlaceholder('custom.notes') ?? 'توضیحات مربوط به ثبت‌نام هنرجو...',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onChanged: _c.setNotes,
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
       ],
     );
   }

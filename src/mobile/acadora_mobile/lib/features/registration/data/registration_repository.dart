@@ -623,6 +623,7 @@ class RegistrationListItem {
     required this.courseTitle,
     required this.classTitle,
     required this.finalAmountRials,
+    this.studentFullName,
     this.createdAtUtc,
     this.enrollmentId,
   });
@@ -632,6 +633,7 @@ class RegistrationListItem {
   final String courseTitle;
   final String classTitle;
   final int finalAmountRials;
+  final String? studentFullName;
   final String? createdAtUtc;
   final String? enrollmentId;
 
@@ -642,6 +644,7 @@ class RegistrationListItem {
         courseTitle: j['courseTitle']?.toString() ?? '',
         classTitle: j['classTitle']?.toString() ?? '',
         finalAmountRials: _int(j['finalAmountRials']),
+        studentFullName: _str(j['studentFullName']),
         createdAtUtc: _str(j['createdAtUtc']),
         enrollmentId: _str(j['enrollmentId']),
       );

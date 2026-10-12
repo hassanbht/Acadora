@@ -5,6 +5,7 @@ import '../../../core/jalali_utils.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/registration_detail_controller.dart';
 import '../data/registration_repository.dart';
+import '../../people/presentation/person_edit_dialog.dart';
 import 'enrollment_detail_screen.dart';
 import 'online_checkout_sheet.dart';
 import 'registration_labels.dart';
@@ -44,7 +45,21 @@ class RegistrationDetailScreen extends ConsumerWidget {
                   MaterialBanner(content: Text(registrationErrorText(l, s.error!), key: const Key('reg-detail-error')), actions: const [SizedBox.shrink()]),
                 _Header(detail: d),
                 _Section(title: l.reg_summary_student, children: [
-                  ListTile(title: Text(d.studentName), subtitle: d.studentNumber == null ? null : Text(l.reg_student_number(d.studentNumber!))),
+                  ListTile(
+                    title: Text(d.studentName),
+                    subtitle: d.studentNumber == null ? null : Text(l.reg_student_number(d.studentNumber!)),
+                    trailing: d.studentId != null
+                        ? OutlinedButton.icon(
+                            key: const Key('reg-edit-student-person'),
+                            icon: const Icon(Icons.edit, size: 16),
+                            label: const Text('ویرایش هنرجو'),
+                            onPressed: () async {
+                              final edited = await PersonEditDialog.show(context, d.studentId!);
+                              if (edited == true) c.load();
+                            },
+                          )
+                        : null,
+                  ),
                 ]),
                 _Section(title: l.reg_section_catalog, children: [
                   _Row(l.reg_branch, d.branchName),

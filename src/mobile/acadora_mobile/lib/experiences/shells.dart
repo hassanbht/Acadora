@@ -17,6 +17,7 @@ import '../features/registration/application/registration_wizard_controller.dart
 import '../features/registration/presentation/registration_wizard_screen.dart';
 import '../features/registration/presentation/enrollment_detail_screen.dart';
 import '../features/staff/presentation/screens/registered_enrollments_screen.dart';
+import '../features/people/presentation/person_directory_screen.dart';
 import '../features/crm/presentation/crm_kanban_board_screen.dart';
 import '../features/events/presentation/events_catalog_screen.dart';
 import '../features/events/presentation/events_management_screen.dart';
@@ -1139,6 +1140,15 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                 );
               },
             ),
+            _buildActionCard(
+              context,
+              Icons.people_alt_outlined,
+              'بانک اشخاص (Person)',
+              Colors.teal.shade700,
+              onTap: () {
+                PersonDirectoryScreen.open(context);
+              },
+            ),
           ],
         ),
 
@@ -1389,6 +1399,18 @@ class _StaffShellState extends ConsumerState<StaffShell> {
               context,
               MaterialPageRoute(
                 builder: (_) => const RegisteredEnrollmentsScreen(),
+              ),
+            ),
+          ),
+          _ModuleItem(
+            title: 'بانک اطلاعات اشخاص (Person)',
+            subtitle: 'مشاهده و ویرایش پرونده اشخاص، هنرجویان، اولیا و اساتید',
+            icon: Icons.people_alt_outlined,
+            color: Colors.teal.shade800,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const PersonDirectoryScreen(),
               ),
             ),
           ),

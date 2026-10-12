@@ -238,9 +238,18 @@ public static class RegistrationEndpoints
             var hasMore = rows.Count > size;
             var page = rows.Take(size).ToList();
             var last = page.LastOrDefault();
+            // Who registered: names for the page's students (one query; scope already applied to the registrations).
+            var studentIds = page.Select(r => r.studentPersonId).Distinct().ToList();
+            var names = await db.Persons.AsNoTracking().Where(p => studentIds.Contains(p.Id))
+                .Select(p => new { p.Id, p.FirstName, p.LastName }).ToListAsync();
             return Results.Ok(new
             {
-                items = page,
+                items = page.Select(r => new
+                {
+                    r.id, r.registrationNumber, r.status, r.studentPersonId,
+                    studentFullName = names.Where(n => n.Id == r.studentPersonId).Select(n => $"{n.FirstName} {n.LastName}".Trim()).FirstOrDefault(),
+                    r.classGroupId, r.classTitle, r.courseTitle, r.branchId, r.finalAmountRials, r.invoiceId, r.enrollmentId, r.createdAtUtc
+                }),
                 nextCursor = hasMore && last != null ? new { before = last.createdAtUtc, beforeId = last.id } : null
             });
         }).DeclaresDataScope("RegistrationWorkflow.Scoped");
