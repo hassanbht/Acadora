@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../auth/application/auth_controller.dart';
 
 /// مدل اطلاعات کارت بانکی و حساب آموزشگاه جهت واریز شهریه
 class AcademyBankCardConfig {
@@ -101,7 +102,7 @@ class AcademyPaymentSettingsNotifier extends StateNotifier<AcademyBankCardConfig
   }
 
   Future<void> loadFromApi() async {
-    if (_apiClient == null) return;
+    if (_apiClient == null || !_apiClient.isAuthenticated) return;
     try {
       final res = await _apiClient.get<AcademyBankCardConfig>(
         ApiEndpoints.bankCardSettings,
@@ -158,6 +159,7 @@ final academyPaymentSettingsProvider =
     StateNotifierProvider<AcademyPaymentSettingsNotifier, AcademyBankCardConfig>(
   (ref) {
     final apiClient = ref.watch(apiClientProvider);
+    ref.watch(authControllerProvider);
     return AcademyPaymentSettingsNotifier(apiClient);
   },
 );

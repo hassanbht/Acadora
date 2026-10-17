@@ -39,6 +39,10 @@ class AuthState {
   }
 
   List<String> get allowedExperiences {
+    if (session == null) {
+      return ['parent'];
+    }
+
     final caps = session?.user.capabilities ?? [];
     final role = session?.user.role.toLowerCase() ?? '';
     final isFullAdmin = isAdmin ||
@@ -63,7 +67,7 @@ class AuthState {
       return ['teacher'];
     }
 
-    if (role == 'student' || caps.contains('student.view_courses')) {
+    if (role == 'student' || caps.contains('student.view_courses') || caps.contains('courses.read')) {
       return ['student'];
     }
 
@@ -127,11 +131,11 @@ class AuthController extends StateNotifier<AuthState> {
   /// ورود با نام کاربری و کلمه عبور (با پشتیبانی از کاربر اولیه admin/admin)
   Future<Result<AuthSessionResult>> loginWithPassword(
       String username, String password) async {
-    onSessionReset?.call();
     state = state.copyWith(isLoading: true, errorMessage: null);
     final result = await _repository.loginWithPassword(username, password);
 
     if (result.isSuccess) {
+      onSessionReset?.call();
       final session = result.value;
       final initialExp = _resolveInitialExperience(session);
 
@@ -195,11 +199,11 @@ class AuthController extends StateNotifier<AuthState> {
 
   Future<Result<AuthSessionResult>> verifyOtp(
       String phoneNumber, String otpCode) async {
-    onSessionReset?.call(); // Phase 2: every sign-in path starts from a clean, user-free state
     state = state.copyWith(isLoading: true, errorMessage: null);
     final result = await _repository.verifyOtp(phoneNumber, otpCode);
 
     if (result.isSuccess) {
+      onSessionReset?.call();
       final session = result.value;
       final initialExp = _resolveInitialExperience(session);
 
@@ -221,7 +225,6 @@ class AuthController extends StateNotifier<AuthState> {
 
   Future<Result<AuthSessionResult>> register(String phoneNumber,
       String password, String confirmPassword, String? fullName) async {
-    onSessionReset?.call();
     state = state.copyWith(isLoading: true, errorMessage: null);
     final result = await _repository.register(
       phoneNumber: phoneNumber,
@@ -231,6 +234,7 @@ class AuthController extends StateNotifier<AuthState> {
     );
 
     if (result.isSuccess) {
+      onSessionReset?.call();
       final session = result.value;
       final initialExp = _resolveInitialExperience(session);
 
@@ -263,10 +267,14 @@ class AuthController extends StateNotifier<AuthState> {
       return 'teacher';
     }
     // هنرجو را قبل از اولیا بررسی کن تا به اشتباه به ParentShell نرود
-    if (role == 'student' || caps.contains('student.view_courses')) return 'student';
-    if (role == 'guardian' || role == 'parent') return 'parent';
+    if (role == 'student' || caps.contains('student.view_courses') || caps.contains('courses.read') || role.contains('student') || role.contains('هنرجو')) {
+      return 'student';
+    }
+    if (role == 'guardian' || role == 'parent' || role.contains('guardian') || role.contains('parent') || role.contains('ولی')) {
+      return 'parent';
+    }
     if (role == 'kiosk' || caps.contains('kiosk.access')) return 'kiosk';
-    return 'parent';
+    return 'student'; // فال‌بک امن‌تر برای جلوگیری از هدایت ناخواسته به پرتال اولیا
   }
 
   bool switchExperience(String experience) {

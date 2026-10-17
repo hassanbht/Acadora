@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/manager_repository.dart';
 import '../../../core/result.dart';
+import '../../auth/application/auth_controller.dart';
 
 class ManagerState {
   final OperationalSummaryModel? summary;

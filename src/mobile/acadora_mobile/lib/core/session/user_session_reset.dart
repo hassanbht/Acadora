@@ -4,13 +4,10 @@ import '../logging/app_logger.dart';
 import '../sync/sync_ownership.dart';
 import '../../features/academic/data/academic_repository.dart';
 import '../../features/finance/data/payment_repository.dart';
-import '../../features/me/data/me_repository.dart';
-import '../../features/parent/application/parent_controller.dart';
 import '../../features/parent/data/parent_repository.dart';
 import '../../features/staff/data/staff_repository.dart';
 import '../../features/staff/application/staff_controller.dart';
 import '../../features/staff/application/enrollment_form_controller.dart';
-import '../../features/registration/application/registration_wizard_controller.dart';
 import '../../features/finance/application/payment_controller.dart';
 import '../../features/registration/application/checkout_controller.dart';
 import '../../features/registration/application/registration_detail_controller.dart';
@@ -35,11 +32,12 @@ void resetUserScopedState(Ref ref) {
   StaffRepository.resetForTesting();
   AcademicRepository.instance.resetForNewSession();
   AppLogger.clear();
-
-  ref.invalidate(parentControllerProvider);
-  ref.invalidate(myStudentEnrollmentsProvider);
-  // Phase 3 (§57): no previous student / guardian / class / price / invoice / payment state after a user switch.
-  ref.invalidate(registrationWizardControllerProvider);
+  // نکته معماری Riverpod: پرووایدرهایی که مستقیماً authControllerProvider را watch می‌کنند
+  // (مانند parentControllerProvider و myStudentEnrollmentsProvider) یا پرووایدرهایی که از طریق
+  // یک وابستگی میانی آن را watch می‌کنند (مانند registrationWizardControllerProvider که academicRepositoryProvider را watch می‌کند)،
+  // نباید به صورت دستی توسط ref.invalidate از داخل authControllerProvider باطل شوند.
+  // در غیر این صورت ریورپاد خطای وابستگی چرخه‌ای (CircularDependencyError) پرتاب می‌کند.
+  // این پرووایدرها با تغییر وضعیت AuthState (ورود/خروج) یا متد resetForNewSession به‌طور خودکار بازسازی می‌شوند.
   ref.invalidate(enrollmentFormControllerProvider);
   ref.invalidate(staffControllerProvider);
   // Phase 4 (§58): registration detail, enrollment views, checkout/payment and the staff registrations list never keep

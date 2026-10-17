@@ -18,6 +18,8 @@ final teacherLeaveApprovalLoadingProvider =
 
 final allTeacherLeaveRequestsProvider =
     FutureProvider.autoDispose<List<LeaveRequestModel>>((ref) async {
+  final authState = ref.watch(authControllerProvider);
+  if (!authState.isAuthenticated) return const <LeaveRequestModel>[];
   ref.watch(requestsRepositoryProvider);
   final result =
       await RequestsRepository.instance.fetchAllTeacherLeaveRequests();

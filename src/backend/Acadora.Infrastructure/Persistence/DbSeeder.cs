@@ -1,4 +1,4 @@
-﻿using Acadora.Modules.Academic.Domain;
+using Acadora.Modules.Academic.Domain;
 using Acadora.Modules.Core.Domain;
 using Acadora.Modules.Finance.Domain;
 using Acadora.SharedKernel;
@@ -55,25 +55,22 @@ public static class DbSeeder
         await db.SaveChangesAsync();
 
         // 3. Roles
-        var adminRole = await db.Roles.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.TenantId == DemoTenantId && r.Name == "AcademyOwner");
-        if (adminRole == null)
-        {
-            adminRole = AppRole.CreateCustom(DemoTenantId, "AcademyOwner", "مدیر ارشد آموزشگاه", "دسترسی کامل مدیریت", AppPermissions.All).Value;
-            db.Roles.Add(adminRole);
-        }
+        var existingRoles = await db.Roles.IgnoreQueryFilters()
+            .Where(r => r.TenantId == DemoTenantId)
+            .ToListAsync();
 
-        var teacherRole = await db.Roles.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.TenantId == DemoTenantId && r.Name == "Teacher");
-        if (teacherRole == null)
+        var systemRoles = AppRole.CreateDefaultSystemRoles(DemoTenantId);
+        foreach (var sysRole in systemRoles)
         {
-            teacherRole = AppRole.CreateCustom(DemoTenantId, "Teacher", "مربی آموزشی", "دسترسی ثبت حضور و کلاس", new[]
+            if (!existingRoles.Any(r => r.Name.Equals(sysRole.Name, StringComparison.OrdinalIgnoreCase)))
             {
-                AppPermissions.AttendanceMark,
-                AppPermissions.AttendanceFinalize,
-                AppPermissions.ClassesRead
-            }).Value;
-            db.Roles.Add(teacherRole);
+                db.Roles.Add(sysRole);
+            }
         }
         await db.SaveChangesAsync();
+
+        var adminRole = await db.Roles.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.TenantId == DemoTenantId && r.Name == "AcademyOwner")
+            ?? db.Roles.Local.FirstOrDefault(r => r.TenantId == DemoTenantId && r.Name == "AcademyOwner");
 
         // 4. Permanent Admin Person & User
         var adminUser = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Username.ToLower() == "admin");
@@ -88,9 +85,49 @@ public static class DbSeeder
             }
 
             var passwordHash = hasher.HashPassword("Admin@123456");
-            var user = AppUser.Create(DemoTenantId, adminPerson.Id, "admin", passwordHash, "admin@acadora.ir", new[] { adminRole.Id }, new[] { branch.Id }).Value;
+            var user = AppUser.Create(DemoTenantId, adminPerson.Id, "admin", passwordHash, "admin@acadora.ir", new[] { adminRole!.Id }, new[] { branch.Id }).Value;
             typeof(Entity<Guid>).GetProperty("Id")!.SetValue(user, DemoUserId);
             db.Users.Add(user);
+            await db.SaveChangesAsync();
+        }
+
+        // 5. Heal users without roles
+        var allRoles = await db.Roles.IgnoreQueryFilters()
+            .Where(r => r.TenantId == DemoTenantId && r.DeletedAtUtc == null)
+            .ToListAsync();
+        var studentRole = allRoles.FirstOrDefault(r => r.Name.Equals("Student", StringComparison.OrdinalIgnoreCase));
+        var guardianRole = allRoles.FirstOrDefault(r => r.Name.Equals("Guardian", StringComparison.OrdinalIgnoreCase));
+        var teacherRoleObj = allRoles.FirstOrDefault(r => r.Name.Equals("Teacher", StringComparison.OrdinalIgnoreCase));
+
+        var usersWithoutRoles = await db.Users.IgnoreQueryFilters()
+            .Where(u => u.TenantId == DemoTenantId && u.RoleIds.Count == 0 && u.DeletedAtUtc == null)
+            .ToListAsync();
+
+        if (usersWithoutRoles.Count > 0)
+        {
+            var personIds = usersWithoutRoles.Select(u => u.PersonId).ToList();
+            var persons = await db.Persons.IgnoreQueryFilters()
+                .Where(p => personIds.Contains(p.Id))
+                .ToDictionaryAsync(p => p.Id);
+
+            foreach (var user in usersWithoutRoles)
+            {
+                if (persons.TryGetValue(user.PersonId, out var person))
+                {
+                    if (person.Type == PersonType.Student && studentRole != null)
+                    {
+                        user.AssignRoles([studentRole.Id]);
+                    }
+                    else if (person.Type == PersonType.Guardian && guardianRole != null)
+                    {
+                        user.AssignRoles([guardianRole.Id]);
+                    }
+                    else if (person.Type == PersonType.Teacher && teacherRoleObj != null)
+                    {
+                        user.AssignRoles([teacherRoleObj.Id]);
+                    }
+                }
+            }
             await db.SaveChangesAsync();
         }        
     }

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/gamification_repository.dart';
 import '../../../core/result.dart';
+import '../../auth/application/auth_controller.dart';
 
 class GamificationState {
   final bool isLoading;

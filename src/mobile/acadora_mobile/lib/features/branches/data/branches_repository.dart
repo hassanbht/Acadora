@@ -257,6 +257,10 @@ class BranchesRepository {
   }
 
   Future<Result<List<BranchModel>>> getBranches() async {
+    if (!_apiClient.isAuthenticated) {
+      return Result.success(List<BranchModel>.from(
+          _branchesStore.isNotEmpty ? _branchesStore : sampleBranches));
+    }
     final result = await _apiClient.get(
       ApiEndpoints.branches,
       fromJson: (json) {

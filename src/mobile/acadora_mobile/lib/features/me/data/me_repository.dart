@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
+import '../../auth/application/auth_controller.dart';
 
 /// Phase 1 — self-service data of the signed-in user. The server resolves the caller (user → person →
 /// student/guardian/teacher) from the access token; nothing here sends a user/person/student id to say
@@ -13,6 +14,10 @@ final meRepositoryProvider = Provider<MeRepository>((ref) {
 /// کلاس‌ها/ثبت‌نام‌های خود هنرجو (autoDispose تا پس از تعویض کاربر دوباره از سرور خوانده شود).
 final myStudentEnrollmentsProvider =
     FutureProvider.autoDispose<Result<List<MyEnrollmentModel>>>((ref) {
+  final authState = ref.watch(authControllerProvider);
+  if (!authState.isAuthenticated) {
+    return Future.value(Result.success<List<MyEnrollmentModel>>(<MyEnrollmentModel>[]));
+  }
   return ref.watch(meRepositoryProvider).getMyStudentEnrollments();
 });
 

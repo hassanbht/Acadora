@@ -1,7 +1,9 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/jalali_utils.dart';
 import '../../../core/theme.dart';
+import '../../academic/data/academic_repository.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../parent/application/parent_controller.dart';
 import '../../parent/data/parent_repository.dart';
@@ -657,20 +659,39 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
       categories.add(selectedCategory);
     }
 
+    // استخراج و تجمیع کلاس‌های معتبر از برنامه فرزند و مخزن آموزشی
+    final scheduleMap = <String, ChildCourseScheduleModel>{};
+    for (final s in parentState.activeChildSchedule) {
+      if (s.title.isNotEmpty) {
+        scheduleMap[s.title] = s;
+      }
+    }
+
+    final academicClasses = AcademicRepository.instance.classGroups;
+    for (final cg in academicClasses) {
+      final key = cg.courseTitle.isNotEmpty ? cg.courseTitle : cg.title;
+      if (!scheduleMap.containsKey(key)) {
+        scheduleMap[key] = ChildCourseScheduleModel(
+          courseId: cg.id,
+          title: key,
+          teacherName: cg.teacherName,
+          weeklyTime: cg.fullScheduleWithTeacher,
+          roomName: cg.roomName,
+          nextSessionNumber: 1,
+          nextSessionDate: cg.startDateJalali,
+        );
+      }
+    }
+
     String selectedCourse = isEditing
         ? existingRequest.courseTitle
-        : (parentState.activeChildSchedule.isNotEmpty
-            ? parentState.activeChildSchedule.first.title
-            : '');
+        : (scheduleMap.isNotEmpty ? scheduleMap.keys.first : '');
 
-    final scheduleMap = {
-      for (final s in parentState.activeChildSchedule) s.title: s,
-    };
-
-    final courseOptions =
-        parentState.activeChildSchedule.map((s) => s.title).toSet().toList();
+    final courseOptions = scheduleMap.keys.toList();
     if (selectedCourse.isNotEmpty && !courseOptions.contains(selectedCourse)) {
-      courseOptions.add(selectedCourse);
+      courseOptions.insert(0, selectedCourse);
+    } else if (selectedCourse.isEmpty && courseOptions.isNotEmpty) {
+      selectedCourse = courseOptions.first;
     }
 
     final selectedScheduleItem = scheduleMap[selectedCourse];
@@ -682,6 +703,8 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
       classId: initialClassId,
       courseTitle: selectedCourse,
     );
+
+    final sessionsScrollCtrl = ScrollController();
 
     final dateCtrl = TextEditingController(
       text: isEditing
@@ -933,108 +956,181 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
                             const Icon(Icons.event_available,
                                 size: 17, color: Color(0xFF0D9488)),
                             const SizedBox(width: 6),
-                            const Text(
-                              'جلسات آتی این کلاس (انتخاب سریع):',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
-                                color: Color(0xFF0F766E),
+                            const Expanded(
+                              child: Text(
+                                'جلسات آتی این کلاس (انتخاب سریع):',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                  color: Color(0xFF0F766E),
+                                ),
                               ),
                             ),
+                            if (upcomingSessions.length > 2) ...[
+                              InkWell(
+                                onTap: () {
+                                  if (sessionsScrollCtrl.hasClients) {
+                                    sessionsScrollCtrl.animateTo(
+                                      (sessionsScrollCtrl.offset - 130).clamp(
+                                          0.0,
+                                          sessionsScrollCtrl
+                                              .position.maxScrollExtent),
+                                      duration:
+                                          const Duration(milliseconds: 250),
+                                      curve: Curves.easeOut,
+                                    );
+                                  }
+                                },
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(6),
+                                    border:
+                                        Border.all(color: Colors.grey.shade300),
+                                  ),
+                                  child: const Icon(Icons.chevron_right,
+                                      size: 16, color: Color(0xFF0D9488)),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              InkWell(
+                                onTap: () {
+                                  if (sessionsScrollCtrl.hasClients) {
+                                    sessionsScrollCtrl.animateTo(
+                                      (sessionsScrollCtrl.offset + 130).clamp(
+                                          0.0,
+                                          sessionsScrollCtrl
+                                              .position.maxScrollExtent),
+                                      duration:
+                                          const Duration(milliseconds: 250),
+                                      curve: Curves.easeOut,
+                                    );
+                                  }
+                                },
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(6),
+                                    border:
+                                        Border.all(color: Colors.grey.shade300),
+                                  ),
+                                  child: const Icon(Icons.chevron_left,
+                                      size: 16, color: Color(0xFF0D9488)),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                         const SizedBox(height: 8),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: upcomingSessions.map((session) {
-                              final isSelected = dateCtrl.text.trim() == session.dateJalali &&
-                                  (sessionNumCtrl.text.trim() ==
-                                          session.sessionNumber.toString() ||
-                                      sessionNumCtrl.text.trim().isEmpty);
-                              return Padding(
-                                padding: const EdgeInsets.only(left: 8),
-                                child: InkWell(
-                                  onTap: () {
-                                    setModalState(() {
-                                      dateCtrl.text = session.dateJalali;
-                                      timeCtrl.text = session.time;
-                                      sessionNumCtrl.text =
-                                          session.sessionNumber.toString();
-                                    });
-                                  },
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 7),
-                                    decoration: BoxDecoration(
-                                      color: isSelected
-                                          ? const Color(0xFF0D9488)
-                                          : Colors.white,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
+                        ScrollConfiguration(
+                          behavior: ScrollConfiguration.of(context).copyWith(
+                            dragDevices: {
+                              PointerDeviceKind.touch,
+                              PointerDeviceKind.mouse,
+                              PointerDeviceKind.trackpad,
+                              PointerDeviceKind.stylus,
+                            },
+                          ),
+                          child: SingleChildScrollView(
+                            controller: sessionsScrollCtrl,
+                            scrollDirection: Axis.horizontal,
+                            physics: const BouncingScrollPhysics(
+                              parent: AlwaysScrollableScrollPhysics(),
+                            ),
+                            child: Row(
+                              children: upcomingSessions.map((session) {
+                                final isSelected = dateCtrl.text.trim() == session.dateJalali &&
+                                    (sessionNumCtrl.text.trim() ==
+                                            session.sessionNumber.toString() ||
+                                        sessionNumCtrl.text.trim().isEmpty);
+                                return Padding(
+                                  padding: const EdgeInsets.only(left: 8),
+                                  child: InkWell(
+                                    onTap: () {
+                                      setModalState(() {
+                                        dateCtrl.text = session.dateJalali;
+                                        timeCtrl.text = session.time;
+                                        sessionNumCtrl.text =
+                                            session.sessionNumber.toString();
+                                      });
+                                    },
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 7),
+                                      decoration: BoxDecoration(
                                         color: isSelected
                                             ? const Color(0xFF0D9488)
-                                            : Colors.grey.shade300,
-                                        width: isSelected ? 1.5 : 1,
+                                            : Colors.white,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: isSelected
+                                              ? const Color(0xFF0D9488)
+                                              : Colors.grey.shade300,
+                                          width: isSelected ? 1.5 : 1,
+                                        ),
+                                        boxShadow: isSelected
+                                            ? [
+                                                BoxShadow(
+                                                  color: const Color(0xFF0D9488)
+                                                      .withOpacity(0.25),
+                                                  blurRadius: 4,
+                                                  offset: const Offset(0, 2),
+                                                )
+                                              ]
+                                            : null,
                                       ),
-                                      boxShadow: isSelected
-                                          ? [
-                                              BoxShadow(
-                                                color: const Color(0xFF0D9488)
-                                                    .withOpacity(0.25),
-                                                blurRadius: 4,
-                                                offset: const Offset(0, 2),
-                                              )
-                                            ]
-                                          : null,
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              isSelected
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                isSelected
                                                   ? Icons.check_circle
                                                   : Icons.schedule,
-                                              size: 13,
-                                              color: isSelected
+                                                size: 13,
+                                                color: isSelected
                                                   ? Colors.white
                                                   : const Color(0xFF0D9488),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              'جلسه ${JalaliUtils.toPersianDigits(session.sessionNumber.toString())} (${session.dayName})',
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 11,
-                                                color: isSelected
-                                                    ? Colors.white
-                                                    : Colors.black87,
                                               ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          '${session.dateJalali} • ${session.time}',
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            color: isSelected
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                'جلسه ${JalaliUtils.toPersianDigits(session.sessionNumber.toString())} (${session.dayName})',
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 11,
+                                                  color: isSelected
+                                                      ? Colors.white
+                                                      : Colors.black87,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            '${session.dateJalali} • ${session.time}',
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              color: isSelected
                                                 ? Colors.white.withOpacity(0.9)
                                                 : Colors.grey.shade700,
+                                            ),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                ),
-                              );
-                            }).toList(),
+                                );
+                              }).toList(),
+                            ),
                           ),
                         ),
                       ],
@@ -1260,7 +1356,7 @@ class _ParentRequestsScreenState extends ConsumerState<ParentRequestsScreen>
           ),
         ),
       ),
-    );
+    ).whenComplete(() => sessionsScrollCtrl.dispose());
   }
 
   void _confirmCancelLeave(LeaveRequestModel req) {

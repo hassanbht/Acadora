@@ -610,6 +610,9 @@ class StaffRepository {
 
   Future<Result<List<ComprehensiveRegistrationModel>>>
       getRegisteredForms() async {
+    if (!_apiClient.isAuthenticated) {
+      return Result.success(List.unmodifiable(_registeredForms));
+    }
     try {
       final res = await _apiClient.get<List<ComprehensiveRegistrationModel>>(
         '/api/v1/academic/enrollment-contracts',

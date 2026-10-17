@@ -9,6 +9,17 @@ import 'package:acadora_mobile/features/users/data/users_repository.dart';
 import 'package:acadora_mobile/features/users/application/user_management_controller.dart';
 import 'package:acadora_mobile/features/users/presentation/user_management_screen.dart';
 import 'package:acadora_mobile/core/result.dart';
+import 'package:drift/native.dart';
+import 'package:acadora_mobile/core/database/app_database.dart';
+import 'package:acadora_mobile/features/parent/application/parent_controller.dart';
+import 'package:acadora_mobile/features/me/data/me_repository.dart';
+import 'package:acadora_mobile/features/registration/application/registration_wizard_controller.dart';
+import 'package:acadora_mobile/features/staff/application/enrollment_form_controller.dart';
+import 'package:acadora_mobile/features/staff/application/staff_controller.dart';
+import 'package:acadora_mobile/features/registration/application/checkout_controller.dart';
+import 'package:acadora_mobile/features/registration/application/registration_detail_controller.dart';
+import 'package:acadora_mobile/features/registration/application/registration_list_controller.dart';
+import 'package:acadora_mobile/features/finance/application/payment_controller.dart';
 
 // Phase 6: these tests previously exercised an offline login against a seeded local Drift admin
 // (admin/admin), local plaintext passwords and local user CRUD that reported success even when the
@@ -317,5 +328,33 @@ void main() {
       expect(find.text('کارمندان و پذیرش'), findsOneWidget);
       expect(find.text('اساتید و مربیان'), findsOneWidget);
     });
+
+    test('login through authControllerProvider with parentController active does not throw CircularDependencyError', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final c = ProviderContainer(
+        overrides: [
+          apiClientProvider.overrideWithValue(server),
+          appDatabaseProvider.overrideWithValue(db),
+        ],
+      );
+      addTearDown(c.dispose);
+      c.read(parentControllerProvider);
+      c.read(myStudentEnrollmentsProvider);
+      c.read(registrationWizardControllerProvider);
+      c.read(enrollmentFormControllerProvider);
+      c.read(staffControllerProvider);
+      c.read(checkoutControllerProvider('inv-1'));
+      c.read(registrationDetailControllerProvider('reg-1'));
+      c.read(enrollmentViewProvider('enr-1'));
+      c.read(studentEnrollmentsProvider('std-1'));
+      c.read(registrationListControllerProvider);
+      c.read(paymentControllerProvider);
+      final result = await c.read(authControllerProvider.notifier).loginWithPassword('admin', 'ServerAdmin#2026');
+      expect(result.isSuccess, true);
+      c.read(authControllerProvider.notifier).logout();
+      expect(c.read(authControllerProvider).isAuthenticated, false);
+    });
   });
 }
+

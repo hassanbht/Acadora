@@ -351,6 +351,9 @@ class ManagerRepository {
   }
 
   Future<Result<List<ExpenseItemModel>>> getExpenses() async {
+    if (!_apiClient.isAuthenticated) {
+      return Result.success(List.from(_expenses));
+    }
     try {
       final res = await _apiClient.get<List<ExpenseItemModel>>(
         ApiEndpoints.expenses,
@@ -424,6 +427,23 @@ class ManagerRepository {
     String terminalId = 'POS-01';
     String? terminalTitle;
     String? bankName;
+
+    if (!_apiClient.isAuthenticated) {
+      return Result.success(
+        PosReconciliationModel(
+          terminalId: terminalId,
+          totalPosTransactionsCount: 0,
+          totalPosAmountTomans: 0,
+          totalCashAmountTomans: 0,
+          actualPosSlipAmountTomans: 0,
+          actualCashCountTomans: 0,
+          settlementStatusJalali:
+              'شیفت فعال — در انتظار ثبت تراکنش‌های کارتخوان و صندوق',
+          isSettled: false,
+          shiftItems: const [],
+        ),
+      );
+    }
 
     // ۱. استعلام پایانه فعال کارت‌خوان از API رسمی
     try {

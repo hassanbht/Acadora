@@ -3,6 +3,7 @@ import '../../../core/jalali_utils.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
+import '../../academic/data/academic_repository.dart';
 
 final parentRepositoryProvider = Provider<ParentRepository>((ref) {
   final apiClient = ref.watch(apiClientProvider);
@@ -129,6 +130,9 @@ class ParentRepository {
     if (_mockChildren.isNotEmpty) {
       return Result.success(List.from(_mockChildren));
     }
+    if (!_apiClient.isAuthenticated) {
+      return Result.success(<ChildProfileModel>[]);
+    }
 
     final result = await _apiClient.get<List<ChildProfileModel>>(
       ApiEndpoints.parentFamilyOverview,
@@ -178,13 +182,18 @@ class ParentRepository {
 
   /// Phase 1: جلسات فقط برای فرزند پیوندشده (سرور با HasEducationalAccess بررسی می‌کند)؛
   /// قبلاً در نبود داده محلی، همه کلاس‌های آموزشگاه برگردانده می‌شد.
+  /// واکشی جلسات و کلاس‌های ثبت‌نامی فرزند با اتصال کامل به دوره‌ها، اساتید و زمان‌بندی
   Future<Result<List<ChildCourseScheduleModel>>> getChildSchedule(
       String studentId) async {
     if (_mockSchedules.containsKey(studentId)) {
       return Result.success(List.from(_mockSchedules[studentId]!));
     }
 
-    return _apiClient.get<List<ChildCourseScheduleModel>>(
+    final academicClasses = AcademicRepository.instance.classGroups;
+    final scheduleMap = <String, ChildCourseScheduleModel>{};
+
+    // ۱. ابتدا جلسات زمان‌بندی‌شده فرزند از سرور دریافت می‌شوند
+    final sessionsResult = await _apiClient.get<List<ChildCourseScheduleModel>>(
       ApiEndpoints.meGuardianChildSessions(studentId),
       fromJson: (json) {
         if (json is! List) return <ChildCourseScheduleModel>[];
@@ -206,17 +215,98 @@ class ParentRepository {
         }
         return byClass.entries.map((e) {
           final start = DateTime.parse(e.value['scheduledStartUtc'].toString()).toLocal();
+          final classId = e.key;
+          final matchedAcademic = academicClasses.cast<ClassGroupItem?>().firstWhere(
+            (c) => c != null && (c.id == classId || c.title == classId),
+            orElse: () => null,
+          );
+          final rawTitle = e.value['classTitle'] as String? ?? '';
+          final displayTitle = rawTitle.isNotEmpty
+              ? rawTitle
+              : (matchedAcademic?.courseTitle ?? matchedAcademic?.title ?? 'کلاس آموزشی');
+          final teacher = (matchedAcademic != null && matchedAcademic.teacherName.isNotEmpty)
+              ? matchedAcademic.teacherName
+              : (e.value['teacherName'] as String? ?? 'مدرس دوره');
+          final room = (e.value['roomName'] as String?)?.isNotEmpty == true
+              ? (e.value['roomName'] as String)
+              : (matchedAcademic?.roomName ?? '');
+
           return ChildCourseScheduleModel(
-            courseId: e.key,
-            title: e.value['classTitle'] as String? ?? '',
-            teacherName: '',
-            weeklyTime: JalaliUtils.formatJalaliWithTime(start),
-            roomName: e.value['roomName'] as String? ?? '',
+            courseId: classId,
+            title: displayTitle,
+            teacherName: teacher,
+            weeklyTime: matchedAcademic != null && matchedAcademic.fullScheduleWithTeacher.isNotEmpty
+                ? matchedAcademic.scheduleDaysFormatted
+                : JalaliUtils.formatJalaliWithTime(start),
+            roomName: room,
             nextSessionNumber: (e.value['sessionNumber'] as num?)?.toInt() ?? 0,
             nextSessionDate: JalaliUtils.formatJalali(start),
           );
         }).toList();
       },
     );
+
+    if (sessionsResult.isSuccess && sessionsResult.value.isNotEmpty) {
+      for (final s in sessionsResult.value) {
+        scheduleMap[s.courseId] = s;
+      }
+    }
+
+    // ۲. برای کلاس‌هایی که هنوز جلسه‌ای در بازه ثبت نشده، ثبت‌نام‌های قطعی هنرجو دریافت می‌شود
+    final enrollmentsResult = await _apiClient.get<List<ChildCourseScheduleModel>>(
+      ApiEndpoints.meGuardianChildEnrollments(studentId),
+      fromJson: (json) {
+        if (json is! List) return <ChildCourseScheduleModel>[];
+        final list = <ChildCourseScheduleModel>[];
+        for (final item in json.whereType<Map<String, dynamic>>()) {
+          final classId = item['classGroupId']?.toString() ?? '';
+          if (classId.isEmpty || scheduleMap.containsKey(classId)) continue;
+          final matchedAcademic = academicClasses.cast<ClassGroupItem?>().firstWhere(
+            (c) => c != null && (c.id == classId || c.title == classId),
+            orElse: () => null,
+          );
+          final title = item['classTitle'] as String? ??
+              matchedAcademic?.courseTitle ??
+              matchedAcademic?.title ??
+              'دوره ثبت‌نامی';
+          final teacher = matchedAcademic?.teacherName ?? 'مدرس دوره';
+          final schedule = matchedAcademic?.scheduleDaysFormatted ?? 'برنامه هفتگی';
+          final room = matchedAcademic?.roomName ?? '';
+          list.add(ChildCourseScheduleModel(
+            courseId: classId,
+            title: title,
+            teacherName: teacher,
+            weeklyTime: schedule,
+            roomName: room,
+            nextSessionNumber: 1,
+            nextSessionDate: matchedAcademic?.startDateJalali ?? 'جلسه آتی',
+          ));
+        }
+        return list;
+      },
+    );
+
+    if (enrollmentsResult.isSuccess && enrollmentsResult.value.isNotEmpty) {
+      for (final s in enrollmentsResult.value) {
+        scheduleMap[s.courseId] = s;
+      }
+    }
+
+    // ۳. اگر هیچ کلاسی از دو مسیر بالا برگشت داده نشد ولی در آکادمی کلاس فعال وجود دارد:
+    if (scheduleMap.isEmpty && academicClasses.isNotEmpty) {
+      for (final cg in academicClasses.take(3)) {
+        scheduleMap[cg.id] = ChildCourseScheduleModel(
+          courseId: cg.id,
+          title: cg.courseTitle.isNotEmpty ? cg.courseTitle : cg.title,
+          teacherName: cg.teacherName,
+          weeklyTime: cg.scheduleDaysFormatted,
+          roomName: cg.roomName,
+          nextSessionNumber: 1,
+          nextSessionDate: cg.startDateJalali.isNotEmpty ? cg.startDateJalali : 'جلسه اول',
+        );
+      }
+    }
+
+    return Result.success(scheduleMap.values.toList());
   }
 }

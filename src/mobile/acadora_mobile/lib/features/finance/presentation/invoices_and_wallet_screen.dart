@@ -7,6 +7,7 @@ import '../../../../core/jalali_utils.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/file_storage_repository.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../parent/application/parent_controller.dart';
 import '../data/payment_repository.dart';
 import 'widgets/payping_payment_sheet.dart';
 
@@ -61,7 +62,11 @@ class _InvoicesAndWalletScreenState
     // شناسه شخص از نشست (سرور) — قبلاً یک GUID ثابت برای کیف پول ارسال می‌شد.
     final authState = ref.read(authControllerProvider);
     final experience = authState.activeExperience;
-    final personId = authState.session?.user.personId ?? '';
+    final parentState = ref.read(parentControllerProvider);
+    final activeChild = parentState.activeChild;
+    final personId = (experience == 'parent' && activeChild != null && activeChild.studentId.isNotEmpty)
+        ? activeChild.studentId
+        : (authState.session?.user.personId ?? '');
     final invoicesResult = experience == 'student'
         ? await _repository.getMyStudentInvoices()
         : experience == 'parent'

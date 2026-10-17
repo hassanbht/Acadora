@@ -30,6 +30,8 @@ class ApiEndpoints {
   static const String meGuardianInvoices = '/api/v1/me/guardian/invoices';
   static String meGuardianChildSessions(String studentId) =>
       '/api/v1/me/guardian/children/$studentId/sessions';
+  static String meGuardianChildEnrollments(String studentId) =>
+      '/api/v1/me/guardian/children/$studentId/enrollments';
   static const String meTeacher = '/api/v1/me/teacher';
   static const String meTeacherClasses = '/api/v1/me/teacher/classes';
   static const String parentFamilyOverview = '/api/v1/parent/family-overview';

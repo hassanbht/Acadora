@@ -707,6 +707,9 @@ class FormsRepository {
 
   /// دریافت برخط تنظیمات فیلدهای فرم ثبت‌نام از سرور بر اساس تنانت/آموزشگاه جاری
   Future<Result<List<RegistrationFieldConfigModel>>> getRegistrationFieldConfigsAsync() async {
+    if (!_apiClient.isAuthenticated) {
+      return Result.success(List.from(_registrationFields));
+    }
     try {
       final res = await _apiClient.get<List<RegistrationFieldConfigModel>>(
         '/api/v1/registration-form/fields',

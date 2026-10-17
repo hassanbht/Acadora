@@ -129,10 +129,16 @@ void main() {
       expect(find.textContaining('POS-01'), findsOneWidget);
       expect(find.text('تراکنش‌های کارت‌خوان (POS)'), findsOneWidget);
 
-      await tester.tap(find.text('بستن شیفت و چاپ گزارش تسویه'));
+      await tester.tap(find.text('بستن شیفت و ثبت تسویه'));
       await tester.pumpAndSettle();
 
-      expect(find.text('تسویه شده و شیفت بسته شد'), findsOneWidget);
+      await tester.tap(find.text('ثبت و بستن نهایی شیفت'));
+      await tester.pumpAndSettle();
+
+      expect(
+          find.text(
+              'شیفت کاری و مغایرت‌گیری با موفقیت تسویه و در سرور ثبت گردید.'),
+          findsOneWidget);
     });
 
     testWidgets(
@@ -159,7 +165,10 @@ void main() {
       await tester.tap(find.text('ثبت و بستن نهایی شیفت'));
       await tester.pumpAndSettle();
 
-      expect(find.text('تسویه شده و شیفت بسته شد'), findsOneWidget);
+      expect(
+          find.text(
+              'شیفت کاری و مغایرت‌گیری با موفقیت تسویه و در سرور ثبت گردید.'),
+          findsOneWidget);
     });
 
     test('ExpenseItemModel correctly parses receiptAttachmentPath', () {

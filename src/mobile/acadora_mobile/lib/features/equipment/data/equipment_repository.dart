@@ -140,17 +140,19 @@ class EquipmentRepository {
 
   /// دریافت لیست کامل اموال و تجهیزات از API سرور با fallback دیتابیس محلی
   Future<Result<List<AssetModel>>> getAssets() async {
-    // 1. Try online API
-    final apiResult = await _apiClient.get<List<AssetModel>>(
-      ApiEndpoints.equipment,
-      fromJson: (json) {
-        final list = (json as List<dynamic>?) ?? [];
-        return list.map((item) => AssetModel.fromJson(item as Map<String, dynamic>)).toList();
-      },
-    );
+    // 1. Try online API if authenticated
+    if (_apiClient.isAuthenticated) {
+      final apiResult = await _apiClient.get<List<AssetModel>>(
+        ApiEndpoints.equipment,
+        fromJson: (json) {
+          final list = (json as List<dynamic>?) ?? [];
+          return list.map((item) => AssetModel.fromJson(item as Map<String, dynamic>)).toList();
+        },
+      );
 
-    if (apiResult.isSuccess) {
-      return apiResult;
+      if (apiResult.isSuccess) {
+        return apiResult;
+      }
     }
 
     // 2. Local Drift SQLite database fallback

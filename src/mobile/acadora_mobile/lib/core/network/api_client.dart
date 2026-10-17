@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
@@ -84,7 +85,12 @@ class ApiClient {
 
   String? _cachedToken;
   String? _cachedTenantId;
-  bool _isRefreshing = false;
+  Completer<bool>? _refreshCompleter;
+
+  bool get isAuthenticated =>
+      _cachedToken != null &&
+      _cachedToken!.isNotEmpty &&
+      _looksLikeJwt(_cachedToken!);
 
   /// Phase 1 (§52 تعویض کاربر): چند نمونه ApiClient در اپ وجود دارد (Provider اصلی و نمونه‌های مستقل برخی
   /// Repositoryها). با هر ورود/خروج شماره نشست افزایش می‌یابد و هر نمونه‌ای که توکن نشست قبلی را cache کرده،
@@ -171,8 +177,16 @@ class ApiClient {
               '<-- ERROR $statusCode $method $uri\n   ↳ Sent Payload: $payloadStr\n   ↳ Error: ${error.message}',
               error);
 
+          final authHeader =
+              error.requestOptions.headers['Authorization'] as String?;
+          final hadAuthHeader = authHeader != null &&
+              authHeader.isNotEmpty &&
+              authHeader.startsWith('Bearer ');
+
           // خودکارسازی بازیابی نشست کاربری (401 Refresh Token Recovery)
+          // فقط در صورتی که درخواست با توکن ارسال شده بوده، 401 به منزله انقضای نشست است
           if (statusCode == 401 &&
+              hadAuthHeader &&
               !error.requestOptions.path.contains('/auth/')) {
             final refreshToken = await SecureTokenStorage.getRefreshToken();
             if (refreshToken != null &&
@@ -226,8 +240,11 @@ class ApiClient {
   }
 
   Future<bool> _tryRefreshToken(String refreshToken) async {
-    if (_isRefreshing) return false;
-    _isRefreshing = true;
+    if (_refreshCompleter != null) {
+      return _refreshCompleter!.future;
+    }
+    final completer = Completer<bool>();
+    _refreshCompleter = completer;
     try {
       AppLogger.info('HTTP',
           'Token expired (401). Attempting automatic refresh with server...');
@@ -249,13 +266,15 @@ class ApiClient {
           if (newRefreshToken != null && newRefreshToken.isNotEmpty) {
             await SecureTokenStorage.saveRefreshToken(newRefreshToken);
           }
+          completer.complete(true);
           return true;
         }
       }
     } catch (e) {
       AppLogger.warning('HTTP', 'Token refresh failed: $e');
     } finally {
-      _isRefreshing = false;
+      if (!completer.isCompleted) completer.complete(false);
+      _refreshCompleter = null;
     }
     return false;
   }

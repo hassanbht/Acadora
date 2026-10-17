@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../auth/application/auth_controller.dart';
 import '../data/parent_repository.dart';
 import '../../../core/result.dart';
 
@@ -43,20 +44,30 @@ class ParentState {
 
 final parentControllerProvider = StateNotifierProvider<ParentController, ParentState>((ref) {
   final repository = ref.watch(parentRepositoryProvider);
-  return ParentController(repository);
+  final authState = ref.watch(authControllerProvider);
+  return ParentController(repository, authState);
 });
 
 class ParentController extends StateNotifier<ParentState> {
   final ParentRepository _repository;
+  final AuthState? _authState;
 
   /// فرزندان هنگام ساخت Controller از سرور خوانده می‌شوند؛ پس از خروج/تعویض کاربر Provider باطل (invalidate)
   /// و Controller تازه برای کاربر جدید ساخته می‌شود.
-  ParentController(this._repository) : super(const ParentState()) {
-    loadChildren();
+  ParentController(this._repository, [this._authState]) : super(const ParentState()) {
+    final role = _authState?.session?.user.role.toLowerCase() ?? '';
+    if (role != 'student') {
+      loadChildren();
+    }
   }
 
   /// Phase 1: ولی از روی توکن در سرور شناخته می‌شود؛ هیچ guardianId/نام/تلفن/کد ملی از کلاینت ارسال نمی‌شود.
   Future<void> loadChildren() async {
+    final role = _authState?.session?.user.role.toLowerCase() ?? '';
+    if (role == 'student') {
+      state = state.copyWith(isLoading: false, children: const []);
+      return;
+    }
     state = state.copyWith(isLoading: true, errorMessage: null);
     final result = await _repository.getFamilyChildren();
     if (!mounted) return; // disposed during logout / user switch
@@ -72,6 +83,10 @@ class ParentController extends StateNotifier<ParentState> {
         await _loadScheduleForChild(children[0].studentId);
       }
     } else {
+      if (result.error.code == 'me.not_guardian') {
+        state = state.copyWith(isLoading: false, children: const []);
+        return;
+      }
       state = state.copyWith(isLoading: false, errorMessage: result.error.message);
     }
   }

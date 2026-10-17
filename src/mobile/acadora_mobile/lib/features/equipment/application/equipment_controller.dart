@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/equipment_repository.dart';
 import '../../../core/result.dart';
+import '../../auth/application/auth_controller.dart';
 
 class EquipmentState {
   final List<AssetModel> assets;
@@ -75,14 +76,17 @@ class EquipmentState {
 final equipmentControllerProvider =
     StateNotifierProvider<EquipmentController, EquipmentState>((ref) {
   final repository = ref.watch(equipmentRepositoryProvider);
-  return EquipmentController(repository);
+  final authState = ref.watch(authControllerProvider);
+  return EquipmentController(repository, isAuthenticated: authState.isAuthenticated);
 });
 
 class EquipmentController extends StateNotifier<EquipmentState> {
   final EquipmentRepository _repository;
 
-  EquipmentController(this._repository) : super(const EquipmentState()) {
-    loadAssets();
+  EquipmentController(this._repository, {bool isAuthenticated = false}) : super(const EquipmentState()) {
+    if (isAuthenticated) {
+      loadAssets();
+    }
   }
 
   Future<void> loadAssets() async {

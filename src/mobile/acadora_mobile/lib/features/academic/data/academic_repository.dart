@@ -7,11 +7,14 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/result.dart';
 
+import '../../auth/application/auth_controller.dart';
+
 final academicRepositoryProvider =
     ChangeNotifierProvider<AcademicRepository>((ref) {
   final repo = AcademicRepository.instance;
   final apiClient = ref.watch(apiClientProvider);
-  repo.setApiClient(apiClient);
+  final authState = ref.watch(authControllerProvider);
+  repo.setApiClient(apiClient, isAuthenticated: authState.isAuthenticated);
   return repo;
 });
 
@@ -247,10 +250,12 @@ class AcademicRepository extends ChangeNotifier {
   bool _isInitialized = false;
   bool _syncing = false;
 
-  void setApiClient(ApiClient client) {
+  void setApiClient(ApiClient client, {bool isAuthenticated = false}) {
     _apiClient = client;
-    if (!_isInitialized) {
-      _isInitialized = true;
+    if (isAuthenticated) {
+      if (!_isInitialized) {
+        _isInitialized = true;
+      }
       // Defer API sync to next microtask so it never triggers notifyListeners while a provider/widget is building
       Future.microtask(() {
         syncFromApi(client);
@@ -1355,6 +1360,8 @@ class AcademicRepository extends ChangeNotifier {
   }
 
   Future<void> _doSyncFromApi(ApiClient apiClient) async {
+    if (!apiClient.isAuthenticated) return;
+
     // 1. اگر هنوز شناسه شعبه فعال ست نشده، از سرور دریافت و ست کن
     try {
       if (_activeBranchId == null || _activeBranchId!.isEmpty) {
@@ -1495,7 +1502,7 @@ class AcademicRepository extends ChangeNotifier {
   /// واکشی مستقیم و ایزوله دوره‌ها از API سرور
   Future<Result<List<CourseItem>>> loadCoursesFromApi({ApiClient? client}) async {
     final effectiveClient = client ?? _apiClient;
-    if (effectiveClient == null) {
+    if (effectiveClient == null || !effectiveClient.isAuthenticated) {
       return Result.success(_courses);
     }
     _isLoadingCourses = true;
@@ -1503,7 +1510,7 @@ class AcademicRepository extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final coursesRes = await _apiClient!.get<List<dynamic>>(
+      final coursesRes = await effectiveClient.get<List<dynamic>>(
         ApiEndpoints.courses,
         fromJson: (json) => json is List ? json : [],
       );

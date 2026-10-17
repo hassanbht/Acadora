@@ -78,6 +78,9 @@ class UsersRepository {
 
   /// دریافت لیست تمام کاربران به تفکیک یا فیلتر نقش (فقط از سرور)
   Future<Result<List<UserModel>>> getUsers({String? role}) async {
+    if (!_apiClient.isAuthenticated) {
+      return Result.success(<UserModel>[]);
+    }
     final queryParams = role != null && role != 'all' ? {'role': role} : null;
     return _apiClient.get<List<UserModel>>(
       ApiEndpoints.users,

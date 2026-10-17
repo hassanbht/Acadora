@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/branches_repository.dart';
 import '../../../core/result.dart';
+import '../../auth/application/auth_controller.dart';
 
 class BranchesState {
   final List<BranchModel> branches;

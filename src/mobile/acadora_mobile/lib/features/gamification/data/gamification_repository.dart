@@ -78,8 +78,9 @@ class GamificationRepository {
     if (_initialProfile != null) {
       return Result.success(_initialProfile!);
     }
-    try {
-      final res = await _apiClient.get<StudentGamificationProfileModel>(
+    if (_apiClient.isAuthenticated) {
+      try {
+        final res = await _apiClient.get<StudentGamificationProfileModel>(
         ApiEndpoints.gamificationProfile,
         queryParameters: {'studentId': studentId},
         fromJson: (json) {
@@ -120,7 +121,8 @@ class GamificationRepository {
         },
       );
       if (res.isSuccess) return res;
-    } catch (_) {}
+      } catch (_) {}
+    }
 
     final defaultBadges = [
       SkillBadgeModel(

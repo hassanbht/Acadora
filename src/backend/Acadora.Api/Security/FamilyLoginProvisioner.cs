@@ -61,7 +61,21 @@ public static class FamilyLoginProvisioner
         {
             if (await IsTakenAsync(db, tenantId, candidate, ct)) continue;
 
-            var role = await db.Roles.FirstOrDefaultAsync(r => r.Name == roleName, ct);
+            var role = db.Roles.Local.FirstOrDefault(r => r.TenantId == tenantId && r.DeletedAtUtc == null && r.Name.Equals(roleName, StringComparison.OrdinalIgnoreCase))
+                ?? await db.Roles.IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(r => r.TenantId == tenantId && r.DeletedAtUtc == null && r.Name.ToLower() == roleName.ToLower(), ct);
+
+            if (role == null)
+            {
+                var sysRoles = AppRole.CreateDefaultSystemRoles(tenantId);
+                var matching = sysRoles.FirstOrDefault(r => r.Name.Equals(roleName, StringComparison.OrdinalIgnoreCase));
+                if (matching != null)
+                {
+                    db.Roles.Add(matching);
+                    role = matching;
+                }
+            }
+
             var initialPassword = InitialPassword(config);
             var user = AppUser.Create(tenantId, person.Id, candidate, hasher.HashPassword(initialPassword), person.Email,
                 role != null ? [role.Id] : null);
