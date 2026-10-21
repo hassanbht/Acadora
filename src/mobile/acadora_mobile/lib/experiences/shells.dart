@@ -1289,6 +1289,10 @@ class _StaffShellState extends ConsumerState<StaffShell> {
   // -------------------------------------------------------------
   Widget _buildModulesHubView(
     BuildContext context, {
+    ScrollController? controller,
+    ScrollPhysics? physics,
+    bool shrinkWrap = false,
+    EdgeInsetsGeometry padding = const EdgeInsets.all(16),
     required bool canManageForms,
     required bool canManageEvents,
     required bool canManageCourses,
@@ -1301,7 +1305,10 @@ class _StaffShellState extends ConsumerState<StaffShell> {
     required bool canManageOnlineClassroom,
   }) {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      controller: controller,
+      physics: physics,
+      shrinkWrap: shrinkWrap,
+      padding: padding,
       children: [
         // Section 1: Base Infrastructure & Definitions (پیش‌نیازهای اولیه سیستم)
         _buildSectionTitle(
@@ -1580,8 +1587,10 @@ class _StaffShellState extends ConsumerState<StaffShell> {
       children: [
         Icon(icon, size: 18, color: const Color(0xFF0D9488)),
         const SizedBox(width: 8),
-        Text(title,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+        Expanded(
+          child: Text(title,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+        ),
       ],
     );
   }
@@ -1714,24 +1723,19 @@ class _StaffShellState extends ConsumerState<StaffShell> {
                 ),
                 const Divider(height: 1),
                 Expanded(
-                  child: ListView(
+                  child: _buildModulesHubView(
+                    ctx,
                     controller: controller,
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      _buildModulesHubView(
-                        ctx,
-                        canManageForms: canManageForms,
-                        canManageEvents: canManageEvents,
-                        canManageCourses: canManageCourses,
-                        canManageBranches: canManageBranches,
-                        canManagePOS: canManagePOS,
-                        canViewFinancialReports: canViewFinancialReports,
-                        canManageBranding: canManageBranding,
-                        canManageUsers: canManageUsers,
-                        canDispatchTeachers: canDispatchTeachers,
-                        canManageOnlineClassroom: canManageOnlineClassroom,
-                      ),
-                    ],
+                    canManageForms: canManageForms,
+                    canManageEvents: canManageEvents,
+                    canManageCourses: canManageCourses,
+                    canManageBranches: canManageBranches,
+                    canManagePOS: canManagePOS,
+                    canViewFinancialReports: canViewFinancialReports,
+                    canManageBranding: canManageBranding,
+                    canManageUsers: canManageUsers,
+                    canDispatchTeachers: canDispatchTeachers,
+                    canManageOnlineClassroom: canManageOnlineClassroom,
                   ),
                 ),
               ],

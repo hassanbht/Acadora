@@ -5,21 +5,51 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "acadora_mobile (seeb)",
+            "request": "launch",
+            "type": "dart",
+            "args": [
+                "--flavor",
+                "seeb"
+            ]
+        },
+        {
+            "name": "acadora_mobile (acadora)",
+            "request": "launch",
+            "type": "dart",
+            "args": [
+                "--flavor",
+                "acadora"
+            ]
+        },
+        {
             "name": "acadora_mobile",
             "request": "launch",
-            "type": "dart"
+            "type": "dart",
+            "args": [
+                "--flavor",
+                "seeb"
+            ]
         },
         {
             "name": "acadora_mobile (profile mode)",
             "request": "launch",
             "type": "dart",
-            "flutterMode": "profile"
+            "flutterMode": "profile",
+            "args": [
+                "--flavor",
+                "seeb"
+            ]
         },
         {
             "name": "acadora_mobile (release mode)",
             "request": "launch",
             "type": "dart",
-            "flutterMode": "release"
+            "flutterMode": "release",
+            "args": [
+                "--flavor",
+                "seeb"
+            ]
         }
     ]
 }

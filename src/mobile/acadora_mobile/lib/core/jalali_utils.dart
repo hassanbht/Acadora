@@ -647,10 +647,8 @@ class _JalaliDatePickerDialog extends ConsumerWidget {
 
               // Week day headers
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: _weekDayHeaders.map((h) {
-                  return SizedBox(
-                    width: 38,
+                  return Expanded(
                     child: Center(
                       child: Text(
                         h,

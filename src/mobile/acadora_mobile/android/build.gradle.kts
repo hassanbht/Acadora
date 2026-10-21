@@ -18,6 +18,13 @@ subprojects {
 subprojects {
     project.evaluationDependsOn(":app")
 }
+subprojects {
+    project.pluginManager.withPlugin("com.android.library") {
+        if (project.file("src/main/kotlin").exists() && !project.pluginManager.hasPlugin("org.jetbrains.kotlin.android")) {
+            project.pluginManager.apply("org.jetbrains.kotlin.android")
+        }
+    }
+}
 
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)

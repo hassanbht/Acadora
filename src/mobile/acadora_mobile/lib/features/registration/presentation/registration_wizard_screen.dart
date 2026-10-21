@@ -1665,9 +1665,11 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
               children: [
                 Icon(icon, color: theme.colorScheme.primary, size: 20),
                 const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                  ),
                 ),
               ],
             ),
@@ -1828,9 +1830,11 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
                     children: [
                       Icon(Icons.description_outlined, color: theme.colorScheme.primary, size: 20),
                       const SizedBox(width: 8),
-                      Text(
-                        '${configs.fieldLabel('custom.notes', l.reg_notes)}${configs.isFieldRequired('custom.notes', defaultValue: false) ? ' *' : ''}',
-                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                      Expanded(
+                        child: Text(
+                          '${configs.fieldLabel('custom.notes', l.reg_notes)}${configs.isFieldRequired('custom.notes', defaultValue: false) ? ' *' : ''}',
+                          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ],
                   ),
@@ -1940,7 +1944,9 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
                     children: [
                       Icon(Icons.discount_outlined, color: theme.colorScheme.primary, size: 20),
                       const SizedBox(width: 8),
-                      Text('تخفیف و معرف', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+                      Expanded(
+                        child: Text('تخفیف و معرف', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -2049,17 +2055,18 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
                     children: [
                       Icon(Icons.receipt_long_rounded, color: theme.colorScheme.primary, size: 20),
                       const SizedBox(width: 8),
-                      Text(
-                        'پیش‌نمایش شهریه',
-                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                      Expanded(
+                        child: Text(
+                          'پیش‌نمایش شهریه',
+                          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ],
                   ),
                   const Divider(height: 20),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(l.reg_base_price, style: const TextStyle(fontSize: 13)),
+                      Expanded(child: Text(l.reg_base_price, style: const TextStyle(fontSize: 13))),
                       Text(
                         _toman(l, effectiveTuitionRials),
                         style: TextStyle(
@@ -2072,9 +2079,8 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
                   ),
                   const Divider(height: 20),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(l.reg_final_amount, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      Expanded(child: Text(l.reg_final_amount, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14))),
                       Text(
                         _toman(l, effectiveTuitionRials),
                         style: TextStyle(
@@ -2281,7 +2287,9 @@ class _RegistrationWizardScreenState extends ConsumerState<RegistrationWizardScr
                     children: [
                       Icon(Icons.school_outlined, color: theme.colorScheme.primary, size: 20),
                       const SizedBox(width: 8),
-                      Text('اطلاعات دوره و کلاس', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+                      Expanded(
+                        child: Text('اطلاعات دوره و کلاس', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+                      ),
                     ],
                   ),
                   const Divider(height: 20),
@@ -2414,17 +2422,26 @@ class _QuoteView extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(Icons.receipt_long_rounded, color: theme.colorScheme.primary, size: 20),
                 const SizedBox(width: 8),
-                Text(
-                  'صورت‌حساب و پیش‌نمایش شهریه',
-                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                ),
-                const Spacer(),
-                Text(
-                  l.reg_price_from_server,
-                  style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'صورت‌حساب و پیش‌نمایش شهریه',
+                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        l.reg_price_from_server,
+                        style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

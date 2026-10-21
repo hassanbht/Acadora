@@ -54,26 +54,27 @@ class FlavorConfig {
   );
 
   /// طعم پایه و مستر:
-  // static const FlavorConfig acadora = FlavorConfig(
-  //   flavor: AppFlavor.acadora,
-  //   appName: '',
-  //   appNameEn: 'Acadora Academy',
-  //   applicationId: 'com.acadora.app',
-  //   primaryColorHex: '#0D9488', // فیروزه‌ای / سبز زمردی
-  //   secondaryColorHex: '#0F766E',
-  //   defaultTenantId: 'tenant-acadora-main',
-  //   defaultDomain: 'portal.acadora.ir',
-  //   watermarkText: 'سامانه ابری مدیریت آموزشگاه ',
-  //   logoAssetPath: 'assets/logo.png',
-  //   baseUrl: 'https://10.217.129.76:8512', // flavor‑specific API endpoint
-  // );
+  static const FlavorConfig acadora = FlavorConfig(
+    flavor: AppFlavor.acadora,
+    appName: 'آکادورا',
+    appNameEn: 'Acadora Academy',
+    applicationId: 'com.acadora.app',
+    primaryColorHex: '#0D9488', // فیروزه‌ای / سبز زمردی
+    secondaryColorHex: '#0F766E',
+    defaultTenantId: 'tenant-acadora-main',
+    tenantSlug: 'acadora',
+    defaultDomain: 'portal.acadora.ir',
+    watermarkText: 'سامانه ابری مدیریت آموزشگاه ',
+    logoAssetPath: 'assets/logo.jpg',
+    baseUrl: 'https://192.168.110.177:8512', // flavor‑specific API endpoint
+  );
 
   static FlavorConfig _instance = seeb;
 
   static FlavorConfig get current => _instance;
 
   static bool get isSeeb => _instance.flavor == AppFlavor.seeb;
-  // static bool get isAcadora => _instance.flavor == AppFlavor.acadora;
+  static bool get isAcadora => _instance.flavor == AppFlavor.acadora;
 
   static void initialize(FlavorConfig config) {
     _instance = config;
@@ -86,7 +87,7 @@ class FlavorConfig {
             .toLowerCase();
 
     if (flavorName.contains('acadora')) {
-      // _instance = acadora;
+      _instance = acadora;
     } else {
       _instance = seeb;
     }
